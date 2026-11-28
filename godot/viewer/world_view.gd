@@ -4289,7 +4289,7 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 				gm.set_shader_parameter("player_glass", true)
 			mi.set_surface_override_material(s, gm)
 			continue
-		if nm.contains("gauge") and m.albedo_texture != null:
+		if nm.contains("gauge") and m.albedo_texture != null and not (nm.contains("gauge_emissive") and nm.begins_with("cockpit_") and OS.get_environment("FM3_GAUGE_LIT") == "1"):
 			var gg := ShaderMaterial.new()
 			gg.shader = load("res://viewer/fm3_gauge.gdshader")
 			gg.set_shader_parameter("tex", m.albedo_texture)

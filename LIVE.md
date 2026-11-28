@@ -1391,7 +1391,11 @@ The user's last question was whether to chase the remaining uneven steps or call
   both, so the game's light there is high: check its pc5 / pc7 terms first). Measured (~22:30): lamp panel game 4.3,
   ours 90.5; the dial faces match (speedo 19.0 / 23.7, tach 17.8 / 17.6, fuel 28.6 / 23.4). Our exported texture's
   alpha is 255 over the panel and the dials alike, so it does not single out the markings; why the game's panel is so
-  dark is open (its 102 indices match ours: the game draws that quad). **The gloves** are misshapen against the
+  dark is open (its 102 indices match ours: the game draws that quad). (2026-11-28 ~15:15: lighting our gauge faces with the cockpit light
+  (`FM3_GAUGE_LIT=1`) makes everything far too bright (cluster 47.8, game 11.9; the glow: 22.2), so the glow stays.
+  The interior texture's alpha (interior_lod0.xds, DXT5) is the emissive mask of printed labels (stereo text, hazard
+  symbol), 0 on the dials and the lamp panel alike: it does not explain the panel. Our exported interior_lod0.png lost
+  that alpha (all 255): an export bug to fix when the labels' glow is wanted.) **The gloves** are misshapen against the
   game's (palms stretched over the rim): the arms are posed from the carbin grip anchors without the driver's
   animation (Granny / Oodle, still open).
   ~21:45-22:15, **the A-pillar found:** first tries were void: `FM3_HIDE_PARTS` did not hide cockpit meshes in the
