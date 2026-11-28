@@ -1500,7 +1500,14 @@ The user's last question was whether to chase the remaining uneven steps or call
   library car since the rebuild). In-car (cam3) **16.4 -> 14.7 / 14.0 / 13.7**; A-pillar 2.0 -> 12.8 (game 13.0), roof
   17.1 -> 16.1 (18.2), top band |diff| 8.2 -> 5.9. `FM3_HEADLINER_FLAT=0` the textured one, `FM3_HEADLINER_COLOR=<g>`.
   The colour is the CR-X's (from the capture); other cars' CockpitHeadlinerColor is not read yet (default 0.7 in the
-  shader file: per car somewhere, to find).
+  shader file: per car somewhere, to find). (Found ~15:08: Media/Cars/ShaderSettings/Normal.xml, the global car
+  shader settings: `cockpit_headliner` CockpitHeadlinerColor 0.24 for every car, a car's shadersettings.xml may
+  override; that file also lists every cockpit material's MinDiffuse / UseDiffuseInsteadOfSH / CockpitSpecular* /
+  MinShadowValue / GaugeEmissiveScale (gauge_emissive 2, gauge_needle 5) / CockpitPlasticPaintScale.)
+  **Then the lit cockpit light made the default too (~15:10):** fm3_cockpit_prt (the transfer's ambient + SHDir x
+  1.5 x n.l x Godot's sun shadow) for every cockpit material, the flat headliner in it: in-car **14.2 / 13.6 / 13.4**
+  (flat headliner alone 14.7, the old light 16.4); dash middle |diff| 13.6 -> 10.2; grid / chase unchanged (14.4 /
+  15.0). `FM3_COCKPIT_PRT=0` the old light.
 - **The library rebuilt (2026-11-27 ~22:58-23:18):** all 510 cars with tools/fm3_car_library.py (none failed), so
   every cockpit carries the SH transfer (COLOR rg / alpha 0.5) for the opt-in cockpit modes. Checked 2026-11-28 00:18:
   grid / chase / in-car 14.3 / 15.0 / 16.4, the same as before. Seen then: live_compare.ps1 can leave fm3 and the
