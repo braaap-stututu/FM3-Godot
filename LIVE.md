@@ -1410,7 +1410,12 @@ The user's last question was whether to chase the remaining uneven steps or call
   (`FM3_GAUGE_LIT=1`) makes everything far too bright (cluster 47.8, game 11.9; the glow: 22.2), so the glow stays.
   The interior texture's alpha (interior_lod0.xds, DXT5) is the emissive mask of printed labels (stereo text, hazard
   symbol), 0 on the dials and the lamp panel alike: it does not explain the panel. Our exported interior_lod0.png lost
-  that alpha (all 255): an export bug to fix when the labels' glow is wanted.) **The gloves** are misshapen against the
+  that alpha (all 255): an export bug to fix when the labels' glow is wanted.) (~16:20: the gauge-face shader 417907f8 read in full: tex x
+  (the vertex SH + the sun through the shadow map), no glow term. The library now gives gauge_emissive its transfer
+  (fm3_car_library.py), and `FM3_GAUGE_LIT=1` lights the faces with the cockpit light: speedo 23.5 -> 17.4 (game 19.0),
+  tach 17.8 -> 12.2 (17.8), fuel 23.5 -> 12.9 (28.7): mixed, so the glow stays the default. The lamp panel reads ~90
+  either way (not the fuel_min section either): in the game the cluster hood shades it (its shadow term); in ours the sun
+  reaches it.) **The gloves** are misshapen against the
   game's (palms stretched over the rim): the arms are posed from the carbin grip anchors without the driver's
   animation (Granny / Oodle, still open).
   ~21:45-22:15, **the A-pillar found:** first tries were void: `FM3_HIDE_PARTS` did not hide cockpit meshes in the
