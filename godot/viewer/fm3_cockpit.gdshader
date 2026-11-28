@@ -32,6 +32,11 @@ uniform vec3 sun_world = vec3(0.0, 1.0, 0.0);  // (towards the sun, world space)
 uniform vec3 dir_color = vec3(0.78, 0.76, 0.73);  // (the track's SHDir)
 uniform float dir_scale = 1.5;
 uniform float prt_k = 1.0;  // (the material's colour against ours: tests)
+// (2026-11-28) the game's roof liner and A-pillar: one untextured draw, ps 3bb8846d34e89025 (shaders_v11.fxobj
+// container 79): CockpitHeadlinerColor (the CR-X 0.24) x (the transfer's ambient + 1.5 SHDir x its sun term), no
+// shadow, no texture. Our headliner mesh is those surfaces: drawn that way when it carries the transfer.
+uniform bool flat_prt = false;
+uniform vec3 flat_color = vec3(0.24);
 varying vec3 prt_light;
 varying float prt_use;
 
@@ -50,7 +55,7 @@ const float SH_LIN = -1.535;
 
 void vertex() {
 	prt_use = 0.0;
-	if (prt_on && COLOR.a < 0.75) {
+	if ((prt_on || flat_prt) && COLOR.a < 0.75) {
 		float t0 = (UV2.x + UV2.y) / SH_DC;
 		float t1 = (UV2.x - UV2.y) / (2.0 * SH_LIN);
 		float t2 = COLOR.r - 0.5;
@@ -78,7 +83,9 @@ void fragment() {
 		discard;
 	}
 	vec3 a = t.rgb * to_linear(albedo_color.rgb);
-	if (prt_use > 0.5) {
+	if (prt_use > 0.5 && flat_prt) {
+		ALBEDO = to_linear(flat_color * prt_light * prt_k);
+	} else if (prt_use > 0.5) {
 		ALBEDO = to_linear(to_gamma(a) * prt_light * prt_k);
 	} else {
 		if (use_vcol) {

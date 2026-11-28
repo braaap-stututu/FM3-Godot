@@ -3087,6 +3087,13 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 			var bm_ := m.get_surface_override_material(s_) as BaseMaterial3D
 			if bm_ != null and bm_.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA:
 				var cm_ := _cockpit_material(bm_)
+				if String(m.name).contains("_cockpit_headliner") and not COCKPIT_PRT and OS.get_environment("FM3_HEADLINER_FLAT") != "0":
+					# (the game's flat roof liner: fm3_cockpit.gdshader flat_prt; FM3_HEADLINER_FLAT=0 the textured one,
+					# FM3_HEADLINER_COLOR=<grey> another colour)
+					cm_.set_shader_parameter("flat_prt", true)
+					if OS.get_environment("FM3_HEADLINER_COLOR") != "":
+						var hc := float(OS.get_environment("FM3_HEADLINER_COLOR"))
+						cm_.set_shader_parameter("flat_color", Vector3(hc, hc, hc))
 				if String(m.name).begins_with("cockpit_driver"):
 					cm_.set_shader_parameter("cull", int(OS.get_environment("FM3_DRIVER_CULL")) if OS.get_environment("FM3_DRIVER_CULL") != "" else 1)
 				m.set_surface_override_material(s_, cm_)

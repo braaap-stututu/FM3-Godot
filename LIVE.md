@@ -1493,6 +1493,14 @@ The user's last question was whether to chase the remaining uneven steps or call
   live_track compare came out 26.8, against 17.3 this afternoon: the game froze at another camera moment (its view
   closer, framed differently); the viewer files of 20:08 (52f04c1) restored for one run gave 30.8 on the same route, so
   not tonight's changes: these one-shot track compares vary with the freeze moment (Motegi 31-49 likewise).
+- **The roof liner and A-pillar as the game draws them (2026-11-28 ~15:05, default):** whatever the index puzzle
+  (the cockpit's light, last paragraphs), the game's roof and A-pillar are one untextured draw (ps 3bb8846d, container
+  79): CockpitHeadlinerColor (CR-X 0.24) x (the transfer's ambient + 1.5 SHDir x the transfer's sun term), no shadow.
+  Our headliner mesh is those surfaces; fm3_cockpit.gdshader `flat_prt` now draws it so (needs the transfer: every
+  library car since the rebuild). In-car (cam3) **16.4 -> 14.7 / 14.0 / 13.7**; A-pillar 2.0 -> 12.8 (game 13.0), roof
+  17.1 -> 16.1 (18.2), top band |diff| 8.2 -> 5.9. `FM3_HEADLINER_FLAT=0` the textured one, `FM3_HEADLINER_COLOR=<g>`.
+  The colour is the CR-X's (from the capture); other cars' CockpitHeadlinerColor is not read yet (default 0.7 in the
+  shader file: per car somewhere, to find).
 - **The library rebuilt (2026-11-27 ~22:58-23:18):** all 510 cars with tools/fm3_car_library.py (none failed), so
   every cockpit carries the SH transfer (COLOR rg / alpha 0.5) for the opt-in cockpit modes. Checked 2026-11-28 00:18:
   grid / chase / in-car 14.3 / 15.0 / 16.4, the same as before. Seen then: live_compare.ps1 can leave fm3 and the
