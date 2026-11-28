@@ -1500,6 +1500,21 @@ The user's last question was whether to chase the remaining uneven steps or call
   live_track compare came out 26.8, against 17.3 this afternoon: the game froze at another camera moment (its view
   closer, framed differently); the viewer files of 20:08 (52f04c1) restored for one run gave 30.8 on the same route, so
   not tonight's changes: these one-shot track compares vary with the freeze moment (Motegi 31-49 likewise).
+- **The first-person arms (2026-11-28 ~15:35, default):** the player's in-car arms are not Driver.skinbin (that is the
+  driver the game draws in the other cars, vs 3fd7a3519ea31c8e, one draw a car): the in-car view draws a 40-byte-vertex
+  mesh (8,227 vertices, the Granny hands model decompressed at load) with four in-car-only skinning shaders (vs
+  56916c22af0dc846 dark sleeves, 11a5ef0a6d894766 the gloves, 52849793850ea0d3 / 0fe492477011ede7 grey parts; four bones
+  a vertex, 3 x float4 rows per bone from c60, stride c255.z = 3, already in world space). tools/research/armsdump.ps1
+  boots the grid in-car with `REGPU_TRACE_VC=1`, captures, and reads the vertex buffer and index lists with peek
+  through the 0xA0000000 mirror (1 KB reads; the capture gives physical addresses) into work/arms_dump (game data);
+  tools/fm3_driver_fp.py skins every vertex with the draw's palette (the shader's statements emulated), takes it into
+  the player car's space (a cockpit draw's c8-c11, not mirrored: the anchors' space), splits the hands off within 17 cm
+  of the grips, flat colours from each draw's material constant x a fitted 0.07 (no baked light in these meshes;
+  `FM3_FP_LIGHT_K`) -> out/cars/driver_fp. The viewer uses it for the cockpit copy (`FM3_DRIVER_FP=0`: the old arms).
+  In-car **14.2 -> 13.7 / 13.1 / 12.9**; gloves 38 / 32 against the game's 45 / 44. Left: the gloves sit ~90 px (a few
+  cm) lower than the game's, the logo / texture (the draws bind only normal maps; the colour pattern is elsewhere),
+  draw 0fe49247's index list (peek stops partway), and the pose is the CR-X's grid pose (other cars: shifted to their
+  grips; no steering animation beyond the hands turning with the wheel).
 - **The roof liner and A-pillar as the game draws them (2026-11-28 ~15:05, default):** whatever the index puzzle
   (the cockpit's light, last paragraphs), the game's roof and A-pillar are one untextured draw (ps 3bb8846d, container
   79): CockpitHeadlinerColor (CR-X 0.24) x (the transfer's ambient + 1.5 SHDir x the transfer's sun term), no shadow.

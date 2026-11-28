@@ -1584,6 +1584,8 @@ func _place_live_cube(at: Vector3) -> void:
 # by the steering lock and sways the body: Granny files, Oodle1, not decoded.)
 var _driver_meshes := {}  # node name -> ArrayMesh (driver.gltf, loaded once)
 var _driver_mid := Vector3.ZERO
+var _driver_fp_meshes := {}  # the first-person arms (out/cars/driver_fp), for the cockpit copy
+var _driver_fp_mid := Vector3.ZERO
 
 
 func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
@@ -1611,28 +1613,51 @@ func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
 		return
 	var gl: Array = an["grip_l"]
 	var gr: Array = an["grip_r"]
-	var t := (Vector3(gl[0], gl[1], gl[2]) + Vector3(gr[0], gr[1], gr[2])) * 0.5 - _driver_mid
+	var grips := (Vector3(gl[0], gl[1], gl[2]) + Vector3(gr[0], gr[1], gr[2])) * 0.5
 	var steer_key := ""
 	for k in nd:
 		if String(k).contains("steering_wheel"):
 			steer_key = String(k)
 			break
-	for part in _driver_meshes:
-		var src: ArrayMesh = _driver_meshes[part]
-		if src == null or src.get_surface_count() == 0:
-			continue
-		var arrays := src.surface_get_arrays(0)
-		var pv: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		for i in pv.size():
-			pv[i] += t
-		arrays[Mesh.ARRAY_VERTEX] = pv
-		var am := ArrayMesh.new()
-		am.add_surface_from_arrays(src.surface_get_primitive_type(0), arrays)
-		am.surface_set_material(0, src.surface_get_material(0))
-		# two copies: the cockpit's (the player's in-car view) and the car's own (every car, seen through its windows: the
-		# game draws this driver in all of them, vs 3fd7a3519ea31c8e, one draw a car; hidden in the player's in-car view
-		# as the rest of its outside)
-		for pre_ in ["cockpit_driver_", "driver_"]:
+	# The first-person arms (2026-11-28): the game's own in-car arms, posed as it draws them on the grid
+	# (tools/fm3_driver_fp.py -> out/cars/driver_fp), for the cockpit copy; the Driver.skinbin model stays the driver
+	# seen in the other cars. FM3_DRIVER_FP=0: the old arms in the cockpit too.
+	if _driver_fp_meshes.is_empty() and OS.get_environment("FM3_DRIVER_FP") != "0":
+		var fpath := dpath.get_base_dir().path_join("../driver_fp/driver.gltf").simplify_path()
+		if FileAccess.file_exists(fpath):
+			var doc2 := GLTFDocument.new()
+			var st2 := GLTFState.new()
+			if doc2.append_from_file(fpath, st2) == OK:
+				var sc2 := doc2.generate_scene(st2)
+				for mi in sc2.find_children("driver_*", "MeshInstance3D", true, false):
+					_driver_fp_meshes[String(mi.name)] = (mi as MeshInstance3D).mesh
+				sc2.free()
+				var info2 = JSON.parse_string(FileAccess.get_file_as_string(fpath.get_base_dir().path_join("driver.json")))
+				if info2 is Dictionary:
+					var md2: Array = info2["mid"]
+					_driver_fp_mid = Vector3(md2[0], md2[1], md2[2])
+				print("world_view: first-person arms from %s (%d meshes)" % [fpath, _driver_fp_meshes.size()])
+	var sets := [["driver_", _driver_meshes, _driver_mid]]
+	sets.append(["cockpit_driver_", _driver_fp_meshes, _driver_fp_mid] if not _driver_fp_meshes.is_empty() else ["cockpit_driver_", _driver_meshes, _driver_mid])
+	for set_ in sets:
+		var pre_: String = set_[0]
+		var meshes_: Dictionary = set_[1]
+		var t: Vector3 = grips - (set_[2] as Vector3)
+		for part in meshes_:
+			var src: ArrayMesh = meshes_[part]
+			if src == null or src.get_surface_count() == 0:
+				continue
+			var arrays := src.surface_get_arrays(0)
+			var pv: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for i in pv.size():
+				pv[i] += t
+			arrays[Mesh.ARRAY_VERTEX] = pv
+			var am := ArrayMesh.new()
+			am.add_surface_from_arrays(src.surface_get_primitive_type(0), arrays)
+			am.surface_set_material(0, src.surface_get_material(0))
+			# (the cockpit's copy for the player's in-car view, the car's own seen through its windows: the game draws
+			# that driver in every car, vs 3fd7a3519ea31c8e, one draw a car; hidden in the player's in-car view as the
+			# rest of its outside)
 			var mi := MeshInstance3D.new()
 			mi.mesh = am
 			mi.name = pre_ + part.trim_prefix("driver_")
