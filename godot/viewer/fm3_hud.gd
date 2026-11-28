@@ -231,21 +231,29 @@ func _draw_game() -> void:
 	var off := Vector2((vs.x - 1280.0 * u) * 0.5, (vs.y - 720.0 * u) * 0.5)
 	var P := func(x: float, y: float) -> Vector2: return off + Vector2(x, y) * u
 	var white := Color(1, 1, 1, 0.95)
-	var panel := Color(0.08, 0.1, 0.14, 0.55)
+	# (the game's panels are plain black over the scene, fitted 2026-11-28 on its HUD-on grid shot against ours: a
+	# multiplicative darkening, equal in r, g and b; the place panel ~0.26 fading out to the right, the laps panel
+	# fading in from its left to ~0.33, the race-time row ~0.2-0.42 then 0.64)
+	var hgrad := func(x0: float, x1: float, y0: float, y1: float, a0: float, a1: float) -> void:
+		var q := PackedVector2Array([P.call(x0, y0), P.call(x1, y0), P.call(x1, y1), P.call(x0, y1)])
+		draw_polygon(q, PackedColorArray([Color(0, 0, 0, a0), Color(0, 0, 0, a1), Color(0, 0, 0, a1), Color(0, 0, 0, a0)]))
 	var e := _el("place")
 	if not e.is_empty():
-		draw_rect(Rect2(P.call(60, 33), Vector2(350, 44) * u), panel)
+		hgrad.call(60, 215, 33, 77, 0.26, 0.26)
+		hgrad.call(215, 300, 33, 77, 0.26, 0.0)
 		draw_string(_font, P.call(78, 70), str(place) if place > 0 else "-", HORIZONTAL_ALIGNMENT_LEFT, -1, int(34 * u), white)
 		draw_string(_font, P.call(104, 56), "/" + str(cfg.get("cars", cars.size() if cars.size() > 0 else "-")), HORIZONTAL_ALIGNMENT_LEFT, -1, int(17 * u), white)
 		draw_string(_font, P.call(288, 61), "PLACE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * u), white)
 	e = _el("laps")
 	if not e.is_empty():
-		draw_rect(Rect2(P.call(955, 33), Vector2(262, 44) * u), panel)
+		hgrad.call(955, 1095, 33, 77, 0.0, 0.33)
+		hgrad.call(1095, 1217, 33, 77, 0.33, 0.33)
 		draw_string(_font, P.call(962, 61), "LAPS", HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * u), white)
 		draw_string(_font, P.call(1150, 70), str(lap) if lap >= 0 else "-", HORIZONTAL_ALIGNMENT_LEFT, -1, int(34 * u), white)
 		draw_string(_font, P.call(1176, 56), "/" + (str(total_laps) if total_laps > 0 else str(cfg.get("total_laps", "-"))), HORIZONTAL_ALIGNMENT_LEFT, -1, int(17 * u), white)
-		draw_rect(Rect2(P.call(955, 79), Vector2(127, 22) * u), Color(0.05, 0.07, 0.1, 0.75))
-		draw_rect(Rect2(P.call(1082, 79), Vector2(126, 22) * u), Color(0.1, 0.13, 0.17, 0.6))
+		hgrad.call(955, 1015, 79, 101, 0.2, 0.2)
+		hgrad.call(1015, 1082, 79, 101, 0.2, 0.42)
+		hgrad.call(1082, 1208, 79, 101, 0.64, 0.64)
 		# (the game's rows: race time, then last, best and the current lap once there are any)
 		var rows := [[race_time, "race"]]
 		if last_lap >= 0.0:
@@ -257,7 +265,7 @@ func _draw_game() -> void:
 		for i in rows.size():
 			var y := 79.0 + 22.0 * i
 			if i > 0:
-				draw_rect(Rect2(P.call(955, y), Vector2(253, 22) * u), Color(0.05, 0.07, 0.1, 0.5))
+				hgrad.call(955, 1208, y, y + 22, 0.4, 0.4)
 			draw_string(_font, P.call(962, y + 17), _clock_text(float(rows[i][0])), HORIZONTAL_ALIGNMENT_LEFT, -1, int(14 * u), white)
 			draw_string(_font, P.call(1208 - 7 * String(rows[i][1]).length(), y + 17), String(rows[i][1]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u), white)
 	e = _el("tach")
@@ -270,7 +278,8 @@ func _draw_game() -> void:
 		var a0 := deg_to_rad(95.0)
 		var sweep := deg_to_rad(222.0)
 		var top := 10000.0 if redline <= 10000.0 else ceilf(redline / 2000.0) * 2000.0  # (the game's dial: 0-10 for a 9,500 rpm CR-X)
-		draw_arc(c, 77.0 * u, a0 - 0.02, a0 + sweep + 0.02, 64, Color(0.05, 0.06, 0.08, 0.35), 15.0 * u)
+		# (the game's backing: black ~0.4 over the scene out to radius ~92, measured 2026-11-28 on its HUD-on shots)
+		draw_circle(c, 92.0 * u, Color(0, 0, 0, 0.4))
 		var n_seg := 25  # (the game's: five between 8 and 10)
 		var gap := deg_to_rad(1.6)
 		for i in n_seg:
@@ -288,8 +297,8 @@ func _draw_game() -> void:
 			var a := a0 + sweep * f
 			var d := Vector2(cos(a), sin(a))
 			draw_string(_font, c + d * 59.0 * u - Vector2(5, -5) * u, str(int(f * top / 1000.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u), Color(0.85, 0.85, 0.88, 0.9))
-		draw_circle(c, 40.0 * u, Color(0.16, 0.17, 0.19, 0.85))
-		draw_circle(c, 37.0 * u, Color(0.08, 0.09, 0.11, 0.9))
+		draw_circle(c, 40.0 * u, Color(0.1, 0.1, 0.11, 0.9))
+		draw_circle(c, 37.0 * u, Color(0.04, 0.04, 0.05, 0.95))
 		if rpm >= 0.0:
 			var a := a0 + sweep * clampf(rpm / top, 0.0, 1.0)
 			var d := Vector2(cos(a), sin(a))

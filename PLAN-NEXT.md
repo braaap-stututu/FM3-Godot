@@ -43,15 +43,11 @@ headliner, the lit transfer light for the whole cockpit by default, the game's o
 13.6; LIVE.md); the smoke threshold checked again (the game smokes too, a little later: kept). Looked at, not done:
 - The warning-lamp panel: the game's interior texture alpha is a label-glow mask (0 on the panel and the dials):
   not the cause; lighting the gauges like the dash is far too bright (`FM3_GAUGE_LIT=1`): open.
-- Grass / dirt by surface: the surface byte is the track's own id (CrownJewel gravel 45), the track's
-  `Ribbon_NN\<track>_track_NN.col` collision file has no names (binary, not decoded): needs that format or more
-  in-game dumps on grass.
-- Sparks while scraping: no contact signal streamed yet (needs one from the physics object).
-- The lap total: not near the race participant (CrownJewel 3 laps / Road Atlanta Free Play 2 laps: no word there goes
-  3 -> 2; the candidates -3132 / -1692 / +1680 were coincidences): it is in the event's settings elsewhere: search the
-  heap for the race object (the HUD function sub_821F19A8 reads it).
-- The HUD's look: the game's HUD textures (out/hud_tex) are greyscale masks composited with colours and blend modes
-  from the HUD scene (947_hud.bgf, not decoded); the HUD regions are the grid / chase views' largest tiles.
+- **Done later (16:00-16:40, "please go fix all of those"; LIVE.md):** grass / dirt / dust by surface (the byte is
+  the surfaceTypes.xml index); sparks from every new damage table (scrapes too; exact = hook the game's spark spawn);
+  the HUD lap total from the game's database (fm3_lapcounts.py); the HUD look fitted to the game's (panels and tach
+  backing: with the HUD on, grid 14.3 -> 13.1, chase 15.0 -> 13.4). Still open there: the lamp panel (below), the
+  game's numeral style, the tach's lower-left shelf, the map's look, the glove texture.
 - The old lens chain (`fm3_lensrefl`, off by default) on the static cube: no visible effect, left; the game's idle
   choice per person: not in the files (random in its code), left as is.
 - The first-person arms: placed on the grips (in-car 13.6); no glove texture / logo, the CR-X's pose for every car.

@@ -1328,6 +1328,20 @@ The user's last question was whether to chase the remaining uneven steps or call
   not only at the deformation (twice a second), from a growth of 0.004 (was 0.01): a scrape grinds the damage up in
   small steps. Crash run: 6 bursts (AI cars' knocks +0.02 / +0.28 / +0.29 too) against 4. Still not every contact: the
   game sparks without damage; exact would be hooking its spark spawn (particles.xml <spark><collision>) in the recomp.
+  **HUD look (2026-11-28 ~16:30):** fitted on HUD-on pictures (`FM3_HUD=1` live_compare) against ours: the game's
+  panels darken the scene equally in r, g and b (black at an alpha, not a tinted panel): place ~0.26 from x 60 to
+  215 then fading out by 300; laps fading in from 0 at x 955 to 0.33 at 1095; the race-time row 0.2 -> 0.42, its
+  right half 0.64 (1280 x 720 units). The tach has a black ~0.4 disc to radius ~92 behind the band and a darker
+  centre. fm3_hud.gd `_draw_game` draws those (gradient quads, `hgrad`). CrownJewel, the same scene and HUD on: whole
+  frame grid 14.3 -> 13.1, chase 15.0 -> 13.4; regions (|diff|) place 45.8 -> 12.4, laps 48.5 -> 15.3, tach 25.9 ->
+  22.1, map 23.7 unchanged (out/live/compare/hudon = before, hudon2 = after). Left: the game's bolder / bigger
+  numerals, the tach's lower-left shelf, the map's look. The HUD textures in out/hud_tex do not read with
+  fir_frame.read_png (mostly 0: check the decoder before using them as masks).
+  **live_compare.ps1 pins its scene (FM3_FOLLOW_TRACK=0):** without it the viewer's track follow started it again on
+  out/world/crownjewel.gltf when given ladera.gltf, and with a slow start the picture was never taken (two failed
+  runs). Earlier default runs since 2026-11-27 may have been CrownJewel pictures; pass `-Gltf` for the scene you mean.
+  Regression the same day, CrownJewel, HUD off: grid 14.4 / 14.2 / 13.9, chase 15.1 / 14.6 / 14.1, in-car
+  13.6 / 13.0 / 12.7 (as before).
 - **The crowd's animations (2026-11-27 ~17:45; PLAN-NEXT 2):** the game animates its 3D people on the GPU: its crowd
   vertex shader 6ee601730a7f9f87 (114 draws on the grid: the near people) skins each person from one 1,201,992-byte
   buffer (fetch 94) that the race load builds by sampling every crowd animation through the codec (sub_82AABED0, at

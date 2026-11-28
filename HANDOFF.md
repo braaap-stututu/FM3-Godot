@@ -1,5 +1,11 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-11-27)
 
+**2026-11-28 ~16:00-16:40 ("please go fix all of those"):** grass / dirt / dust by the wheel's surface, sparks from
+every damage table, the HUD lap total from the game's database, the HUD panels and tach backing fitted to the game's
+(HUD on: grid 14.3 -> 13.1, chase 15.0 -> 13.4); live_compare.ps1 now keeps the scene it is given (FM3_FOLLOW_TRACK=0:
+pass `-Gltf`). Regression: grid 14.4, chase 15.1, in-car 13.6 (unchanged). Open: lamp panel, numeral style, glove
+texture (PLAN-NEXT section 0).
+
 **2026-11-28 afternoon (15:04-15:55; the user: "work on all of these", PLAN-NEXT section 0):** the in-car view
 **16.4 -> 13.6 / 13.0 / 12.7** (grid 14.3, chase 15.0 unchanged; stage B round trip passes; fps unchanged):
 - The roof liner and A-pillar drawn as the game draws them (one flat CockpitHeadlinerColor 0.24 x the vertices' SH

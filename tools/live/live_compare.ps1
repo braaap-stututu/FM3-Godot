@@ -42,6 +42,7 @@ $gltfPath = if ($Gltf) { (Resolve-Path $Gltf).Path } else { "$g\frame-ir\out\wor
 $glog = "$out\godot.log"
 $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf',
     "`"$gltfPath`"", '--lit', '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"") + @($ViewerArgs -split ' ' | Where-Object { $_ })
+$env:FM3_FOLLOW_TRACK = '0'  # (the scene given stays: following the game's track would start the viewer again on <track>.gltf mid-test)
 $p = Start-Process $godot -ArgumentList $vargs `
     -RedirectStandardOutput $glog -RedirectStandardError "$out\godot.err.log" -PassThru -WindowStyle Normal
 for ($i = 0; $i -lt 90 -and -not (Select-String -Path $glog -Pattern 'meshes attached' -Quiet -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
