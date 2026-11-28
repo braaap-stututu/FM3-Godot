@@ -43,6 +43,8 @@ uniform float sun_k = 1.0;  // (the n.l sun term's strength: tests)
 // h = (0.5 n.l + 0.5)^2, vis = max(shadow, 0.25) (its specular left out); tex_k = the texture's scale in the game's
 // fetch (fitted, unknown)
 uniform int mode = 1;
+uniform bool flat_prt = false;  // (the game's flat roof liner, as in fm3_cockpit.gdshader)
+uniform vec3 flat_color = vec3(0.24);
 uniform float tex_k = 0.25;
 varying vec3 prt_light;
 varying vec3 prt_sun;
@@ -64,7 +66,7 @@ const float SH_LIN = -1.535;
 
 void vertex() {
 	prt_use = 0.0;
-	if (prt_on && COLOR.a < 0.75) {
+	if ((prt_on || flat_prt) && COLOR.a < 0.75) {
 		float t0 = (UV2.x + UV2.y) / SH_DC;
 		float t1 = (UV2.x - UV2.y) / (2.0 * SH_LIN);
 		float t2 = COLOR.r - 0.5;
@@ -106,7 +108,9 @@ void fragment() {
 
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		if (prt_use > 0.5 && mode == 2) {
+		if (prt_use > 0.5 && flat_prt) {
+			DIFFUSE_LIGHT += to_linear(flat_color * prt_k * (prt_light + prt_sun));
+		} else if (prt_use > 0.5 && mode == 2) {
 			float nl = dot(NORMAL, LIGHT);
 			float h = pow(0.5 * nl + 0.5, 2.0);
 			float vis = max(ATTENUATION, 0.25);

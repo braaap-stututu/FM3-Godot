@@ -80,7 +80,10 @@ var _library_queue := []  # cars waiting for their library model
 # its cockpit has no directional light (TrackSettings SHCockpitDir 0) and the view a higher exposure. Cockpit meshes
 # sit on their own render layer the sun leaves out, and the exposure rises in-car by IN_CAR_EXPOSURE.
 const COCKPIT_LAYER := 8
-var COCKPIT_PRT := OS.get_environment("FM3_COCKPIT_PRT") in ["1", "2"]  # (the game's cockpit light, fm3_cockpit_prt.gdshader; 2: its dash shader as decoded)
+# (the game's cockpit light, fm3_cockpit_prt.gdshader: default since 2026-11-28 (with the flat headliner, in-car 16.4 ->
+# 14.2); FM3_COCKPIT_PRT=0 the old fitted light, =2 the decoded dash shader for all)
+var COCKPIT_PRT := OS.get_environment("FM3_COCKPIT_PRT") != "0"
+var COCKPIT_MODE := 2 if OS.get_environment("FM3_COCKPIT_PRT") == "2" else 1
 var _prt_logged := false
 const CROWD_LAYER := 64  # (the 3D crowd: left out of the live reflection cube)
 const STATIC_LAYER := 16  # (the lightmapped track: casts shadows only for the DYNLIT sun)
@@ -3087,7 +3090,7 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 			var bm_ := m.get_surface_override_material(s_) as BaseMaterial3D
 			if bm_ != null and bm_.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA:
 				var cm_ := _cockpit_material(bm_)
-				if String(m.name).contains("_cockpit_headliner") and not COCKPIT_PRT and OS.get_environment("FM3_HEADLINER_FLAT") != "0":
+				if String(m.name).contains("_cockpit_headliner") and OS.get_environment("FM3_HEADLINER_FLAT") != "0":
 					# (the game's flat roof liner: fm3_cockpit.gdshader flat_prt; FM3_HEADLINER_FLAT=0 the textured one,
 					# FM3_HEADLINER_COLOR=<grey> another colour)
 					cm_.set_shader_parameter("flat_prt", true)
@@ -3157,7 +3160,7 @@ func _cockpit_material(bm: BaseMaterial3D) -> ShaderMaterial:
 	# (the game's cockpit light from the vertices' SH transfer, fm3_cockpit.gdshader: opt-in, FM3_COCKPIT_PRT=1)
 	sm.set_shader_parameter("prt_on", COCKPIT_PRT)
 	if COCKPIT_PRT:
-		sm.set_shader_parameter("mode", int(OS.get_environment("FM3_COCKPIT_PRT")))
+		sm.set_shader_parameter("mode", COCKPIT_MODE)
 		if OS.get_environment("FM3_COCKPIT_TEX_K") != "":
 			sm.set_shader_parameter("tex_k", float(OS.get_environment("FM3_COCKPIT_TEX_K")))
 	sm.set_shader_parameter("sun_world", _sun_to)
