@@ -2167,6 +2167,20 @@ func _damage_packet(b: PackedByteArray) -> void:
 		_dmg_chunks[car] = had | (1 << chunk)
 		if int(_dmg_chunks[car]) == 15:
 			_dmg_dirty[car] = true
+			_spark_changed[car] = true
+	# (sparks from every new table as it arrives, up to 4 a second: a scrape along a wall grinds the damage up a little
+	# at a time; 2026-11-28, before only at the deformation, twice a second at most)
+	if chunk == 3 and _spark_changed.has(car) and int(_dmg_chunks[car]) == 15:
+		_spark_changed.erase(car)
+		if _damage_ensure(car):
+			var sw := PackedByteArray()
+			sw.resize(32000)
+			for i in range(0, 32000, 4):
+				sw[i] = raw[i + 3]
+				sw[i + 1] = raw[i + 2]
+				sw[i + 2] = raw[i + 1]
+				sw[i + 3] = raw[i]
+			_sparks_from_damage(car, sw.to_float32_array())
 
 
 func _damage_parts_load(car, scene_: Node, path: String) -> void:
@@ -2330,7 +2344,6 @@ func _damage_start(car) -> void:
 		return  # (undamaged and never moved: nothing to do)
 	if not _damage_ensure(car):
 		return
-	_sparks_from_damage(car, tab)
 	_dmg_moved[car] = true
 	var lat: Array = _dmg_lat[car]
 	var key := str(lat)
@@ -2345,6 +2358,7 @@ func _damage_start(car) -> void:
 # <spark><collision> (25 sparks, lifetimes 0.7-1.0 s, 5-20 m/s, drag 0.6, streaks 0.1-0.2 m long) and Sparks1.xml
 # (additive, orange 1 / 0.59 / 0.04 to 1 / 0.39 / 0.2). A bigger increase, more sparks. FM3_SPARKS=0 off.
 var _spark_prev := {}  # car -> the car's last damage table (host floats)
+var _spark_changed := {}  # car -> true: a chunk of its table changed since the last complete one
 var _spark_pool := []  # GPUParticles3D, used in turn
 var _spark_next := 0
 var _spark_proc: ParticleProcessMaterial = null
@@ -2371,7 +2385,7 @@ func _sparks_from_damage(car, tab: PackedFloat32Array) -> void:
 		if d > best:
 			best = d
 			bc = c
-	if bc < 0 or best < 0.01:
+	if bc < 0 or best < 0.004:
 		return
 	var parts: Array = _dmg_parts[car]
 	if parts.is_empty() or not is_instance_valid(parts[0][0]):

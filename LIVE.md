@@ -1314,8 +1314,11 @@ The user's last question was whether to chase the remaining uneven steps or call
   1 / 0.59 / 0.04 fading to 1 / 0.39 / 0.2), two crossed thin quads along each spark's velocity, a pool of 8 one-shot
   emitters. Crash run (scratchpad dmgcrash.ps1): four bursts on the player's car (damage +5, +3, +2, +13 in a cell),
   no errors. `FM3_FX_TEST=3` bursts at each car's front wheel once a second (the grid picture: short yellow-orange
-  streaks near the ground); `FM3_SPARKS=0` off. Not compared with the game's own sparks in the same moment; scraping
-  along a wall sparks only when the damage grows (the game sparks on every contact).
+  streaks near the ground); `FM3_SPARKS=0` off. Not compared with the game's own sparks in the same moment.
+  **2026-11-28 ~15:58:** sparks from every new damage table as it arrives (up to 4 a second, the game's send rate),
+  not only at the deformation (twice a second), from a growth of 0.004 (was 0.01): a scrape grinds the damage up in
+  small steps. Crash run: 6 bursts (AI cars' knocks +0.02 / +0.28 / +0.29 too) against 4. Still not every contact: the
+  game sparks without damage; exact would be hooking its spark spawn (particles.xml <spark><collision>) in the recomp.
 - **The crowd's animations (2026-11-27 ~17:45; PLAN-NEXT 2):** the game animates its 3D people on the GPU: its crowd
   vertex shader 6ee601730a7f9f87 (114 draws on the grid: the near people) skins each person from one 1,201,992-byte
   buffer (fetch 94) that the race load builds by sampling every crowd animation through the codec (sub_82AABED0, at
