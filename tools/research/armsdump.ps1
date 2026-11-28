@@ -1,9 +1,12 @@
 # The first-person driver's arms as the game draws them in the in-car view (2026-11-28): one boot to the frozen grid
 # with REGPU_TRACE_VC=1, the in-car camera, a capture, then the arms' vertex buffer and index lists read with peek.
-# Output in scratchpad\arms: cap.txt (the capture's log), vb.bin, ib_<draw>.bin, view.png.
+# Output in Godot\work\arms_dump (game data, outside the repo): cap.txt (the capture's log), vb.hex, ib_<draw>.hex,
+# view.png. Then: python tools\fm3_driver_fp.py ..\work\arms_dump out\cars\hon_crxsi_91_anchors.json out\cars\driver_fp
+# (LIVE.md "The first-person arms").
 $ErrorActionPreference = 'Continue'
-$r = 'C:\claude code projects\handoff-2026-11-22\FM3-ReGPU recomp'
-$out = "$env:TEMP\claude\b4f71e9586294878\44eb78d4-f1a3-4b9f-ab51-d1a43a9081b2\scratchpad\arms"
+$godot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+$r = Join-Path (Split-Path -Parent $godot) 'FM3-ReGPU recomp'
+$out = Join-Path $godot 'work\arms_dump'
 New-Item -ItemType Directory -Force $out | Out-Null
 if (Get-Process fm3 -ErrorAction SilentlyContinue) { throw 'fm3 is running' }
 $log = "$r\out\run\fm3.log"; $t0 = Get-Date
