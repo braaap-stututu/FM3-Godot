@@ -1342,6 +1342,42 @@ The user's last question was whether to chase the remaining uneven steps or call
   runs). Earlier default runs since 2026-11-27 may have been CrownJewel pictures; pass `-Gltf` for the scene you mean.
   Regression the same day, CrownJewel, HUD off: grid 14.4 / 14.2 / 13.9, chase 15.1 / 14.6 / 14.1, in-car
   13.6 / 13.0 / 12.7 (as before).
+  **HUD, second pass (~16:40-16:50):** the game's faces: fontmap.xml maps its UI fonts to Helvetica / Endurance in
+  CAFF vector files (Media/UI/Fonts/*.dt, not decoded); ours are Arial Bold (Helvetica Bold's metric twin) via
+  SystemFont, the big numerals widened x1.4 and emboldened (the game's are ~1.45 x Arial Bold's width at the same
+  height), the "/8" in bold italic light grey, the clock narrowed to 0.85, drawn glyph by glyph (`_draw_text`: a
+  FontVariation's transform scales the outlines, not the advances). The laps panel goes on below its rows. The tach:
+  backing measured as darkening (black 0.38 to radius ~94, ~0.5 at 58-73, a dark line at ~84, a lower-left shelf
+  fading in from x ~985, bottom edge at y 688), a thinner band (radius 76, 5.5 wide), a grey ring round the centre.
+  The map: the game's is mirrored left-right against our world x / z (the player on the left heading up), ~93 x 68
+  round (198, 611), a wide translucent line, a bigger arrow. HUD on, CrownJewel: grid 13.1 -> 12.8, chase 13.4 ->
+  13.1; regions place 12.4 -> 9.3, laps 15.3 -> 10.3, tach 22.1 -> 20.4, map 23.7 -> 22.5 (out/live/compare/hudon3).
+  **The warning-lamp panel (~16:50, open):** its icons are our `cockpit_reflector` subset (UV rows 184-261 of
+  interior_lod0, coplanar with the gauge face), a lit cockpit material in the game (Normal.xml cockpit_reflector:
+  specular 0.135, MinShadowValue 0.25) that reads 4.3 against our ~90. The in-car tint shots show the panel and the
+  turn-signal icons magenta for ps 09716012e9f6b3e1 (an untextured cockpit shader: colour x light, no diffuse map).
+  The cockpit shaders' fetch slot 10 (8888 256 x 256, shared by every cockpit and arm draw) is `trackLightmapSampler`
+  (the hand shaders' names): the track's lightmap projected onto the car from above (vs 618013738ec64643: world
+  position through vc11-13, / w, x 0.5 + 0.5, y flipped; remapped by pc12 in the pixel shader): not the panel's
+  cause, but a term we lack for the whole cabin (shade under bridges / trees). Next for the panel: tint 09716012
+  alone with long waits and capture in the same boot (see the log-order trap below).
+  **The first-person arms, corrected (~16:55-17:05):** in the capture log a draw's `indices (initiator ...)` line comes
+  just BEFORE its `draw #n` line; armsdump.ps1 took the one after, so each arm mesh had the next draw's index list:
+  the "dark" mesh was the gloves' (11a5ef0a) list, "red" the suede's, "grey" the logo's, and the sleeves' own list
+  (draw 710, 19,137 indices) was never read; the 8.5 cm grip shift and LIGHT_K had been fitted to that mix. Fixed
+  (armsdump.ps1 pairs the line before; it also reads the gloves' logo texture and retries unmapped pages through the
+  other physical mirrors). The four draws, by their constants: 56916c22 the sleeves and fingers (pc46 0.051), 52849793
+  the gloves' suede backs (pc45 0.345: the logo lies on it, 100% of its triangles within 5 mm), 11a5ef0a the red
+  piping (pc44 0.94 / 0.26 / 0.14, was coloured from pc46), 0fe49247 the logo: its pixel shader writes fetch slot 1
+  straight out, alpha-blended, at UV1 (the vertex's dword 9): the Forza logo, 128 x 128 8888, the ApendagesLogo
+  shader's logoSampler, read from memory (not in the files by name; Driver.xds is the arms' normal map,
+  ApendagesNMLSampler; their colour is the flat DiffuseColor). fm3_driver_fp.py: the logo part textured, unlit and
+  blended (the viewer pins it with a material override), the arms left where the game draws them (mid = the CR-X's
+  grips), a gain per draw fitted on the glove regions (suede 0.3, sleeves 4.0: FM3_FP_SUEDE_K / FM3_FP_DARK_K).
+  In-car (CrownJewel cam3): 13.6 / 13.0 / 12.7 -> **12.7 / 12.2 / 11.9**; glove regions |diff| 46.0 / 49.7 -> 23.7 /
+  27.7 (out/live/compare/arms2). **Trap (log order):** any earlier match of "a draw's index list" read the line after
+  the draw: the cockpit's draw-to-subset table by first index (the "unresolved" roof / pillar list placed low, ~22:50
+  on 2026-11-27) was most likely the same off-by-one; re-check it before using that table again.
 - **The crowd's animations (2026-11-27 ~17:45; PLAN-NEXT 2):** the game animates its 3D people on the GPU: its crowd
   vertex shader 6ee601730a7f9f87 (114 draws on the grid: the near people) skins each person from one 1,201,992-byte
   buffer (fetch 94) that the race load builds by sampling every crowd animation through the codec (sub_82AABED0, at

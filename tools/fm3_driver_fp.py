@@ -24,9 +24,20 @@ import sys
 import numpy as np
 
 NUM = r'-?(?:\d+\.?\d*(?:e[-+]?\d+)?|nan|inf)'
-ARM_VS = {'56916c22af0dc846': 'dark', '52849793850ea0d3': 'grey_a', '0fe492477011ede7': 'grey_b', '11a5ef0a6d894766': 'red'}
+ARM_VS = {'56916c22af0dc846': 'dark', '52849793850ea0d3': 'grey_a', '0fe492477011ede7': 'logo', '11a5ef0a6d894766': 'red'}
 LIGHT_K = float(os.environ.get('FM3_FP_LIGHT_K', '0.07'))
-COLOUR_PC = {'dark': 46, 'grey_a': 45, 'grey_b': 45, 'red': 46}  # (the draw's base colour register; 11a5ef's pc44 red is its logo tint)
+COLOUR_PC = {'dark': 46, 'grey_a': 45, 'logo': 45, 'red': 44}  # (each draw's base colour register, read 2026-11-28 ~17:00 with the
+# index lists paired right: 56916c22 pc46 0.051 (the sleeves and the gloves' fingers), 52849793 pc45 0.345 (the gloves'
+# backs, under the logo: the suede), 11a5ef0a pc44 (0.94, 0.26, 0.14): the red piping)
+# (a gain per draw on top of LIGHT_K, fitted on the CR-X's in-car view: the suede backs' shader (ps 51168794) darkens its
+# 0.345 well below our plain colour: the backs read ~40 in the game, 77 with 1.0)
+GAIN = {'grey_a': float(os.environ.get('FM3_FP_SUEDE_K', '0.3')), 'dark': float(os.environ.get('FM3_FP_DARK_K', '4.0'))}
+# (the gloves' logo, 2026-11-28 ~16:55: draw vs 0fe492477011ede7 / ps 0d59116ec420c1ec writes its fetch slot 1 straight
+# out, alpha-blended (blend 07060706), at UV1 (the vertex's dword 9): the Forza logo, 128 x 128 8888, the
+# ApendagesLogo shader's logoSampler, not in the game's files by name: read from the running game by
+# tools/research/armsdump.ps1 into <dump dir>/logo.hex. With it, the logo part is that texture, unlit and blended;
+# without it, the old flat grey. The other draws' textures are normal maps (ApendagesNMLSampler = Driver.xds,
+# fabric / suede / piping detail normals): their colour is the flat DiffuseColor, as here.)
 
 
 def capture(path):
@@ -92,12 +103,14 @@ def skin(raw, vc):
 
 
 def tris(ib, prim):
-    """Triangles of an index list (4 = list, 6 = strip with 0xFFFFFFFF restarts)."""
-    if prim == 4:
+    """Triangles of an index list (4 = list, 6 = strip with 0xFFFFFFFF or 0x00FFFFFF restarts: the logo's list uses
+    the 24-bit one; a list with restarts is a strip whatever the log's prim says)."""
+    restart = (ib == 0xFFFFFFFF) | (ib == 0x00FFFFFF)
+    if prim == 4 and not restart.any():
         return ib[:len(ib) // 3 * 3].reshape(-1, 3)
     out, run = [], []
     for i in ib:
-        if i == 0xFFFFFFFF:
+        if i == 0xFFFFFFFF or i == 0x00FFFFFF:
             run = []
             continue
         run.append(i)
@@ -116,6 +129,14 @@ def main():
     os.makedirs(out, exist_ok=True)
     draws = capture(os.path.join(dump, 'cap.txt'))
     raw = np.frombuffer(bytes.fromhex(open(os.path.join(dump, 'vb.hex')).read()), np.uint8).reshape(-1, 40)
+    uv1 = raw[:, 36:40].copy().view('>f2').astype(np.float64).reshape(-1, 2)  # (dword 9: the halves in memory order)
+    logo_png = None
+    if os.path.exists(os.path.join(dump, 'logo.hex')):
+        import fm3_tex
+        import fir_read as fr
+        a = fm3_tex.decode(bytes.fromhex(open(os.path.join(dump, 'logo.hex')).read()), 128, 128, 6, 2, tiled=False)
+        logo_png = os.path.join(out, 'logo.png')
+        fr.write_png(logo_png, 128, 128, np.ascontiguousarray(a).tobytes())
     car = next(d for d in draws if d['vs'] == '6190a07aa58ac0a9')  # (a cockpit draw: c8-c11 = the player car's matrix)
     R = np.array([car['vc'][8][:3], car['vc'][9][:3], car['vc'][10][:3]])
     T = car['vc'][11][:3]
@@ -124,13 +145,14 @@ def main():
     parts, mats = {}, {}
     glove_c = []
     for d in draws:
-        if d['vs'] not in ARM_VS or not os.path.exists(os.path.join(dump, 'ib_%d.hex' % d['n'])):
+        ibf = os.path.join(dump, 'ib_%d.hex' % d['n'])
+        if d['vs'] not in ARM_VS or not os.path.exists(ibf):
             continue
         P, N = skin(raw, d['vc'])
         Pc = (P - T) @ R.T  # (row vectors: world = car @ R + T)
         Nc = N @ R.T
         # (no mirror: the anchors and the viewer's cockpit parts are in this space; the driver sits at +x)
-        hx = open(os.path.join(dump, 'ib_%d.hex' % d['n'])).read().strip()
+        hx = open(ibf).read().strip()
         try:
             ib = np.frombuffer(bytes.fromhex(hx[:len(hx) // 8 * 8]), '>u4').astype(np.int64)  # (a partial read: its whole words)
         except ValueError:
@@ -140,7 +162,7 @@ def main():
         tr = tr[(tr < len(raw)).all(1)]
         # (x LIGHT_K: these meshes carry no baked brightness, which scales the viewer's cockpit light (gain 2.5) down for
         # the cockpit's own; fitted on the CR-X's gloves, 2026-11-28: 151 -> ~45 against the game's 45)
-        col = d['pc'].get(COLOUR_PC[ARM_VS[d['vs']]], np.array([0.3, 0.3, 0.3, 1]))[:3] * LIGHT_K
+        col = d['pc'].get(COLOUR_PC[ARM_VS[d['vs']]], np.array([0.3, 0.3, 0.3, 1]))[:3] * LIGHT_K * GAIN.get(ARM_VS[d['vs']], 1.0)
         dl = np.linalg.norm(Pc - gl, axis=1)
         drr = np.linalg.norm(Pc - gr, axis=1)
         hand = np.where(dl < 0.17, 1, np.where(drr < 0.17, 2, 0))
@@ -154,18 +176,24 @@ def main():
         for k, nm in ((0, 'driver_arms_' + ARM_VS[d['vs']]), (1, 'driver_hand_l_' + ARM_VS[d['vs']]), (2, 'driver_hand_r_' + ARM_VS[d['vs']])):
             sel = tr[th == k]
             if len(sel):
-                parts[nm] = (Pc, Nc, sel)
-                mats[nm] = col
+                if ARM_VS[d['vs']] == 'logo' and logo_png:
+                    # (half a millimetre out along the normal: the decal lies on the glove)
+                    nn = Nc / np.maximum(np.linalg.norm(Nc, axis=1, keepdims=True), 1e-9)
+                    parts[nm] = (Pc + nn * 0.0005, Nc, sel, uv1)
+                    mats[nm] = 'logo.png'
+                else:
+                    parts[nm] = (Pc, Nc, sel)
+                    mats[nm] = col
         print('draw %d %s: %d triangles, colour %s, hands %d / %d vertices, near the grips: min %.3f / %.3f m' % (
-            d['n'], ARM_VS[d['vs']], len(tr), np.round(col, 3), (hand == 1).sum(), (hand == 2).sum(), dl[np.unique(tr)].min(), drr[np.unique(tr)].min()))
+            d['n'], ARM_VS[d['vs']], len(tr), 'logo.png' if ARM_VS[d['vs']] == 'logo' and logo_png else np.round(col, 3), (hand == 1).sum(), (hand == 2).sum(), dl[np.unique(tr)].min(), drr[np.unique(tr)].min()))
     write_gltf(os.path.join(out, 'driver.gltf'), parts, mats)
-    # (mid = the gloves' centres, so the viewer puts them on each car's grips: on the CR-X they come out ~8.5 cm behind
-    # its carbin grips (toward the driver) with x / y within 2 cm, the same on both hands; placed on the grips the
-    # in-car view matches the game's gloves)
+    # (mid = this car's grips' midpoint: the arms are skinned in the game's own pose for this car, so they stay exactly
+    # where it draws them, and on another car the viewer moves them by the difference of the grips. The first version
+    # put the gloves' centre on the grips, an 8.5 cm shift fitted while the dump paired each draw with the next draw's
+    # index list (armsdump.ps1, fixed 2026-11-28 ~17:00))
     mid = (gl + gr) / 2
     if glove_c:
-        mid = np.mean(glove_c, axis=0)
-        print('gloves centre', np.round(mid, 3), 'grips', np.round((gl + gr) / 2, 3))
+        print('vertices of the piping draw near the grips: centre', np.round(np.mean(glove_c, axis=0), 3), 'grips', np.round(mid, 3))
     json.dump({'mid': mid.tolist(), 'hand_l': gl.tolist(), 'hand_r': gr.tolist(), 'spacing': float(np.linalg.norm(gl - gr)),
                'source': 'the game first-person arms, posed on the CR-X si grid (fm3_driver_fp.py)'},
               open(os.path.join(out, 'driver.json'), 'w', newline='\n'), indent=1)
@@ -193,23 +221,35 @@ def write_gltf(path, parts, mats):
         accs.append(a)
         return len(accs) - 1
 
-    for nm, (P, N, tr) in parts.items():
+    images, textures = [], []
+    for nm, part in parts.items():
+        P, N, tr = part[:3]
         used = np.unique(tr)
         remap = np.full(len(P), -1, np.int64)
         remap[used] = np.arange(len(used))
         Nu = N[used] / np.maximum(np.linalg.norm(N[used], axis=1, keepdims=True), 1e-9)
         c = mats[nm]
-        materials.append({'name': nm, 'pbrMetallicRoughness': {'baseColorFactor': [float(x) for x in c] + [1.0],
-                                                               'metallicFactor': 0.0, 'roughnessFactor': 0.7},
-                          'doubleSided': True})
+        if isinstance(c, str):  # (a texture: unlit, alpha-blended)
+            images.append({'uri': c})
+            textures.append({'source': len(images) - 1})
+            materials.append({'name': nm, 'pbrMetallicRoughness': {'baseColorTexture': {'index': len(textures) - 1},
+                                                                   'metallicFactor': 0.0, 'roughnessFactor': 1.0},
+                              'alphaMode': 'BLEND', 'doubleSided': True, 'extensions': {'KHR_materials_unlit': {}}})
+        else:
+            materials.append({'name': nm, 'pbrMetallicRoughness': {'baseColorFactor': [float(x) for x in c] + [1.0],
+                                                                   'metallicFactor': 0.0, 'roughnessFactor': 0.7},
+                              'doubleSided': True})
         prim = {'attributes': {'POSITION': add(P[used].astype(np.float32), 5126, 'VEC3', 34962, True),
                                'NORMAL': add(Nu.astype(np.float32), 5126, 'VEC3', 34962)},
                 'indices': add(remap[tr].astype(np.uint32).ravel(), 5125, 'SCALAR', 34963), 'material': len(materials) - 1}
+        if len(part) > 3:
+            prim['attributes']['TEXCOORD_0'] = add(part[3][used].astype(np.float32), 5126, 'VEC2', 34962)
         meshes.append({'name': nm, 'primitives': [prim]})
         nodes.append({'name': nm, 'mesh': len(meshes) - 1})
     g = {'asset': {'version': '2.0', 'generator': 'fm3_driver_fp.py'}, 'scene': 0,
          'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes, 'materials': materials,
          'accessors': accs, 'bufferViews': views,
+         **({'images': images, 'textures': textures, 'extensionsUsed': ['KHR_materials_unlit']} if images else {}),
          'buffers': [{'byteLength': len(blob), 'uri': os.path.basename(path)[:-5] + '.bin'}]}
     open(path[:-5] + '.bin', 'wb').write(bytes(blob))
     json.dump(g, open(path, 'w', newline='\n'))

@@ -1661,6 +1661,18 @@ func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
 			var mi := MeshInstance3D.new()
 			mi.mesh = am
 			mi.name = pre_ + part.trim_prefix("driver_")
+			var srcm := src.surface_get_material(0) as BaseMaterial3D
+			if part.ends_with("_logo") and srcm != null and srcm.albedo_texture != null:
+				# (the gloves' logo: the game writes its texture straight out, alpha-blended (ps 0d59116ec420c1ec;
+				# fm3_driver_fp.py); kept out of the cockpit light by an override)
+				var lm := StandardMaterial3D.new()
+				lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				lm.albedo_texture = srcm.albedo_texture
+				lm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				lm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				mi.material_override = lm
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			scene_.add_child(mi)
 			if part.begins_with("driver_hand") and steer_key != "":
 				nd[String(mi.name)] = (nd[steer_key] as Dictionary).duplicate()  # (turns with the wheel)

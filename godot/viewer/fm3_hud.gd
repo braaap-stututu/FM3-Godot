@@ -41,12 +41,26 @@ var _track := ""
 var _lap_seen := -1
 var _lap_from := 0  # (the trail's index where the current lap began)
 var _font: Font
+# (the game's HUD faces: fontmap.xml maps its UI fonts to Helvetica / Endurance in CAFF vector files (Media/UI/Fonts/
+# *.dt, not decoded); Arial Bold is Helvetica Bold's metric twin: the numerals and labels in it, the "/8" in its italic
+# in light grey, the clock in it narrowed to 85%, as in the game's pictures; the game's big numerals are a wide heavy
+# face, ~1.45 x Arial Bold's width at the same height: Arial Bold widened and emboldened, drawn glyph by glyph)
+var _bold: Font
+var _bold_it: Font
+var _narrow: Font
+var _wide: Font
+var _wide_it: Font
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = ThemeDB.fallback_font
+	_bold = _sys_font(false)
+	_bold_it = _sys_font(true)
+	_narrow = _scaled_font(_bold, 0.85, 0.0)
+	_wide = _scaled_font(_bold, 1.4, 0.5)
+	_wide_it = _scaled_font(_bold_it, 1.25, 0.3)
 	cfg = _load("res://viewer/hud_default.json")
 	for p in ["user://fm3_hud.json", OS.get_environment("FM3_HUD_CONFIG")]:
 		if p != "" and FileAccess.file_exists(p):
@@ -57,6 +71,39 @@ func _ready() -> void:
 						cfg[k][kk] = o[k][kk]
 				else:
 					cfg[k] = o[k]
+
+
+func _scaled_font(base: Font, sx: float, embolden: float) -> Font:
+	var v := FontVariation.new()
+	v.base_font = base
+	v.variation_transform = Transform2D(Vector2(sx, 0), Vector2(0, 1), Vector2.ZERO)
+	v.variation_embolden = embolden
+	v.set_meta("sx", sx)
+	v.set_meta("base", base)
+	return v
+
+
+# Draws text in a widened / narrowed face, its glyphs advancing by the base face's widths x the same factor (the
+# variation's transform scales the outlines only).
+func _draw_text(f: Font, pos: Vector2, text: String, size: int, col: Color, right_w := -1.0) -> void:
+	var sx: float = f.get_meta("sx", 1.0)
+	var base: Font = f.get_meta("base", f)
+	var w := 0.0
+	for ch in text:
+		w += base.get_char_size(ch.unicode_at(0), size).x * sx
+	var x := pos.x + (right_w - w if right_w >= 0.0 else 0.0)
+	for ch in text:
+		draw_char(f, Vector2(x, pos.y), ch, size, col)
+		x += base.get_char_size(ch.unicode_at(0), size).x * sx
+
+
+func _sys_font(italic: bool) -> Font:
+	var f := SystemFont.new()
+	f.font_names = PackedStringArray(["Arial", "Helvetica", "Liberation Sans"])
+	f.font_weight = 700
+	f.font_italic = italic
+	f.fallbacks = [_font]
+	return f
 
 
 static func _load(p: String) -> Dictionary:
@@ -231,6 +278,7 @@ func _draw_game() -> void:
 	var off := Vector2((vs.x - 1280.0 * u) * 0.5, (vs.y - 720.0 * u) * 0.5)
 	var P := func(x: float, y: float) -> Vector2: return off + Vector2(x, y) * u
 	var white := Color(1, 1, 1, 0.95)
+	var grey := Color(0.78, 0.78, 0.8, 0.9)
 	# (the game's panels are plain black over the scene, fitted 2026-11-28 on its HUD-on grid shot against ours: a
 	# multiplicative darkening, equal in r, g and b; the place panel ~0.26 fading out to the right, the laps panel
 	# fading in from its left to ~0.33, the race-time row ~0.2-0.42 then 0.64)
@@ -241,16 +289,17 @@ func _draw_game() -> void:
 	if not e.is_empty():
 		hgrad.call(60, 215, 33, 77, 0.26, 0.26)
 		hgrad.call(215, 300, 33, 77, 0.26, 0.0)
-		draw_string(_font, P.call(78, 70), str(place) if place > 0 else "-", HORIZONTAL_ALIGNMENT_LEFT, -1, int(34 * u), white)
-		draw_string(_font, P.call(104, 56), "/" + str(cfg.get("cars", cars.size() if cars.size() > 0 else "-")), HORIZONTAL_ALIGNMENT_LEFT, -1, int(17 * u), white)
-		draw_string(_font, P.call(288, 61), "PLACE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * u), white)
+		_draw_text(_wide, P.call(80, 69), str(place) if place > 0 else "-", int(29 * u), white)
+		_draw_text(_wide_it, P.call(106, 57), "/" + str(cfg.get("cars", cars.size() if cars.size() > 0 else "-")), int(17 * u), grey)
+		draw_string(_bold, P.call(289, 61), "PLACE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * u), white)
 	e = _el("laps")
 	if not e.is_empty():
-		hgrad.call(955, 1095, 33, 77, 0.0, 0.33)
-		hgrad.call(1095, 1217, 33, 77, 0.33, 0.33)
-		draw_string(_font, P.call(962, 61), "LAPS", HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * u), white)
-		draw_string(_font, P.call(1150, 70), str(lap) if lap >= 0 else "-", HORIZONTAL_ALIGNMENT_LEFT, -1, int(34 * u), white)
-		draw_string(_font, P.call(1176, 56), "/" + (str(total_laps) if total_laps > 0 else str(cfg.get("total_laps", "-"))), HORIZONTAL_ALIGNMENT_LEFT, -1, int(17 * u), white)
+		hgrad.call(955, 1095, 33, 79, 0.0, 0.33)
+		hgrad.call(1095, 1217, 33, 79, 0.33, 0.33)
+		draw_string(_bold, P.call(963, 61), "LAPS", HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * u), white)
+		var lt := str(lap) if lap >= 0 else "-"
+		_draw_text(_wide, P.call(1176, 70), lt, int(32 * u), white, 0.0)
+		_draw_text(_wide_it, P.call(1179, 58), "/" + (str(total_laps) if total_laps > 0 else str(cfg.get("total_laps", "-"))), int(20 * u), grey)
 		hgrad.call(955, 1015, 79, 101, 0.2, 0.2)
 		hgrad.call(1015, 1082, 79, 101, 0.2, 0.42)
 		hgrad.call(1082, 1208, 79, 101, 0.64, 0.64)
@@ -266,8 +315,13 @@ func _draw_game() -> void:
 			var y := 79.0 + 22.0 * i
 			if i > 0:
 				hgrad.call(955, 1208, y, y + 22, 0.4, 0.4)
-			draw_string(_font, P.call(962, y + 17), _clock_text(float(rows[i][0])), HORIZONTAL_ALIGNMENT_LEFT, -1, int(14 * u), white)
-			draw_string(_font, P.call(1208 - 7 * String(rows[i][1]).length(), y + 17), String(rows[i][1]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u), white)
+			_draw_text(_narrow, P.call(963, y + 17), _clock_text(float(rows[i][0])), int(16 * u), white)
+			_draw_text(_narrow, P.call(1196, y + 17), String(rows[i][1]), int(16 * u), white, 0.0)
+		# (the game's panel goes on below the rows, to y ~110 under the first, its right edge beside them)
+		var yb := 79.0 + 22.0 * rows.size()
+		hgrad.call(955, 1095, yb, yb + 9, 0.0, 0.33)
+		hgrad.call(1095, 1217, yb, yb + 9, 0.33, 0.33)
+		hgrad.call(1208, 1217, 79, yb, 0.33, 0.33)
 	e = _el("tach")
 	if not e.is_empty():
 		# (the game's dial, measured on its grid shot 2026-11-27: a band of 25 segments at radius ~72-82, grey getting
@@ -278,15 +332,21 @@ func _draw_game() -> void:
 		var a0 := deg_to_rad(95.0)
 		var sweep := deg_to_rad(222.0)
 		var top := 10000.0 if redline <= 10000.0 else ceilf(redline / 2000.0) * 2000.0  # (the game's dial: 0-10 for a 9,500 rpm CR-X)
-		# (the game's backing: black ~0.4 over the scene out to radius ~92, measured 2026-11-28 on its HUD-on shots)
-		draw_circle(c, 92.0 * u, Color(0, 0, 0, 0.4))
+		# (the game's backing, measured 2026-11-28 on its HUD-on shots as darkening of the scene: black 0.38 out to
+		# radius ~94, ~0.5 at radius 58-73 inside the band, a dark line at ~84; a shelf at the lower left, fading in
+		# from x ~985 to ~0.2 at the dial, its bottom edge level at y 688)
+		draw_circle(c, 94.0 * u, Color(0, 0, 0, 0.38))
+		draw_arc(c, 65.5 * u, 0.0, TAU, 64, Color(0, 0, 0, 0.2), 15.0 * u)
+		draw_arc(c, 84.0 * u, 0.0, TAU, 64, Color(0, 0, 0, 0.4), 3.0 * u)
+		var shelf := PackedVector2Array([P.call(985, 630), P.call(1121, 630), P.call(1121, 688), P.call(985, 688)])
+		draw_polygon(shelf, PackedColorArray([Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.2), Color(0, 0, 0, 0.2), Color(0, 0, 0, 0.0)]))
 		var n_seg := 25  # (the game's: five between 8 and 10)
-		var gap := deg_to_rad(1.6)
+		var gap := deg_to_rad(1.8)
 		for i in n_seg:
 			var f0 := float(i) / n_seg
 			var f1 := float(i + 1) / n_seg
 			var col := Color(0.85, 0.12, 0.12, 0.95) if f1 * top > redline + 1.0 else Color.from_hsv(0.0, 0.0, lerpf(0.45, 0.92, f0), 0.95)
-			draw_arc(c, 77.0 * u, a0 + sweep * f0 + gap * 0.5, a0 + sweep * f1 - gap * 0.5, 4, col, 9.0 * u)
+			draw_arc(c, 76.0 * u, a0 + sweep * f0 + gap * 0.5, a0 + sweep * f1 - gap * 0.5, 4, col, 5.5 * u)
 		var fa0 := a0 + sweep + deg_to_rad(4.0)
 		draw_arc(c, 79.0 * u, fa0, fa0 + deg_to_rad(58.0), 24, Color(0.85, 0.85, 0.88, 0.85), 3.0 * u)
 		var pump: Vector2 = c + Vector2(cos(fa0 + deg_to_rad(66.0)), sin(fa0 + deg_to_rad(66.0))) * 80.0 * u
@@ -296,35 +356,39 @@ func _draw_game() -> void:
 			var f := float(k) / 5.0
 			var a := a0 + sweep * f
 			var d := Vector2(cos(a), sin(a))
-			draw_string(_font, c + d * 59.0 * u - Vector2(5, -5) * u, str(int(f * top / 1000.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u), Color(0.85, 0.85, 0.88, 0.9))
-		draw_circle(c, 40.0 * u, Color(0.1, 0.1, 0.11, 0.9))
-		draw_circle(c, 37.0 * u, Color(0.04, 0.04, 0.05, 0.95))
+			draw_string(_bold, c + d * 60.0 * u - Vector2(5, -5) * u, str(int(f * top / 1000.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u), Color(0.75, 0.75, 0.78, 0.9))
+		# (the game's centre: a lighter grey ring to radius ~48 round a dark disc of ~37)
+		draw_circle(c, 48.0 * u, Color(0.16, 0.16, 0.17, 0.55))
+		draw_circle(c, 37.0 * u, Color(0.05, 0.05, 0.06, 0.92))
 		if rpm >= 0.0:
 			var a := a0 + sweep * clampf(rpm / top, 0.0, 1.0)
 			var d := Vector2(cos(a), sin(a))
 			draw_line(c + d * 41.0 * u, c + d * 66.0 * u, Color(0.95, 0.12, 0.1), 5.0 * u)
 		var g := "N" if gear == 0 else ("-" if gear < 0 else str(gear))
-		draw_string(_font, c + Vector2(-16, 16) * u, g, HORIZONTAL_ALIGNMENT_CENTER, 32 * u, int(44 * u), white)
+		var gw := _bold.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, int(42 * u)).x * 1.3
+		_draw_text(_wide, c + Vector2(-gw * 0.5, 16 * u), g, int(42 * u), white)
 		var mph := String(cfg.get("units", "kmh")) == "mph"
-		draw_string(_font, P.call(1006, 650), "MPH" if mph else "KM/H", HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u), Color(1, 1, 1, 0.8))
-		draw_string(_font, P.call(1012, 683), _speed_text(e), HORIZONTAL_ALIGNMENT_LEFT, -1, int(26 * u), white)
+		draw_string(_bold, P.call(1008, 650), "MPH" if mph else "KM/H", HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u), grey)
+		_draw_text(_wide, P.call(1019, 681), _speed_text(e), int(24 * u), white)
 	e = _el("map")
 	var from_outline := _outline.size() > 1
 	var line: Array = _outline if from_outline else _trail
 	if not e.is_empty() and line.size() > 1:
-		var o: Vector2 = P.call(140, 560)
-		var sz := Vector2(120, 100) * u
+		# (the game's map, from its CrownJewel grid shot 2026-11-28: ~93 x 68 round (198, 611), the track mirrored
+		# left-right against our world x / z (the player on the left heading up), a wide translucent light line)
+		var sz := Vector2(90, 75) * u
 		var b := (_outline_bounds if from_outline else _bounds).grow(10.0)
 		var f := minf(sz.x / maxf(b.size.x, 1.0), sz.y / maxf(b.size.y, 1.0))
-		var mid := o + sz * 0.5
-		var to := func(p: Vector2) -> Vector2: return mid + (p - b.get_center()) * f
+		var mid: Vector2 = P.call(198, 611)
+		var bc := b.get_center()
+		var to := func(p: Vector2) -> Vector2: return mid + Vector2(bc.x - p.x, p.y - bc.y) * f
 		var pts := PackedVector2Array()
 		for p in line:
 			pts.append(to.call(p))
 		if from_outline:
 			pts.append(pts[0])
-		draw_polyline(pts, Color(0.55, 0.57, 0.6, 0.9), 5.0 * u)
-		draw_polyline(pts, Color(0.75, 0.77, 0.8, 0.9), 2.0 * u)
+		draw_polyline(pts, Color(0.8, 0.8, 0.8, 0.45), 7.0 * u)
+		draw_polyline(pts, Color(0.88, 0.88, 0.88, 0.3), 3.0 * u)
 		for car in cars:
 			if car != player:
 				draw_circle(to.call(cars[car]), 3.0 * u, Color(0.9, 0.9, 0.9))
@@ -333,5 +397,9 @@ func _draw_game() -> void:
 			var dir := Vector2(0, -1)
 			if _trail.size() > 2:
 				dir = ((_trail[-1] as Vector2) - (_trail[-2] as Vector2)).normalized()
+				dir.x = -dir.x  # (the map's mirror)
 			var n := Vector2(-dir.y, dir.x)
-			draw_colored_polygon(PackedVector2Array([pp + dir * 10.0 * u, pp - dir * 6.0 * u + n * 6.0 * u, pp - dir * 6.0 * u - n * 6.0 * u]), Color(0.2, 0.9, 0.2))
+			var tri := PackedVector2Array([pp + dir * 16.0 * u, pp - dir * 9.0 * u + n * 8.0 * u, pp - dir * 9.0 * u - n * 8.0 * u])
+			draw_colored_polygon(tri, Color(0.1, 0.85, 0.15))
+			tri.append(tri[0])
+			draw_polyline(tri, Color(0, 0, 0, 0.5), 1.5 * u)

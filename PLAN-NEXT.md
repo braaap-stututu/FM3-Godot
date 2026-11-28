@@ -46,8 +46,12 @@ headliner, the lit transfer light for the whole cockpit by default, the game's o
 - **Done later (16:00-16:40, "please go fix all of those"; LIVE.md):** grass / dirt / dust by surface (the byte is
   the surfaceTypes.xml index); sparks from every new damage table (scrapes too; exact = hook the game's spark spawn);
   the HUD lap total from the game's database (fm3_lapcounts.py); the HUD look fitted to the game's (panels and tach
-  backing: with the HUD on, grid 14.3 -> 13.1, chase 15.0 -> 13.4). Still open there: the lamp panel (below), the
-  game's numeral style, the tach's lower-left shelf, the map's look, the glove texture.
+  backing: with the HUD on, grid 14.3 -> 13.1, chase 15.0 -> 13.4). Then (16:40-17:10, "continue"): the HUD's faces,
+  tach and map (HUD on: grid 12.8, chase 13.1); the arms' dump fixed (each draw had the next draw's index list) and
+  the gloves' logo read from the game: in-car 13.6 -> 12.7. Still open: the lamp panel (its icons are
+  `cockpit_reflector`; tint ps 09716012 alone and capture in the same boot), the track lightmap projected onto the
+  cabin (fetch 10, `trackLightmapSampler`: not drawn by us), the cockpit draw-to-subset table (built with the same
+  index-line off-by-one: re-check), the HUD fonts themselves (CAFF .dt, not decoded).
 - The old lens chain (`fm3_lensrefl`, off by default) on the static cube: no visible effect, left; the game's idle
   choice per person: not in the files (random in its code), left as is.
 - The first-person arms: placed on the grips (in-car 13.6); no glove texture / logo, the CR-X's pose for every car.

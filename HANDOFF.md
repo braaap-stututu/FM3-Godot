@@ -1,5 +1,14 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-11-27)
 
+**2026-11-28 ~16:40-17:10 ("please continue"):** the in-car view **13.6 -> 12.7 / 12.2 / 11.9**: the arms' dump
+paired each draw with the next draw's index list (fixed in tools/research/armsdump.ps1: in the capture log the
+`indices` line comes BEFORE its draw), so the sleeves were missing and the colours shuffled; now the game's sleeves,
+suede backs, red piping and its Forza logo (read from memory, unlit and blended) sit where the game draws them. HUD:
+Arial Bold faces widened like the game's numerals, the tach's backing / band / centre and the map (mirrored, smaller)
+measured from the game (HUD on: grid 12.8, chase 13.1). The lamp panel: its icons are the `cockpit_reflector` subset;
+open (LIVE.md). Grid 14.4 / chase 15.0 unchanged. Trap: the cockpit draw-to-subset table from 2026-11-27 likely has
+the same off-by-one.
+
 **2026-11-28 ~16:00-16:40 ("please go fix all of those"):** grass / dirt / dust by the wheel's surface, sparks from
 every damage table, the HUD lap total from the game's database, the HUD panels and tach backing fitted to the game's
 (HUD on: grid 14.3 -> 13.1, chase 15.0 -> 13.4); live_compare.ps1 now keeps the scene it is given (FM3_FOLLOW_TRACK=0:
