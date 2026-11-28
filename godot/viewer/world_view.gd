@@ -2750,7 +2750,10 @@ var _fx_proc: ParticleProcessMaterial = null
 var _fx_quad: QuadMesh = null
 var _fx_dust_proc: ParticleProcessMaterial = null
 var _fx_dust_quad: QuadMesh = null
-var _fx_dust := {}  # car * 4 + wheel -> GPUParticles3D (dust)
+var _fx_dust := {}  # (car * 4 + wheel) * 4 + kind -> GPUParticles3D (1 dust, 2 grass, 3 dirt)
+var _fx_loose := {}  # kind -> [ParticleProcessMaterial, QuadMesh, lifetime]
+var _surf_flags := []  # surface byte -> {smoke, dust, grass, dirt} (out/effects/surfaces.json, surfaceTypes.xml order)
+var _car_surf := {}  # car -> PackedByteArray per wheel ("FM3B" v3: the surface byte)
 var _skid_mm: MultiMesh = null
 var _skid_next := 0
 const SKID_MAX := 6000
@@ -2827,6 +2830,42 @@ func _fx_setup() -> bool:
 	dm.albedo_color = Color(1, 1, 1)
 	dm.uv1_offset = Vector3(0.5, 0.0, 0.0)
 	_fx_dust_quad.material = dm
+	_fx_loose[1] = [_fx_dust_proc, _fx_dust_quad, 2.8]
+	# grass and dirt off loose surfaces (2026-11-28; particles.xml tire_grass: sizes 0.15-0.3, lifetimes ~0.5-1 s, alpha
+	# 255, the atlas's bottom-left quarter; tire_dirt: 0.1-0.4 growing, ~0.5-2.8 s, alpha 200, bottom-right), thrown up and
+	# falling back
+	for kind in [2, 3]:
+		var pr := _fx_dust_proc.duplicate() as ParticleProcessMaterial
+		pr.spread = 50.0
+		pr.initial_velocity_min = 1.0 if kind == 2 else 0.6
+		pr.initial_velocity_max = 2.5 if kind == 2 else 1.8
+		pr.gravity = Vector3(0, -6.0 if kind == 2 else -2.0, 0)
+		pr.scale_min = 0.15 if kind == 2 else 0.1
+		pr.scale_max = 0.3 if kind == 2 else 0.4
+		var sc2 := Curve.new()
+		sc2.max_value = 4.0
+		sc2.add_point(Vector2(0.0, 1.0))
+		sc2.add_point(Vector2(1.0, 1.3 if kind == 2 else 3.5))
+		var sct2 := CurveTexture.new()
+		sct2.curve = sc2
+		pr.scale_curve = sct2
+		var g2 := Gradient.new()
+		g2.set_color(0, Color(1, 1, 1, 1.0 if kind == 2 else 200.0 / 255.0))
+		g2.set_color(1, Color(1, 1, 1, 0.0))
+		var g2t := GradientTexture1D.new()
+		g2t.gradient = g2
+		pr.color_ramp = g2t
+		var q2 := _fx_quad.duplicate() as QuadMesh
+		var m2 := qm.duplicate() as StandardMaterial3D
+		m2.albedo_color = Color(1, 1, 1)
+		m2.uv1_offset = Vector3(0.0 if kind == 2 else 0.5, 0.5, 0.0)
+		q2.material = m2
+		_fx_loose[kind] = [pr, q2, 1.0 if kind == 2 else 2.8]
+	var sf := base + "/surfaces.json"
+	if FileAccess.file_exists(sf):
+		var sj = JSON.parse_string(FileAccess.get_file_as_string(sf))
+		if sj is Array:
+			_surf_flags = sj
 	if FileAccess.file_exists(base + "/treadmark.png"):
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(1.0, 1.0)
@@ -2949,29 +2988,46 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 				em.global_position = contact + up * 0.15
 				em.emitting = a > 0.02
 				em.amount_ratio = maxf(a, 0.05)
-			# dust: the wheel on a loose surface ("FM3B" v3), more with speed
-			var dl: PackedFloat32Array = _car_loose.get(car, PackedFloat32Array())
-			var dust := 0.0
-			if dl.size() == 4 and dl[k] > 0.5 and speed > 3.0:
-				dust = clampf(speed / 25.0, 0.15, 1.0)
+			# off the road (2026-11-28): the wheel's surface byte ("FM3B" v3) picks the game's particles for that surface
+			# (surfaceTypes.xml SmokeType: dust on sand / shoulder, grass on grass, dirt on dirt / gravel); without the
+			# table, dust where the loose-surface value says so (the first version). More with speed.
+			var kind := 0
+			var sb_: PackedByteArray = _car_surf.get(car, PackedByteArray())
+			if not _surf_flags.is_empty() and sb_.size() == 4 and int(sb_[k]) < _surf_flags.size():
+				var fl: Dictionary = _surf_flags[int(sb_[k])]
+				kind = 1 if int(fl.get("dust", 0)) == 1 else (2 if int(fl.get("grass", 0)) == 1 else (3 if int(fl.get("dirt", 0)) == 1 else 0))
+				if int(fl.get("smoke", 1)) == 0:
+					a = 0.0  # (no tyre smoke there)
+					if _fx_emit.has(key):
+						(_fx_emit[key] as GPUParticles3D).emitting = false
+			else:
+				var dl: PackedFloat32Array = _car_loose.get(car, PackedFloat32Array())
+				if dl.size() == 4 and dl[k] > 0.5:
+					kind = 1
 			if OS.get_environment("FM3_FX_TEST") == "2":
-				dust = 1.0  # (tests: every wheel in dust)
-			var de: GPUParticles3D = _fx_dust.get(key)
-			if dust > 0.0 and de == null:
-				de = GPUParticles3D.new()
-				de.amount = 40
-				de.lifetime = 2.8
-				de.local_coords = false
-				de.process_material = _fx_dust_proc
-				de.draw_pass_1 = _fx_dust_quad
-				de.visibility_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 30, 40))
-				de.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				root.add_child(de)
-				_fx_dust[key] = de
-			if de != null:
-				de.global_position = contact + up * 0.1
-				de.emitting = dust > 0.0
-				de.amount_ratio = maxf(dust, 0.05)
+				kind = 1  # (tests: every wheel in dust)
+			var dust := clampf(speed / 25.0, 0.15, 1.0) if kind > 0 and (speed > 3.0 or OS.get_environment("FM3_FX_TEST") == "2") else 0.0
+			if OS.get_environment("FM3_FX_TEST") == "2":
+				dust = 1.0
+			for kk in [1, 2, 3]:
+				var lk: int = key * 4 + int(kk)
+				var de: GPUParticles3D = _fx_dust.get(lk)
+				var on: bool = dust > 0.0 and kk == kind
+				if on and de == null and _fx_loose.has(kk):
+					de = GPUParticles3D.new()
+					de.amount = 40
+					de.lifetime = float(_fx_loose[kk][2])
+					de.local_coords = false
+					de.process_material = _fx_loose[kk][0]
+					de.draw_pass_1 = _fx_loose[kk][1]
+					de.visibility_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 30, 40))
+					de.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					root.add_child(de)
+					_fx_dust[lk] = de
+				if de != null:
+					de.global_position = contact + up * 0.1
+					de.emitting = on
+					de.amount_ratio = maxf(dust, 0.05)
 			# skid marks: a strip of quads on the road while the wheel slides
 			if _skid_mm != null and a > 0.15 and dust == 0.0:
 				if _fx_last_mark.has(key):
@@ -4530,6 +4586,7 @@ func _live_step() -> void:
 				_car_brake[c3] = [b.decode_float(o3 + 4), Time.get_ticks_msec()]
 				_car_steer[c3] = b.decode_float(o3 + 12)
 				_car_loose[c3] = PackedFloat32Array([b.decode_float(o3 + 16), b.decode_float(o3 + 20), b.decode_float(o3 + 24), b.decode_float(o3 + 28)])
+				_car_surf[c3] = b.slice(o3 + 32, o3 + 36)
 			continue
 		if b.size() == 276 and b.slice(0, 4).get_string_from_ascii() == "FM3B" and b.decode_u32(4) == 2:
 			# v2: + each car's own steering (physics +3416): the AI cars' steering wheels and drivers' hands turn by it

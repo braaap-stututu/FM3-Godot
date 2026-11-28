@@ -1302,7 +1302,16 @@ The user's last question was whether to chase the remaining uneven steps or call
   layout: the smoke alike, the dust / grass / dirt quarters in the track's colours, e.g. one dust 179 / 134 / 89 against
   the default 168 / 157 / 129); fm3_effects.py writes them as out/effects/smoke_<track>.png and the viewer takes the one
   named like its glTF (CrownJewel has none: the default). Not seen live on such a track yet.
-  **Grass / dirt by surface (~20:10, not done):** Physics\surfaceTypes.xml gives each surface type its particles
+  **Grass / dirt by surface, done 2026-11-28 ~16:15:** driving onto Road Atlanta's grass verge (scratchpad
+  grassdump.ps1, the player's wheel blocks every 0.5 s) the surface byte reads 2 = Grass in surfaceTypes.xml file order
+  (asphalt 0): the byte IS that index, and CrownJewel's orange runoff (45) is ConcreteHighFriction (off-road, smoke
+  only). The loose-surface float (+352) reads 0 on grass, so the first dust never fired there. Now fm3_effects.py writes
+  out/effects/surfaces.json (each surface's SmokeType flags), the viewer reads the four surface bytes FM3B v3 already
+  carried and picks the game's particles: dust (sand, shoulder: the atlas's top-right), grass (grass: bottom-left,
+  particles.xml tire_grass sizes / lifetimes / alpha 255, thrown up and falling), dirt (dirt, gravel: bottom-right);
+  no tyre smoke or skid marks where the surface has no smoke. Seen against the game (scratchpad grassfx.ps1, both
+  pictures frozen on the verge): grass bits fly from the wheels of a car driving on the grass.
+  (Earlier note:) **Grass / dirt by surface (~20:10, not done):** Physics\surfaceTypes.xml gives each surface type its particles
   (`SmokeType Smoke/Dust/Grass/Dirt`: Asphalt smoke, Gravel and Dirt dirt, Grass grass + dirt, Sand and Shoulder dust)
   and skid colours, but the wheel's byte is not an index into that list: CrownJewel's gravel trap reads 45 (=
   ConcreteHighFriction in file order, SafetyPlastic sorted), asphalt 0. Probably the track's own material list (the

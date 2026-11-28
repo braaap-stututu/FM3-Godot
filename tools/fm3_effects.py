@@ -7,6 +7,7 @@ tire_smoke uses it, dust / grass / dirt in the others) and treadmark.png (Treadm
 DDS files (little-endian, untiled), decoded by fm3_tex. Tracks with their own atlas (Tracks\<track>\smoke.dds: the same
 layout, their dust / grass / dirt coloured for the track) get smoke_<track>.png (lower case), which the viewer prefers.
 """
+import json
 import os
 import struct
 import sys
@@ -37,6 +38,17 @@ def main():
         img = dds_rgba(src)
         fr.write_png(os.path.join(out, name), img.shape[1], img.shape[0], np.ascontiguousarray(img).tobytes())
         print(name, img.shape)
+    # the surfaces' particles (Physics\surfaceTypes.xml, in file order = the wheel's surface byte, +621 of its physics
+    # block: checked 2026-11-28, Road Atlanta's grass verge reads 2 = Grass, asphalt 0): surfaces.json
+    import xml.etree.ElementTree as ET
+    st = ET.parse(os.path.join(media, 'Physics', 'surfaceTypes.xml')).getroot().find('SurfaceTypes')
+    surf = []
+    for e in st:
+        sm = e.find('.//SmokeType')
+        f = {k.lower(): int(sm.get(k, '0')) for k in ('Smoke', 'Dust', 'Grass', 'Dirt')} if sm is not None else {}
+        surf.append(dict(name=e.tag, **f))
+    json.dump(surf, open(os.path.join(out, 'surfaces.json'), 'w', newline=chr(10)), indent=0)
+    print('surfaces.json', len(surf))
     tracks = os.path.join(media, 'Tracks')
     for t in sorted(os.listdir(tracks)) if os.path.isdir(tracks) else []:
         src = os.path.join(tracks, t, 'smoke.dds')
