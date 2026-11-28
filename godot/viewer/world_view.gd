@@ -1361,7 +1361,7 @@ func _hud_feed(player: int, moves: Dictionary) -> void:
 	_hud.call("feed", {"speed": _player_speed, "rpm": _engine_rpm, "redline": _engine_redline, "gear": _player_gear,
 		"throttle": maxf(_player_throttle, 0.0), "brake": maxf(_player_brake, 0.0), "cars": pos, "player": player,
 		"info": "game frames every %.1f ms" % (_frame_dt * 1000.0),
-		"place": _race_place, "lap": _race_laps if _race_clock >= 0.0 else -1, "race_time": (_race_clock if _race_started else 0.0) if _race_clock >= 0.0 else -1.0,
+		"place": _race_place, "lap": _race_laps if _race_clock >= 0.0 else -1, "total_laps": _lap_total, "race_time": (_race_clock if _race_started else 0.0) if _race_clock >= 0.0 else -1.0,
 		"lap_time": _race_clock - _race_lap_start if _race_clock >= 0.0 and _race_laps >= 1 else -1.0,
 		"last_lap": _race_last_lap, "best_lap": _race_best_lap, "track": _gltf_path.get_file().get_basename()})
 
@@ -3755,6 +3755,29 @@ var _track_count := 0
 var _track_logged := {}
 
 
+# The race's lap total for the HUD (2026-11-28): the layout's counts from the game's database (tools/fm3_lapcounts.py
+# -> out/world/lapcounts.json): the career races' count when they all agree on that layout, else the Free Play
+# quick-race count (the race's mode is not streamed). -1 = not known.
+var _lap_total := -1
+var _lap_counts = null
+
+
+func _lap_total_for(track: String, ribbon: String) -> void:
+	if _lap_counts == null:
+		var f := _gltf_path.get_base_dir().path_join("lapcounts.json")
+		_lap_counts = JSON.parse_string(FileAccess.get_file_as_string(f)) if FileAccess.file_exists(f) else {}
+	if not _lap_counts is Dictionary:
+		return
+	var e = (_lap_counts as Dictionary).get(track.to_lower(), {}).get(str(int(ribbon)) if ribbon.is_valid_int() else ribbon, null)
+	if not e is Dictionary:
+		return
+	var career: Array = e.get("career", [])
+	var t := int(career[0]) if career.size() == 1 else int(e.get("quick", -1))
+	if t != _lap_total:
+		_lap_total = t
+		print("world_view: %s ribbon %s: %d laps (quick race %s, career %s)" % [track, ribbon, t, e.get("quick"), career])
+
+
 func _live_track(track: String, ribbon: String) -> void:
 	if track == "" or _gltf_path == "" or OS.get_environment("FM3_FOLLOW_TRACK") == "0":
 		return
@@ -4524,6 +4547,7 @@ func _live_step() -> void:
 			continue
 		if b.size() == 56 and b.slice(0, 4).get_string_from_ascii() == "FM3T":
 			_live_track(b.slice(8, 40).get_string_from_ascii(), b.slice(40, 48).get_string_from_ascii())
+			_lap_total_for(b.slice(8, 40).get_string_from_ascii(), b.slice(40, 48).get_string_from_ascii())
 			continue
 		if b.size() == 72 and b.slice(0, 4).get_string_from_ascii() == "FM3N":
 			# which car (media name, Combo_Colors colour, paint type): cars the glTF lacks come from the car library

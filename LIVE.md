@@ -1503,6 +1503,14 @@ The user's last question was whether to chase the remaining uneven steps or call
   live_track compare came out 26.8, against 17.3 this afternoon: the game froze at another camera moment (its view
   closer, framed differently); the viewer files of 20:08 (52f04c1) restored for one run gave 30.8 on the same route, so
   not tonight's changes: these one-shot track compares vary with the freeze moment (Motegi 31-49 likewise).
+- **The HUD's lap total (2026-11-28 ~16:00):** not near the race participant (a 3-lap and a 2-lap race changed none of
+  the candidates there). The game takes it from its database (the executable's queries: `QuickRaceLapCount FROM
+  Tracks` for Free Play quick races, `NumLaps FROM Races` for career races); a layout is (Tracks.MediaName,
+  RibbonIndex), which the FM3T packet carries. tools/fm3_lapcounts.py -> out/world/lapcounts.json (145 layouts); the
+  viewer shows the career count when all career races on the layout agree, else the quick-race count: CrownJewel
+  ribbon 4 -> 3 (the test grid's career race; its quick race would be 4), Road Atlanta ribbon 0 -> 2 (the Free Play
+  race's "0/2"). The race's mode is not streamed, so a Free Play race on a layout whose career races all agree on
+  another count shows that count.
 - **The first-person arms (2026-11-28 ~15:35, default):** the player's in-car arms are not Driver.skinbin (that is the
   driver the game draws in the other cars, vs 3fd7a3519ea31c8e, one draw a car): the in-car view draws a 40-byte-vertex
   mesh (8,227 vertices, the Granny hands model decompressed at load) with four in-car-only skinning shaders (vs

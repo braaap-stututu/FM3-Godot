@@ -26,6 +26,7 @@ var player := -1
 var info := ""
 var place := 0  # (the stream's race position, 1-based; 0 = not known)
 var lap := -1  # (laps completed, as the game's "LAPS" counter; -1 = not known)
+var total_laps := -1  # (the race's lap total: the viewer's lookup in the game's database, else the config's "total_laps")
 var race_time := -1.0
 var lap_time := -1.0
 var last_lap := -1.0
@@ -81,6 +82,7 @@ func feed(d: Dictionary) -> void:
 	info = d.get("info", info)
 	place = d.get("place", place)
 	lap = d.get("lap", lap)
+	total_laps = d.get("total_laps", total_laps)
 	race_time = d.get("race_time", race_time)
 	lap_time = d.get("lap_time", lap_time)
 	last_lap = d.get("last_lap", last_lap)
@@ -241,7 +243,7 @@ func _draw_game() -> void:
 		draw_rect(Rect2(P.call(955, 33), Vector2(262, 44) * u), panel)
 		draw_string(_font, P.call(962, 61), "LAPS", HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * u), white)
 		draw_string(_font, P.call(1150, 70), str(lap) if lap >= 0 else "-", HORIZONTAL_ALIGNMENT_LEFT, -1, int(34 * u), white)
-		draw_string(_font, P.call(1176, 56), "/" + str(cfg.get("total_laps", "-")), HORIZONTAL_ALIGNMENT_LEFT, -1, int(17 * u), white)
+		draw_string(_font, P.call(1176, 56), "/" + (str(total_laps) if total_laps > 0 else str(cfg.get("total_laps", "-"))), HORIZONTAL_ALIGNMENT_LEFT, -1, int(17 * u), white)
 		draw_rect(Rect2(P.call(955, 79), Vector2(127, 22) * u), Color(0.05, 0.07, 0.1, 0.75))
 		draw_rect(Rect2(P.call(1082, 79), Vector2(126, 22) * u), Color(0.1, 0.13, 0.17, 0.6))
 		# (the game's rows: race time, then last, best and the current lap once there are any)
