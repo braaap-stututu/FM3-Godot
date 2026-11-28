@@ -47,9 +47,11 @@ headliner, the lit transfer light for the whole cockpit by default, the game's o
   `Ribbon_NN\<track>_track_NN.col` collision file has no names (binary, not decoded): needs that format or more
   in-game dumps on grass.
 - Sparks while scraping: no contact signal streamed yet (needs one from the physics object).
-- The lap total: on the CrownJewel grid (3 laps) the words equal to 3 near the player's race participant are at
-  -3132 and -1692 (u32) and +1680 (u16) from the address the viewer logs ("live: player race participant"); a race with
-  another lap count decides (scratchpad lapdump.ps1 dumps +-4 KB).
+- The lap total: not near the race participant (CrownJewel 3 laps / Road Atlanta Free Play 2 laps: no word there goes
+  3 -> 2; the candidates -3132 / -1692 / +1680 were coincidences): it is in the event's settings elsewhere: search the
+  heap for the race object (the HUD function sub_821F19A8 reads it).
+- The HUD's look: the game's HUD textures (out/hud_tex) are greyscale masks composited with colours and blend modes
+  from the HUD scene (947_hud.bgf, not decoded); the HUD regions are the grid / chase views' largest tiles.
 - The old lens chain (`fm3_lensrefl`, off by default) on the static cube: no visible effect, left; the game's idle
   choice per person: not in the files (random in its code), left as is.
 - The first-person arms: placed on the grips (in-car 13.6); no glove texture / logo, the CR-X's pose for every car.

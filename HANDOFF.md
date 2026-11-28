@@ -1,5 +1,20 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-11-27)
 
+**2026-11-28 afternoon (15:04-15:55; the user: "work on all of these", PLAN-NEXT section 0):** the in-car view
+**16.4 -> 13.6 / 13.0 / 12.7** (grid 14.3, chase 15.0 unchanged; stage B round trip passes; fps unchanged):
+- The roof liner and A-pillar drawn as the game draws them (one flat CockpitHeadlinerColor 0.24 x the vertices' SH
+  transfer light; the colour from Media/Cars/ShaderSettings/Normal.xml, which lists every cockpit material's
+  parameters): A-pillar 2 -> 12.8 against the game's 13.
+- The lit cockpit light (the transfer's ambient + the sun x Godot's shadow) is now the default (`FM3_COCKPIT_PRT=0`
+  the old one).
+- The game's own first-person arms: read out of the running game (tools/research/armsdump.ps1: vertex buffer, index
+  lists and bone palette of its in-car arm draws), skinned in its pose by tools/fm3_driver_fp.py, gloves put on each
+  car's grips (`FM3_DRIVER_FP=0` the old arms). Plain colours: the glove texture / logo are not in those draws.
+- Looked at and left open (PLAN-NEXT section 0): the warning-lamp panel, grass / dirt by surface (the track's
+  collision file is not decoded), sparks while scraping (no contact signal), the HUD lap total (not near the race
+  participant: a race with 2 laps changed none of the candidates), the HUD drawn from the game's textures (greyscale
+  masks composited by the undecoded HUD scene). The smoke threshold was checked again: the game smokes too, later.
+
 **2026-11-27 evening session (14:09 -> midnight; the user's notes, PLAN-NEXT section 0; ended 2026-11-28 ~00:20; next: PLAN-NEXT section 0's open list):**
 - From the user's list: brake lights binary per car (FM3B), the countdown vignette key, wheels spinning in stage B,
   glossy badges. **Crash damage, end to end:** each car's damage lattice mapped through a ReGPU fetch watch and
