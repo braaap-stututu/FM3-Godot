@@ -1288,7 +1288,10 @@ The user's last question was whether to chase the remaining uneven steps or call
   in the last second (two emitters smoking, 34 skid pieces): ours shows a faint grey wisp and a skid mark behind the
   rear-left wheel, the game's frame none. One sample: the game's threshold may be higher, its smoke slower to build,
   or locked rear wheels (handbrake) treated otherwise; not retuned on one run. (A first try froze too late: the car
-  stopped in the gravel at 2 km/h, the game's terrace crowd cheering with arms up beside it.) **Dust (~20:15):** the wheel blocks hold the surface: dumps of the
+  stopped in the gravel at 2 km/h, the game's terrace crowd cheering with arms up beside it.) **More samples (2026-11-28
+  ~15:17, frozen 1.4 and 2.0 s into the slide):** at 2.0 s the game shows a faint grey trail and skid marks behind
+  the car, ours the same kind, a little denser: the first sample was only early (the game's smoke builds up later).
+  The threshold stays. (In these stage-A runs our car shows no damage: the damage tables are mapped only in stage B.) **Dust (~20:15):** the wheel blocks hold the surface: dumps of the
   player's (scratchpad surfdump.ps1: the grid, driving on asphalt, stopped on CrownJewel's gravel trap) differ only at
   +352 (a float, 0 on asphalt, 1.0 on the gravel), +620 (a byte at +621: 0 / 0x2D, a surface id) and +416 (one wheel);
   FM3B v3 streams +352 and +621 per wheel for every car, and the viewer kicks up dust (particles.xml tire_dust: the
