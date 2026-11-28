@@ -122,6 +122,7 @@ def main():
     an = json.load(open(anchors))
     gl, gr = np.array(an['grip_l']), np.array(an['grip_r'])
     parts, mats = {}, {}
+    glove_c = []
     for d in draws:
         if d['vs'] not in ARM_VS or not os.path.exists(os.path.join(dump, 'ib_%d.hex' % d['n'])):
             continue
@@ -144,6 +145,12 @@ def main():
         drr = np.linalg.norm(Pc - gr, axis=1)
         hand = np.where(dl < 0.17, 1, np.where(drr < 0.17, 2, 0))
         th = np.array([np.bincount(hand[t], minlength=3).argmax() for t in tr]) if len(tr) else np.zeros(0, int)
+        if ARM_VS[d['vs']] == 'red':  # (the gloves' draw: their centres near each grip)
+            u = np.unique(tr)
+            for g_ in (gl, gr):
+                m = np.linalg.norm(Pc[u] - g_, axis=1) < 0.17
+                if m.any():
+                    glove_c.append(Pc[u][m].mean(0))
         for k, nm in ((0, 'driver_arms_' + ARM_VS[d['vs']]), (1, 'driver_hand_l_' + ARM_VS[d['vs']]), (2, 'driver_hand_r_' + ARM_VS[d['vs']])):
             sel = tr[th == k]
             if len(sel):
@@ -152,7 +159,13 @@ def main():
         print('draw %d %s: %d triangles, colour %s, hands %d / %d vertices, near the grips: min %.3f / %.3f m' % (
             d['n'], ARM_VS[d['vs']], len(tr), np.round(col, 3), (hand == 1).sum(), (hand == 2).sum(), dl[np.unique(tr)].min(), drr[np.unique(tr)].min()))
     write_gltf(os.path.join(out, 'driver.gltf'), parts, mats)
+    # (mid = the gloves' centres, so the viewer puts them on each car's grips: on the CR-X they come out ~8.5 cm behind
+    # its carbin grips (toward the driver) with x / y within 2 cm, the same on both hands; placed on the grips the
+    # in-car view matches the game's gloves)
     mid = (gl + gr) / 2
+    if glove_c:
+        mid = np.mean(glove_c, axis=0)
+        print('gloves centre', np.round(mid, 3), 'grips', np.round((gl + gr) / 2, 3))
     json.dump({'mid': mid.tolist(), 'hand_l': gl.tolist(), 'hand_r': gr.tolist(), 'spacing': float(np.linalg.norm(gl - gr)),
                'source': 'the game first-person arms, posed on the CR-X si grid (fm3_driver_fp.py)'},
               open(os.path.join(out, 'driver.json'), 'w', newline='\n'), indent=1)

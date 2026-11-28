@@ -40,7 +40,7 @@ The older items below are updated where done (2, 3).
 
 **2026-11-28 afternoon (the user: "work on all of these"):** done: the roof liner / A-pillar drawn as the game's flat
 headliner, the lit transfer light for the whole cockpit by default, the game's own first-person arms (in-car 16.4 ->
-13.7; LIVE.md); the smoke threshold checked again (the game smokes too, a little later: kept). Looked at, not done:
+13.6; LIVE.md); the smoke threshold checked again (the game smokes too, a little later: kept). Looked at, not done:
 - The warning-lamp panel: the game's interior texture alpha is a label-glow mask (0 on the panel and the dials):
   not the cause; lighting the gauges like the dash is far too bright (`FM3_GAUGE_LIT=1`): open.
 - Grass / dirt by surface: the surface byte is the track's own id (CrownJewel gravel 45), the track's
@@ -52,7 +52,7 @@ headliner, the lit transfer light for the whole cockpit by default, the game's o
   another lap count decides (scratchpad lapdump.ps1 dumps +-4 KB).
 - The old lens chain (`fm3_lensrefl`, off by default) on the static cube: no visible effect, left; the game's idle
   choice per person: not in the files (random in its code), left as is.
-- The first-person arms: ~90 px (a few cm) lower than the game's, no glove texture / logo, the CR-X's pose for every car.
+- The first-person arms: placed on the grips (in-car 13.6); no glove texture / logo, the CR-X's pose for every car.
 
 ## 1. The cubemap (done for the paint; finish for the other shaders)
 

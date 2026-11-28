@@ -1511,8 +1511,10 @@ The user's last question was whether to chase the remaining uneven steps or call
   the player car's space (a cockpit draw's c8-c11, not mirrored: the anchors' space), splits the hands off within 17 cm
   of the grips, flat colours from each draw's material constant x a fitted 0.07 (no baked light in these meshes;
   `FM3_FP_LIGHT_K`) -> out/cars/driver_fp. The viewer uses it for the cockpit copy (`FM3_DRIVER_FP=0`: the old arms).
-  In-car **14.2 -> 13.7 / 13.1 / 12.9**; gloves 38 / 32 against the game's 45 / 44. Left: the gloves sit ~90 px (a few
-  cm) lower than the game's, the logo / texture (the draws bind only normal maps; the colour pattern is elsewhere),
+  In-car **14.2 -> 13.7 / 13.1 / 12.9**; gloves 38 / 32 against the game's 45 / 44. Then (~15:42) the gloves' centres
+  came out 8.5 cm behind the CR-X's carbin grips (x / y within 2 cm, both hands alike): driver.json's mid is now the
+  gloves' centre, so the viewer puts them on each car's grips: they sit where the game's do, in-car **13.6 / 12.9 /
+  12.7**. Left: the logo / texture (the draws bind only normal maps; the colour pattern is elsewhere),
   draw 0fe49247's index list (peek stops partway), and the pose is the CR-X's grid pose (other cars: shifted to their
   grips; no steering animation beyond the hands turning with the wheel).
 - **The roof liner and A-pillar as the game draws them (2026-11-28 ~15:05, default):** whatever the index puzzle
