@@ -1,5 +1,18 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-11-27)
 
+**2026-11-29 evening: back on the first PC (G:), restored from `Godot\FM3-Godot-continue`.** frame-ir, FM3-ReGPU
+(9fb2cb5; ReGPU re-pinned 921046b with the uncommitted fir tap + frame-feed-pause patch), notes, memory and work files
+restored; fm3.exe and fm3unzip rebuilt. Regenerated on G: (logs in `work\backup-2026-11-29\regen-*.log`, script
+`regen_data.ps1` there): FM3-files\game (194,424 files, 193,042 zip members CRC-checked, 0 bad), the car library (510
+cars + basetex, lamps, anchors, driver_fp, driver), CrownJewel Ribbon_04, lapcounts, effects, spectators + crowd
+animation, HUD textures, the CR-X's engine audio. `work\assets\cars` / `wheelzips` are junctions into
+FM3-files\game\Media\Cars / Wheels. Checks: rebuild_ladera -Compare 17.2 / 15.6 / 15.2; live_compare CrownJewel grid
+14.4 / 15.1 / 13.4, chase 15.5 / 15.9 / 14.2 (second PC: 14.4, 15.0); **in-car 28.5 / 27.8 / 28.2 (second PC 12.7): open** - the game's own HUD is on in its picture here (this PC's out\user save?) and Godot's in-car view is darker / hazier, the camera slightly lower (out\live\compare\cam3-cmp.png). **The user now wants nothing I start to show up
+or take focus** (they game meanwhile): `tools\bg_run.ps1` runs any command line on an invisible desktop at idle /
+below-normal priority (`tools\quiet_start.ps1`; `tools\focus_watch.ps1` logs foreground changes: zero in a whole
+live_compare run). A stray file `G:\claude` (a 2026-11-21 GPU log from a mis-quoted redirect) made Godot's console
+launcher fail with error 193 (it starts `G:\claude code projects\...` unquoted); moved to work\backup-2026-11-29.
+
 **2026-11-28 ~16:40-17:10 ("please continue"):** the in-car view **13.6 -> 12.7 / 12.2 / 11.9**: the arms' dump
 paired each draw with the next draw's index list (fixed in tools/research/armsdump.ps1: in the capture log the
 `indices` line comes BEFORE its draw), so the sleeves were missing and the colours shuffled; now the game's sleeves,
