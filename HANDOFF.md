@@ -6,11 +6,10 @@ restored; fm3.exe and fm3unzip rebuilt. Regenerated on G: (logs in `work\backup-
 `regen_data.ps1` there): FM3-files\game (194,424 files, 193,042 zip members CRC-checked, 0 bad), the car library (510
 cars + basetex, lamps, anchors, driver_fp, driver), CrownJewel Ribbon_04, lapcounts, effects, spectators + crowd
 animation, HUD textures, the CR-X's engine audio. `work\assets\cars` / `wheelzips` are junctions into
-FM3-files\game\Media\Cars / Wheels. Checks: rebuild_ladera -Compare 17.2 / 15.6 / 15.2; live_compare CrownJewel grid
-14.4 / 15.1 / 13.4, chase 15.5 / 15.9 / 14.2 (second PC: 14.4, 15.0); **in-car 28.5 / 27.8 / 28.2 (second PC 12.7): open** - the game's own HUD is on in its picture here (this PC's out\user save?) and Godot's in-car view is darker / hazier, the camera slightly lower (out\live\compare\cam3-cmp.png). **The user now wants nothing I start to show up
+FM3-files\game\Media\Cars / Wheels. Checks: rebuild_ladera -Compare 17.2 / 15.6 / 15.2; live_compare CrownJewel grid 14.2 / 14.9 / 13.2, chase 15.4 / 15.8 / 14.0, in-car 12.5 / 12.0 / 11.8 (second PC: 14.4, 15.0, 12.7). The in-car view first measured 28.5: the car library had been built without `work\assets\shadersettings\Normal.xml` (a game-data copy not in the handoff), so every car's glass and lamps fell back to defaults and the windscreen darkened the outside to ~0.65; `fm3_track_export.car_settings` now also finds the game's own `Media\Cars\ShaderSettings\Normal.xml` beside the car files (the junction's target) and warns when it finds neither. **The user now wants nothing I start to show up
 or take focus** (they game meanwhile): `tools\bg_run.ps1` runs any command line on an invisible desktop at idle /
 below-normal priority (`tools\quiet_start.ps1`; `tools\focus_watch.ps1` logs foreground changes: zero in a whole
-live_compare run). A stray file `G:\claude` (a 2026-11-21 GPU log from a mis-quoted redirect) made Godot's console
+live_compare run). Tests that boot FM3 must open no console of their own: a new console goes to Windows Terminal, which opens on the user's desktop even from fm3bg (FM3's `play.cmd` now uses `start /b` with FM3_MINIMIZED, `fm3ctl.ps1` -NoNewWindow, uncommitted in the FM3 repo; the live / research scripts start Godot's GUI exe, not the console launcher). A stray file `G:\claude` (a 2026-11-21 GPU log from a mis-quoted redirect) made Godot's console
 launcher fail with error 193 (it starts `G:\claude code projects\...` unquoted); moved to work\backup-2026-11-29.
 
 **2026-11-28 ~16:40-17:10 ("please continue"):** the in-car view **13.6 -> 12.7 / 12.2 / 11.9**: the arms' dump

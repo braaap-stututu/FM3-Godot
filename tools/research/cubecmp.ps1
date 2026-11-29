@@ -27,7 +27,7 @@ Remove-Item "$Out\*" -ErrorAction SilentlyContinue
 $env:FM3_DUMP_LIVE_CUBE = '1'
 $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf', "`"$Gltf`"", '--lit',
     '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"")
-$p = Start-Process $godot -ArgumentList $vargs -RedirectStandardOutput "$Out\godot.log" -RedirectStandardError "$Out\godot.err.log" -PassThru
+$p = Start-Process ($godot -replace "_console", "") -ArgumentList $vargs -RedirectStandardOutput "$Out\godot.log" -RedirectStandardError "$Out\godot.err.log" -PassThru
 Remove-Item Env:FM3_DUMP_LIVE_CUBE
 Start-Sleep 25
 Fm3 "shot $Out\game.png" | Out-Null

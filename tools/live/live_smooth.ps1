@@ -35,7 +35,7 @@ if (-not $NoGodot) {
     $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf',
         "`"$(if ($Gltf) { $Gltf } else { "$g\frame-ir\out\world\ladera.gltf" })`"", '--lit', '--live', '7342', '--size', '1280x720', '--live-log', "`"$out\$Tag.csv`"") +
         @($ViewerArgs -split ' ' | Where-Object { $_ })
-    $p = Start-Process "$g\Godot_v4.7.2-stable_win64_console.exe" -ArgumentList $vargs -RedirectStandardOutput $glog -PassThru -WindowStyle Normal
+    $p = Start-Process "$g\Godot_v4.7.2-stable_win64.exe" -ArgumentList $vargs -RedirectStandardOutput $glog -PassThru -WindowStyle Normal
     for ($i = 0; $i -lt 90 -and -not (Select-String -Path $glog -Pattern 'meshes attached' -Quiet -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
 }
 # -Cameras N: press RB N times on the grid first (2 = the in-car view)

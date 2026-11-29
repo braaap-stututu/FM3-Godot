@@ -32,7 +32,7 @@ foreach ($m in ($Modes -split ',')) {
     $env:FM3_PAINT_DEBUG = $m
     $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf', "`"$Gltf`"", '--lit',
         '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"")
-    $p = Start-Process $godot -ArgumentList $vargs -RedirectStandardOutput "$Out\godot$m.log" -RedirectStandardError "$Out\godot$m.err.log" -PassThru
+    $p = Start-Process ($godot -replace "_console", "") -ArgumentList $vargs -RedirectStandardOutput "$Out\godot$m.log" -RedirectStandardError "$Out\godot$m.err.log" -PassThru
     Remove-Item Env:FM3_PAINT_DEBUG
     Start-Sleep 25
     New-Item -ItemType File "$liveOut.shot" | Out-Null

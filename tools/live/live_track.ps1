@@ -45,7 +45,7 @@ $liveOut = "$out\$Name-godot-raw.png"
 Remove-Item $liveOut, "$liveOut.shot", "$out\$Name-godot.png", "$out\$Name-cmp.png" -ErrorAction SilentlyContinue  # (no stale picture: a viewer that failed to start once left the last run's to be compared)
 $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf', "`"$Gltf`"", '--lit',
     '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"") + @($ViewerArgs -split ' ' | Where-Object { $_ })
-$p = Start-Process $godot -ArgumentList $vargs -RedirectStandardOutput "$out\$Name-godot.log" `
+$p = Start-Process ($godot -replace "_console", "") -ArgumentList $vargs -RedirectStandardOutput "$out\$Name-godot.log" `
     -RedirectStandardError "$out\$Name-godot.err.log" -PassThru -WindowStyle Normal
 Start-Sleep 25
 $gameShot = "$out\$Name-game.png"

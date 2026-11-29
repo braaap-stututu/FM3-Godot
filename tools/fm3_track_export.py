@@ -775,11 +775,21 @@ _GLOBAL_SETTINGS = {}
 
 
 def car_settings(zdir):
-    """The game's material parameters for one car: Media\\Cars\\ShaderSettings\\Normal.xml (copied to
-    <car files>/../shadersettings/, game data) with the car's own shadersettings.xml over it."""
+    """The game's material parameters for one car: Media\\Cars\\ShaderSettings\\Normal.xml (a copy in
+    <car files>/../shadersettings/, or the game's own beside the cars when <car files> is FM3-files' Media\\Cars) with
+    the car's own shadersettings.xml over it. Without Normal.xml every car's glass and lamps fall back to defaults
+    (the in-car windscreen at ~60% brightness, 2026-11-29 after a restore that lacked the copy): a loud warning."""
     if not _GLOBAL_SETTINGS and CAR_FILE_DIRS:
-        _GLOBAL_SETTINGS.update(shader_settings(os.path.join(os.path.dirname(os.path.abspath(CAR_FILE_DIRS[0])),
-                                                             'shadersettings', 'Normal.xml')) or {'': {}})
+        cars = os.path.abspath(CAR_FILE_DIRS[0])
+        for p in (os.path.join(os.path.dirname(cars), 'shadersettings', 'Normal.xml'),
+                  os.path.join(cars, 'ShaderSettings', 'Normal.xml')):
+            if os.path.exists(p):
+                _GLOBAL_SETTINGS.update(shader_settings(p) or {})
+                break
+        else:
+            print('WARNING: no ShaderSettings Normal.xml beside %s: car glass and lamps fall back to defaults' % cars,
+                  file=sys.stderr)
+        _GLOBAL_SETTINGS.setdefault('', {})
     merged = {k: dict(v) for k, v in _GLOBAL_SETTINGS.items()}
     for k, v in shader_settings(os.path.join(zdir, 'shadersettings.xml') if zdir else None).items():
         merged.setdefault(k, {}).update(v)

@@ -18,9 +18,18 @@ function Describe($h) {
 $last = [IntPtr]::Zero
 $end = (Get-Date).AddSeconds($Seconds)
 "[$(Get-Date -f HH:mm:ss.fff)] watching $Seconds s" | Set-Content $Out
+# also every new console window host: a program that opens a console of its own gets a Windows Terminal window on the
+# user's desktop (default terminal delegation), even when started from another desktop
+$hosts = 'WindowsTerminal', 'OpenConsole'
+$seen = @{}; Get-Process $hosts -ErrorAction SilentlyContinue | ForEach-Object { $seen[$_.Id] = $true }
+$tick = 0
 while ((Get-Date) -lt $end) {
     $h = [FW.U]::GetForegroundWindow()
     if ($h -ne $last) { "[$(Get-Date -f HH:mm:ss.fff)] $(Describe $h)" | Add-Content $Out; $last = $h }
+    if ((++$tick % 10) -eq 0) {
+        Get-Process $hosts -ErrorAction SilentlyContinue | Where-Object { -not $seen[$_.Id] } | ForEach-Object {
+            $seen[$_.Id] = $true; "[$(Get-Date -f HH:mm:ss.fff)] NEW CONSOLE HOST $($_.ProcessName) ($($_.Id))" | Add-Content $Out }
+    }
     Start-Sleep -Milliseconds 25
 }
 "[$(Get-Date -f HH:mm:ss.fff)] done" | Add-Content $Out
