@@ -41,8 +41,15 @@ from the mip chain (exact to 0.2%). **The RSX's arms follow the steering** (the 
 blend shapes: armsteer_live.ps1, fm3_driver_fp.py --steer, live_steer.ps1). Every track scene is built now (disc 2:
 Amalfi, FujimiKaido, Nurburgring, NurburgringF1; build_track -MediaRoot). Found: the game's cockpit is sunlit or in
 the start bridge's shade depending on the grid slot; ours matches the shade only (LIVE.md "The cockpit in the sun").
-The livery system is legacy for the user (memory: a free sticker / paint / wrap system later). All in LIVE.md
-"2026-11-30 evening".
+The livery system is legacy for the user (memory: a free sticker / paint / wrap system later). Later that evening:
+the hidden car parts no longer placed each frame (**chase 104, in-car 93 fps**); the disc 2 tracks checked live
+(Nordschleife 18.1, Nurburgring GP 20.7, AmalfiGP 19.4, Fujimi 24.3); exporter fixes found there: the 32 x 1 palettes
+are R G B A (the GP's yellow tent was cyan), tree cards whose byte 12 is no UV (AmalfiGP's palms), treecard_* UVs at
+byte 12 (Fujimi's square forest blocks, a Nordschleife tree), the Nordschleife's plain-colour shell left out; every
+scene rebuilt (CrownJewel live unchanged 13.4 / 13.8 / 10.8, Ladera offline 16.9 / 15.2 / 14.9, Sebring 17.8). The
+live scripts now stop a viewer that restarted itself on the race's track scene (it kept the UDP port). Open from it:
+the Nordschleife's shoulder shader (decoded, not implemented), the per-instance palette row (Sebring's tents), the
+sunlit cockpit (a plan in PLAN-NEXT). All in LIVE.md "2026-11-30 evening".
 
 **Where we stopped (2026-11-30, evening):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)".
 frame-ir's local `main` = GitHub's `live-mirror` + today's local commits (67aa9c5 ... the last), **not pushed** (push
