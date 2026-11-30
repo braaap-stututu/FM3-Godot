@@ -1340,6 +1340,12 @@ def main():
             shader_ = (mesh_mat.get(me['index_offset']) or ('',))[0] or (file_tex.get(name) or ('', ''))[1]
             if (me['name'] or '').upper().startswith('OCCLUD') or name.upper().startswith('OCCLUD'):
                 continue  # occlusion geometry (RoadAmerica's OCCLUD_RdAm_*, Sebring, Mugello): never drawn, a grey wall
+            if shader_.startswith('clr_0') and float(np.max(np.ptp(P0[:, [0, 2]], axis=0))) > 2000.0:
+                # (2026-11-30) a plain-colour shell over the whole track (the Nordschleife's 'dark': 482 vertices, 7.7 x 6.7
+                # km, 256-603 m high): it lies over the verges beside the road (an ID render from the live grid camera:
+                # the brown verge left of the start was this mesh, not the grass), so the game does not draw it there:
+                # left out (smaller clr_0 meshes stay)
+                continue
             if shader_.startswith('flare_') or (me['name'] or '').startswith('LGHT_'):
                 continue  # sun flare (a camera-facing effect) and light volumes/cookies (no material): not drawn as is
             if shader_.startswith('tree_') and me['stride'] == 24:

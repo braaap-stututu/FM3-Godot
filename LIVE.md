@@ -1953,8 +1953,9 @@ The user's last question was whether to chase the remaining uneven steps or call
 - **The Nordschleife (Nurburgring) preview:** the overview camera shows a brown void: the game's terrain covers only the
   corridor along the loop (a top-down render shows the whole loop there), and the brown is the environment's
   background. Its one plain-colour shell (material `dark`, shader clr_0, 482 vertices over 7.7 x 6.7 km under the empty
-  middle) came out as white patches in our default grey: now dark (fm3_track_export COLOURS 'dark'; the colour is a
-  guess from its name).
+  middle) came out as white patches in our default grey. **Left out** (clr_0 meshes over 2 km across): an ID render
+  from the live grid camera showed it lying over the verge beside the start (the brown verge in the live compare),
+  so the game cannot be drawing it there.
 - **Disc 2 tracks live (live_track -FreezeAfter 20, chase, the Free Play RSX; HUD differences included):**
   Nordschleife (index 13) **18.8**, Nurburgring GP (12) **20.7**, Fujimi Kaido (4) **29.7**, Amalfi Coast and Rally
   di Positano (0, 14) are both AmalfiGP (ribbon 01: the viewer restarts itself on amalfigp.gltf) **23.5**. Seen: the
@@ -1964,8 +1965,10 @@ The user's last question was whether to chase the remaining uneven steps or call
   old colours until rebuilt), AmalfiGP's palm fronds missing (trunks only: **fixed**, their byte 12 is a vertex colour, not a UV; the exporter now
   takes bytes 16 / 20 for tree cards whose byte 12 is no 0..1 UV: the palms are back, AmalfiGP 23.5 -> 19.4 in a
   later boot),
-  Fujimi's far hillside tree cards drawn as square blocks (not the same cause: still there after that fix, 29.7 ->
-  25.1 in another boot), AmalfiGP's sea dark where the game's is turquoise, and a Nordschleife tree in horizontal streaks, the
+  Fujimi's far hillside tree cards drawn as square blocks (**fixed**: treecard_diff_opac_2_2sd, stride 20, has its
+  texture UV at byte 12 and the lightmap's at 16; we sampled both at 16, so each card's cut-out spread over the whole
+  wall; an ID render from the live camera named VEG_CrdWall_light_001; a render from there after the fix shows the
+  rock face and tree line as in the game. 15 of the tracks use treecard_: all rebuilt), AmalfiGP's sea dark where the game's is turquoise, and a Nordschleife tree in horizontal streaks, the
   Nordschleife's verge grass brown where the game's is green, its cones missing (race props). Trap fixed: the viewer
   that restarts itself on the race's track scene (_live_track) outlived the test and kept UDP 7342, so the next runs
   got no stream; the live scripts now stop it.
