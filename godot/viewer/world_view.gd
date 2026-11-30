@@ -5848,6 +5848,21 @@ func _process(_delta: float) -> bool:
 			for k in _pf_sum:
 				parts.append("%s %.2f" % [k, float(_pf_sum[k]) / 1000.0 / maxi(_pf_frames, 1)])
 			print("world_view: fps log: ms a frame: " + ", ".join(parts))
+			# (2026-11-30, RENDERER-OPTIMIZATION.md 9: CPU and GPU time of the main view and the cube faces, and the frame's
+			# setup on the CPU: which side bounds us)
+			var rs_ := RenderingServer
+			var cpu_c := 0.0
+			var gpu_c := 0.0
+			for cc in _live_cube_cams:
+				var cvp2 := (cc as Node).get_viewport() if cc is Node else null
+				if cvp2 != null and cvp2 != vpm:
+					rs_.viewport_set_measure_render_time(cvp2.get_viewport_rid(), true)
+					cpu_c += rs_.viewport_get_measured_render_time_cpu(cvp2.get_viewport_rid())
+					gpu_c += rs_.viewport_get_measured_render_time_gpu(cvp2.get_viewport_rid())
+			rs_.viewport_set_measure_render_time(vpm.get_viewport_rid(), true)
+			print("world_view: fps log: render ms: main cpu %.2f gpu %.2f, cube faces cpu %.2f gpu %.2f, frame setup cpu %.2f" % [
+				rs_.viewport_get_measured_render_time_cpu(vpm.get_viewport_rid()), rs_.viewport_get_measured_render_time_gpu(vpm.get_viewport_rid()),
+				cpu_c, gpu_c, rs_.get_frame_setup_time_cpu()])
 			_pf_sum.clear()
 			_pf_frames = 0
 		_pf_frames += 1

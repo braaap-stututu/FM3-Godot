@@ -1921,6 +1921,9 @@ The user's last question was whether to chase the remaining uneven steps or call
   - **The car parts' in-car state set only when it changes** (player, view, steering mode, part count; it ran over
     ~800 parts every frame with string tests, an environment read and a shadow-setting call each): **chase 86 -> 101
     fps, in-car 80 -> 91** (round 4 against round 3's base), pictures unchanged (grid 13.2, chase 13.7, in-car 10.8).
+  - Hidden car parts (the cockpits outside the in-car view, ~half) no longer placed every frame: chase 101 -> 104,
+    in-car 91 -> 93 (round 5; near noise), pictures 13.4 / 13.8 / 10.8. The fps log now also prints each view's
+    CPU / GPU render time (`render ms`: main, cube faces, frame setup).
   - One shadow-only proxy per car (`FM3_CAR_SHADOW_PROXY=1`: the opaque body parts merged, ~65-80 k triangles, the
     parts cast none): shadow draws 669 -> 372, but 101 -> 102 fps and in-car 91 / 91, pictures the same: left opt-in.
   - Left (RENDERER-OPTIMIZATION.md): texture arrays (4), the render thread (6), the rest of the script cost (7).
