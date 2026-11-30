@@ -1538,6 +1538,18 @@ The user's last question was whether to chase the remaining uneven steps or call
   both: our cockpit's sun term (fm3_cockpit_prt mode 1: n.l x Godot's shadow) does not reach the dash where the game's
   does. Look at what casts that shadow in-car (the body is shadow-only there, the cockpit's own parts cast: try
   FM3_INCAR_BODY_SHADOW=0 and a cockpit-roof-only caster set on a sunny freeze).
+- **The cars' track lightmap (2026-11-30, research, open):** our cars and cockpits are not shaded under bridges / trees
+  / the pit roof (the track casts no sun shadow here: its own shading is in its lightmap). The game shades them through
+  fetch 10 (trackLightmapSampler, 8888 256 x 256, projected from above by vc11-13, remapped by TrackSettings
+  TrackLightMapParams DarkPoint / LightPoint = c207). Not a file in the track folders. tools/research/tlmdump.ps1 reads
+  it from a hidden boot (capture + peek): only noise came back (untiled or tiled, any endian), as with the exposure's
+  luminance texture before: a GPU-rendered texture stays on the GPU in ReGPU. Next: ReGPU's resolve dump of that
+  target (as tools/research/cubecmp.ps1 does for the cube), or a viewer-side substitute (a light that only the cars
+  receive with the track casting into it, Godot 4.4+'s per-light shadow caster mask; costly: the track's triangles in
+  the shadow cascades). A top-down render of our own lightmaps would see the tops of bridges, not the road below.
+- **The sun through the windscreen (2026-11-30, item 6 of PLAN-NEXT):** the game's own dash went from shaded (17.3) to
+  sunlit (26.1) between two boots at the same grid spot and camera: possibly the game's transient state right after the
+  freeze (its cockpit shadow not yet drawn), so not a target until seen in motion.
 - **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
   desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
   the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not
