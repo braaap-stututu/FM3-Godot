@@ -1485,6 +1485,20 @@ The user's last question was whether to chase the remaining uneven steps or call
   from today's changes. Seen: our sky white and the road bright where the game's are hazy grey (exposure at that
   moment), and the sky panels' painted tree line showing through gaps in our 3D trees (the panels are fine: all of
   RoadAtlanta's / CrownJewel's sky textures carry low alpha, sky_gain 1.3 there).
+- **The mirror camera on a second car (2026-11-30, tools/research/mirrorcam.ps1 + mirrorcam.py: a Free Play boot with
+  REGPU_TRACE_VC, in-car, one capture):** the Acura RSX's rear camera sits at eye + (0.358 right, 0.044 up, 0.538 back),
+  the CR-X's at (-0.353, 0.184, 0.556): on the car's centre line (the drivers sit on opposite sides), ~0.55 m behind
+  the eye, the height differing; the same 61.3 x 15 deg frustum, the same u slices. The viewer now places it beside the
+  eye as the middle mirror's glass, 0.12 m above the glass (the CR-X's: reproduces (-0.362, 0.183, 0.554)), 0.554 back.
+  The RSX's height under this rule is not verified (its mirrors did not activate in our view: below).
+- **Open: the RSX in-car on RoadAtlanta (2026-11-30, live_track -Cameras 2 -FreezeAfter 16):** our cockpit is far too
+  dark (dash region 11 against the game's 69, the outside through the windscreen as bright as the game's), the steering
+  wheel black where the game's is silver, the white-faced gauges dark (GAUGE_GAIN was fitted on the CR-X's black dials),
+  the in-car view framed lower than the game's (more windscreen), and the game-style mirrors never activated (no log
+  line). The dash value did not move with FM3_COCKPIT_SUN_K=3, FM3_COCKPIT_PRT=0 or with the body hidden in-car
+  (FM3_INCAR_BODY_SHADOW=0, test switch), so it is not the cockpit light: look at which materials / meshes draw there
+  (an --id render of the in-car view) and at the cockpit's placement for this car. The body's windows no longer cast
+  in-car (they are glass; no change measured on either car). The CR-X on CrownJewel is unaffected (10.9).
 - **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
   desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
   the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not

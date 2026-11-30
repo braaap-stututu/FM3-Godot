@@ -120,6 +120,8 @@ const MIRROR_U := {"mirrorLeft": Vector2(0.0, 0.3), "mirrorMiddle": Vector2(0.0,
 var _mirror_game_vp: SubViewport = null
 var _mirror_game_cam: Camera3D = null
 var _mirror_game_logged := false
+var _mirror_cam_off := Vector3.INF  # (from the player's middle mirror; INF: MIRROR_GAME_OFFSET, the CR-X's)
+const MIRROR_CAM_ABOVE := 0.12  # (the rear camera over the middle mirror's glass: the CR-X's 0.184 - 0.06)
 var _mirrors_on := true
 var _car_lead := 0.0
 var _mirror_turn := 0
@@ -3495,16 +3497,21 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 		var tk := float(OS.get_environment("FM3_MIRROR_TINT")) if OS.get_environment("FM3_MIRROR_TINT") != "" else MIRROR_GAME_TINT
 		mat.set_shader_parameter("tint", Vector3(tk, tk, tk))
 		mat.set_shader_parameter("active", true)
-		if not _mirror_game_logged and nm.contains("mirrorMiddle"):
-			# (where the middle mirror's glass sits against the game's rear camera: does the game put it there?)
-			var gc := (mr["mesh"] as Node3D).global_transform * (mr["centre"] as Vector3)
-			print("world_view: mirrors (game): rear camera at eye + %s, the middle mirror's glass at eye-local %s" % [MIRROR_GAME_OFFSET, eye.affine_inverse() * gc])
-			_mirror_game_logged = true
+		if nm.contains("mirrorMiddle"):
+			# the rear camera's place from the middle mirror's glass (2026-11-30, two cars decoded: the CR-X at eye +
+			# (-0.353, 0.184, 0.556), its glass at (-0.36, 0.06, -0.44); the RSX at (0.358, 0.044, 0.538), its driver
+			# on the other side): beside the eye as the glass (the car's centre line), MIRROR_CAM_ABOVE over it,
+			# MIRROR_GAME_OFFSET.z behind the eye
+			var gc_l: Vector3 = eye.affine_inverse() * ((mr["mesh"] as Node3D).global_transform * (mr["centre"] as Vector3))
+			_mirror_cam_off = Vector3(gc_l.x, gc_l.y + MIRROR_CAM_ABOVE, MIRROR_GAME_OFFSET.z)
+			if not _mirror_game_logged:
+				print("world_view: mirrors (game): the middle mirror's glass at eye-local %s: rear camera at eye + %s" % [gc_l, _mirror_cam_off])
+				_mirror_game_logged = true
 	if _mirror_game_vp == null:
 		return
 	_mirror_game_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if any else SubViewport.UPDATE_DISABLED
 	if any:
-		var off := MIRROR_GAME_OFFSET
+		var off := _mirror_cam_off if _mirror_cam_off != Vector3.INF else MIRROR_GAME_OFFSET
 		if OS.get_environment("FM3_MIRROR_OFFSET") != "":
 			var o_ := OS.get_environment("FM3_MIRROR_OFFSET").split_floats(",")
 			off = Vector3(o_[0], o_[1], o_[2])
@@ -5294,7 +5301,12 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 			# (the body stays as a shadow caster only: its roof and doors still shade the cabin, as in the game)
 			var own: int = part[6]
 			# Meshes that cast no shadow (glass, the exterior model's own low-detail interior and dash) are hidden outright:
-			# as SHADOWS_ONLY they would stay drawn, the outside view's dash over the cockpit's.
+			# as SHADOWS_ONLY they would stay drawn, the outside view's dash over the cockpit's. The body's windows too
+			# (material 'window', not in CAR_MERGE_SKIP: they cast): in-car the windscreen shaded the whole dash where the
+			# sun shines in, the RSX's on RoadAtlanta ~1/6 of the game's (2026-11-30).
+			var nm_l := String(gi.name).to_lower()
+			if nm_l.contains("_window") or nm_l.contains("glass") or OS.get_environment("FM3_INCAR_BODY_SHADOW") == "0":
+				own = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if own != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if mine else own
 			elif int(part[3]) < 0:
