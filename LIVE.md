@@ -1491,14 +1491,17 @@ The user's last question was whether to chase the remaining uneven steps or call
   the eye, the height differing; the same 61.3 x 15 deg frustum, the same u slices. The viewer now places it beside the
   eye as the middle mirror's glass, 0.12 m above the glass (the CR-X's: reproduces (-0.362, 0.183, 0.554)), 0.554 back.
   The RSX's height under this rule is not verified (its mirrors did not activate in our view: below).
-- **Open: the RSX in-car on RoadAtlanta (2026-11-30, live_track -Cameras 2 -FreezeAfter 16):** our cockpit is far too
-  dark (dash region 11 against the game's 69, the outside through the windscreen as bright as the game's), the steering
-  wheel black where the game's is silver, the white-faced gauges dark (GAUGE_GAIN was fitted on the CR-X's black dials),
-  the in-car view framed lower than the game's (more windscreen), and the game-style mirrors never activated (no log
-  line). The dash value did not move with FM3_COCKPIT_SUN_K=3, FM3_COCKPIT_PRT=0 or with the body hidden in-car
-  (FM3_INCAR_BODY_SHADOW=0, test switch), so it is not the cockpit light: look at which materials / meshes draw there
-  (an --id render of the in-car view) and at the cockpit's placement for this car. The body's windows no longer cast
-  in-car (they are glass; no change measured on either car). The CR-X on CrownJewel is unaffected (10.9).
+- **Fixed: the in-car view on a frozen Free Play race (2026-11-30, the RSX on RoadAtlanta, live_track -Cameras 2
+  -FreezeAfter 20):** our cockpit stayed hidden and the exterior model's dark cabin showed instead (dash region 11
+  against the game's 69, no mirrors): the in-car switch reads the drawn view's camera class (FM3V +84), which is 0
+  there, while the followed director's FM3C packets say CCamDriver (8200206C). The switch now falls back to the
+  director's class: RSX in-car **56.1 -> 17.3** (dash 42 against 32 in that boot), cockpit, gauges and mirrors as the
+  game's; CrownJewel unchanged (11.0). Found with FM3_INCAR_DEBUG=1 (new: the vtable, player and distance each second,
+  and a list of the player's cockpit parts on entering). Tried on the way and kept: the body's windows cast no shadow
+  in-car (glass); FM3_INCAR_BODY_SHADOW=0 is a test switch (the body hidden in-car). Left: our first-person gloves
+  sit on the RSX's lower wheel where the game shows no hands (the arms are the CR-X's pose for every car).
+  The mirror camera's height: the RSX decoded 0.044 against the CR-X's 0.184 above the eye, not following the glass:
+  now their mean 0.114 (MIRROR_CAM_UP), sideways from the middle mirror's glass, 0.554 back.
 - **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
   desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
   the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not

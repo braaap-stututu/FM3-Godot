@@ -27,6 +27,7 @@ var _live_port := 0
 var _udp: PacketPeerUDP
 var _live_director := 0
 var _live_dirs: Array[int] = []
+var _dir_vtable := 0  # (the followed director's camera class, from its FM3C packets)
 var _live_tab := false
 var _live_packets := 0
 var _live_last_ms := 0
@@ -121,7 +122,9 @@ var _mirror_game_vp: SubViewport = null
 var _mirror_game_cam: Camera3D = null
 var _mirror_game_logged := false
 var _mirror_cam_off := Vector3.INF  # (from the player's middle mirror; INF: MIRROR_GAME_OFFSET, the CR-X's)
-const MIRROR_CAM_ABOVE := 0.12  # (the rear camera over the middle mirror's glass: the CR-X's 0.184 - 0.06)
+# (the rear camera's height over the eye: the CR-X 0.184, the RSX 0.044, not following the glass (0.063 / 0.083): their
+# mean; 7 cm off on either, little at a mirror's distances)
+const MIRROR_CAM_UP := 0.114
 var _mirrors_on := true
 var _car_lead := 0.0
 var _mirror_turn := 0
@@ -3526,11 +3529,11 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 		mat.set_shader_parameter("active", true)
 		if nm.contains("mirrorMiddle"):
 			# the rear camera's place from the middle mirror's glass (2026-11-30, two cars decoded: the CR-X at eye +
-			# (-0.353, 0.184, 0.556), its glass at (-0.36, 0.06, -0.44); the RSX at (0.358, 0.044, 0.538), its driver
-			# on the other side): beside the eye as the glass (the car's centre line), MIRROR_CAM_ABOVE over it,
-			# MIRROR_GAME_OFFSET.z behind the eye
+			# (-0.353, 0.184, 0.556), its glass at (-0.36, 0.06, -0.44); the RSX at (0.358, 0.044, 0.538), its glass
+			# at (0.35, 0.08, -0.45), its driver on the other side): beside the eye as the glass (the car's centre line),
+			# MIRROR_CAM_UP above the eye, MIRROR_GAME_OFFSET.z behind it
 			var gc_l: Vector3 = eye.affine_inverse() * ((mr["mesh"] as Node3D).global_transform * (mr["centre"] as Vector3))
-			_mirror_cam_off = Vector3(gc_l.x, gc_l.y + MIRROR_CAM_ABOVE, MIRROR_GAME_OFFSET.z)
+			_mirror_cam_off = Vector3(gc_l.x, MIRROR_CAM_UP, MIRROR_GAME_OFFSET.z)
 			if not _mirror_game_logged:
 				print("world_view: mirrors (game): the middle mirror's glass at eye-local %s: rear camera at eye + %s" % [gc_l, _mirror_cam_off])
 				_mirror_game_logged = true
@@ -4943,6 +4946,7 @@ func _live_step() -> void:
 			_live_director = director
 		if director == _live_director:
 			latest = b
+			_dir_vtable = int(b.decode_u32(84))
 	_pf("packets", tpk_)
 	if _fps_log_on:
 		_pf_sum["packets_n"] = int(_pf_sum.get("packets_n", 0)) + (4000 - budget) * 1000
@@ -5294,7 +5298,12 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 		if o.distance_to(cam.origin) < pdist:
 			pdist = o.distance_to(cam.origin)
 			player = car
-	var in_car := _live_vtable == 0x8200206C or _live_vtable == 0x82034FC4
+	# (the drawn view's camera class; 0 on a frozen Free Play race, where the followed director's says in-car: the
+	# RSX's cockpit stayed hidden behind its exterior model's dark cabin, dash 11 against the game's 69, 2026-11-30)
+	var vt_ := _live_vtable if _live_vtable != 0 else _dir_vtable
+	var in_car := vt_ == 0x8200206C or vt_ == 0x82034FC4
+	if OS.get_environment("FM3_INCAR_DEBUG") == "1" and Engine.get_frames_drawn() % 60 == 0:
+		print("world_view: in-car debug: vtable %08X in_car %s player %08X (%s) at %.2f m, %d cars moving" % [_live_vtable, str(in_car), player, _car_names.get(player, {}).get("name", "?"), pdist, moves.size()])
 	if _cam != null:
 		# (in-car the roof lining is nearer the eyes than the scenes' 0.3 m near plane: it was cut away, the sky showing
 		# through, user report 2026-11-27; 5 cm in the in-car views, as the game draws them close)
