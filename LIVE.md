@@ -1515,7 +1515,11 @@ The user's last question was whether to chase the remaining uneven steps or call
   the lower wheel where the game shows none, as on RoadAtlanta). On the FM3 side the drawn view's camera class stays 0
   on a frozen race because no FM3V is sent after the freeze (SendDrawnView sends only when the view changes, before
   the viewer starts): reading the view's own director (render object +4) instead of the last one seen did not change
-  that (tried, reverted); the viewer's fallback to the director's FM3C covers it.
+  that (tried, reverted); the viewer's fallback to the director's FM3C covers it. The gloves: FM3_DRIVER_FP=0 (the
+  older Driver.skinbin arms in the cockpit) is worse there (bottom strip 20.3 -> 25.5): the CR-X-posed first-person
+  arms stay until a second car's arm pose is read (tools/research/armsdump.ps1 on a Free Play boot). The pit-canopy
+  alpha scaling on Suzuka's chain-link fence: without it the mesh vanishes (only the wires remain), with it the mesh
+  shows; the two boots froze at different spots, so no number.
 - **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
   desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
   the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not
