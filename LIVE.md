@@ -1924,6 +1924,9 @@ The user's last question was whether to chase the remaining uneven steps or call
   - Hidden car parts (the cockpits outside the in-car view, ~half) no longer placed every frame: chase 101 -> 104,
     in-car 91 -> 93 (round 5; near noise), pictures 13.4 / 13.8 / 10.8. The fps log now also prints each view's
     CPU / GPU render time (`render ms`: main, cube faces, frame setup).
+  - Round 6: `rendering/limits/spatial_indexer/threaded_cull_minimum_instances=256` 105 -> 100 fps: left at the
+    default. The new `render ms` line: the main view ~0.7 ms CPU and ~0.7 ms GPU of a ~9.5 ms frame (the GPU is far
+    from the limit; the rest is outside the measured view render: scripts, culling, the other views).
   - One shadow-only proxy per car (`FM3_CAR_SHADOW_PROXY=1`: the opaque body parts merged, ~65-80 k triangles, the
     parts cast none): shadow draws 669 -> 372, but 101 -> 102 fps and in-car 91 / 91, pictures the same: left opt-in.
   - Left (RENDERER-OPTIMIZATION.md): texture arrays (4), the render thread (6), the rest of the script cost (7).
@@ -1951,7 +1954,21 @@ The user's last question was whether to chase the remaining uneven steps or call
   corridor along the loop (a top-down render shows the whole loop there), and the brown is the environment's
   background. Its one plain-colour shell (material `dark`, shader clr_0, 482 vertices over 7.7 x 6.7 km under the empty
   middle) came out as white patches in our default grey: now dark (fm3_track_export COLOURS 'dark'; the colour is a
-  guess from its name). Live check on it still to do.
+  guess from its name).
+- **Disc 2 tracks live (live_track -FreezeAfter 20, chase, the Free Play RSX; HUD differences included):**
+  Nordschleife (index 13) **18.8**, Nurburgring GP (12) **20.7**, Fujimi Kaido (4) **29.7**, Amalfi Coast and Rally
+  di Positano (0, 14) are both AmalfiGP (ribbon 01: the viewer restarts itself on amalfigp.gltf) **23.5**. Seen: the
+  GP's yellow tent cyan (its palette entry (180, 218, 213) is (213, 218, 180) read the other way: **fixed**, the 32 x 1
+  8888 palettes (endian 2) are R G B A, not B G R A: fm3_tex.py; an offline render of the rebuilt GP from the live
+  grid camera shows the tent yellow as in the game; `FM3_PAL_SWAP=0` the old reading; scenes built before keep the
+  old colours until rebuilt), AmalfiGP's palm fronds missing (trunks only: **fixed**, their byte 12 is a vertex colour, not a UV; the exporter now
+  takes bytes 16 / 20 for tree cards whose byte 12 is no 0..1 UV: the palms are back, AmalfiGP 23.5 -> 19.4 in a
+  later boot),
+  Fujimi's far hillside tree cards drawn as square blocks (not the same cause: still there after that fix, 29.7 ->
+  25.1 in another boot), AmalfiGP's sea dark where the game's is turquoise, and a Nordschleife tree in horizontal streaks, the
+  Nordschleife's verge grass brown where the game's is green, its cones missing (race props). Trap fixed: the viewer
+  that restarts itself on the race's track scene (_live_track) outlived the test and kept UDP 7342, so the next runs
+  got no stream; the live scripts now stop it.
 - **Disc 2 tracks built:** `build_track.ps1 -MediaRoot <FM3-files\game\Media\Tracks>` (their bin.zip already unpacked
   in `<track>\bin`): Amalfi (1,515 meshes, 3,094 people), FujimiKaido (1,618, 148), Nurburgring (2,032 meshes, 7.7 M
   triangles, 691 MB, 8,408 people), NurburgringF1 (1,371, 25,294). Not yet checked live.

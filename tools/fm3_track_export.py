@@ -1355,6 +1355,14 @@ def main():
                     # (shrub, tree_diff_opac_2_2sd) near black where the game's are lit (2026-11-30; byte 20 is
                     # something else, -38 .. 14 on RoadAtlanta).
                     me = dict(me, uv1=fm3_track.uv_pair(me, 16))
+                    u12 = me['uv0']
+                    if len(u12) and (float(np.ptp(u12[:, 0])) < 0.01 or float(u12.min()) < -0.1 or float(u12.max()) > 1.1):
+                        # (byte 12 not a UV but the vclr layout's vertex colour: AmalfiGP's palm fronds (PalmLeaves_3,
+                        # Palm_leaf1, tree_* without vclr in our material match) had u stuck at 1.0 and were cut away
+                        # entirely; bytes 16 / 20 are their 0..1 UVs, 2026-11-30)
+                        u16, u20 = fm3_track.uv_pair(me, 16), fm3_track.uv_pair(me, 20)
+                        if u16.min() > -0.1 and u16.max() < 1.1 and u20.min() > -0.1 and u20.max() < 1.1:
+                            me = dict(me, uv0=u16, uv1=u20)
             if '_vert' in shader_ and me['stride'] >= 28:
                 # *_vert_* shaders (barr_shad_diff_spec_vert_1: MapleValley's Castrol barriers; diff_spec_vert_1): their vertex
                 # shader fetches position, normal (12), a vertex colour (16), then the texture's UV (20) and the lightmap's
