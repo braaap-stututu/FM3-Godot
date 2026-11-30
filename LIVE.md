@@ -1930,6 +1930,9 @@ The user's last question was whether to chase the remaining uneven steps or call
   - One shadow-only proxy per car (`FM3_CAR_SHADOW_PROXY=1`: the opaque body parts merged, ~65-80 k triangles, the
     parts cast none): shadow draws 669 -> 372, but 101 -> 102 fps and in-car 91 / 91, pictures the same: left opt-in.
   - Left (RENDERER-OPTIMIZATION.md): texture arrays (4), the render thread (6), the rest of the script cost (7).
+- **Every scene rebuilt with tonight's exporter fixes** (palettes R G B, tree-card UVs, no plain-colour shell; 21
+  tracks, ~25 min at idle): CrownJewel live unchanged (grid 13.4, chase 13.8, in-car 10.8), Ladera offline (rebuild_ladera
+  -Compare) **16.9 / 15.2 / 14.9** (17.2 / 15.6 / 15.2 before on this PC).
 - **The arms follow the steering (the RSX):** the game animates its first-person arms only in a running race (the
   frozen grid's bone palettes never change). `tools\research\armsteer_live.ps1` captures them (Free Play via the tour,
   past the countdown, in-car, the left stick held at each `-Steps` value, REGPU_TRACE_VC; Godot\work\arms_steer_live);
