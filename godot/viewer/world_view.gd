@@ -4077,12 +4077,17 @@ func _expo_sum(im: Image, n: int) -> void:
 	_expo_adapt(sum * ss / float(im.get_width() * im.get_height()), n)
 
 
+# (frames between exposure measurements; FM3_EXPO_EVERY: tests of the frame pacing, 2026-11-30: each one draws the
+# measuring view, the whole scene again)
+var EXPO_EVERY := int(OS.get_environment("FM3_EXPO_EVERY")) if OS.get_environment("FM3_EXPO_EVERY") != "" else 10
+
+
 func _exposure_update() -> void:
 	if _expo_mat == null or _frames < 3 or _frames == _expo_last:
 		return
 	# (every 10 frames, or every 0.2 s on a slow viewer: at the 1-2 fps of the live tests 10 frames took 5-10 s, and a
 	# picture could be saved on the start-up view's exposure, 10 levels off)
-	if _frames - _expo_last < 10 and Time.get_ticks_msec() - _expo_ms < 200:
+	if _frames - _expo_last < EXPO_EVERY and Time.get_ticks_msec() - _expo_ms < 200:
 		return
 	var n := _frames - _expo_last
 	_expo_last = _frames

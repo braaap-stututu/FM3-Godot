@@ -41,7 +41,11 @@ Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also 
 6. The cockpit in the sun: the game's cabin is sunlit or shaded by where the car stands (RoadAtlanta's grid slots 7
    / 8: the start bridge's shade); ours always matches the shade (LIVE.md "The cockpit in the sun", 2026-11-30
    evening). Needs the game's per-position cabin light (fetch 10, the track lightmap) or a substitute; a global gain
-   breaks CrownJewel (in-car 10.8 -> 21.2).
+   breaks CrownJewel (in-car 10.8 -> 21.2). Plan for the substitute: the exporter writes a top-down "shade map" per
+   track (the lightmap brightness of the highest surface on a ~1 m grid, as the game projects its trackLightmap from
+   above, vc11-13); the viewer samples it under the player car and scales the cockpit ambient between the shaded fit
+   (prt_k 1, CrownJewel's grid) and the sunlit one (~2.5, RoadAtlanta's sunny slot), remapped by TrackSettings
+   TrackLightMapParams DarkPoint / LightPoint (c207). Check on both RoadAtlanta slots (7th / 8th) and CrownJewel.
 6b. The other cars' steering arms (only the RSX has its poses: armsteer_live.ps1 needs a Free Play car pick for
    others); the frame-step unevenness at ~100 fps uncapped (live_smooth step jitter p95 26-31% -> 41%; the exposure
    view's full render every 10th frame is a suspect).
