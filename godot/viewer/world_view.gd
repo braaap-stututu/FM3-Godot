@@ -2064,8 +2064,14 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 		sm.set_shader_parameter("tex2", _load_tex(gltf_path, tex[2]))
 	if tex.size() > 3:
 		sm.set_shader_parameter("tex3", _load_tex(gltf_path, tex[3]))
+	if tex.size() > 4:
+		sm.set_shader_parameter("tex4", _load_tex(gltf_path, tex[4]))
+	if f.has("scale3"):
+		sm.set_shader_parameter("scale3", Vector2(f["scale3"][0], f["scale3"][1]))
+	if f.has("rot"):
+		sm.set_shader_parameter("rot4", Vector4(f["rot"][0], f["rot"][1], f["rot"][2], f["rot"][3]))
 	var mode_name := String(f["mode"])
-	sm.set_shader_parameter("mode", {"blend": 1, "road": 2, "paint": 3, "edge": 4, "mix": 5, "curb": 6, "refl": 7, "ovly": 8, "blend3": 9, "road3": 10, "road2u": 11, "road2": 12, "opac2": 13, "rdline2": 14, "palette": 15, "dualmix": 16, "rdline3": 17, "road1": 18, "paint4": 19}.get(mode_name, 1))
+	sm.set_shader_parameter("mode", {"blend": 1, "road": 2, "paint": 3, "edge": 4, "mix": 5, "curb": 6, "refl": 7, "ovly": 8, "blend3": 9, "road3": 10, "road2u": 11, "road2": 12, "opac2": 13, "rdline2": 14, "palette": 15, "dualmix": 16, "rdline3": 17, "road1": 18, "paint4": 19, "shldr5": 20}.get(mode_name, 1))
 	if f.has("scale2"):
 		sm.set_shader_parameter("scale2", Vector2(f["scale2"][0], f["scale2"][1]))
 	sm.set_shader_parameter("vclr", bool(f.get("vclr", false)))

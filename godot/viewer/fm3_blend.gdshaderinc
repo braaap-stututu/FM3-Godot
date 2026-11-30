@@ -15,6 +15,9 @@ uniform sampler2D tex1 : filter_linear_mipmap_anisotropic, repeat_enable, hint_d
 uniform sampler2D tex2 : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D tex3 : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform vec2 scale2 = vec2(1.0);
+uniform sampler2D tex4 : filter_linear_mipmap, repeat_enable, hint_default_white;  // mode 20: Blend_B
+uniform vec2 scale3 = vec2(1.0);
+uniform vec4 rot4 = vec4(0.0);  // mode 20: the layers' rotations (radians)
 uniform sampler2D light_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform int mode = 1;
 uniform bool has_lightmap = true;
@@ -65,6 +68,10 @@ void vertex() {
 	uv23 = CUSTOM0;
 }
 
+vec2 fm3_rot(vec2 p, float a) {
+	return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a));
+}
+
 vec3 to_linear(vec3 c) {
 	c = clamp(c, 0.0, 1.0);
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
@@ -87,6 +94,16 @@ void fragment() {
 			t1 *= tint1;  // (the second layer's own tint: shldr_blnd_3's P[1]; 1 in the older recipes)
 		}
 		a = mix(t0, t1, m);
+	} else if (mode == 20) {
+		// shldr_blnd_spec_uv2_5 (the Nordschleife's verges, disassembled): lerp(lerp(A, B, Blend_A.a), C, Blend_B.a)
+		vec2 b = UV;
+		vec2 s2 = uv23.xy;
+		vec3 la = texture(albedo_tex, b * scale0, grain_bias).rgb;
+		vec3 lb = texture(tex1, fm3_rot(b * scale0, rot4.x)).rgb;
+		float ma = texture(tex2, fm3_rot(s2 * scale1, rot4.y)).a;
+		vec3 lc = texture(tex3, fm3_rot(b * scale2, rot4.z)).rgb;
+		float mb = texture(tex4, fm3_rot(s2 * scale3, rot4.w)).a;
+		a = mix(mix(la, lb, ma), lc, mb);
 	} else if (mode == 16) {
 		// shldr_blnd_spec_vclr_dualmix_4 (disassembled, simplified): lerp(A * tint0, B * tint1, v.g) * vertex colour
 		vec3 la = texture(albedo_tex, UV * scale0, grain_bias).rgb * tint0;

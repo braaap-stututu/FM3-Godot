@@ -154,6 +154,15 @@ def recipe(shader, params, stride, slots):
                 'scale0': [params[1][0]] * 2, 'scale1': [params[1][1]] * 2, 'scale2': [params[1][2]] * 2,
                 'tint0': [params[0][i] * z for i in range(3)], 'tint1': [1.0, 1.0, 1.0],
                 'slots': [slots[0], slots[1], slots[2], slots[3]]}
+    if shader == 'shldr_blnd_spec_uv2_5' and len(slots) >= 5 and min(slots[:5]) >= 0 and len(params) >= 4 and stride >= 28:
+        # the Nordschleife's verges (SHLDR_BLND_SPEC_UV2_5.fxobj disassembled, 2026-11-30): lerp(lerp(A, B, Blend_A.a), C,
+        # Blend_B.a); base UV byte 16, second UV byte 20, the lightmap's 24. A (slot 0) at base * P[0].xy; B (slot 1) at
+        # rot(base * P[0].xy, P[0].z); Blend_A (slot 2) at rot(second * P[1].xy, P[0].w); C (slot 3) at
+        # rot(base * P[2].xy, P[1].z); Blend_B (slot 4) at rot(second * P[3].xy, P[1].w) (angles in radians)
+        return {'mode': 'shldr5', 'src0': 16, 'src1': 20, 'mask': 20, 'lm': 24, 'vclr': False,
+                'scale0': list(params[0][:2]), 'scale1': list(params[1][:2]), 'scale2': list(params[2][:2]),
+                'scale3': list(params[3][:2]), 'rot': [params[0][2], params[0][3], params[1][2], params[1][3]],
+                'tint0': [1.0, 1.0, 1.0], 'tint1': [1.0, 1.0, 1.0], 'slots': slots[:5]}
     if OVLY.match(shader) and len(slots) >= 2 and min(slots[:2]) >= 0 and len(params) >= 2 and len(pairs) >= 2:
         # road_diff_spec_ovly_2 (AmalfiGP's cobbles; disassembled from the game's own ROAD_DIFF_SPEC_OVLY_2.fxobj,
         # tools/fm3_trackshader.py): an overlay blend, t0 (c120 = P[0]: UV0 * xy) and t1 (c121 = P[1]: the lightmap's UV
