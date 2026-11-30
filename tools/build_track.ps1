@@ -16,7 +16,10 @@ param(
     [switch]$Render,
     # (2026-11-30) the scene's name, e.g. -OutName crownjewel_01 for another layout: the live viewer picks <track>_<NN>.gltf for the
     # race's layout when it exists (FM3T's ribbon), else <track>.gltf
-    [string]$OutName = ''
+    [string]$OutName = '',
+    # (2026-11-30) another Media\Tracks folder, e.g. FM3-files\game\Media\Tracks for the disc 2 tracks (Amalfi,
+    # FujimiKaido, Nurburgring, NurburgringF1), whose bin.zip is already unpacked in <track>\bin
+    [string]$MediaRoot = ''
 )
 $ErrorActionPreference = 'Stop'
 # (the default here, not in param(): Windows PowerShell 5.1 leaves $PSScriptRoot empty in parameter defaults)
@@ -24,10 +27,12 @@ if (-not $Fm3) { $Fm3 = Join-Path (Split-Path -Parent (Split-Path -Parent (Split
 $repo = Split-Path -Parent $PSScriptRoot
 $godotDir = Split-Path -Parent $repo
 $media = Join-Path $Fm3 "reference\rexglue recomp reference\hl360-forza3\game\disc1\Media\Tracks\$Track"
+if ($MediaRoot) { $media = Join-Path $MediaRoot $Track }
 if (-not (Test-Path $media)) { throw "no track folder: $media" }
 $name = $Track.ToLower()
 $src = Join-Path $godotDir "work\assets\tracks\$name"
 if ($name -eq 'crownjewel' -and (Test-Path (Join-Path $godotDir 'work\assets\crownjewel'))) { $src = Join-Path $godotDir 'work\assets\crownjewel' }
+if (-not (Test-Path $src) -and (Test-Path (Join-Path $media 'bin'))) { $src = Join-Path $media 'bin' }
 if (-not (Test-Path $src)) {
     Write-Host "unpacking $Track\bin.zip"
     & (Join-Path $repo 'tools\fm3unzip\fm3unzip.exe') (Join-Path $media 'bin.zip') $src | Out-Null
