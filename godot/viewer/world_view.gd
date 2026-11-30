@@ -1359,6 +1359,16 @@ func _crowd3d_update() -> void:
 			mm.set_instance_transform(i, x if x.origin.distance_squared_to(c) < sd2 else none)
 
 
+# Name tags (_hud_feed): the capitals' pixel height at 1440 lines = TAG_A + TAG_B / metres, clamped (fitted on the game's
+# CrownJewel grid: 24 px at 12 m, 20-21 px at 24-48 m: nearly constant on screen); TAG_LIFT metres above the roof.
+const TAG_A := 18.75
+const TAG_B := 63.0
+const TAG_MIN := 12.0
+const TAG_MAX := 40.0
+const TAG_LIFT := 0.15  # (0.35: J.Kim 3 px and the far names 10-25 px above the game's)
+const TAG_RANGE := 250.0
+var _car_top := {}  # car -> its library body's top (car space, metres)
+var _tag_logged := {}
 # The race HUD (fm3_hud.gd): made on the first live frame, fed the stream's telemetry and the cars' positions.
 func _hud_feed(player: int, moves: Dictionary) -> void:
 	if OS.get_environment("FM3_HUD") == "0":
@@ -1373,12 +1383,34 @@ func _hud_feed(player: int, moves: Dictionary) -> void:
 	for car in moves:
 		var o: Vector3 = (moves[car] as Transform3D) * ((_car_inv[car] as Transform3D).affine_inverse().origin)
 		pos[car] = Vector2(o.x, o.z)
+	# The opponents' name tags (2026-11-30; the game's red names over the cars in view, FM3N v2's driver): a point
+	# TAG_LIFT above each car's roof (its library body's top in car space), projected with the drawn camera; the size by
+	# distance (TAG_A / TAG_B).
+	var tags := []
+	var cam3: Camera3D = root.get_camera_3d()
+	if cam3 != null and OS.get_environment("FM3_NAME_TAGS") != "0":
+		var vh := float(root.get_visible_rect().size.y)
+		for car in moves:
+			if car == player or not _car_names.has(car) or String(_car_names[car].get("driver", "")) == "" or not _car_inv.has(car):
+				continue
+			var top := float(_car_top.get(car, 1.3)) + TAG_LIFT
+			var w3: Vector3 = (moves[car] as Transform3D) * ((_car_inv[car] as Transform3D).affine_inverse() * Vector3(0.0, top, 0.0))
+			if cam3.is_position_behind(w3):
+				continue
+			var d: float = cam3.global_position.distance_to(w3)
+			if d > TAG_RANGE:
+				continue
+			if not _tag_logged.has(car):
+				_tag_logged[car] = true
+				print("world_view: name tag %s on %s at %.1f m" % [_car_names[car]["driver"], _car_names[car]["name"], d])
+			tags.append([cam3.unproject_position(w3), String(_car_names[car]["driver"]), clampf(TAG_A + TAG_B / maxf(d, 1.0), TAG_MIN, TAG_MAX) * vh / 1440.0, d])
+		tags.sort_custom(func(a, b): return float(a[3]) > float(b[3]))  # (far first, the near ones on top)
 	_hud.call("feed", {"speed": _player_speed, "rpm": _engine_rpm, "redline": _engine_redline, "gear": _player_gear,
 		"throttle": maxf(_player_throttle, 0.0), "brake": maxf(_player_brake, 0.0), "cars": pos, "player": player,
 		"info": "game frames every %.1f ms" % (_frame_dt * 1000.0),
 		"place": _race_place, "lap": _race_laps if _race_clock >= 0.0 else -1, "total_laps": _lap_total, "race_time": (_race_clock if _race_started else 0.0) if _race_clock >= 0.0 else -1.0,
 		"lap_time": _race_clock - _race_lap_start if _race_clock >= 0.0 and _race_laps >= 1 else -1.0,
-		"last_lap": _race_last_lap, "best_lap": _race_best_lap, "track": _gltf_path.get_file().get_basename()})
+		"last_lap": _race_last_lap, "best_lap": _race_best_lap, "track": _gltf_path.get_file().get_basename(), "tags": tags})
 
 
 # The AI cars' paint reflecting the per-frame cube too (2026-11-26 late: the game's AI paint reads a near-field dynamic
@@ -4352,6 +4384,8 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 			off = off * Transform3D(Basis.from_scale(Vector3(1, 1, -1)), Vector3.ZERO)
 		if _drop_shadows():
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if nm.begins_with("carbin_") and m.mesh != null:
+			_car_top[car] = maxf(float(_car_top.get(car, -INF)), m.mesh.get_aabb().end.y)  # (the name tag's height)
 		_register_part(m, car, off, wk, needle)
 		m.global_transform = off  # (now: offline renders; live moves it)
 		n += 1
@@ -4701,11 +4735,12 @@ func _live_step() -> void:
 			_live_track(b.slice(8, 40).get_string_from_ascii(), b.slice(40, 48).get_string_from_ascii())
 			_lap_total_for(b.slice(8, 40).get_string_from_ascii(), b.slice(40, 48).get_string_from_ascii())
 			continue
-		if b.size() == 72 and b.slice(0, 4).get_string_from_ascii() == "FM3N":
-			# which car (media name, Combo_Colors colour, paint type): cars the glTF lacks come from the car library
+		if (b.size() == 72 or b.size() >= 104) and b.slice(0, 4).get_string_from_ascii() == "FM3N":
+			# which car (media name, Combo_Colors colour, paint type): cars the glTF lacks come from the car library;
+			# v2 (2026-11-30): its driver's name, for the HUD's name tags
 			var ncar := int(b.decode_u32(8))
 			_car_names[ncar] = {"name": b.slice(20, 64).get_string_from_ascii(), "color": int(b.decode_u32(12)),
-				"metallic": b.decode_u32(16) == 1}
+				"metallic": b.decode_u32(16) == 1, "driver": b.slice(72, 104).get_string_from_ascii() if b.size() >= 104 else ""}
 			if _car_attached and not _cars_with_parts.has(ncar) and not _library_tried.has(ncar) and not _library_queue.has(ncar) and not _lib_tasks.has(ncar):
 				_library_queue.append(ncar)  # (loaded after the packets, one a frame: a load takes ~0.3 s)
 			continue

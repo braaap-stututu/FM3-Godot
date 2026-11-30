@@ -31,6 +31,10 @@ var race_time := -1.0
 var lap_time := -1.0
 var last_lap := -1.0
 var best_lap := -1.0
+# The opponents' name tags (2026-11-30): [screen position (a point above the roof), driver, text height px, metres],
+# far first (world_view.gd _hud_feed); drawn centred, the baseline there, flat red as the game's (199, 0, 0).
+var tags := []
+const TAG_COLOR := Color8(199, 0, 0)
 var _trail := []  # the player's path (Vector2), the map's outline
 var _bounds := Rect2()
 # The map's outline from a whole lap driven before (user://fm3_map_<track>.json, written when a lap completes), so
@@ -134,6 +138,7 @@ func feed(d: Dictionary) -> void:
 	lap_time = d.get("lap_time", lap_time)
 	last_lap = d.get("last_lap", last_lap)
 	best_lap = d.get("best_lap", best_lap)
+	tags = d.get("tags", tags)
 	if String(d.get("track", "")) != "" and _track == "":
 		_track = d["track"]
 		var o := _load("user://fm3_map_%s.json" % _track)
@@ -272,7 +277,18 @@ func _draw() -> void:
 # clockwise from straight down, red from the redline, the gear in the middle, km/h at its lower left), the track map
 # bottom left with a green arrow for the player. Drawn in 1280 x 720 units scaled to the window. Race position, laps
 # and lap time are not in the stream yet: shown as "-".
+func _draw_tags() -> void:
+	if not bool(cfg.get("name_tags", true)):
+		return
+	for t in tags:
+		var h := float(t[2])
+		var fs := int(round(h / 0.716))  # (Arial Bold's capital height: 0.716 of its size)
+		var tw := _bold.get_string_size(String(t[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(_bold, (t[0] as Vector2) - Vector2(tw * 0.5, 0.0), String(t[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TAG_COLOR)
+
+
 func _draw_game() -> void:
+	_draw_tags()
 	var vs := get_viewport_rect().size
 	var u := minf(vs.x / 1280.0, vs.y / 720.0)
 	var off := Vector2((vs.x - 1280.0 * u) * 0.5, (vs.y - 720.0 * u) * 0.5)

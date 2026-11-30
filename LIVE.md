@@ -1449,6 +1449,15 @@ The user's last question was whether to chase the remaining uneven steps or call
   56916c22) were mid grey where the game's are white-grey: fm3_driver_fp.py's gain 4.0 -> 12 (8 / 12 / 16 / 20: glove
   regions 18.4 / 17.3 / 17.7 / 18.7 left): in-car **11.0 / 10.6 / 10.4**, grid 13.2 / 12.9 / 12.5, chase 14.3 / 13.6
   / 13.1.
+- **Opponent name tags (2026-11-30):** the driver's name is a wide string object at car object +0x1350 (UTF-16BE,
+  inline up to 7 characters, else a pointer; the length at +0x1360, the capacity at +0x1364), found with
+  tools/research/namefind.ps1 (a hidden boot; `find` for AIPlayers last names: "Kato" sat at the Mazda's car +0x1354).
+  The player's car holds the profile's name ("Baseline"). FM3N v2 (FM3-ReGPU live_camera.cpp, 104 bytes) carries it;
+  the viewer draws each opponent's name in the game style HUD (fm3_hud.gd _draw_tags): flat red (199, 0, 0), Arial
+  Bold, centred over a point TAG_LIFT above the car's library body top, capital height 18.75 + 63 / metres px at 1440
+  lines (the game's: 24 px at 12 m, 20-21 at 24-48 m). On the grid all seven names appear over their cars as in the
+  game; HUD-on grid 12.3 -> 12.1 (r). FM3_NAME_TAGS=0 or the config's "name_tags": false turns them off. Not
+  modelled: whatever limits the game's tags by distance or occlusion (TAG_RANGE 250 m here).
 - **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
   desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
   the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not
