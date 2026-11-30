@@ -1533,6 +1533,11 @@ The user's last question was whether to chase the remaining uneven steps or call
   decals) was replaced by that older picture. The cockpit's glass now blends normally and draws last, as the lamp
   covers already did (FM3_COCKPIT_GLASS_BLEND=0: as before): Sebring in-car **17.9** with the glass on; CrownJewel
   in-car 11.0 -> **10.8 / 10.2 / 10.1**, grid / chase unchanged. The Audi bridge's lettering is faint (open).
+- **Open (2026-11-30, last run): the sun through the windscreen.** RoadAtlanta in-car froze once with the sun on the
+  game's dash (silver dash, light grey wheel: in-car 26.1) and once with the dash shaded (17.3); ours stays shaded in
+  both: our cockpit's sun term (fm3_cockpit_prt mode 1: n.l x Godot's shadow) does not reach the dash where the game's
+  does. Look at what casts that shadow in-car (the body is shadow-only there, the cockpit's own parts cast: try
+  FM3_INCAR_BODY_SHADOW=0 and a cockpit-roof-only caster set on a sunny freeze).
 - **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
   desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
   the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not

@@ -35,7 +35,9 @@ Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also 
 4. Stage B onward (LIVE.md "Stage B"), the menus (6, 7), telemetry (8).
 5. ~~Sebring's road decals vanishing in-car~~ (fixed 2026-11-30: the cockpit glass's gamma_blend hid everything
    transparent behind it; Sebring in-car 22.4 -> 17.9, CrownJewel in-car 10.8).
-6. Seen on 2026-11-30, small (LIVE.md has each): the first-person gloves on cars other than the CR-X (its pose for
+6. The sun through the windscreen in-car: our dash stays shaded where the game's is sunlit (RoadAtlanta in-car 26.1 on
+   a sunny freeze, 17.3 on a shaded one; LIVE.md "Open (2026-11-30, last run)").
+7. Seen on 2026-11-30, small (LIVE.md has each): the first-person gloves on cars other than the CR-X (its pose for
    all: on the RSX they sit on the lower wheel where the game shows none); the pit canopy's fence (the same net seen
    steeper still vanishes); RoadAtlanta's sky / exposure in its one-shot compares; the 8 cars without a wheel zip;
    the _vclr tree shader's lightmap UV; the drawn view's camera class being 0 on frozen Free Play races (the viewer
