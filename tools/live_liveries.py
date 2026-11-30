@@ -111,13 +111,26 @@ def main():
                              pitch=((d0 >> 22) & 0x1FF) * 32 or None)
         if img is None:
             continue
-        fr.write_png(os.path.join(outdir, car + '.png'), d['w'], d['h'], img.tobytes())
-        index[car] = {'colour': cands[0][1], 'base': f'{base:08X}', 'format': fmt, 'size': [d['w'], d['h']]}
+        # (keyed by car and colour, <car>_c<colour>, and added to the index already there, 2026-11-30: keyed by the car
+        # alone, another race's same car overwrote it (a Free Play CR-X, colour 10, replaced the grid's yellow one, 1))
+        key = f'{car}_c{cands[0][1]}'
+        fr.write_png(os.path.join(outdir, key + '.png'), d['w'], d['h'], img.tobytes())
+        index[key] = {'car': car, 'colour': cands[0][1], 'base': f'{base:08X}', 'format': fmt, 'size': [d['w'], d['h']]}
         done.add(car)
         print(f'{car} colour {cands[0][1]}: t0 {d["w"]}x{d["h"]} format {fmt} at {base:08X}')
-    with open(os.path.join(outdir, 'index.json'), 'w', newline='\n') as f:
-        json.dump(index, f, indent=1)
-    print(f'{len(index)} liveries ({len(draws)} paint draws) -> {outdir}')
+    ip = os.path.join(outdir, 'index.json')
+    merged = {}
+    if os.path.exists(ip):
+        try:
+            old = json.load(open(ip))
+            # (old name-only keys dropped; '_c' alone matched hon_crxsi_91 and cit_c4vts_09)
+            merged = {k: v for k, v in old.items() if re.search(r'_c\d+$', k)} if isinstance(old, dict) else {}
+        except ValueError:
+            merged = {}
+    merged.update(index)
+    with open(ip, 'w', newline='\n') as f:
+        json.dump(merged, f, indent=1)
+    print(f'{len(index)} liveries ({len(draws)} paint draws) -> {outdir} ({len(merged)} in its index)')
     return 0
 
 

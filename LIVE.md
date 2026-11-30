@@ -1102,7 +1102,10 @@ The user's last question was whether to chase the remaining uneven steps or call
    13.0, chase 15.4 / 15.7 / 14.0 -> 14.8 / 14.1 / 13.6. Trap (2026-11-30): the liveries are keyed by the car's
    name alone, so another race's run overwrites them (a Free Play race's CR-X replaced the grid's yellow one), and
    without the viewer's car names (its log) the tool guesses cars by colour (it named a GTO and a Supra that were not
-   in the RoadAtlanta race and missed the RSX). Per-race liveries need the car object as the key (FM3N's car).
+   in the RoadAtlanta race and missed the RSX). Fixed the same day: keyed `<car>_c<colour>` and merged into the index
+   (the viewer looks that up first, the old name-only key as a fallback); `live_track.ps1 -Liveries` reads the race's
+   liveries after the viewer is up, named by its log: on RoadAtlanta 8 more entries, the grid's 8 kept. Still missing:
+   the banner on the RSX's rear window (the game draws it on the glass; our liveries reach the paint only).
    Viewer speed there (RX 6650 XT, 720p, MSAA 4x, game uncapped beside it; `live_smooth.ps1 -Gltf`, 30 s): 32 fps,
    the same as the captured Ladera (33); the live reflection cube costs ~40%: `--live-cube-faces 2` 40 fps, `1` 45,
    `--live-cube 0` 52 (faces not rendered keep their last picture: reflections lag; default stays 6). With the game

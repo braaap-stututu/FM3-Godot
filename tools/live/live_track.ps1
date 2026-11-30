@@ -9,7 +9,7 @@
 # -Index: the environment (tour.ps1's list: 0 Amalfi Coast, 3 Catalunya, 7 Le Mans, ... 24 Twin Ring Motegi).
 # Output: frame-ir\out\live\tracks\<Name>-{game,godot,cmp}.png and the compare line.
 param([Parameter(Mandatory = $true)][int]$Index, [Parameter(Mandatory = $true)][string]$Gltf, [string]$Name = '',
-    [double]$FreezeAfter = 8.0, [string]$ViewerArgs = '', [int]$Cameras = 0)
+    [double]$FreezeAfter = 8.0, [string]$ViewerArgs = '', [int]$Cameras = 0, [switch]$Liveries)
 $ErrorActionPreference = 'Continue'
 # The game at the viewer's anti-aliasing (4x MSAA, 2026-11-26): the user's FSR 3 forces FM3's MSAA to 1x; set
 # FM3_UPSCALER / FM3_MSAA / FM3_AA beforehand to compare another setting.
@@ -48,6 +48,13 @@ $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd'
 $p = Start-Process ($godot -replace "_console", "") -ArgumentList $vargs -RedirectStandardOutput "$out\$Name-godot.log" `
     -RedirectStandardError "$out\$Name-godot.err.log" -PassThru -WindowStyle Normal
 Start-Sleep 25
+if ($Liveries) {
+    # (2026-11-30: this race's liveries (e.g. the Free Play RSX's windscreen banner) from the frozen game, named by the
+    # viewer's log (its FM3N cars), keyed car + colour; the viewer polls the folder and applies them before the shot)
+    $db = (Resolve-Path "$g\..\FM3-files\game\Media\DB\gamedb.slt").Path
+    & python "$g\frame-ir\tools\live_liveries.py" "$r\out\run" $db "$g\frame-ir\out\cars\live_liveries" "$out\$Name-godot.log" 2>&1 | Select-Object -Last 2
+    Start-Sleep 6
+}
 $gameShot = "$out\$Name-game.png"
 Remove-Item $gameShot -ErrorAction SilentlyContinue
 Fm3 "shot $gameShot" | Out-Null

@@ -3580,7 +3580,11 @@ func _poll_liveries() -> void:
 		return
 	_livery_names = data
 	for car in _car_names:
-		var nm := String(_car_names[car]["name"]).to_lower()
+		# (keyed <car>_c<colour> since 2026-11-30, tools/live_liveries.py: the same car in another colour, another
+		# race's, is another livery; the older name-only key as a fallback)
+		var nm := String(_car_names[car]["name"]).to_lower() + "_c" + str(int(_car_names[car]["color"]))
+		if not data.has(nm):
+			nm = String(_car_names[car]["name"]).to_lower()
 		if _livery_applied.has(car) or not data.has(nm) or not _library_cars.has(car):
 			continue
 		var img := Image.load_from_file(dir.path_join(nm + ".png"))
@@ -4277,7 +4281,8 @@ func _cars_pending() -> bool:
 	# (and the game's liveries: a car with an entry in live_liveries/index.json not dressed yet)
 	if _livery_mtime != 0:
 		for c in _car_names:
-			if _library_cars.has(c) and not _livery_applied.has(c) and _livery_names.has(String(_car_names[c]["name"]).to_lower()):
+			var ln_ := String(_car_names[c]["name"]).to_lower()
+			if _library_cars.has(c) and not _livery_applied.has(c) and (_livery_names.has(ln_ + "_c" + str(int(_car_names[c]["color"]))) or _livery_names.has(ln_)):
 				return true
 	return false
 
