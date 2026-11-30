@@ -13,7 +13,10 @@ param(
     [string]$Ribbon = '',
     [string]$CameraAt = '',
     [string]$Fm3 = '',
-    [switch]$Render
+    [switch]$Render,
+    # (2026-11-30) the scene's name, e.g. -OutName crownjewel_01 for another layout: the live viewer picks <track>_<NN>.gltf for the
+    # race's layout when it exists (FM3T's ribbon), else <track>.gltf
+    [string]$OutName = ''
 )
 $ErrorActionPreference = 'Stop'
 # (the default here, not in param(): Windows PowerShell 5.1 leaves $PSScriptRoot empty in parameter defaults)
@@ -34,7 +37,7 @@ if (-not $pvsList) { throw "no .pvs under $media" }
 $pvs = if ($Ribbon) { $pvsList | Where-Object { $_.Directory.Name -eq "Ribbon_$Ribbon" } | Select-Object -First 1 } else { $pvsList[0] }
 if (-not $pvs) { throw "no Ribbon_$Ribbon .pvs (have: $(($pvsList | ForEach-Object { $_.Directory.Name }) -join ', '))" }
 Write-Host "layout $($pvs.Directory.Name)"
-$out = Join-Path $repo "out\world\$name.gltf"
+$out = Join-Path $repo "out\world\$(if ($OutName) { $OutName } else { $name }).gltf"
 $py = if (Get-Command python -ErrorAction SilentlyContinue) { 'python' } else { "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" }
 $args_ = @((Join-Path $repo 'tools\fm3_track_export.py'), $src, $out, '--pvs', $pvs.FullName)
 if ($CameraAt) { $args_ += @('--camera-at', $CameraAt) }

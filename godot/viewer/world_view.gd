@@ -4035,6 +4035,12 @@ func _live_track(track: String, ribbon: String) -> void:
 	if track == "" or _gltf_path == "" or OS.get_environment("FM3_FOLLOW_TRACK") == "0":
 		return
 	var want := _gltf_path.get_base_dir().path_join(track.to_lower() + ".gltf")
+	# (2026-11-30) the race's own layout when built as <track>_<NN>.gltf (tools/build_track.ps1 -Ribbon NN -OutName
+	# <track>_NN), else the track's one scene as before (built for one layout: CrownJewel's 04)
+	if ribbon.is_valid_int():
+		var per := _gltf_path.get_base_dir().path_join("%s_%02d.gltf" % [track.to_lower(), int(ribbon)])
+		if FileAccess.file_exists(per):
+			want = per
 	if want.get_file() == _gltf_path.get_file():
 		_track_count = 0
 		return
