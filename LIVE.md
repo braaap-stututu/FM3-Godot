@@ -1415,6 +1415,19 @@ The user's last question was whether to chase the remaining uneven steps or call
   **The tach's idle fixed:** below a first tick above 0 (the CR-X's tach starts at (0.3, 3000), 0.125 per 1000 after)
   needle_param extended the next segment's slope, so idle read ~0.7 against the game's ~1.15; now from the _min part
   (0 at 0). 112 of the library's 519 gauges start above 0. Tach region 7.9 -> 5.9, cluster 6.1 -> 5.7 (in-car 12.2).
+- **The mirrors as the game draws them (2026-11-30):** the in-car capture's rear pass (draws 569-714, one 384 x 128
+  target) is shared by all three mirrors: draws 722 / 726 / 748 (ps 54069f49 left, 2fcd748f right, 2d1bad31 middle)
+  sample that one picture, each a slice by its mesh UV (u from c181/c182 = 0..0.3 left, c183/c184 = 0..1 middle,
+  c185/c186 = 0.7..1 right; every mirror mesh's UV spans 0..1). Its camera, from the track draws' vc128-131 (cap2.txt)
+  against the main view's: 15 deg vertical x 61.3 horizontal (aspect 4.5 squeezed into 3:1), looking exactly opposite
+  the drawn view (pitch mirrored, the same up and right: a mirrored picture), from the eye + 0.355 m to the screen's
+  left (the middle mirror's glass sits at -0.36: the camera is at the mirror's side position), 0.18 up, 0.55 back.
+  Built (world_view.gd _update_mirrors_game, default; FM3_MIRROR_GAME=0 the older per-mirror cameras): one 864 x 192
+  viewport, Godot's rear camera's picture flipped in u and v (both measured: u only 19.9 / 19.8, neither 23.8 / 25.4,
+  both 15.8 / 17.5), pitch as decoded (+-3 deg worse), the glass tint 1.1 (fitted: the game's mirrors 63 / 66).
+  Left mirror 18.4 -> 14.5, right 24.8 -> 15.0; **in-car 12.2 / 11.7 / 11.4 -> 11.4 / 10.9 / 10.7**. Left: the
+  framing a little high in the left mirror; other cars' mirror camera offsets (only the CR-X measured: the offset is
+  in the drawn view's axes, so a car whose eye sits elsewhere relative to its mirrors gets the CR-X's offset).
 - **The crowd's animations (2026-11-27 ~17:45; PLAN-NEXT 2):** the game animates its 3D people on the GPU: its crowd
   vertex shader 6ee601730a7f9f87 (114 draws on the grid: the near people) skins each person from one 1,201,992-byte
   buffer (fetch 94) that the race load builds by sampling every crowd animation through the codec (sub_82AABED0, at

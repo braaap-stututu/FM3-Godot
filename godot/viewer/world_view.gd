@@ -108,6 +108,18 @@ const MIRROR_SIZE := Vector2i(512, 256)
 const MIRROR_FOV := 40.0  # (vertical degrees of a mirror's picture)
 const MIRROR_PITCH := 6.0  # (degrees up from level)
 const MIRROR_FAR := 300.0  # (metres: a mirror's far scene is a few pixels; drawn to 2 km, in-car 29 fps, now 30)
+# The game's mirrors (2026-11-30, decoded from the CR-X in-car capture: its 384 x 128 rear pass, vc128-131 of the
+# track draws): one rear camera for all mirrors, 15 deg vertical x 61.3 horizontal (aspect 4.5 squeezed into 3:1),
+# looking exactly opposite the drawn view (its pitch mirrored, same up), from the eye + (0.355 m to the screen's left,
+# 0.18 up, 0.55 back); each mirror shows a slice by its UV (MIRROR_U). FM3_MIRROR_GAME=0: the older per-mirror cameras.
+const MIRROR_GAME_FOV := 15.0
+const MIRROR_GAME_TINT := 1.1  # (fitted on the CR-X's side mirrors: 0.55 41 / 40 against the game's 63 / 66, 0.9 53 / 54, 1.4 67 / 71)
+const MIRROR_GAME_SIZE := Vector2i(864, 192)  # (4.5:1 as the game's frustum; ~ the old one 512 x 256 viewport a frame)
+const MIRROR_GAME_OFFSET := Vector3(-0.355, 0.183, 0.554)  # (the drawn camera's axes: x right, y up, z back)
+const MIRROR_U := {"mirrorLeft": Vector2(0.0, 0.3), "mirrorMiddle": Vector2(0.0, 1.0), "mirrorRight": Vector2(0.7, 1.0)}
+var _mirror_game_vp: SubViewport = null
+var _mirror_game_cam: Camera3D = null
+var _mirror_game_logged := false
 var _mirrors_on := true
 var _car_lead := 0.0
 var _mirror_turn := 0
@@ -3340,6 +3352,9 @@ func _add_mirror(m: MeshInstance3D, car) -> void:
 # Each frame: the player's mirrors while in-car (the driver's eye = the drawn camera, reflected in each mirror's plane;
 # near plane at the mirror so the dash in front of a reflected eye is cut away); other mirrors stop rendering.
 func _update_mirrors(player, in_car: bool, eye: Transform3D) -> void:
+	if OS.get_environment("FM3_MIRROR_GAME") != "0":
+		_update_mirrors_game(player, in_car, eye)
+		return
 	_mirror_turn += 1
 	var nth := 0
 	for mr in _mirrors:
@@ -3398,6 +3413,64 @@ func _update_mirrors(player, in_car: bool, eye: Transform3D) -> void:
 		cam3.fov = MIRROR_FOV
 		cam3.near = 0.3
 		(mr["mat"] as ShaderMaterial).set_shader_parameter("active", true)
+
+
+func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
+	var any := false
+	for mr in _mirrors:
+		var on: bool = _mirrors_on and in_car and mr["car"] == player and (mr["mesh"] as Node3D).visible
+		var mat := mr["mat"] as ShaderMaterial
+		if not on:
+			mat.set_shader_parameter("active", false)
+			continue
+		any = true
+		if _mirror_game_vp == null:
+			var vp := SubViewport.new()
+			vp.size = MIRROR_GAME_SIZE
+			vp.positional_shadow_atlas_size = 0
+			vp.mesh_lod_threshold = 4.0
+			var c3 := Camera3D.new()
+			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER
+			c3.far = MIRROR_FAR
+			c3.near = 0.3
+			c3.keep_aspect = Camera3D.KEEP_HEIGHT
+			c3.fov = float(OS.get_environment("FM3_MIRROR_FOV")) if OS.get_environment("FM3_MIRROR_FOV") != "" else MIRROR_GAME_FOV
+			vp.add_child(c3)
+			root.add_child(vp)
+			_mirror_game_vp = vp
+			_mirror_game_cam = c3
+		var nm := String((mr["mesh"] as Node).name)
+		var ur := Vector2(0.0, 1.0)
+		for k in MIRROR_U:
+			if nm.contains(k):
+				ur = MIRROR_U[k]
+		mat.set_shader_parameter("view_tex", _mirror_game_vp.get_texture())
+		mat.set_shader_parameter("game_uv", true)
+		mat.set_shader_parameter("u_range", ur)
+		mat.set_shader_parameter("flip_v", OS.get_environment("FM3_MIRROR_FLIPV") != "0")
+		mat.set_shader_parameter("flip_u", OS.get_environment("FM3_MIRROR_FLIPU") != "0")
+		var tk := float(OS.get_environment("FM3_MIRROR_TINT")) if OS.get_environment("FM3_MIRROR_TINT") != "" else MIRROR_GAME_TINT
+		mat.set_shader_parameter("tint", Vector3(tk, tk, tk))
+		mat.set_shader_parameter("active", true)
+		if not _mirror_game_logged and nm.contains("mirrorMiddle"):
+			# (where the middle mirror's glass sits against the game's rear camera: does the game put it there?)
+			var gc := (mr["mesh"] as Node3D).global_transform * (mr["centre"] as Vector3)
+			print("world_view: mirrors (game): rear camera at eye + %s, the middle mirror's glass at eye-local %s" % [MIRROR_GAME_OFFSET, eye.affine_inverse() * gc])
+			_mirror_game_logged = true
+	if _mirror_game_vp == null:
+		return
+	_mirror_game_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if any else SubViewport.UPDATE_DISABLED
+	if any:
+		var off := MIRROR_GAME_OFFSET
+		if OS.get_environment("FM3_MIRROR_OFFSET") != "":
+			var o_ := OS.get_environment("FM3_MIRROR_OFFSET").split_floats(",")
+			off = Vector3(o_[0], o_[1], o_[2])
+		var b := eye.basis.orthonormalized()
+		# (looking back along the view's own axis, pitch mirrored; the same up: a turn of 180 deg about the view's up)
+		var mb := Basis(-b.x, b.y, -b.z)
+		if OS.get_environment("FM3_MIRROR_PITCH") != "":  # (tests: degrees up)
+			mb = mb.rotated(mb.x, deg_to_rad(float(OS.get_environment("FM3_MIRROR_PITCH"))))
+		_mirror_game_cam.global_transform = Transform3D(mb, eye.origin + b * off)
 
 
 # Liveries from the running game (tools/live_liveries.py -> out/cars/live_liveries/<car>.png + index.json): checked
