@@ -250,6 +250,19 @@ set), 6 zero bytes, the offset from its cell's middle as three half floats (metr
 the track's own 'crowds' cards). CrownJewel Ribbon_04: 95 cells, 2627 people, each within a few metres of its cell's
 row. `fm3_track_export.py` draws them as cards from the 'crowds' sprite sheet (seven seated figures).
 
+## Physics props (`CollObjs.xml`, `co_*.bin`; 2026-11-30)
+
+- **`Ribbon_NN\CollObjs.xml`** (every layout folder, also those without a `.pvs`): `<ObjN PhysicsType="Cone"
+  GraphicsName="#k">` with `<Pos x y z>` and `<Orientation>` `<XAxis/YAxis/ZAxis>` in the track's space (as the
+  `.pvs`: our scenes flip z). Types: Cone, BrakeMarker, LargeBoxBM, CatalunyaBarrier. Nurburgring Ribbon_00: 54 cones;
+  CrownJewel 13-94 per layout. The game moves them when hit.
+- **`<track>\co_*.bin`** (co_orgcone, co_cone, co_brakemarker..., beside the Ribbon folders; not on every track:
+  CrownJewel has none, its cone model is elsewhere): a CAFF container ("CAFF21.11.05.0034"), 0x190-byte header, then
+  `.gpu` (size at 0x60), `.data` (0x88), `.stream` (0xB4). `.gpu` starts with the vertex buffer, stride 20: position
+  3 x f32 BE, 4 bytes (a packed normal?), UV 2 x f16; then a u16 BE triangle list; then shader microcode. co_orgcone:
+  110 vertices, 89 triangles (9 degenerate), 0.40 x 0.83 m (LeMans' 0.36 x 0.63). The material is not decoded.
+  `tools/fm3_collobj.py` (the exporter draws the cones orange with a white band).
+
 ## Textures
 
 - **Track textures as their own CAFF (2026-11-24):** besides `_0x<id>.bix` + `_B.bix` pairs, a track's bin.zip has

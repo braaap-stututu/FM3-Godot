@@ -4637,6 +4637,18 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 				if tex_ != null:
 					bm.albedo_texture = tex_
 		_setup_library_mesh(m, cm if cm is Dictionary else {}, paint_col, metal)
+		# The paint's base layer by its alpha, as the game's paint draw does (2026-11-30): mix(colour, t.rgb, t.a) on
+		# the raw nodamage_lod0 (RGBA). The library's paint texture is that layer composited over white and multiplied
+		# by the colour, which painted the Mini Cooper S's light-grey roof panel (alpha 1) in the body colour: black on
+		# the Nordschleife where the game's is white. FM3_PAINT_MIX=0: as before.
+		if OS.get_environment("FM3_PAINT_MIX") != "0" and m.mesh != null:
+			var raw_ := _load_tex(path, tdir + (stem + "_lod0.png" if stem != "" else "nodamage_lod0.png"))
+			if raw_ != null:
+				for s_ in m.get_surface_override_material_count():
+					var sm_ := m.get_surface_override_material(s_) as ShaderMaterial
+					if sm_ != null and sm_.shader == CARPAINT_SHADER:
+						sm_.set_shader_parameter("albedo_tex", raw_)
+						sm_.set_shader_parameter("livery", true)
 		var wk := -1
 		# (any case: the library names its meshes after the car folder, MIT_EclipseGTS_03 on the first PC; lowercase only,
 		# every wheel took the body's matrix and sat hidden inside the car, 2026-11-30)

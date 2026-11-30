@@ -36,12 +36,15 @@ import fm3_families  # noqa: E402
 import fm3_trackshader  # noqa: E402
 import fm3_car  # noqa: E402
 import fm3_carbin  # noqa: E402
+import fm3_collobj  # noqa: E402
 import fir_read as fr  # noqa: E402
 import fir_frame  # noqa: E402
 import re  # noqa: E402
 from fir_world import smooth_normals  # noqa: E402
 
 COLOURS = [  # (substring of the lower-case material name, base colour)
+    # (the layouts' cones, fm3_collobj.py: orange with a white band, colours by eye from the game's Nordschleife grid)
+    ('prop_cone_white', (0.8, 0.8, 0.78)), ('prop_cone', (0.8, 0.22, 0.03)),
     # ('dark': the Nordschleife's plain-colour shell (clr_0) under the empty land inside the loop, 2026-11-30: as the
     # default grey it showed as white patches where it rises through the terrain; the colour is a guess from its name)
     ('dark', (0.06, 0.06, 0.05)),
@@ -1475,6 +1478,12 @@ def main():
                 # base slot holds a small reflection snapshot, pale cyan as a texture): a dark glossy surface reflecting
                 # the sky. (The sea's colour not fitted against the game yet.)
                 rec = {'factor': [0.06, 0.09, 0.09, 0.92], 'blend': 'BLEND', 'roughness': 0.05, 'water': True}
+                if shader_.startswith('ocean_') and os.environ.get('FM3_SEA_OLD') != '1':
+                    # the sea (OCEAN_ANIM_NORM_REFL_5 disassembled, 2026-11-30): the colour is its CubeMap slot (the pale
+                    # cyan snapshot) by the reflected view, wave normals from NormalMapA, + the sun's specular; the
+                    # game's AmalfiGP sea measures ~(116, 155, 157) on screen where ours, dark and mirror-like, was
+                    # ~(85, 87, 68): a turquoise, rougher surface (the colour fitted to that measurement)
+                    rec = dict(rec, factor=[0.30, 0.62, 0.66, 0.97], roughness=0.35)
                 uv, base_png = None, None
             mm_ = None if shader_.startswith(('lake_', 'ocean_')) else mesh_mat.get(me['index_offset'])
             if mm_ is not None:
@@ -1640,6 +1649,30 @@ def main():
             (Pq.astype(np.float32), Tq.astype(np.int64), Uq.astype(np.float32), None,
              {'factor': crowd_shade + [1.0], 'blend': 'MASK'}, None))
         print(f'crowd: {npeople} people in {ncell} cells from {os.path.basename(crowd_file)}')
+
+    # The layout's cones (CollObjs.xml beside the .pvs, the track's co_*.bin model; fm3_collobj.py; 2026-11-30): where
+    # the game places them at the start (it moves them when hit; not streamed). FM3_PROPS=0 leaves them out.
+    if '--pvs' in sys.argv and os.environ.get('FM3_PROPS', '1') != '0':
+        pvs_dir = os.path.dirname(os.path.abspath(sys.argv[sys.argv.index('--pvs') + 1]))
+        co_xml = os.path.join(pvs_dir, 'CollObjs.xml')
+        n_props = 0
+        if os.path.exists(co_xml):
+            meshes_ = {}
+            for ptype, pos, R in fm3_collobj.objects(co_xml):
+                if ptype not in meshes_:
+                    files_ = [os.path.join(os.path.dirname(pvs_dir), f_) for f_ in fm3_collobj.MODELS.get(ptype, ())]
+                    files_ = [f_ for f_ in files_ if os.path.exists(f_)]
+                    meshes_[ptype] = fm3_collobj.load_mesh(files_[0]) if files_ else None
+                mesh_ = meshes_[ptype]
+                if mesh_ is None:
+                    continue
+                Pm, Tm = mesh_
+                Pw = ((Pm @ R.T + pos) @ F.T).astype(np.float32)
+                for nm_, Tp in zip(('prop_cone', 'prop_cone_white'), fm3_collobj.cone_parts(Pm, Tm)):
+                    if len(Tp):
+                        groups.setdefault((nm_, None, None, None), []).append((Pw, Tp.astype(np.int64), None, None, None, None))
+                n_props += 1
+        print(f'props: {n_props} cones from CollObjs.xml')
 
     if '--no-lm-atlas' not in sys.argv:
         groups = atlas_lightmaps(groups, tex_out)
