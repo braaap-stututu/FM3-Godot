@@ -2045,6 +2045,10 @@ paintmix_cj, sea2, props_all, gate_ab, gate_cj, gate_seb, pal_seb .ps1, their .l
   had the wrong column too. Read B G R A again (fm3_tex.py; `FM3_PAL_SWAP=1` the R G B A) all eight match the game in
   order (yellow, grey, purple, brown, teal, brown; `seb_pal2-*.png`). Sebring live 19.0 that boot (a different grid
   slot; compare tents by eye, region crop in pal_seb2's notes). Every track rebuilt after it (build_all3.ps1).
+- **After the full rebuild (build_all3, 21 tracks, ~21 min idle):** CrownJewel live grid 13.4, chase 13.8, in-car 10.8;
+  Ladera offline 16.9 / 15.2 / 14.9 (both unchanged). Cones per scene: Nordschleife 54, Sebring 177, SunsetInfield
+  53, RoadAtlanta 31, Motegi 24, Suzuka 21, LeMans 12, Silverstone 127 (its own type SilvCone -> co_cone.bin, added
+  last: not seen live yet); Mugello's layouts have brake markers only.
 - **Left from tonight:** CrownJewel's cone model (its layouts list cones, its folder has no co_*.bin); the cones'
   texture (orange + white band is a stand-in) and other prop types (brake markers, boxes, barriers); the sea's waves;
   the Nordschleife verge a little dark (56 / 63 / 35 vs 64 / 67 / 44); the Mini's roof fix not seen live yet (no Mini

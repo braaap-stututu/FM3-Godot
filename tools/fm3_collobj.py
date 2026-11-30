@@ -21,7 +21,8 @@ import sys
 import numpy as np
 
 # PhysicsType -> the model files tried, in order (in the track's folder)
-MODELS = {'Cone': ('co_orgcone.bin', 'co_cone.bin', 'co_orangecone.bin')}
+MODELS = {'Cone': ('co_orgcone.bin', 'co_cone.bin', 'co_orangecone.bin'), 'SilvCone': ('co_cone.bin',),
+          'MugelloCone': ('co_orgcone.bin',)}
 
 
 def load_mesh(path):
