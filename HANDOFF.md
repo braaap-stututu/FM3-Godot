@@ -12,6 +12,15 @@ above 0: tach region 7.9 -> 5.9). The liveries (the player's yellow paint) read 
 The mirrors drawn as the game does (one rear camera decoded from the capture, each mirror a slice): **in-car 11.4 /
 10.9 / 10.7**. Every run went through bg_run; focus_watch logged no foreground change by FM3 / Godot / consoles.
 
+**2026-11-30 afternoon ("continue until at least 17:40"):** texture filtering as the game's (anisotropic off: grid
+13.9 -> 13.4); the library cars had **no wheels** on this PC (two case-sensitive name matches; plus the per-car lamp
+settings never applied; numbered race cars now take a sibling's wheels): library rebuilt; the first-person gloves'
+light parts at the game's level; **opponent name tags** (the driver name found at car +0x1350, FM3N v2 from the FM3
+repo's live_camera.cpp, committed there as 3226a82; drawn red in the game-style HUD); the tree cards' lightmap UV
+(byte 16 for tree_diff_opac_*: CrownJewel's black cypresses). Live: **grid 13.2 / 12.9 / 12.5, chase 14.3 / 13.6 /
+13.1, in-car 11.0 / 10.6 / 10.4** (HUD off); with our HUD on grid 12.1 / 11.3 / 10.9. Speed: chase 74 fps, in-car 62
+(the game running beside it). All in LIVE.md (entries dated 2026-11-30).
+
 **Where we stopped (2026-11-30):** the first PC (G:) is fully restored and checked (the paragraph below); nothing is
 half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)". frame-ir's local `main` = GitHub's
 `live-mirror` + the local commits 67aa9c5, 949bc89 and the notes commit after them, **not pushed** (push only when the

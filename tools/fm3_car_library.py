@@ -391,6 +391,16 @@ def build(car, cdir, wdir, db, outdir):
                     for f_ in files:
                         if f_.lower() == d_.lower() + '.carbin':
                             wpath = os.path.join(root_, f_)
+    mo3 = re.match(r'^([A-Za-z0-9]+)_(?:\d+_)?(.+?)_[A-Za-z0-9]+$', car)
+    if not wpath and wdir and mo3 and os.path.isdir(wdir):
+        # (then the same make and model in another number / year: AST_008_DBR9_08 -> AST_007_DBR9_06,
+        # DOD_57_ViperGTSR_00 -> DOD_1_ViperGTSR_02; 30 of the remaining 38, 2026-11-30)
+        for d_ in sorted(os.listdir(wdir)):
+            if not wpath and re.match(r'^%s_(?:\d+_)?%s_[A-Za-z0-9]+$' % (re.escape(mo3.group(1)), re.escape(mo3.group(2))), d_, re.I):
+                for root_, _, files in os.walk(os.path.join(wdir, d_)):
+                    for f_ in files:
+                        if f_.lower() == d_.lower() + '.carbin':
+                            wpath = os.path.join(root_, f_)
     nw = 0
     if wpath:
         wtex = os.path.dirname(wpath)

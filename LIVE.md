@@ -1458,6 +1458,16 @@ The user's last question was whether to chase the remaining uneven steps or call
   lines (the game's: 24 px at 12 m, 20-21 at 24-48 m). On the grid all seven names appear over their cars as in the
   game; HUD-on grid 12.3 -> 12.1 (r). FM3_NAME_TAGS=0 or the config's "name_tags": false turns them off. Not
   modelled: whatever limits the game's tags by distance or occlusion (TAG_RANGE 250 m here).
+- **Black cypresses on CrownJewel's hill (2026-11-30, fixed):** the dark tree silhouettes right of the grid (ours a
+  neutral ~30 where the game's are green-grey 44 / 44 / 35) are the `shrub` mesh (tree_diff_opac_2_2sd, stride 24;
+  found with an --id render from the live camera, look-from 104.29,-0.51,217.17), not the VEG_X props. Its lightmap
+  took UV0 (0..1 per card) since the exporter set no UV1 for tree_ shaders: each card spanned the whole lightmap. The
+  lightmap UV is at byte 16 (0..1 over the whole model on CrownJewel and RoadAtlanta; byte 20 is other data):
+  fm3_track_export.py now reads it (not for the _vclr variant, whose layout differs). Tree pixels 30 -> 41-44 (game
+  40-41), their regions 23.5 / 21.4 -> 16.5 / 15.1; the whole frame within noise (small).
+- **Wheels for the other race cars:** a second fallback, the same make and model in any number / year
+  (AST_008_DBR9_08 -> AST_007_DBR9_06): 30 of the remaining 38; left without: CHE_Aveo5IE_09, HON_FitSportIE_09,
+  NIS_VersaIE_09, PAN_50_LMP01_02, PEU_1_207_DLC, SAL_11_S7R_02, SAL_26_S7R_01, TOY_YarisSIE_08.
 - **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
   desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
   the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not
