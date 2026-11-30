@@ -24,7 +24,12 @@ repo's live_camera.cpp, committed there as 3226a82; drawn red in the game-style 
 pit canopy), the mirror camera placed from the middle mirror (a second car decoded: tools/research/mirrorcam.*), the
 cockpit light per track (SHCockpit), and **the in-car view on Free Play races fixed** (the switch fell back to nothing
 when the drawn view's camera class was 0: the RSX's cockpit hidden behind the exterior's dark cabin; RoadAtlanta in-car
-56.1 -> 17.3). All in LIVE.md (entries dated 2026-11-30).
+56.1 -> 17.3). Evening: liveries keyed by car + colour (live_track -Liveries for Free Play races), Suzuka and Sebring
+built and checked, and the cockpit glass blends normally (its gamma_blend hid the road decals behind the windscreen:
+Sebring in-car 22.4 -> 17.9). **Final, CrownJewel (HUD off): grid 13.4 / 12.9 / 12.6, chase 14.3 / 13.6 / 13.2,
+in-car 10.8 / 10.2 / 10.1**; HUD on grid 11.9; Suzuka chase 15.3 / in-car 12.5, Sebring 18.7 / 17.9, RoadAtlanta
+in-car 17.3. New tools: live_ab.ps1, fm3_ailines.py, research/{hlsldump, namefind, mirrorcam}. All in LIVE.md
+(entries dated 2026-11-30).
 
 **Where we stopped (2026-11-30, ~17:40):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)".
 frame-ir's local `main` = GitHub's `live-mirror` + today's local commits (67aa9c5 ... the last), **not pushed** (push
