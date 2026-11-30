@@ -1980,7 +1980,8 @@ The user's last question was whether to chase the remaining uneven steps or call
   Nordschleife (index 13) **18.8**, Nurburgring GP (12) **20.7**, Fujimi Kaido (4) **29.7**, Amalfi Coast and Rally
   di Positano (0, 14) are both AmalfiGP (ribbon 01: the viewer restarts itself on amalfigp.gltf) **23.5**. Seen: the
   GP's yellow tent cyan (its palette entry (180, 218, 213) is (213, 218, 180) read the other way: **fixed**, the 32 x 1
-  8888 palettes (endian 2) are R G B A, not B G R A: fm3_tex.py; an offline render of the rebuilt GP from the live
+  8888 palettes (endian 2) are R G B A, not B G R A: fm3_tex.py [**wrong, undone 2026-12-01**: the column was misread;
+  B G R A is right, see "2026-11-30 late"]; an offline render of the rebuilt GP from the live
   grid camera shows the tent yellow as in the game; `FM3_PAL_SWAP=0` the old reading; scenes built before keep the
   old colours until rebuilt), AmalfiGP's palm fronds missing (trunks only: **fixed**, their byte 12 is a vertex colour, not a UV; the exporter now
   takes bytes 16 / 20 for tree cards whose byte 12 is no 0..1 UV: the palms are back, AmalfiGP 23.5 -> 19.4 in a
@@ -2001,3 +2002,50 @@ The user's last question was whether to chase the remaining uneven steps or call
 - **Disc 2 tracks built:** `build_track.ps1 -MediaRoot <FM3-files\game\Media\Tracks>` (their bin.zip already unpacked
   in `<track>\bin`): Amalfi (1,515 meshes, 3,094 people), FujimiKaido (1,618, 148), Nurburgring (2,032 meshes, 7.7 M
   triangles, 691 MB, 8,408 people), NurburgringF1 (1,371, 25,294). Not yet checked live.
+
+## 2026-11-30 late (23:25-00:55): the Nordschleife's verges and cones, the sea, the Mini's roof, road glare, tent colours
+
+All runs hidden (bg_run.ps1, below normal / idle); scripts in `Godot\work\backup-2026-11-29\` (shldr5_run, props_sea_run,
+paintmix_cj, sea2, props_all, gate_ab, gate_cj, gate_seb, pal_seb .ps1, their .log beside them).
+- **The Nordschleife's verges (done):** `shldr_blnd_spec_uv2_5` read from the disassembly: colour =
+  lerp(lerp(A, B, Blend_A.a), C, Blend_B.a) x the lightmap term; base UV byte 16 (interpolator 4), second UV byte 20
+  (5), lightmap 24 (6). A (slot 0) at base x P[0].xy; B (slot 1) at rot(base x P[0].xy, P[0].z); Blend_A (slot 2) at
+  rot(second x P[1].xy, P[0].w); C (slot 3) at rot(base x P[2].xy, P[1].z); Blend_B (slot 4) at rot(second x P[3].xy,
+  P[1].w); rot = the usual 2D rotation, angles in radians (the shader wraps them through frc). (The scalar ops of the
+  disassembly interleave: r6.yz = second x P[1].xy comes from the `muls_prev` scalar slots; Blend_B's u/v order is the
+  least sure part.) fm3_families.py `shldr5`, fm3_blend.gdshaderinc mode 20 with a fifth sampler (tex4). Live: the
+  verge is green as in the game, region (0..330, 470..560) ours 56 / 63 / 35 against the game's 64 / 67 / 44 (brown
+  74 / 63 / 42 before; a bit dark still). Whole frame 26.3 that boot: the car behind was a Mini drawn black (below).
+- **Cones (done where the track has the model):** each layout's `CollObjs.xml` lists its physics props (Cone,
+  BrakeMarker, LargeBoxBM, CatalunyaBarrier) with position and axes; the cone model is the track's `co_orgcone.bin`
+  (or co_cone): a CAFF mesh, decoded far enough to draw (FM3-FORMATS.md "Physics props", `tools/fm3_collobj.py`); its
+  texture is not decoded: orange with a white band. The exporter adds them (`props: N cones`): Nurburgring 54,
+  RoadAtlanta 31, Sebring 177, Motegi 24, Mugello 0 (its layout has none), LeMans; CrownJewel has cones in its layouts
+  but no co_*.bin (Physics\CollObjects.xml names no models): open. Live on the Nordschleife (`nord_cones`): every
+  cone where the game's stands. The game moves them when hit: not streamed (they stay put here).
+- **The sea (AmalfiGP, Amalfi):** OCEAN_ANIM_NORM_REFL_5 disassembled: the colour is the CubeMap slot (the pale cyan
+  snapshot) by the reflected view, waves from NormalMapA, plus the sun's specular. Ours was a fixed dark mirror,
+  (83, 85, 64) where the game's sea is (116, 154, 157). Now a turquoise rougher surface (0.30, 0.62, 0.66, rough 0.35):
+  offline from the live camera (119, 161, 158). Flat (no waves). `FM3_SEA_OLD=1`: the old.
+- **The Mini's roof:** the library paint was colour x (the base layer over white), so the Mini Cooper S's light-grey
+  roof panel (nodamage_lod0 alpha 1) took the body colour: black where the game's is white. world_view.gd now gives
+  library paint the raw nodamage_lod0 (or the colour's own base texture) with mix(colour, t.rgb, t.a), as the livery
+  path did. CrownJewel live 13.3 / 13.8 / 10.9 (13.4 / 13.8 / 10.8). `FM3_PAINT_MIX=0`: as before.
+- **Road glare clipping:** the road specular's lightmap gate (lightmap.r - dark) / (light - dark) was unclamped and
+  reaches 1.5-4x (every track: the Nordschleife 4.0, AmalfiGP 4.0, Sebring 3.5, CrownJewel 2.4). Saturated to 0..1:
+  the Nordschleife's grid road (offline from the live camera) 253 (99% clipped) -> 172, the game's 184; nearer 209 ->
+  116, the game's 126. CrownJewel live (live_ab, one boot each) 13.4 / 13.8 / 10.9 -> 13.3 / 13.8 / 10.8. Default on,
+  `FM3_ROAD_GATE_CLAMP=0` off. Sebring live, one boot each: clamped 17.4, unclamped 18.3 (18.7 earlier today).
+- **Palette props' colour (Sebring's tents):** the .pvs instance's 5th field (bytes 14-17, read as u32 before) is a
+  float, ModelData.x: on the palette-shaded instances it takes 0..30 (Sebring's tents 2..27, RoadAtlanta 0..30)
+  where the flags' bits 9-13 (our "row" until now) are 4 or 5 on nearly all of them. fm3_pvs.py `data_x`; the exporter
+  uses it as the palette column (`FM3_PAL_FLAGS=1`: the flags). With it Sebring's eight pit tents took eight colours,
+  but every one with red and blue swapped against the game (teal as yellow, purple as red, brown as blue): **the
+  evening's R G B A reading of the 32 x 1 palettes (33b8763) was wrong**; its check, the GP tent turning yellow,
+  had the wrong column too. Read B G R A again (fm3_tex.py; `FM3_PAL_SWAP=1` the R G B A) all eight match the game in
+  order (yellow, grey, purple, brown, teal, brown; `seb_pal2-*.png`). Sebring live 19.0 that boot (a different grid
+  slot; compare tents by eye, region crop in pal_seb2's notes). Every track rebuilt after it (build_all3.ps1).
+- **Left from tonight:** CrownJewel's cone model (its layouts list cones, its folder has no co_*.bin); the cones'
+  texture (orange + white band is a stand-in) and other prop types (brake markers, boxes, barriers); the sea's waves;
+  the Nordschleife verge a little dark (56 / 63 / 35 vs 64 / 67 / 44); the Mini's roof fix not seen live yet (no Mini
+  near the camera in the later boots).

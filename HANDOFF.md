@@ -51,7 +51,17 @@ live scripts now stop a viewer that restarted itself on the race's track scene (
 the Nordschleife's shoulder shader (decoded, not implemented), the per-instance palette row (Sebring's tents), the
 sunlit cockpit (a plan in PLAN-NEXT). All in LIVE.md "2026-11-30 evening".
 
-**Where we stopped (2026-11-30, evening):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)".
+**2026-11-30 late (23:25-00:55, "another 90 minutes"):** the Nordschleife's verges green (the five-texture shoulder
+blend, shldr_blnd_spec_uv2_5, blend mode 20); **cones** from each layout's CollObjs.xml with the track's co_*.bin
+model (tools/fm3_collobj.py; Nordschleife 54, Sebring 177, RoadAtlanta 31, Motegi 24, LeMans 12; CrownJewel's model
+not found); AmalfiGP's sea turquoise (was a dark mirror; (119, 161, 158) vs the game's (116, 154, 157)); library
+cars' paint = mix(colour, base layer, alpha) (the Mini's white roof was black; CrownJewel unchanged); **the road
+glare's lightmap gate clamped to 0..1** (Nordschleife glare 253 clipped -> 172, game 184; CrownJewel 13.3 / 13.8 /
+10.8, Sebring 17.4 vs 18.3); **palette props: the instance's ModelData.x (a .pvs float) is the palette column, and
+the palettes are B G R A after all** (the evening's R G B A was wrong; Sebring's eight pit tents now match the game
+in order). Every track rebuilt after (build_all3.ps1). All in LIVE.md "2026-11-30 late".
+
+**Where we stopped (2026-12-01, ~00:55):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)".
 frame-ir's local `main` = GitHub's `live-mirror` + today's local commits (67aa9c5 ... the last), **not pushed** (push
 only when the user says; it would go to `live-mirror`). The FM3 repo has one new local commit, 3226a82 (FM3N v2, the
 driver names; fm3.exe rebuilt with it), also not pushed. The FM3 repo keeps two
