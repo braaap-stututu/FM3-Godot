@@ -10,9 +10,9 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 
 ## Start here (2026-11-30, first PC G:)
 
-State at the end of 2026-11-30 (HANDOFF top): CrownJewel live_compare (HUD off) **grid 13.2, chase 14.4, in-car 11.0**
+State at the end of 2026-11-30 (HANDOFF top): CrownJewel live_compare (HUD off) **grid 13.4, chase 14.3, in-car 10.8**
 (the start of the day 14.2 / 15.4 / 12.5; second PC 14.4 / 15.0 / 12.7); with our HUD on grid 11.9; Ladera offline
-17.0 / 15.4 / 15.0; RoadAtlanta in-car (RSX) 17.3; Suzuka chase 15.3, in-car 12.5; Sebring chase 18.7, in-car 20.6.
+17.0 / 15.4 / 15.0; RoadAtlanta in-car (RSX) 17.3; Suzuka chase 15.3, in-car 12.5; Sebring chase 18.7, in-car 17.9.
 Nothing in flight. Generated on this PC and needed: the car library
 (rebuilt today, wheels for all but 8 cars), out\cars\live_liveries (liveries.ps1), out\world\ailines.json
 (fm3_ailines.py), CrownJewel, RoadAtlanta, Suzuka and Sebring built (others not: tools\build_track.ps1 -Track <Name>).
@@ -33,8 +33,8 @@ Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also 
 3. ~~The player's car red in Godot, yellow in the game~~ (done 2026-11-30: the liveries were never read on this PC;
    `tools\live\liveries.ps1`; grid 13.9, chase 14.8).
 4. Stage B onward (LIVE.md "Stage B"), the menus (6, 7), telemetry (8).
-5. Sebring's road decals (the start chequer, the painted logos) vanish in the live in-car view only (offline and in the
-   chase view they show; not depth: LIVE.md "Sebring"): the biggest difference seen on the Free Play tracks checked.
+5. ~~Sebring's road decals vanishing in-car~~ (fixed 2026-11-30: the cockpit glass's gamma_blend hid everything
+   transparent behind it; Sebring in-car 22.4 -> 17.9, CrownJewel in-car 10.8).
 6. Seen on 2026-11-30, small (LIVE.md has each): the first-person gloves on cars other than the CR-X (its pose for
    all: on the RSX they sit on the lower wheel where the game shows none); the pit canopy's fence (the same net seen
    steeper still vanishes); RoadAtlanta's sky / exposure in its one-shot compares; the 8 cars without a wheel zip;

@@ -1527,9 +1527,12 @@ The user's last question was whether to chase the remaining uneven steps or call
   road. Narrowed the same evening: their textures and t1 are fine (t1 mean 231, the chequer's t0 contrasty), an offline
   lit render from that camera shows them, and so does the live chase view: they vanish in the live in-car view only.
   Not depth precision (the in-car near plane 0.05 m): pulling the blended decals 0.05% / 0.5% of their distance toward
-  the camera changed nothing (tried, reverted); the main camera's cull mask does not change in-car. Next: with
-  FM3_INCAR_DEBUG, check those nodes' visibility / layers in-car (the in-car switch's part loop, or something else
-  keyed to the player's car hiding meshes near it). The Audi bridge's lettering is faint too.
+  the camera changed nothing (tried, reverted). **Found and fixed:** with the cockpit's windows hidden
+  (FM3_HIDE_PARTS=_cockpit_window) they showed (in-car 22.4 -> 17.7): the car glass shader's gamma_blend reads the
+  screen as it was before the transparent pass, so everything transparent behind the windscreen (the blended road
+  decals) was replaced by that older picture. The cockpit's glass now blends normally and draws last, as the lamp
+  covers already did (FM3_COCKPIT_GLASS_BLEND=0: as before): Sebring in-car **17.9** with the glass on; CrownJewel
+  in-car 11.0 -> **10.8 / 10.2 / 10.1**, grid / chase unchanged. The Audi bridge's lettering is faint (open).
 - **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
   desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
   the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not

@@ -4596,6 +4596,12 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 				# red lenses and left grey rings (only the lens edge the cover misses). Covers blend normally and last.
 				gm.set_shader_parameter("gamma_blend", false)
 				gm.render_priority = 1
+			if nm.begins_with("cockpit_") and OS.get_environment("FM3_COCKPIT_GLASS_BLEND") != "0":
+				# The cockpit's own windows likewise (2026-11-30): through gamma_blend they showed the screen as it was before
+				# the transparent pass, so the blended road decals behind the windscreen vanished in-car (Sebring's start
+				# chequer and logos; with the windows hidden in-car 22.4 -> 17.7). Normal blending, drawn last.
+				gm.set_shader_parameter("gamma_blend", false)
+				gm.render_priority = 1
 			var gp: Dictionary = cm.get(nm, {})
 			for k in gp:
 				var v = gp[k]
