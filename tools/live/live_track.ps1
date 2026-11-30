@@ -66,6 +66,8 @@ $res = & $godot --headless --path "$g\frame-ir\godot" -s res://viewer/compare.gd
     Select-String 'mean'
 "$Name : $($res.Line)"
 Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+# (and a viewer it started again on the race's own track scene, _live_track: it kept the port, 2026-11-30)
+Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'Godot*' -and $_.CommandLine -like '*world_view.gd*' -and $_.CommandLine -like '*--live*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Get-Process fm3 -ErrorAction SilentlyContinue | % { $_.CloseMainWindow() | Out-Null }
 Start-Sleep 8
 Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

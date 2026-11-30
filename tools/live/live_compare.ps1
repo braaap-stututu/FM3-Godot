@@ -80,6 +80,8 @@ try {
     Select-String -Path $glog -Pattern 'live (car|director)' | ForEach-Object { $_.Line }
 } finally {
     Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+    # (and a viewer it started again on the race's own track scene, _live_track: it kept the port, 2026-11-30)
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'Godot*' -and $_.CommandLine -like '*world_view.gd*' -and $_.CommandLine -like '*--live*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Get-Process fm3 -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null }
     # (a minimized game does not always close on CloseMainWindow (2026-11-28: one stayed up for an hour and the next
     # test waited on it): it has saved by then, so stop it)

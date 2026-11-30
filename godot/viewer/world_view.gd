@@ -3452,6 +3452,7 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 				if String(m.name).begins_with("cockpit_driver"):
 					cm_.set_shader_parameter("cull", int(OS.get_environment("FM3_DRIVER_CULL")) if OS.get_environment("FM3_DRIVER_CULL") != "" else 1)
 				m.set_surface_override_material(s_, cm_)
+	_parts_gen += 1
 	_car_parts.append([m, car, offset, wk, _wheel_blur_kind(m) if wk >= 0 else -1,
 		String(m.name).begins_with("cockpit_"), m.cast_shadow, needle if needle != null else _needles.get(String(m.name))])
 	_cars_with_parts[car] = true
@@ -4930,6 +4931,7 @@ func _attach_cars() -> void:
 	for car in per_car.keys():
 		if int(per_car[car]) < 10:
 			_car_parts = _car_parts.filter(func(p): return p[1] != car)
+			_parts_gen += 1
 			_cars_with_parts.erase(car)
 			print("world_view: live car %08X: %d stray scene meshes left in place (the car library's model instead)" % [car, per_car[car]])
 			per_car[car] = 0
@@ -5522,7 +5524,8 @@ func _game_cam(drawn: Transform3D, moves: Dictionary) -> Dictionary:
 # The cars' state each frame from the moves of the moment shown (also from the hand-off path, where the game sends no
 # drawn frames, e.g. on the frozen grid: there has_live, the brake lights, the in-car switch and the wheel blur never
 # ran, 2026-11-24): cockpit / exterior, lights, the player's live cube, part placement, mirrors.
-var _parts_key := []  # (player, in car, steering mode, part count when the parts' in-car state was last set)
+var _parts_key := []  # (player, in car, steering mode, _parts_gen when the parts' in-car state was last set)
+var _parts_gen := 0  # (+1 whenever _car_parts changes)
 
 
 func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, now: float) -> void:
@@ -5566,7 +5569,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 					(sm_ as ShaderMaterial).set_shader_parameter("lm_dampen_live", 0.3 if c_ == player else (float(OS.get_environment("FM3_AI_DAMP")) if OS.get_environment("FM3_AI_DAMP") != "" else 0.5))
 	# (the parts' in-car state only changes with the player, the view, the steering mode or new parts: set then, not
 	# every frame; ~800 parts with string tests and a shadow-setting call each, RENDERER-OPTIMIZATION.md 7)
-	var parts_key := [player, in_car, _steer_mode, _car_parts.size()]
+	var parts_key := [player, in_car, _steer_mode, _parts_gen]
 	var parts_dirty := parts_key != _parts_key
 	_parts_key = parts_key
 	var no_body_shadow := OS.get_environment("FM3_INCAR_BODY_SHADOW") == "0"
@@ -5629,6 +5632,9 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 			print("world_view: wheel log: player %08X wheel 0 turned %.2f deg in one viewer frame, speed %.1f m/s, wheel parts %d" % [player, rad_to_deg(rel.get_rotation_quaternion().get_angle()), float(_car_speed.get(player, 0.0)), _car_parts.filter(func(p): return int(p[1]) == player and int(p[3]) >= 0).size()])
 		_wheel_log_basis = wb
 	for part in _car_parts:
+		if not (part[0] as Node3D).visible:
+			continue  # (hidden: the cockpits outside the in-car view, ~half the parts; placed again once shown, the state above
+			# is set first)
 		var wk: int = part[3]
 		if int(part[4]) >= 0:
 			# Wheel motion blur: the game's blurred wheel meshes fade in between 4 and 14 m/s (fully blurred at the 67 km/h

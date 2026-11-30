@@ -31,7 +31,20 @@ in-car 10.8 / 10.2 / 10.1**; HUD on grid 11.9; Suzuka chase 15.3 / in-car 12.5, 
 in-car 17.3. New tools: live_ab.ps1, fm3_ailines.py, research/{hlsldump, namefind, mirrorcam}. All in LIVE.md
 (entries dated 2026-11-30).
 
-**Where we stopped (2026-11-30, ~17:40):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)".
+**2026-11-30 evening ("work until midnight, and research how to optimize the Godot renderer"):** the research is
+`RENDERER-OPTIMIZATION.md` (desk study, top 10); measured with the new `tools\live\perf_ab.ps1`: **depth prepass off**
+(project.godot; chase 79 -> 87 fps, in-car 73 -> 80, pictures unchanged) and **the car parts' in-car state set only
+when it changes** (it ran over ~800 parts every frame): **chase 86 -> 101 fps, in-car 80 -> 91**, CrownJewel live
+grid 13.2 / chase 13.7 / in-car 10.8. Tried and left: the shadowless sun for the side views (kept, no gain), D3D12,
+one cube face a frame, small meshes out of the cube, one shadow proxy per car (opt-in, no gain). The exposure mean
+from the mip chain (exact to 0.2%). **The RSX's arms follow the steering** (the game's own poses from a running race,
+blend shapes: armsteer_live.ps1, fm3_driver_fp.py --steer, live_steer.ps1). Every track scene is built now (disc 2:
+Amalfi, FujimiKaido, Nurburgring, NurburgringF1; build_track -MediaRoot). Found: the game's cockpit is sunlit or in
+the start bridge's shade depending on the grid slot; ours matches the shade only (LIVE.md "The cockpit in the sun").
+The livery system is legacy for the user (memory: a free sticker / paint / wrap system later). All in LIVE.md
+"2026-11-30 evening".
+
+**Where we stopped (2026-11-30, evening):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)".
 frame-ir's local `main` = GitHub's `live-mirror` + today's local commits (67aa9c5 ... the last), **not pushed** (push
 only when the user says; it would go to `live-mirror`). The FM3 repo has one new local commit, 3226a82 (FM3N v2, the
 driver names; fm3.exe rebuilt with it), also not pushed. The FM3 repo keeps two

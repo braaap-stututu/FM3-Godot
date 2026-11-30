@@ -23,6 +23,9 @@ How to work on this PC:
 - The user games meanwhile: keep builds narrow (`ninja -j 6`), a few workers for Python.
 - Before booting: fm3.exe closed, the monitor awake.
 
+**Evening of 2026-11-30 (HANDOFF top):** the viewer 74 -> 101 fps in the chase view, 62 -> 91 in-car (depth prepass
+off, the car parts' state set on change; RENDERER-OPTIMIZATION.md for what is left: texture arrays, the render
+thread, the rest of the script). The RSX's arms follow the steering. Every track scene is built (disc 2 too).
 Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also lists wheels, crowd, stage B):
 1. Section 0's leftovers: ~~the warning-lamp panel~~ and ~~the draw-to-subset table~~ done 2026-11-30 (in-car
    12.2; LIVE.md "The cockpit draw table re-checked"); left: the fuel / temperature needles' white (the game's
@@ -35,8 +38,13 @@ Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also 
 4. Stage B onward (LIVE.md "Stage B"), the menus (6, 7), telemetry (8).
 5. ~~Sebring's road decals vanishing in-car~~ (fixed 2026-11-30: the cockpit glass's gamma_blend hid everything
    transparent behind it; Sebring in-car 22.4 -> 17.9, CrownJewel in-car 10.8).
-6. The sun through the windscreen in-car: our dash stays shaded where the game's is sunlit (RoadAtlanta in-car 26.1 on
-   a sunny freeze, 17.3 on a shaded one; LIVE.md "Open (2026-11-30, last run)").
+6. The cockpit in the sun: the game's cabin is sunlit or shaded by where the car stands (RoadAtlanta's grid slots 7
+   / 8: the start bridge's shade); ours always matches the shade (LIVE.md "The cockpit in the sun", 2026-11-30
+   evening). Needs the game's per-position cabin light (fetch 10, the track lightmap) or a substitute; a global gain
+   breaks CrownJewel (in-car 10.8 -> 21.2).
+6b. The other cars' steering arms (only the RSX has its poses: armsteer_live.ps1 needs a Free Play car pick for
+   others), the Nordschleife and the other disc 2 tracks live (LIVE.md), the frame-step unevenness at ~100 fps
+   uncapped (live_smooth step jitter p95 26-31% -> 41%: check with vsync).
 7. Seen on 2026-11-30, small (LIVE.md has each): the first-person gloves on cars other than the CR-X (its pose for
    all: on the RSX they sit on the lower wheel where the game shows none); the pit canopy's fence (the same net seen
    steeper still vanishes); RoadAtlanta's sky / exposure in its one-shot compares; the 8 cars without a wheel zip;
