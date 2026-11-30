@@ -805,8 +805,11 @@ func _lamp_settings(nm: String, gltf_path := "") -> Dictionary:
 			var d_ = JSON.parse_string(FileAccess.get_file_as_string(p_)) if FileAccess.file_exists(p_) else {}
 			_car_lamps[stem_] = d_ if d_ is Dictionary else {}
 			_car_paths[stem_] = gltf_path
+	# (case-blind: the library models are loaded by their lowercase name, their meshes are named in the car folder's
+	# case, carbin_MIT_EclipseGTS_03_...: no car's own lamp settings applied on the first PC, 2026-11-30)
+	var nml := nm.to_lower()
 	for stem in _car_lamps:
-		if not nm.begins_with("carbin_" + stem + "_"):
+		if not nml.begins_with("carbin_" + String(stem).to_lower() + "_"):
 			continue
 		for mat in LAMP_NAMES:
 			if nm.contains("_" + mat + "_"):
@@ -952,7 +955,7 @@ var _lights_tex := {}  # library car _tex dir -> its lights texture (lights_lod0
 func _lights_texture(nm: String) -> Texture2D:
 	var gltf_path := ""
 	for stem in _car_paths:
-		if nm.begins_with("carbin_" + stem + "_"):
+		if nm.to_lower().begins_with("carbin_" + String(stem).to_lower() + "_"):  # (case-blind, as _lamp_settings)
 			gltf_path = _car_paths[stem]
 	if gltf_path == "":
 		return null
@@ -4384,7 +4387,7 @@ func _library_swap_test(spec: String) -> void:
 	var centre := Vector3.ZERO
 	var cnt := 0
 	for mi in _scene.find_children("*", "MeshInstance3D", true, false):
-		var nm := String(mi.name)
+		var nm := String(mi.name).to_lower()
 		if nm.contains("_" + lname + "_") or nm.begins_with("carbin_" + lname) or nm.begins_with("wheel_" + lname) or nm.begins_with("brake_" + lname) or nm.begins_with("cockpit_" + lname):
 			if nm.begins_with("carbin_"):
 				centre += (mi as MeshInstance3D).transform * (mi as MeshInstance3D).get_aabb().get_center()  # (glTF nodes at the root)

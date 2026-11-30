@@ -465,7 +465,7 @@ def build_wheels(car, wheels, ref, copy_mat, xds_material, emit, zdir=None):
     if wdir:
         for root_, _, files in os.walk(wdir):
             for f_ in files:
-                if f_.lower() == car + '.carbin':
+                if f_.lower() == car.lower() + '.carbin':  # (case-blind: as fm3_car_library.py, 2026-11-30)
                     path = os.path.join(root_, f_)
     if not path or len(wheels) != 4:
         return ''
