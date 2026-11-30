@@ -1428,6 +1428,18 @@ The user's last question was whether to chase the remaining uneven steps or call
   Left mirror 18.4 -> 14.5, right 24.8 -> 15.0; **in-car 12.2 / 11.7 / 11.4 -> 11.4 / 10.9 / 10.7**. Left: the
   framing a little high in the left mirror; other cars' mirror camera offsets (only the CR-X measured: the offset is
   in the drawn view's axes, so a car whose eye sits elsewhere relative to its mirrors gets the CR-X's offset).
+- **Texture filtering as the game's (2026-11-30):** the project's anisotropic filtering (level 4 = 16x) made our road
+  and kerbs grainier than the game's, which samples trilinear: measured in one boot each (temporary override.cfg),
+  16x / 4x / off: grid 12.7 / 12.7 / 12.2, chase 13.3 / 13.2 / 12.7 (1280 px, whole frame), near road 16.7 / 16.6 /
+  15.1. project.godot now level 0 (off; raise it for a sharper far road than the game's): live_compare **grid 13.4 /
+  13.0 / 12.7, chase 14.4 / 13.7 / 13.1, in-car 11.3 / 10.8 / 10.6**; offline Ladera 17.2 / 15.6 / 15.2 -> 17.0 /
+  15.4 / 15.0.
+- **The library cars had no wheels on the first PC (2026-11-30):** two case-sensitive name matches, both harmless on
+  the second PC's folders: fm3_car_library.py looked for `<car>.carbin` against the wheel zip's lowercase file names
+  with the mixed-case folder name (MIT_EclipseGTS_03), so no car got wheels ("0 wheel groups"); and world_view.gd's
+  regex for a wheel mesh's corner was lowercase-only, so wheels took the body's matrix and sat inside the car. Both
+  case-blind now; the library rebuilt (28-32 wheel groups a car). Grid 13.5 / 12.9 / 12.6. Left: the rims dark grey
+  where the game's are bright silver, and the AI cars a little darker overall than the game's.
 - **The crowd's animations (2026-11-27 ~17:45; PLAN-NEXT 2):** the game animates its 3D people on the GPU: its crowd
   vertex shader 6ee601730a7f9f87 (114 draws on the grid: the near people) skins each person from one 1,201,992-byte
   buffer (fetch 94) that the race load builds by sampling every crowd animation through the codec (sub_82AABED0, at

@@ -375,7 +375,10 @@ def build(car, cdir, wdir, db, outdir):
     wpath = None
     for root_, _, files in os.walk(os.path.join(wdir, car)) if wdir else []:
         for f_ in files:
-            if f_.lower() == car + '.carbin':
+            # (case-blind: the wheel zips hold lowercase names, the car folders are named in mixed case, e.g.
+            # MIT_EclipseGTS_03\mit_eclipsegts_03.carbin; a case-sensitive match left every library car without wheels
+            # on the first PC's folders, 2026-11-30)
+            if f_.lower() == car.lower() + '.carbin':
                 wpath = os.path.join(root_, f_)
     nw = 0
     if wpath:

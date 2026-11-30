@@ -4314,7 +4314,9 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 					bm.albedo_texture = tex_
 		_setup_library_mesh(m, cm if cm is Dictionary else {}, paint_col, metal)
 		var wk := -1
-		var mk := RegEx.create_from_string("^(wheel|brake)_[a-z0-9_]+?_([0-3])_").search(nm)
+		# (any case: the library names its meshes after the car folder, MIT_EclipseGTS_03 on the first PC; lowercase only,
+		# every wheel took the body's matrix and sat hidden inside the car, 2026-11-30)
+		var mk := RegEx.create_from_string("^(wheel|brake)_[A-Za-z0-9_]+?_([0-3])_").search(nm)
 		if mk != null:
 			wk = int(mk.get_string(2))
 		var needle = null
