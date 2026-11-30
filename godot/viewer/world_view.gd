@@ -1946,6 +1946,33 @@ func _merge_car_body(scene_: Node, car) -> void:
 # .pvs instances carry LOD distances of 80 / 160 / 240 m for ~500 of CrownJewel's): a track mesh whose world box is at
 # most FM3_VIS_SIZE m (default 6) across is hidden beyond FM3_VIS_K x its size (default 40, at least 60 m), from every
 # camera (the live cube's faces too: they are at the car). FM3_VIS_K=0 off. Logs how many meshes got a range.
+# Adds a body mesh's triangles to a car's shadow proxy ([vertices, indices]); false (the mesh keeps its own shadow) for
+# surfaces that are not plain triangle lists or are see-through.
+func _proxy_take(proxy: Array, mesh: Mesh) -> bool:
+	for si in mesh.get_surface_count():
+		if mesh.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+			return false
+		var bm := mesh.surface_get_material(si) as BaseMaterial3D
+		if bm != null and bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
+			return false
+	var vs: PackedVector3Array = proxy[0]
+	var ix: PackedInt32Array = proxy[1]
+	for si in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(si)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var base_ := vs.size()
+		vs.append_array(v)
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+		var off := PackedInt32Array()
+		off.resize(idx.size())
+		for i in idx.size():
+			off[i] = idx[i] + base_
+		ix.append_array(off)
+	proxy[0] = vs
+	proxy[1] = ix
+	return true
+
+
 # The live cube's draws (2026-11-30, RENDERER-OPTIMIZATION.md 5: the cube's two faces a frame drew ~2,750 calls against
 # the main view's ~900): track meshes whose world box is at most FM3_CUBE_MIN_SIZE m across move to CUBE_SKIP_LAYER,
 # which the main views see and the cube cameras do not (a 128 px face shows little of them). Only meshes on the plain
@@ -4574,6 +4601,8 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 	if nd is Dictionary:
 		_attach_driver(scene_, base, nd)
 	tt_.append(Time.get_ticks_usec())
+	var proxy_on := OS.get_environment("FM3_CAR_SHADOW_PROXY") == "1" and not _drop_shadows()
+	var proxy := [PackedVector3Array(), PackedInt32Array()]
 	var n := 0
 	for mi in scene_.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
@@ -4632,11 +4661,31 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 			off = off * Transform3D(Basis.from_scale(Vector3(1, 1, -1)), Vector3.ZERO)
 		if _drop_shadows():
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if proxy_on and wk < 0 and nm.begins_with("carbin_") and m.mesh != null and m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF 				and not nm.to_lower().contains("_window") and not nm.to_lower().contains("glass") and _proxy_take(proxy, m.mesh):
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # (its shadow is in the car's proxy)
 		if nm.begins_with("carbin_") and m.mesh != null:
 			_car_top[car] = maxf(float(_car_top.get(car, -INF)), m.mesh.get_aabb().end.y)  # (the name tag's height)
 		_register_part(m, car, off, wk, needle)
 		m.global_transform = off  # (now: offline renders; live moves it)
 		n += 1
+	if proxy_on and not (proxy[1] as PackedInt32Array).is_empty():
+		# one shadow caster for the whole body (RENDERER-OPTIMIZATION.md 3): every opaque body part drawn once per
+		# shadow cascade instead of each on its own
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = proxy[0]
+		arr[Mesh.ARRAY_INDEX] = proxy[1]
+		var pm := ArrayMesh.new()
+		pm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var pmi := MeshInstance3D.new()
+		pmi.name = "carshadow_proxy"
+		pmi.mesh = pm
+		pmi.layers = 2
+		pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		scene_.add_child(pmi)
+		_register_part(pmi, car, a_att, -1, null)
+		pmi.global_transform = a_att
+		print("world_view: car %08X shadow proxy: %d triangles" % [car, (proxy[1] as PackedInt32Array).size() / 3])
 	if _drop_shadows():
 		_add_drop_shadow(scene_, car, a_att, w_att)
 	_dmg_pending[car] = [scene_, base + "_damage.bin"]  # (loaded once the car is damaged: ~0.27 s a car, _damage_ensure)
@@ -4956,12 +5005,13 @@ func _live_step() -> void:
 	while _udp.get_available_packet_count() > 0 and budget > 0:
 		budget -= 1
 		var b := _udp.get_packet()
-		if b.size() == 212 and b.slice(0, 4).get_string_from_ascii() == "FM3B" and b.decode_u32(4) == 1:
+		var mg_ := b.slice(0, 4).get_string_from_ascii() if b.size() >= 4 else ""  # (the type, read once)
+		if b.size() == 212 and mg_ == "FM3B" and b.decode_u32(4) == 1:
 			# every car's brake (and throttle) from its own physics object (2026-11-27): the brake lights
 			for i in mini(int(b.decode_u32(8)), 16):
 				_car_brake[int(b.decode_u32(12 + 12 * i))] = [b.decode_float(16 + 12 * i), Time.get_ticks_msec()]
 			continue
-		if b.size() == 596 and b.slice(0, 4).get_string_from_ascii() == "FM3B" and b.decode_u32(4) == 3:
+		if b.size() == 596 and mg_ == "FM3B" and b.decode_u32(4) == 3:
 			# v3: + each wheel's loose-surface value (+352 of its block: 1 on the gravel trap) and surface byte
 			for i in mini(int(b.decode_u32(8)), 16):
 				var o3 := 12 + 36 * i
@@ -4971,7 +5021,7 @@ func _live_step() -> void:
 				_car_loose[c3] = PackedFloat32Array([b.decode_float(o3 + 16), b.decode_float(o3 + 20), b.decode_float(o3 + 24), b.decode_float(o3 + 28)])
 				_car_surf[c3] = b.slice(o3 + 32, o3 + 36)
 			continue
-		if b.size() == 276 and b.slice(0, 4).get_string_from_ascii() == "FM3B" and b.decode_u32(4) == 2:
+		if b.size() == 276 and mg_ == "FM3B" and b.decode_u32(4) == 2:
 			# v2: + each car's own steering (physics +3416): the AI cars' steering wheels and drivers' hands turn by it
 			for i in mini(int(b.decode_u32(8)), 16):
 				var o_ := 12 + 16 * i
@@ -4979,17 +5029,17 @@ func _live_step() -> void:
 				_car_brake[c_] = [b.decode_float(o_ + 4), Time.get_ticks_msec()]
 				_car_steer[c_] = b.decode_float(o_ + 12)
 			continue
-		if b.size() == 2068 and b.slice(0, 4).get_string_from_ascii() == "FM3P" and b.decode_u32(4) == 3:
+		if b.size() == 2068 and mg_ == "FM3P" and b.decode_u32(4) == 3:
 			_parts_packet(b)
 			continue
-		if b.size() == 8080 and b.slice(0, 4).get_string_from_ascii() == "FM3D" and b.decode_u32(4) == 1:
+		if b.size() == 8080 and mg_ == "FM3D" and b.decode_u32(4) == 1:
 			_damage_packet(b)
 			continue
-		if b.size() == 56 and b.slice(0, 4).get_string_from_ascii() == "FM3T":
+		if b.size() == 56 and mg_ == "FM3T":
 			_live_track(b.slice(8, 40).get_string_from_ascii(), b.slice(40, 48).get_string_from_ascii())
 			_lap_total_for(b.slice(8, 40).get_string_from_ascii(), b.slice(40, 48).get_string_from_ascii())
 			continue
-		if (b.size() == 72 or b.size() >= 104) and b.slice(0, 4).get_string_from_ascii() == "FM3N":
+		if (b.size() == 72 or b.size() >= 104) and mg_ == "FM3N":
 			# which car (media name, Combo_Colors colour, paint type): cars the glTF lacks come from the car library;
 			# v2 (2026-11-30): its driver's name, for the HUD's name tags
 			var ncar := int(b.decode_u32(8))
@@ -4998,7 +5048,7 @@ func _live_step() -> void:
 			if _car_attached and not _cars_with_parts.has(ncar) and not _library_tried.has(ncar) and not _library_queue.has(ncar) and not _lib_tasks.has(ncar):
 				_library_queue.append(ncar)  # (loaded after the packets, one a frame: a load takes ~0.3 s)
 			continue
-		if b.slice(0, 4).get_string_from_ascii() == "FM3E" and b.size() >= 32:
+		if mg_ == "FM3E" and b.size() >= 32:
 			# The player's engine speed (rpm) and redline: only the player's cockpit is shown, so its tach takes this;
 			# v2 also player 1's steering input and the racing wheel's lock (the cockpit steering wheel).
 			_engine_rpm = b.decode_float(12)
@@ -5058,7 +5108,7 @@ func _live_step() -> void:
 				_player_acc = Vector3(b.decode_float(108), b.decode_float(112), b.decode_float(116))
 				_player_acc_ok = _player_acc != Vector3.ZERO or _player_acc_ok
 			continue
-		if b.size() == 280 and b.slice(0, 4).get_string_from_ascii() == "FM3W" and b.decode_u32(4) == 1:
+		if b.size() == 280 and mg_ == "FM3W" and b.decode_u32(4) == 1:
 			# A car's four wheels as drawn (spin and steering), right after that car's datagram.
 			var wcar := int(b.decode_u32(12))
 			var ws := []
@@ -5070,7 +5120,7 @@ func _live_step() -> void:
 			continue
 		if b.size() != 96 or b.decode_u32(4) != 1:
 			continue
-		var magic := b.slice(0, 4).get_string_from_ascii()
+		var magic := mg_
 		if magic == "FM3V":
 			# A drawn game frame begins: its camera, then (the datagrams after it) its cars.
 			# Its time on a steady timeline (2026-11-23): the game advances a fixed step per frame (the car moves the
@@ -5472,6 +5522,9 @@ func _game_cam(drawn: Transform3D, moves: Dictionary) -> Dictionary:
 # The cars' state each frame from the moves of the moment shown (also from the hand-off path, where the game sends no
 # drawn frames, e.g. on the frozen grid: there has_live, the brake lights, the in-car switch and the wheel blur never
 # ran, 2026-11-24): cockpit / exterior, lights, the player's live cube, part placement, mirrors.
+var _parts_key := []  # (player, in car, steering mode, part count when the parts' in-car state was last set)
+
+
 func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, now: float) -> void:
 	# The cockpit (PLAN-CARS phase 4): in the game's in-car views (CCamDriver 0x8200206C, CCamCockpit 0x82034FC4) the
 	# player car (the one nearest the camera) shows its cockpit model instead of its body and wheels.
@@ -5511,7 +5564,13 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 				(sm_ as ShaderMaterial).set_shader_parameter("has_live", c_ == player or _ai_live(sm_))
 				if _ai_live(sm_):  # (the AI branch damps by StaticEnvLightmapDampner 0.5: AI paint 13.28 -> 13.10; FM3_AI_DAMP)
 					(sm_ as ShaderMaterial).set_shader_parameter("lm_dampen_live", 0.3 if c_ == player else (float(OS.get_environment("FM3_AI_DAMP")) if OS.get_environment("FM3_AI_DAMP") != "" else 0.5))
-	for part in _car_parts:
+	# (the parts' in-car state only changes with the player, the view, the steering mode or new parts: set then, not
+	# every frame; ~800 parts with string tests and a shadow-setting call each, RENDERER-OPTIMIZATION.md 7)
+	var parts_key := [player, in_car, _steer_mode, _car_parts.size()]
+	var parts_dirty := parts_key != _parts_key
+	_parts_key = parts_key
+	var no_body_shadow := OS.get_environment("FM3_INCAR_BODY_SHADOW") == "0"
+	for part in (_car_parts if parts_dirty else []):
 		var mine: bool = int(part[1]) == player and in_car
 		var gi := part[0] as GeometryInstance3D
 		if bool(part[5]):
@@ -5528,7 +5587,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 			# (material 'window', not in CAR_MERGE_SKIP: they cast): in-car the windscreen shaded the whole dash where the
 			# sun shines in, the RSX's on RoadAtlanta ~1/6 of the game's (2026-11-30).
 			var nm_l := String(gi.name).to_lower()
-			if nm_l.contains("_window") or nm_l.contains("glass") or OS.get_environment("FM3_INCAR_BODY_SHADOW") == "0":
+			if nm_l.contains("_window") or nm_l.contains("glass") or no_body_shadow:
 				own = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if own != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if mine else own

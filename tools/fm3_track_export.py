@@ -42,6 +42,9 @@ import re  # noqa: E402
 from fir_world import smooth_normals  # noqa: E402
 
 COLOURS = [  # (substring of the lower-case material name, base colour)
+    # ('dark': the Nordschleife's plain-colour shell (clr_0) under the empty land inside the loop, 2026-11-30: as the
+    # default grey it showed as white patches where it rises through the terrain; the colour is a guess from its name)
+    ('dark', (0.06, 0.06, 0.05)),
     ('rdline', (0.85, 0.85, 0.82)), ('line', (0.85, 0.85, 0.82)), ('kerb', (0.75, 0.2, 0.15)), ('curb', (0.75, 0.2, 0.15)),
     ('road', (0.22, 0.22, 0.22)), ('asphalt', (0.22, 0.22, 0.22)), ('pit', (0.3, 0.3, 0.3)),
     ('grass', (0.28, 0.38, 0.16)), ('veg', (0.2, 0.32, 0.12)), ('tree', (0.18, 0.28, 0.1)), ('bush', (0.2, 0.3, 0.12)),

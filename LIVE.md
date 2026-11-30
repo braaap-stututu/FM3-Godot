@@ -1899,3 +1899,56 @@ The user's last question was whether to chase the remaining uneven steps or call
   (filtering at the padded edges). All tracks rebuilt with it the same evening (CrownJewel -Ribbon 04, the others
   their default layout; Amalfi not in this game folder, unchanged).
 
+
+## 2026-11-30 evening (until midnight): renderer speed, steering arms, disc 2 tracks
+
+- **Renderer research:** `RENDERER-OPTIMIZATION.md` (a desk study of the viewer and Godot 4.7's source: top 10 list).
+  Measured tonight with `tools\live\perf_ab.ps1` (live_smooth once per variant: a temporary `godot\override.cfg`
+  and/or viewer environment, `name|cfg lines|ENV=v`), CrownJewel AI race, chase view unless said, the game beside it:
+  - **Depth prepass off: chase 79 -> 87 fps (75 -> 85 in the first round), in-car 73 -> 80**; main-view draws
+    909 -> 636, in-car 1,184 -> 791. Pictures unchanged (live_ab in one run: grid 13.4 / 13.4, chase 13.8 / 13.8,
+    in-car 10.8 / 10.9). **Now off in project.godot**; `FM3_DEPTH_PREPASS=1` turns it back on at run time.
+  - The shadowless sun for the side views (`_sun_layers`: the main sun on SUN_MAIN_LAYER for the main cameras, a
+    shadowless copy on SUN_AUX_LAYER for the cube faces, mirrors, exposure view; `FM3_SUN_LAYERS=0` off): the cube's
+    shadow draws 55 -> 0, but no fps change (79 / 79). Kept (harmless).
+  - D3D12 instead of Vulkan: 78 against 75 (noise): stays Vulkan.
+  - The live cube: off entirely 86 -> 95 fps, one face a frame 89, small meshes (<= 20 m, `FM3_CUBE_MIN_SIZE`, 175 of
+    CrownJewel's 1,901) left out of it 83: stays at two faces. (The fps log's "cube" count sums the six faces' last
+    renders; only two are drawn a frame.)
+  - The exposure's mean from the image's mip chain instead of a 9,216-pixel GDScript loop: the 3 x 3 -> 1 x 1 mip step
+    drops a row and a column (0.50 for an exact 0.74), so it averages the first odd level (3 x 3) by hand: within 0.2%
+    of the exact mean (`FM3_EXPO_PIXELS=1` the loop). The packet loop reads each packet's type once.
+  - **The car parts' in-car state set only when it changes** (player, view, steering mode, part count; it ran over
+    ~800 parts every frame with string tests, an environment read and a shadow-setting call each): **chase 86 -> 101
+    fps, in-car 80 -> 91** (round 4 against round 3's base), pictures unchanged (grid 13.2, chase 13.7, in-car 10.8).
+  - One shadow-only proxy per car (`FM3_CAR_SHADOW_PROXY=1`: the opaque body parts merged, ~65-80 k triangles, the
+    parts cast none): shadow draws 669 -> 372, but 101 -> 102 fps and in-car 91 / 91, pictures the same: left opt-in.
+  - Left (RENDERER-OPTIMIZATION.md): texture arrays (4), the render thread (6), the rest of the script cost (7).
+- **The arms follow the steering (the RSX):** the game animates its first-person arms only in a running race (the
+  frozen grid's bone palettes never change). `tools\research\armsteer_live.ps1` captures them (Free Play via the tour,
+  past the countdown, in-car, the left stick held at each `-Steps` value, REGPU_TRACE_VC; Godot\work\arms_steer_live);
+  `fm3_driver_fp.py ... --steer <dir>` makes the stick-0 pose the base and every other pose a blend shape (positions,
+  normals; moves up to 0.30 m), driver.json `"steer"`; world_view.gd uses `driver_fp\<car>\driver.gltf` when it exists
+  and blends by the streamed stick (piecewise linear; `FM3_DRIVER_STEER=0` off). Checked with the new
+  `tools\live\live_steer.ps1` (live, in-car, each stick value: both pictures + compare.gd; `-Crop` takes fractions):
+  the hands sit where the game's do at -1, -0.5, 0, 0.5, 1 (hand over hand at full lock, both at the bottom at 0).
+  Only the RSX has its poses so far (the arms mesh is the same on every car; the poses are per car).
+- **The cockpit in the sun (RoadAtlanta, found tonight, open):** in a running race with the car standing, region
+  means game / ours: dash left 108 / 37, dash right 133 / 72, wheel top 66 / 26 (wheel-area compare ~55). Not a
+  shadow: all sun shadows off 80 / 45, the body's in-car shadow off (`FM3_INCAR_BODY_SHADOW=0`) 109 / 42; the sun term
+  x3 / x6 (`FM3_COCKPIT_SUN_K`) lifts only the sun-facing right side (149-156 against 117-126); the ambient x2.5
+  (`FM3_COCKPIT_PRT_K=2.5`) matches the shaded parts (dash left 111 / 109, wheel 62 / 67; compare 46 -> 28). **But the
+  game's cockpit changes between boots with the grid slot** (7th or 8th: the player starts in the sun or in the start
+  bridge's shade): in a shaded boot the game's dash is 54 (road 204), and ambient x2.5 + sun x0.4 cost the frozen
+  CrownJewel in-car 10.8 -> 21.2. So our cockpit light matches the shade (CrownJewel's frozen grid) and lacks the
+  sunlit case: the same open item as the cars' track lightmap below (fetch 10: the game lights the cabin by where the
+  car stands). Defaults unchanged. `tools\live\live_steer.ps1 -Steps 0 -Name <tag>` + a region-means script was the
+  rig (work\backup-2026-11-29\dash_*.ps1).
+- **The Nordschleife (Nurburgring) preview:** the overview camera shows a brown void: the game's terrain covers only the
+  corridor along the loop (a top-down render shows the whole loop there), and the brown is the environment's
+  background. Its one plain-colour shell (material `dark`, shader clr_0, 482 vertices over 7.7 x 6.7 km under the empty
+  middle) came out as white patches in our default grey: now dark (fm3_track_export COLOURS 'dark'; the colour is a
+  guess from its name). Live check on it still to do.
+- **Disc 2 tracks built:** `build_track.ps1 -MediaRoot <FM3-files\game\Media\Tracks>` (their bin.zip already unpacked
+  in `<track>\bin`): Amalfi (1,515 meshes, 3,094 people), FujimiKaido (1,618, 148), Nurburgring (2,032 meshes, 7.7 M
+  triangles, 691 MB, 8,408 people), NurburgringF1 (1,371, 25,294). Not yet checked live.

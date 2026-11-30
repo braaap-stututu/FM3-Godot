@@ -5,7 +5,7 @@
 # compares them (compare.gd; -Crop to measure the wheel and hands only).
 #
 #   powershell -ExecutionPolicy Bypass -File frame-ir\tools\live\live_steer.ps1 -Index 18 -Gltf <abs>\out\world\roadatlanta.gltf
-#       [-Steps "-1,-0.5,0,0.5,1"] [-After 24] [-Crop "300,500,700,220"]
+#       [-Steps "-1,-0.5,0,0.5,1"] [-After 24] [-Crop "0.3,0.68,0.42,0.32"] (fractions of the picture)
 #
 # Output: frame-ir\out\live\steer\<Name>_<x>-{game,godot,cmp}.png and a compare line per step. Run through bg_run.ps1.
 param([Parameter(Mandatory = $true)][int]$Index, [Parameter(Mandatory = $true)][string]$Gltf, [string]$Name = '',
