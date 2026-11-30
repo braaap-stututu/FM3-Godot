@@ -1520,6 +1520,12 @@ The user's last question was whether to chase the remaining uneven steps or call
   arms stay until a second car's arm pose is read (tools/research/armsdump.ps1 on a Free Play boot). The pit-canopy
   alpha scaling on Suzuka's chain-link fence: without it the mesh vanishes (only the wires remain), with it the mesh
   shows; the two boots froze at different spots, so no number.
+- **Sebring, built and checked (2026-11-30, live_track -Index 17 -FreezeAfter 20):** chase 18.7 / 18.9 / 18.2, in-car
+  20.6 / 20.9 / 21.3. Open, the biggest seen there: the start line's chequer and the logos painted on the road
+  (RDLINE_Sebr_Start_Checker / _logo_Panos_001 / _logo_Mobil_001, family rdline2: lerp(P0 grey 0.157, t0, t1) x P1.z,
+  t1 = the road-alpha texture at UV 20) are drawn (an --id render from the live camera finds them) but look like plain
+  road: most likely t1 reads ~0 there (its texture bix_00b2c / its UV), leaving the grey P0. Check t1's samples on
+  those meshes, then a capture of that draw. The Audi bridge's lettering is faint too.
 - **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
   desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
   the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not
