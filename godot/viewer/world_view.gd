@@ -89,6 +89,24 @@ var _prt_logged := false
 const CROWD_LAYER := 64  # (the 3D crowd: left out of the live reflection cube)
 const STATIC_LAYER := 16  # (the lightmapped track: casts shadows only for the DYNLIT sun)
 const DYNLIT_LAYER := 32  # (the track's sun-lit surfaces, fm3_dynlit: lit by their own sun)
+# The suns' visibility layers (2026-11-30): the shadowed sun for the main views, a shadowless copy for the side views
+# (cube faces, mirror, exposure view; the cameras in the group "fm3_side_view"), _sun_layers.
+const SUN_MAIN_LAYER := 1 << 18
+const SUN_AUX_LAYER := 1 << 19
+const CUBE_SKIP_LAYER := 1 << 17  # (small track meshes left out of the live reflection cube, _cube_skip_small)
+var _sun_layers_on := false
+
+
+# Every camera's mask for the two suns: the side views see the shadowless one, all others the shadowed one.
+func _sun_layers() -> void:
+	if not _sun_layers_on:
+		return
+	for c in root.find_children("*", "Camera3D", true, false):
+		var cam_ := c as Camera3D
+		if cam_.is_in_group("fm3_side_view"):
+			cam_.cull_mask = (cam_.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
+		else:
+			cam_.cull_mask = (cam_.cull_mask & ~SUN_AUX_LAYER) | SUN_MAIN_LAYER
 # fm3_dynlit for the track's unlightmapped surfaces with static shadows from a second sun: opt-in (FM3_DYNLIT=1). Measured
 # 2026-11-24: offline grid 19.5/18.6/17.6 -> 18.7/18.4/18.2, live 19.9/18.4/18.1 -> 19.1/18.2/18.7 (sunlit walls right,
 # blue up), but the viewer 29 -> 23 fps (the static track in the second shadow map); the shader alone without the second
@@ -193,6 +211,11 @@ const BLEND_ALPHA_SHADER = preload("res://viewer/fm3_blend_alpha.gdshader")
 
 
 func _init() -> void:
+	# (2026-11-30, RENDERER-OPTIMIZATION.md 1.1: the opaque depth prepass draws every opaque mesh a second time on a frame
+	# bound by draw submission; our shaders are cheap and nothing needs the prepass (no SSAO / SSR / SDFGI). Off in
+	# project.godot; FM3_DEPTH_PREPASS=1 / 0 sets it at run time for A/Bs)
+	if OS.get_environment("FM3_DEPTH_PREPASS") != "":
+		ProjectSettings.set_setting("rendering/driver/depth_prepass/enable", OS.get_environment("FM3_DEPTH_PREPASS") == "1")
 	var args := OS.get_cmdline_user_args()
 	var gltf_path := ""
 	var size := Vector2i(1280, 720)
@@ -542,6 +565,7 @@ func _init() -> void:
 				if String(mh.name).contains(h):
 					(mh as MeshInstance3D).visible = false
 	_visibility_ranges(scene)
+	_cube_skip_small(scene)
 	var cams := scene.find_children("*", "Camera3D", true, false)
 	if cams.is_empty() and look_from != "" and look_at != "":
 		# (a glTF without a camera, e.g. a car library model: one is made for --look-from / --look-at)
@@ -659,6 +683,19 @@ func _init() -> void:
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 		sun.directional_shadow_blend_splits = true
 	root.add_child(sun)
+	if sun.shadow_enabled and OS.get_environment("FM3_SUN_LAYERS") != "0":
+		# (2026-11-30, RENDERER-OPTIMIZATION.md 2: the side views (the live cube's faces, the mirror, the exposure view)
+		# drew the sun's four shadow cascades each time. The shadowed sun now sits on SUN_MAIN_LAYER, seen by the main
+		# views only; a shadowless copy on SUN_AUX_LAYER lights the side views (the baked world needs a directional light
+		# to be lit at all). _sun_layers sets the cameras' masks. FM3_SUN_LAYERS=0: as before.)
+		sun.layers = SUN_MAIN_LAYER
+		var aux := sun.duplicate() as DirectionalLight3D
+		aux.layers = SUN_AUX_LAYER
+		aux.shadow_enabled = false
+		aux.light_cull_mask = sun.light_cull_mask | DYNLIT_LAYER
+		root.add_child(aux)
+		_sun_layers_on = true
+		_sun_layers()
 	if lit:
 		_setup_exposure(gltf_path)
 		_setup_fog(gltf_path)
@@ -674,7 +711,7 @@ func _init() -> void:
 	print("world_view: %d mesh instances, camera fov %.2f near %.3f" % [meshes, cam.fov, cam.near])
 	if args.has("--library-swap"):
 		_library_swap_test(args[args.find("--library-swap") + 1])
-	if lit and _live_cube_size > 0 and (not _car_mats.is_empty() or _live_port > 0):
+	if lit and _live_cube_size > 0 and OS.get_environment("FM3_LIVE_CUBE") != "0" and (not _car_mats.is_empty() or _live_port > 0):
 		# at the player car: the car meshes' centre nearest the camera, 0.8 m up (live: it follows that car)
 		# (2026-11-25: also live without cars in the scene, the capture-free tracks whose cars all come from the
 		# library: there the player had reflected the static cube, its roof Motegi 35 against the game's 100)
@@ -1626,7 +1663,10 @@ func _make_live_cube(at: Vector3) -> void:
 		c.keep_aspect = Camera3D.KEEP_HEIGHT
 		c.near = 0.05
 		c.far = float(OS.get_environment("FM3_LIVE_CUBE_FAR")) if OS.get_environment("FM3_LIVE_CUBE_FAR") != "" else 3000.0  # (tests: the cube cameras' far plane)
-		c.cull_mask = 0xFFFFF & ~2 & ~COCKPIT_LAYER & ~CROWD_LAYER  # (not layer 2: the cars; nor the cockpits, nor the crowd)
+		c.cull_mask = 0xFFFFF & ~2 & ~COCKPIT_LAYER & ~CROWD_LAYER & ~CUBE_SKIP_LAYER  # (not layer 2: the cars; nor the cockpits, nor the crowd)
+		c.add_to_group("fm3_side_view")  # (the shadowless sun, _sun_layers)
+		if _sun_layers_on:
+			c.cull_mask = (c.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
 		vp.add_child(c)
 		root.add_child(vp)
 		_live_cube_cams.append(c)
@@ -1662,6 +1702,57 @@ var _driver_meshes := {}  # node name -> ArrayMesh (driver.gltf, loaded once)
 var _driver_mid := Vector3.ZERO
 var _driver_fp_meshes := {}  # the first-person arms (out/cars/driver_fp), for the cockpit copy
 var _driver_fp_mid := Vector3.ZERO
+var _fp_own_cache := {}  # path -> {meshes, steer} (a car's own steering-posed arms) or {}
+var _fp_steer_parts := []  # [MeshInstance3D, stick values of its blend shapes]
+
+
+func _fp_own_arms(path: String) -> Dictionary:
+	if _fp_own_cache.has(path):
+		return _fp_own_cache[path]
+	var res := {}
+	if FileAccess.file_exists(path):
+		var info = JSON.parse_string(FileAccess.get_file_as_string(path.get_base_dir().path_join("driver.json")))
+		var doc := GLTFDocument.new()
+		var st := GLTFState.new()
+		if info is Dictionary and info.has("steer") and doc.append_from_file(path, st) == OK:
+			var sc := doc.generate_scene(st)
+			var ms := {}
+			for mi in sc.find_children("driver_*", "MeshInstance3D", true, false):
+				ms[String(mi.name)] = (mi as MeshInstance3D).mesh
+			sc.free()
+			res = {"meshes": ms, "steer": info["steer"]}
+	_fp_own_cache[path] = res
+	return res
+
+
+# The player's steering-posed arms (2026-11-30): blend shape weights from the streamed stick (FM3E's lx), piecewise
+# linear between the captured stick values and the base pose at 0.
+func _update_fp_steer() -> void:
+	if _fp_steer_parts.is_empty():
+		return
+	var s := clampf(_steer, -1.0, 1.0)
+	for e in _fp_steer_parts:
+		var mi := e[0] as MeshInstance3D
+		if not is_instance_valid(mi) or not mi.is_visible_in_tree():
+			continue
+		var vals: Array = e[1]
+		var knots: Array = vals.duplicate()
+		knots.append(0.0)
+		knots.sort()
+		var lo := 0
+		while lo < knots.size() - 2 and s > float(knots[lo + 1]):
+			lo += 1
+		var k0 := float(knots[lo])
+		var k1 := float(knots[lo + 1])
+		var a := clampf((s - k0) / maxf(k1 - k0, 1e-6), 0.0, 1.0)
+		for i in vals.size():
+			var v := float(vals[i])
+			var w := 0.0
+			if is_equal_approx(v, k0):
+				w = 1.0 - a
+			elif is_equal_approx(v, k1):
+				w = a
+			mi.set_blend_shape_value(i, w)
 
 
 func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
@@ -1714,7 +1805,31 @@ func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
 					_driver_fp_mid = Vector3(md2[0], md2[1], md2[2])
 				print("world_view: first-person arms from %s (%d meshes)" % [fpath, _driver_fp_meshes.size()])
 	var sets := [["driver_", _driver_meshes, _driver_mid]]
-	sets.append(["cockpit_driver_", _driver_fp_meshes, _driver_fp_mid] if not _driver_fp_meshes.is_empty() else ["cockpit_driver_", _driver_meshes, _driver_mid])
+	# (2026-11-30) this car's own first-person arms, posed by the game's steering animation (tools/fm3_driver_fp.py
+	# --steer -> out/cars/driver_fp/<car>/: the stick-0 pose and one blend shape per captured stick value), used as they
+	# are (their own pose on this car: no move to the grips) and blended by the streamed stick (_update_fp_steer).
+	# FM3_DRIVER_STEER=0: the shared arms as before.
+	var own := _fp_own_arms(dpath.get_base_dir().path_join("../driver_fp/%s/driver.gltf" % base.get_file().to_lower()).simplify_path())
+	if not own.is_empty() and OS.get_environment("FM3_DRIVER_STEER") != "0":
+		for part in own["meshes"]:
+			var mi_ := MeshInstance3D.new()
+			mi_.mesh = own["meshes"][part]
+			mi_.name = "cockpit_driver_" + String(part).trim_prefix("driver_")
+			var sm_ := (mi_.mesh as ArrayMesh).surface_get_material(0) as BaseMaterial3D
+			if String(part).ends_with("_logo") and sm_ != null and sm_.albedo_texture != null:
+				var lm_ := StandardMaterial3D.new()
+				lm_.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				lm_.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				lm_.albedo_texture = sm_.albedo_texture
+				lm_.cull_mode = BaseMaterial3D.CULL_DISABLED
+				mi_.material_override = lm_
+				mi_.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			scene_.add_child(mi_)
+			_fp_steer_parts.append([mi_, own["steer"]])
+		print("world_view: first-person arms of %s posed by the game's steering (%d meshes, stick samples %s)" % [base.get_file(), own["meshes"].size(), own["steer"]])
+		sets = [["driver_", _driver_meshes, _driver_mid]]
+	else:
+		sets.append(["cockpit_driver_", _driver_fp_meshes, _driver_fp_mid] if not _driver_fp_meshes.is_empty() else ["cockpit_driver_", _driver_meshes, _driver_mid])
 	for set_ in sets:
 		var pre_: String = set_[0]
 		var meshes_: Dictionary = set_[1]
@@ -1831,6 +1946,28 @@ func _merge_car_body(scene_: Node, car) -> void:
 # .pvs instances carry LOD distances of 80 / 160 / 240 m for ~500 of CrownJewel's): a track mesh whose world box is at
 # most FM3_VIS_SIZE m (default 6) across is hidden beyond FM3_VIS_K x its size (default 40, at least 60 m), from every
 # camera (the live cube's faces too: they are at the car). FM3_VIS_K=0 off. Logs how many meshes got a range.
+# The live cube's draws (2026-11-30, RENDERER-OPTIMIZATION.md 5: the cube's two faces a frame drew ~2,750 calls against
+# the main view's ~900): track meshes whose world box is at most FM3_CUBE_MIN_SIZE m across move to CUBE_SKIP_LAYER,
+# which the main views see and the cube cameras do not (a 128 px face shows little of them). Only meshes on the plain
+# layer 1 (not the cars, cockpits, crowd or the DYNLIT track). Unset or 0: off.
+func _cube_skip_small(scene: Node) -> void:
+	var lim := float(OS.get_environment("FM3_CUBE_MIN_SIZE")) if OS.get_environment("FM3_CUBE_MIN_SIZE") != "" else 0.0
+	if lim <= 0.0:
+		return
+	var n := 0
+	var all := 0
+	for node in scene.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null or mi.layers != 1 or _is_car_mesh(mi) or String(mi.name).begins_with("skydome_"):
+			continue
+		all += 1
+		var bb := (mi.global_transform if mi.is_inside_tree() else mi.transform) * mi.get_aabb()
+		if bb.size.length() <= lim:
+			mi.layers = CUBE_SKIP_LAYER
+			n += 1
+	print("world_view: %d of %d track meshes left out of the live cube (at most %.1f m across)" % [n, all, lim])
+
+
 func _visibility_ranges(scene: Node) -> void:
 	# (off by default since 2026-11-27 evening: on Sebring it hid 737 of 3,217 meshes, visible scenery among them, the
 	# picture against the game 19.4 -> 22.5; on CrownJewel no measurable gain. FM3_VIS_K=40 to try)
@@ -3446,6 +3583,9 @@ func _update_mirrors(player, in_car: bool, eye: Transform3D) -> void:
 			vp.mesh_lod_threshold = 4.0
 			var c3 := Camera3D.new()
 			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER
+			c3.add_to_group("fm3_side_view")  # (the shadowless sun, _sun_layers)
+			if _sun_layers_on:
+				c3.cull_mask = (c3.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
 			c3.far = MIRROR_FAR
 			vp.add_child(c3)
 			root.add_child(vp)
@@ -3506,6 +3646,9 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 			vp.mesh_lod_threshold = 4.0
 			var c3 := Camera3D.new()
 			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER
+			c3.add_to_group("fm3_side_view")  # (the shadowless sun, _sun_layers)
+			if _sun_layers_on:
+				c3.cull_mask = (c3.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
 			c3.far = MIRROR_FAR
 			c3.near = 0.3
 			c3.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -3871,8 +4014,34 @@ func _expo_read(data: PackedByteArray, w: int, h: int, fmt: int, n: int) -> void
 func _expo_sum(im: Image, n: int) -> void:
 	if im == null or im.is_empty():
 		return
-	var sum := 0.0
 	var ss := float(_expo_mat.get_shader_parameter("s_scale"))
+	if OS.get_environment("FM3_EXPO_PIXELS") != "1":
+		# (2026-11-30, RENDERER-OPTIMIZATION.md 7: the mean colour from the image's own mip chain, its levels, mostly in the
+		# engine's code: the GDScript loop read 9,216 pixels one by one every 10th frame. FM3_EXPO_PIXELS=1: the loop)
+		var mm := im.duplicate() as Image
+		var bpp := {Image.FORMAT_RGBA8: 4, Image.FORMAT_RGBAH: 8, Image.FORMAT_RGBAF: 16}.get(mm.get_format(), 0) as int
+		if bpp > 0:
+			mm.generate_mipmaps()
+			# (the levels are exact box averages only while both sides halve evenly: 96 -> 48 -> 24 -> 12 -> 6 -> 3; the
+			# 3 x 3 -> 1 x 1 step drops a row and a column, 2026-11-30: 0.50 for an exact 0.74. So the first odd level's
+			# few pixels are averaged here)
+			var lv := 0
+			var w := mm.get_width()
+			var h := mm.get_height()
+			while lv < mm.get_mipmap_count() and w % 2 == 0 and h % 2 == 0:
+				lv += 1
+				w = maxi(1, w >> 1)
+				h = maxi(1, h >> 1)
+			var off := mm.get_mipmap_offset(lv)
+			var small := Image.create_from_data(w, h, false, mm.get_format(), mm.get_data().slice(off, off + w * h * bpp))
+			var s1 := 0.0
+			for y in h:
+				for x in w:
+					var c1 := small.get_pixel(x, y)
+					s1 += c1.r * 0.2126 + c1.g * 0.7152 + c1.b * 0.0722
+			_expo_adapt(s1 / float(w * h) * ss, n)
+			return
+	var sum := 0.0
 	for y in im.get_height():
 		for x in im.get_width():
 			var c := im.get_pixel(x, y)
@@ -3914,7 +4083,7 @@ func _exposure_update() -> void:
 			_expo_cam.near = cam.near
 			_expo_cam.far = cam.far
 			_expo_cam.keep_aspect = cam.keep_aspect
-			_expo_cam.cull_mask = cam.cull_mask
+			_expo_cam.cull_mask = (cam.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER if _sun_layers_on else cam.cull_mask  # (the shadowless sun)
 			_expo_cam.environment = cam.environment
 			_expo_cam.attributes = cam.attributes
 			_expo_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -5331,6 +5500,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 		_was_in_car = in_car
 		_world_env.environment.tonemap_exposure = _base_exposure * (_in_car_exposure() if in_car else 1.0)
 	_update_lights(player)
+	_update_fp_steer()
 	_damage_update()
 	_update_engine_audio(player, moves)
 	_hud_feed(player, moves)
@@ -5581,6 +5751,10 @@ func _pf(part: String, t0: int) -> int:
 
 func _process(_delta: float) -> bool:
 	_frames += 1
+	if _sun_layers_on and _frames % 120 == 2:
+		_sun_layers()  # (cameras made later: each sees one sun)
+	if _sun_layers_on and _frames % 120 == 2:
+		_sun_layers()  # (cameras made later: each sees one sun)
 	_fps_log_on = OS.get_environment("FM3_FPS_LOG") == "1"
 	if _fps_log_on:
 		# (measuring: frames a second, draw calls, primitives and the CPU's process time, every 5 s; FM3_NO_VSYNC=1 with it)

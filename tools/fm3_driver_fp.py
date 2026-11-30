@@ -122,10 +122,94 @@ def tris(ib, prim):
     return np.array(out, np.int64).reshape(-1, 3)
 
 
+def steer_main(dump, anchors, out, steer_dir):
+    """--steer <dir of cap_<x>.txt>: the arms posed by the game's own steering animation (2026-11-30). A running race's
+    captures at several held stick values (tools/research/armsteer_live.ps1: the frozen grid does not animate them);
+    the mesh, its index lists and the logo from <dump> (the same Granny hands model on every car: 8,227 vertices, the
+    same index lists). The stick-0 capture is the base pose, every other one a blend shape (positions and normals, in
+    the car's space of its own capture); driver.json "steer" lists the targets' stick values in order. No hand parts:
+    the poses already hold the steering (world_view.gd blends them by the streamed stick)."""
+    import glob
+    caps = {}
+    for p in glob.glob(os.path.join(steer_dir, 'cap_*.txt')):
+        caps[float(os.path.basename(p)[4:-4])] = capture(p)
+    if 0.0 not in caps:
+        raise SystemExit('no cap_0.txt in %s' % steer_dir)
+    base_draws = capture(os.path.join(dump, 'cap.txt'))
+    raw = np.frombuffer(bytes.fromhex(open(os.path.join(dump, 'vb.hex')).read()), np.uint8).reshape(-1, 40)
+    uv1 = raw[:, 36:40].copy().view('>f2').astype(np.float64).reshape(-1, 2)
+    logo_png = None
+    if os.path.exists(os.path.join(dump, 'logo.hex')):
+        import fm3_tex
+        import fir_read as fr
+        a = fm3_tex.decode(bytes.fromhex(open(os.path.join(dump, 'logo.hex')).read()), 128, 128, 6, 2, tiled=False)
+        logo_png = os.path.join(out, 'logo.png')
+        fr.write_png(logo_png, 128, 128, np.ascontiguousarray(a).tobytes())
+    ib_by_vs = {}
+    for d in base_draws:
+        f = os.path.join(dump, 'ib_%d.hex' % d['n'])
+        if d['vs'] in ARM_VS and os.path.exists(f) and d['vs'] not in ib_by_vs:
+            hx = open(f).read().strip()
+            ib_by_vs[d['vs']] = (np.frombuffer(bytes.fromhex(hx[:len(hx) // 8 * 8]), '>u4').astype(np.int64), d['prim'])
+    order = sorted(k for k in caps if k != 0.0)
+
+    def posed(draws, vs):
+        d = next((x for x in draws if x['vs'] == vs), None)
+        car = next((x for x in draws if x['vs'] == '6190a07aa58ac0a9'), None)
+        if d is None or car is None:
+            return None
+        R = np.array([car['vc'][8][:3], car['vc'][9][:3], car['vc'][10][:3]])
+        T = car['vc'][11][:3]
+        P, N = skin(raw, d['vc'])
+        return (P - T) @ R.T, N @ R.T, d
+    parts, mats, targets = {}, {}, {}
+    for vs, kind in ARM_VS.items():
+        if vs not in ib_by_vs:
+            continue
+        b = posed(caps[0.0], vs)
+        if b is None:
+            continue
+        Pc, Nc, d = b
+        ib, prim = ib_by_vs[vs]
+        tr = tris(ib, prim)
+        tr = tr[(tr < len(raw)).all(1)]
+        nm = 'driver_arms_' + kind
+        col = d['pc'].get(COLOUR_PC[kind], np.array([0.3, 0.3, 0.3, 1]))[:3] * LIGHT_K * GAIN.get(kind, 1.0)
+        if kind == 'logo' and logo_png:
+            nn = Nc / np.maximum(np.linalg.norm(Nc, axis=1, keepdims=True), 1e-9)
+            parts[nm] = (Pc + nn * 0.0005, Nc, tr, uv1)
+            mats[nm] = 'logo.png'
+        else:
+            parts[nm] = (Pc, Nc, tr)
+            mats[nm] = col
+        tl = []
+        for s in order:
+            t = posed(caps[s], vs)
+            if t is None:
+                raise SystemExit('cap_%g.txt lacks draw %s' % (s, vs))
+            tl.append((t[0] - Pc, t[1] - Nc))
+        targets[nm] = tl
+        print('%s: %d triangles; the poses move it up to %s m' % (nm, len(tr), ', '.join('%.3f' % np.abs(dp).max() for dp, _ in tl)))
+    write_gltf(os.path.join(out, 'driver.gltf'), parts, mats, targets)
+    an = json.load(open(anchors))
+    gl, gr = np.array(an['grip_l']), np.array(an['grip_r'])
+    json.dump({'mid': ((gl + gr) / 2).tolist(), 'hand_l': gl.tolist(), 'hand_r': gr.tolist(), 'steer': order,
+               'own_pose': True, 'source': 'the game first-person arms, posed by its steering animation on this car '
+               '(fm3_driver_fp.py --steer, %s)' % os.path.basename(os.path.normpath(steer_dir))},
+              open(os.path.join(out, 'driver.json'), 'w', newline='\n'), indent=1)
+    return 0
+
+
 def main():
     if len(sys.argv) < 4:
         print(__doc__)
         return 2
+    if '--steer' in sys.argv:
+        i = sys.argv.index('--steer')
+        steer_dir = sys.argv[i + 1]
+        a = sys.argv[1:i] + sys.argv[i + 2:]
+        os.makedirs(a[2], exist_ok=True)
+        return steer_main(a[0], a[1], a[2], steer_dir)
     dump, anchors, out = sys.argv[1:4]
     os.makedirs(out, exist_ok=True)
     draws = capture(os.path.join(dump, 'cap.txt'))
@@ -201,7 +285,7 @@ def main():
     return 0
 
 
-def write_gltf(path, parts, mats):
+def write_gltf(path, parts, mats, targets=None):
     blob = bytearray()
     views, accs, meshes, nodes, materials = [], [], [], [], []
 
@@ -245,7 +329,13 @@ def write_gltf(path, parts, mats):
                 'indices': add(remap[tr].astype(np.uint32).ravel(), 5125, 'SCALAR', 34963), 'material': len(materials) - 1}
         if len(part) > 3:
             prim['attributes']['TEXCOORD_0'] = add(part[3][used].astype(np.float32), 5126, 'VEC2', 34962)
-        meshes.append({'name': nm, 'primitives': [prim]})
+        mesh = {'name': nm, 'primitives': [prim]}
+        if targets and targets.get(nm):
+            # (blend shapes: position and normal offsets from the base pose, one per steering sample)
+            prim['targets'] = [{'POSITION': add(dp[used].astype(np.float32), 5126, 'VEC3', 34962, True),
+                                'NORMAL': add(dn[used].astype(np.float32), 5126, 'VEC3', 34962)} for dp, dn in targets[nm]]
+            mesh['weights'] = [0.0] * len(targets[nm])
+        meshes.append(mesh)
         nodes.append({'name': nm, 'mesh': len(meshes) - 1})
     g = {'asset': {'version': '2.0', 'generator': 'fm3_driver_fp.py'}, 'scene': 0,
          'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes, 'materials': materials,
