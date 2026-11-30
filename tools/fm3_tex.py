@@ -133,11 +133,13 @@ def decode(data, w, h, fmt, endian, tiled=True, pitch=None):
         b = blocks.astype(np.int32)  # A R G B after the swap
         if endian == 2:
             # (32-bit reversed; the tracks' 32 x 1 colour palettes, e.g. Silverstone 0x7: read as A R G B they came out
-            # with alpha = a colour channel: bright blue walls. The bytes are R G B A: 2026-11-30, the Nurburgring GP's
-            # yellow tent came out cyan, its palette entry (180, 218, 213) read as B G R; as R G B it is the game's yellow
-            # (an offline render from the live grid camera). FM3_PAL_SWAP=0: the B G R reading)
-            px = (np.stack([b[:, 2], b[:, 1], b[:, 0], b[:, 3]], 1) if os.environ.get('FM3_PAL_SWAP') == '0'
-                  else np.stack([b[:, 0], b[:, 1], b[:, 2], b[:, 3]], 1))[:, None, :]
+            # with alpha = a colour channel: bright blue walls. The bytes are B G R A. (2026-11-30 evening they were taken
+            # for R G B A from the Nurburgring GP's tent, but that tent's palette column was misread then (the flags'
+            # bits, not the instance's ModelData.x, fm3_pvs data_x); with the right column Sebring's eight pit tents
+            # read as R G B came out with red and blue swapped against the game, every one (teal as yellow, purple as
+            # red, brown as blue); as B G R they match. FM3_PAL_SWAP=1: the R G B A reading)
+            px = (np.stack([b[:, 0], b[:, 1], b[:, 2], b[:, 3]], 1) if os.environ.get('FM3_PAL_SWAP') == '1'
+                  else np.stack([b[:, 2], b[:, 1], b[:, 0], b[:, 3]], 1))[:, None, :]
         else:
             px = np.stack([b[:, 1], b[:, 2], b[:, 3], b[:, 0]], 1)[:, None, :]
     elif kind == 'l8':

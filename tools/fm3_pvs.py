@@ -8,7 +8,8 @@ Worked out on Ladera (CrownJewel) with FM4's v27 reader (FH1-ReImagined tools/fm
           rectangle; 1, 1, 0, 0 for a whole texture), u32 flags
   shader names: u32 count, strings (u32 length + 'shaders\\track\\...')
   instances: u32 count, records of 56 bytes:
-          u16 model, u32 flags, u32 lightmap (texture table index), u32, u32, u16, u16[3] LOD distances (half),
+          u16 model, u32 flags, u32 lightmap (texture table index), u32, f32 ModelData.x (data_x), u16,
+          u16[3] LOD distances (half),
           f32[3] position, u16[9] rotation 3x3 (half floats, row-major)
   models: u32 count, records: u32 n + u32[n] texture table indices, u32 m + u32[m] shader indices, f32[16] matrix,
           f32[4] extent. Model i is the track's <prefix>out.<i:05d>.rmb.bin.
@@ -73,7 +74,11 @@ def parse(data):
         lod = _half(struct.unpack_from('>3H', r, 20))
         pos = struct.unpack_from('>3f', r, 26)
         rot = _half(struct.unpack_from('>9H', r, 38)).reshape(3, 3)
-        inst.append({'model': model, 'flags': flags, 'lightmap': lm, 'lod': lod.tolist(), 'pos': pos, 'rot': rot})
+        # (u2 as a float: the instance's ModelData.x, e.g. diff_clr_spec_2's palette column 0..31: Sebring's EZ-up
+        # tents 2..27 each, 2026-11-30; the flags' bits 9-13, taken for it before, are 4 or 5 on nearly all of them)
+        data_x = struct.unpack_from('>f', r, 14)[0]
+        inst.append({'model': model, 'flags': flags, 'lightmap': lm, 'lod': lod.tolist(), 'pos': pos, 'rot': rot,
+                     'data_x': data_x})
     out['instances'] = inst
     o += 56 * ni
     nm = struct.unpack_from('>I', b, o)[0]

@@ -1325,9 +1325,12 @@ def main():
             places = []
             for ins in by_model[int(mm.group(1))]:
                 e = pv['textures'][ins['lightmap']] if ins['lightmap'] < len(pv['textures']) else None
-                # (the 4th: the instance's palette row, flags bits 9-13: diff_clr_spec_2's ModelData.x, see below)
+                # (the 4th: the instance's palette column, its data_x (ModelData.x, fm3_pvs; 2026-11-30 late: the flags'
+                # bits 9-13 before, FM3_PAL_FLAGS=1), diff_clr_spec_2's palette u, see below)
+                dx_ = ins.get('data_x', 0.0)
+                pal_i = (ins['flags'] >> 9) & 31 if (os.environ.get('FM3_PAL_FLAGS') == '1' or not (0 <= dx_ < 32))                     else int(dx_)
                 places.append((F @ ins['rot'].T, F @ np.array(ins['pos']), e if (e and e['rect'][0] < 0.9) else None,
-                               (ins['flags'] >> 9) & 31))
+                               pal_i))
             placed += len(places)
         for me in model['meshes']:
             if me['indices'] is None:
