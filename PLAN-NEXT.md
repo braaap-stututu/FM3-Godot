@@ -12,9 +12,9 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 
 State at the end of 2026-11-30 (HANDOFF top): CrownJewel live_compare (HUD off) **grid 13.2, chase 14.4, in-car 11.0**
 (the start of the day 14.2 / 15.4 / 12.5; second PC 14.4 / 15.0 / 12.7); with our HUD on grid 11.9; Ladera offline
-17.0 / 15.4 / 15.0; RoadAtlanta in-car (RSX) 17.3. Nothing in flight. Generated on this PC and needed: the car library
+17.0 / 15.4 / 15.0; RoadAtlanta in-car (RSX) 17.3; Suzuka chase 15.3, in-car 12.5. Nothing in flight. Generated on this PC and needed: the car library
 (rebuilt today, wheels for all but 8 cars), out\cars\live_liveries (liveries.ps1), out\world\ailines.json
-(fm3_ailines.py), CrownJewel and RoadAtlanta built (other tracks not: tools\build_track.ps1 -Track <Name>).
+(fm3_ailines.py), CrownJewel, RoadAtlanta and Suzuka built (others not: tools\build_track.ps1 -Track <Name>).
 How to work on this PC:
 - Start every program through `tools\bg_run.ps1` (invisible desktop, idle / below-normal, 4 math threads); never
   Start-Process FM3, Godot or a console on the user's desktop, never open a new console (it lands in Windows
@@ -37,7 +37,7 @@ Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also 
    steeper still vanishes); RoadAtlanta's sky / exposure in its one-shot compares; the 8 cars without a wheel zip;
    the _vclr tree shader's lightmap UV; the drawn view's camera class being 0 on frozen Free Play races (the viewer
    now falls back to the director's: worth a look on the FM3 side, live_camera.cpp FM3V +84).
-Other tracks: only CrownJewel and RoadAtlanta are built on this PC; today's changes were checked on those two.
+Other tracks: only CrownJewel, RoadAtlanta and Suzuka are built on this PC; today's changes were checked on those.
 
 ## 0. The user's list of 2026-11-27 ~14:09 (work until midnight; LIVE.md "The user's notes of 2026-11-27 evening")
 

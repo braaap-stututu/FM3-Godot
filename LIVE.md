@@ -1510,6 +1510,12 @@ The user's last question was whether to chase the remaining uneven steps or call
   sit on the RSX's lower wheel where the game shows no hands (the arms are the CR-X's pose for every car).
   The mirror camera's height: the RSX decoded 0.044 against the CR-X's 0.184 above the eye, not following the glass:
   now their mean 0.114 (MIRROR_CAM_UP), sideways from the middle mirror's glass, 0.554 back.
+- **Suzuka, built and checked (2026-11-30, live_track -Index 22 -FreezeAfter 20, the Free Play RSX):** chase 15.3 /
+  15.4 / 15.4 (with -Liveries), in-car **12.5 / 12.4 / 12.5** (cockpit, gauges, mirrors as the game's; our gloves on
+  the lower wheel where the game shows none, as on RoadAtlanta). On the FM3 side the drawn view's camera class stays 0
+  on a frozen race because no FM3V is sent after the freeze (SendDrawnView sends only when the view changes, before
+  the viewer starts): reading the view's own director (render object +4) instead of the last one seen did not change
+  that (tried, reverted); the viewer's fallback to the director's FM3C covers it.
 - **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
   desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
   the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not
