@@ -1342,11 +1342,15 @@ def main():
             if shader_.startswith('tree_') and me['stride'] == 24:
                 # tree card shaders read UV0 at byte 12 (where other layouts keep the normal): 12 of 13 captured draws
                 me = dict(me, uv0=fm3_track.uv_pair(me, 12))
-                if 'vclr' not in shader_:
+                if 'vclr' in shader_:
+                    # (tree_diff_opac_vclr_2_2sd_notanfade: byte 12 is its vertex colour (as UVs: -4.2 .. 4.3), bytes 16 and
+                    # 20 the two 0..1 UVs (texture, lightmap): 2026-11-30, CrownJewel's 5 meshes of it)
+                    me = dict(me, uv0=fm3_track.uv_pair(me, 16), uv1=fm3_track.uv_pair(me, 20))
+                else:
                     # and the lightmap's UV at byte 16 (0..1 over the whole model; byte 12 is 0..1 per card): without
                     # it the lightmap took UV0 and each card spanned the whole lightmap: CrownJewel's hill cypresses
                     # (shrub, tree_diff_opac_2_2sd) near black where the game's are lit (2026-11-30; byte 20 is
-                    # something else, -38 .. 14 on RoadAtlanta). The _vclr variant's layout differs: left as it was.
+                    # something else, -38 .. 14 on RoadAtlanta).
                     me = dict(me, uv1=fm3_track.uv_pair(me, 16))
             if '_vert' in shader_ and me['stride'] >= 28:
                 # *_vert_* shaders (barr_shad_diff_spec_vert_1: MapleValley's Castrol barriers; diff_spec_vert_1): their vertex
