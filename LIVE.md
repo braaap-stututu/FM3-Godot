@@ -1941,8 +1941,12 @@ The user's last question was whether to chase the remaining uneven steps or call
   (s4, c124), lightmap s7 (c116); colour = lerp(lerp(A, B, Blend_A.a), C, Blend_B.a) x lerp(c247, c248, lightmap),
   then fog. Each layer's UV is the interpolated UV x its uvOS, with a per-layer rotation from the material's c0..c3
   (P[k].z / .w through sin / cos: P = [9, 9, 7.3, 73.4], [10, 10, 0, 6], [9, 9, 0.2, 45], [3, 3, 0, 0]). Needs a
-  fifth sampler in fm3_blend.gdshaderinc (a new mode) and the vertex shader's UV routing (which interpolator feeds
-  which layer). Sebring's EZ-up materials (FM3_DEBUG_MAT=ezup): they differ only in P[1].x (10-35, likely a specular
+  fifth sampler in fm3_blend.gdshaderinc (a new mode) and the UV routing. Its vertex shader (`--vs`): interpolator 4
+  = a 2-float UV x uvOffsetScale (the layers' base UV), 6 and 5 = the two halves of a 4-float fetch (6 = the lightmap
+  UV: the pixel shader maps it by Light_Map_uvOS; 5 = a second UV). On SHLDR_Nurb_165 (stride 28): byte 16 the tiled
+  UV (46..53), byte 24 the lightmap's (0..1), byte 20 a narrow second UV (-0.16..0.06, 1.72..1.87: the blend masks'?),
+  byte 12 unclear (-0.16..13.3, 21.2..21.5). Which layer reads 5 and how the c0..c3 angles rotate them is the part
+  left to read. Sebring's EZ-up materials (FM3_DEBUG_MAT=ezup): they differ only in P[1].x (10-35, likely a specular
   power, not the palette row).
 - **Frame pacing:** the exposure view every 30 frames instead of 10 (`FM3_EXPO_EVERY`, round 7): step jitter p95
   37.5% vs 36.5%: not the cause; left at 10.
