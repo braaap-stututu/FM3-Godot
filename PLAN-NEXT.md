@@ -33,8 +33,8 @@ Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also 
 3. ~~The player's car red in Godot, yellow in the game~~ (done 2026-11-30: the liveries were never read on this PC;
    `tools\live\liveries.ps1`; grid 13.9, chase 14.8).
 4. Stage B onward (LIVE.md "Stage B"), the menus (6, 7), telemetry (8).
-5. Sebring's road decals (the start chequer, the painted logos: rdline2 drawn as plain road; LIVE.md "Sebring"): the
-   biggest difference seen on the three Free Play tracks checked.
+5. Sebring's road decals (the start chequer, the painted logos) vanish in the live in-car view only (offline and in the
+   chase view they show; not depth: LIVE.md "Sebring"): the biggest difference seen on the Free Play tracks checked.
 6. Seen on 2026-11-30, small (LIVE.md has each): the first-person gloves on cars other than the CR-X (its pose for
    all: on the RSX they sit on the lower wheel where the game shows none); the pit canopy's fence (the same net seen
    steeper still vanishes); RoadAtlanta's sky / exposure in its one-shot compares; the 8 cars without a wheel zip;
