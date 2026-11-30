@@ -18,6 +18,7 @@ uniform float shadow_strength = 0.85;  // (linear: FM3 darkens shadowed ground t
 // _apply_track_light); shadow_tint.r < 0 = the single shadow_strength above.
 uniform vec3 shadow_tint = vec3(-1.0);
 uniform float alpha_cut = -1.0;  // >= 0: cut out below this alpha
+uniform float alpha_mip_k = 0.25;  // (the cut-out's alpha x (1 + mip level x this): 0 = as before)
 // The light baked per vertex instead of a lightmap (*_nolm track shaders: the vertex colour; world_view.gd fm3_vlit)
 uniform bool use_vlight = false;
 
@@ -32,7 +33,12 @@ void fragment() {
 	vec3 lm = use_vlight ? COLOR.rgb : texture(light_tex, UV2).rgb;
 	ALBEDO = to_linear(fm3_fog(a.rgb * mix(ambient, sun, lm) * gain, VERTEX));
 	if (alpha_cut >= 0.0) {
-		ALPHA = a.a;
+		// (2026-11-30) Thin cut-outs (CrownJewel's pit canopy net and fences, alpha mean 35 / 255) vanished at a distance:
+		// in the smaller mips their alpha averages below the cut: kept by scaling alpha with the mip level sampled.
+		// (Alpha-to-coverage, as the game's alpha to mask, is not used: Godot turns it on for the whole shader once
+		// ALPHA_ANTIALIASING_EDGE is written anywhere, and the pit wall and stands went see-through.)
+		float lod = max(textureQueryLod(albedo_tex, UV).x, 0.0);
+		ALPHA = a.a * (1.0 + lod * alpha_mip_k);
 		ALPHA_SCISSOR_THRESHOLD = alpha_cut;
 	}
 }

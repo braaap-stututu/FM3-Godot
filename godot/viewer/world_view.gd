@@ -403,6 +403,7 @@ func _init() -> void:
 				_apply_track_light(sv, gltf_path)
 				if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
 					sv.set_shader_parameter("alpha_cut", m.alpha_scissor_threshold)
+					_cutout_tests(sv)
 				mi.set_surface_override_material(s, sv)
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				mi.set_meta("fm3_static", true)
@@ -420,6 +421,7 @@ func _init() -> void:
 				_apply_track_light(sm, gltf_path)
 				if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
 					sm.set_shader_parameter("alpha_cut", m.alpha_scissor_threshold)
+					_cutout_tests(sm)
 				if _blended(m):
 					mi.sorting_offset = -1.0  # (decals over the ground they lie on)
 				mi.set_surface_override_material(s, sm)
@@ -1357,6 +1359,12 @@ func _crowd3d_update() -> void:
 		for i in xfs.size():
 			var x: Transform3D = xfs[i]
 			mm.set_instance_transform(i, x if x.origin.distance_squared_to(c) < sd2 else none)
+
+
+# The baked world's cut-outs (fm3_baked.gdshader, 2026-11-30): tests FM3_ALPHA_MIP_K=<k> (0 = alpha as before).
+static func _cutout_tests(sm: ShaderMaterial) -> void:
+	if OS.get_environment("FM3_ALPHA_MIP_K") != "":
+		sm.set_shader_parameter("alpha_mip_k", float(OS.get_environment("FM3_ALPHA_MIP_K")))
 
 
 # Name tags (_hud_feed): the capitals' pixel height at 1440 lines = TAG_A + TAG_B / metres, clamped (fitted on the game's
