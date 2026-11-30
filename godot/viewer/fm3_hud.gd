@@ -41,6 +41,7 @@ var _bounds := Rect2()
 # the map is there from the grid on, as the game's; the game's own line data (.seg / .irt / .geo) is not decoded yet.
 var _outline := []
 var _outline_bounds := Rect2()
+var _ai_n := 0  # (points of the AI line in _outline; 0 = none given)
 var _track := ""
 var _lap_seen := -1
 var _lap_from := 0  # (the trail's index where the current lap began)
@@ -139,6 +140,15 @@ func feed(d: Dictionary) -> void:
 	last_lap = d.get("last_lap", last_lap)
 	best_lap = d.get("best_lap", best_lap)
 	tags = d.get("tags", tags)
+	var ol = d.get("outline", [])
+	if ol is Array and ol.size() > 10 and ol.size() != _ai_n:
+		# (the layout's AI line: the map from the start, as the game's; it replaces a driven lap's outline)
+		_ai_n = ol.size()
+		_outline = []
+		for q in ol:
+			var v := Vector2(float(q[0]), float(q[1]))
+			_outline_bounds = Rect2(v, Vector2.ZERO) if _outline.is_empty() else _outline_bounds.expand(v)
+			_outline.append(v)
 	if String(d.get("track", "")) != "" and _track == "":
 		_track = d["track"]
 		var o := _load("user://fm3_map_%s.json" % _track)
@@ -397,7 +407,9 @@ func _draw_game() -> void:
 		var f := minf(sz.x / maxf(b.size.x, 1.0), sz.y / maxf(b.size.y, 1.0))
 		var mid: Vector2 = P.call(198, 611)
 		var bc := b.get_center()
-		var to := func(p: Vector2) -> Vector2: return mid + Vector2(bc.x - p.x, p.y - bc.y) * f
+		# (2026-11-30, with the whole track's AI line: the game's map has the CrownJewel grid at the bottom left and the
+		# track going up and right, i.e. both axes turned against our world x / z, not only x as fitted on a few metres)
+		var to := func(p: Vector2) -> Vector2: return mid + Vector2(bc.x - p.x, bc.y - p.y) * f
 		var pts := PackedVector2Array()
 		for p in line:
 			pts.append(to.call(p))
@@ -413,7 +425,7 @@ func _draw_game() -> void:
 			var dir := Vector2(0, -1)
 			if _trail.size() > 2:
 				dir = ((_trail[-1] as Vector2) - (_trail[-2] as Vector2)).normalized()
-				dir.x = -dir.x  # (the map's mirror)
+				dir = -dir  # (the map's turn)
 			var n := Vector2(-dir.y, dir.x)
 			var tri := PackedVector2Array([pp + dir * 16.0 * u, pp - dir * 9.0 * u + n * 8.0 * u, pp - dir * 9.0 * u - n * 8.0 * u])
 			draw_colored_polygon(tri, Color(0.1, 0.85, 0.15))

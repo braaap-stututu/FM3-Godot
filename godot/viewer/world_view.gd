@@ -1418,7 +1418,7 @@ func _hud_feed(player: int, moves: Dictionary) -> void:
 		"info": "game frames every %.1f ms" % (_frame_dt * 1000.0),
 		"place": _race_place, "lap": _race_laps if _race_clock >= 0.0 else -1, "total_laps": _lap_total, "race_time": (_race_clock if _race_started else 0.0) if _race_clock >= 0.0 else -1.0,
 		"lap_time": _race_clock - _race_lap_start if _race_clock >= 0.0 and _race_laps >= 1 else -1.0,
-		"last_lap": _race_last_lap, "best_lap": _race_best_lap, "track": _gltf_path.get_file().get_basename(), "tags": tags})
+		"last_lap": _race_last_lap, "best_lap": _race_best_lap, "track": _gltf_path.get_file().get_basename(), "tags": tags, "outline": _ai_outline})
 
 
 # The AI cars' paint reflecting the per-frame cube too (2026-11-26 late: the game's AI paint reads a near-field dynamic
@@ -3952,6 +3952,7 @@ var _lap_counts = null
 
 
 func _lap_total_for(track: String, ribbon: String) -> void:
+	_ai_line_for(track, ribbon)
 	if _lap_counts == null:
 		var f := _gltf_path.get_base_dir().path_join("lapcounts.json")
 		_lap_counts = JSON.parse_string(FileAccess.get_file_as_string(f)) if FileAccess.file_exists(f) else {}
@@ -3965,6 +3966,28 @@ func _lap_total_for(track: String, ribbon: String) -> void:
 	if t != _lap_total:
 		_lap_total = t
 		print("world_view: %s ribbon %s: %d laps (quick race %s, career %s)" % [track, ribbon, t, e.get("quick"), career])
+
+
+# The HUD map's outline from the start (2026-11-30): the layout's AI line, Media/AI/Tracks/<track>_<NN>.geo
+# (tools/fm3_ailines.py -> out/world/ailines.json, glTF x / z), instead of a lap driven first.
+var _ai_lines = null
+var _ai_outline := []
+var _ai_key := ""
+
+
+func _ai_line_for(track: String, ribbon: String) -> void:
+	if _ai_lines == null:
+		var f := _gltf_path.get_base_dir().path_join("ailines.json")
+		_ai_lines = JSON.parse_string(FileAccess.get_file_as_string(f)) if FileAccess.file_exists(f) else {}
+	if not _ai_lines is Dictionary or not ribbon.is_valid_int():
+		return
+	var base := "%s_%02d" % [track.to_lower(), int(ribbon)]
+	for k in [base, base + "_r"]:
+		if (_ai_lines as Dictionary).has(k) and k != _ai_key:
+			_ai_key = k
+			_ai_outline = (_ai_lines as Dictionary)[k]
+			print("world_view: HUD map from the AI line %s (%d points)" % [k, _ai_outline.size()])
+			return
 
 
 func _live_track(track: String, ribbon: String) -> void:

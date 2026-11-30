@@ -1468,6 +1468,23 @@ The user's last question was whether to chase the remaining uneven steps or call
 - **Wheels for the other race cars:** a second fallback, the same make and model in any number / year
   (AST_008_DBR9_08 -> AST_007_DBR9_06): 30 of the remaining 38; left without: CHE_Aveo5IE_09, HON_FitSportIE_09,
   NIS_VersaIE_09, PAN_50_LMP01_02, PEU_1_207_DLC, SAL_11_S7R_02, SAL_26_S7R_01, TOY_YarisSIE_08.
+- **The HUD map from the start (2026-11-30):** the layouts' AI lines are Media/AI/Tracks/<track>_<NN>.geo, "MLPData"
+  files (a text header name:type:count:?:offset, then big-endian arrays): fWaypointX / Y / Z (the game's x, its z, the
+  height; a point every 2 m, CrownJewel 04: 613 points, 1,223 m from the grid), normals and chi offsets (walls, curbs,
+  the optimal line). tools/fm3_ailines.py -> out/world/ailines.json (147 layouts, glTF x / z = (X, -Y)); the viewer
+  picks <track>_<NN> (or _r) from the FM3T packet and the HUD draws it as the map's outline at once. With the whole
+  track it showed our map turned 180 deg against the game's (fitted before on a few metres of trail, as a left-right
+  mirror only): both axes turned now; HUD-on map region 22.6 -> 22.3, grid 11.9 / 11.2 / 10.9.
+- **CrownJewel's pit canopy (2026-11-30):** its net (material Bottom, a cable texture with alpha mean 35 / 255) vanished
+  in the smaller mips; fm3_baked.gdshader now scales a cut-out's alpha by 1 + 0.25 x the mip level (0.5 / 1.0 worse):
+  the canopy roof is back, the fence below it (the same net, steeper) still missing. Alpha-to-coverage (the game's
+  alpha to mask) is not usable here: writing ALPHA_ANTIALIASING_EDGE anywhere turns it on for the whole shader (the pit
+  wall went see-through, grid 23).
+- **RoadAtlanta, live_track (2026-11-30, rebuilt):** 47.9 and 27.8 in two boots (the game's own exposure differed between
+  the freeze moments, as noted before for these one-shot compares; the earlier days 26.8-30.8): no sign of a regression
+  from today's changes. Seen: our sky white and the road bright where the game's are hazy grey (exposure at that
+  moment), and the sky panels' painted tree line showing through gaps in our 3D trees (the panels are fine: all of
+  RoadAtlanta's / CrownJewel's sky textures carry low alpha, sky_gain 1.3 there).
 - **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
   desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
   the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not
