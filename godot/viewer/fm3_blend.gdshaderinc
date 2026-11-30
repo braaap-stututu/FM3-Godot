@@ -58,6 +58,10 @@ uniform vec3 env_ground = vec3(0.16, 0.16, 0.14);
 // RoadSkid, RoadSkid2; road_gloss = RoadGlossiness, RoadGlossiness2, RoadLightmapDarkPoint, RoadLightmapLightPoint.
 uniform float road1_gain = 1.0;  // (0.85 until 2026-11-25: it stood in for the display table, fm3_exposure.gdshader)
 uniform bool road_spec_on = false;
+// The lightmap gate saturated to 0..1 (2026-11-30): unclamped it reached (1 - dark) / (light - dark), 4x on the
+// Nordschleife (dark 0.20, light 0.40): its grid's road glare clipped white (253, 99% of the region) where the game's
+// is 184; clamped 172. CrownJewel live 13.4 / 13.8 / 10.9 -> 13.3 / 13.8 / 10.8. FM3_ROAD_GATE_CLAMP=0: unclamped.
+uniform bool road_gate_clamp = true;
 uniform vec4 road_spec = vec4(0.4, 0.7, -2.0, -0.5);
 uniform vec4 road_gloss = vec4(10.0, 20.0, 0.5, 0.75);
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);  // towards the sun, world space
@@ -200,6 +204,9 @@ void fragment() {
 	if (road_spec_on && spec_mask >= 0.0 && has_lightmap) {
 		float m = mix(road_spec.x, road_spec.y, spec_mask) + mix(road_spec.w, road_spec.z, spec_skid);
 		float gate = max(0.0, (texture(light_tex, UV2).r - road_gloss.z) / max(road_gloss.w - road_gloss.z, 1e-4));
+		if (road_gate_clamp) {
+			gate = min(gate, 1.0);
+		}
 		vec3 l = normalize((VIEW_MATRIX * vec4(sun_dir, 0.0)).xyz);
 		vec3 h = normalize(VIEW + l);
 		float nh = max(dot(normalize(NORMAL), h), 0.0);
