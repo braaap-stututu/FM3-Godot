@@ -27,8 +27,8 @@ Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also 
    fixed), the track lightmap on the cabin (fetch
    10, `trackLightmapSampler`, gates the cabin's sun in ps 09716012), the HUD fonts (CAFF .dt).
 2. The driver's animations (section 3: Granny / Oodle1 via the recomp).
-3. Seen in the 2026-11-29 checks, not looked into: in the chase view the player's car is yellow in the game and red in
-   Godot (this PC's save, `out\user-route`?: the stream's paint / livery choice for the player).
+3. ~~The player's car red in Godot, yellow in the game~~ (done 2026-11-30: the liveries were never read on this PC;
+   `tools\live\liveries.ps1`; grid 13.9, chase 14.8).
 4. Stage B onward (LIVE.md "Stage B"), the menus (6, 7), telemetry (8).
 
 ## 0. The user's list of 2026-11-27 ~14:09 (work until midnight; LIVE.md "The user's notes of 2026-11-27 evening")

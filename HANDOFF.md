@@ -7,7 +7,9 @@ transfer, the old unshaded light): panel 111.6 -> 4.4 (game 3.6), in-car **12.2 
 chase unchanged; the whole car library rebuilt with it. New: tools/research/hlsldump.ps1 (ReGPU's HLSL of any shader
 from a hidden boot). Then ("continue"): the needles read from the game's shader (lit trials reverted: no gain;
 the fuel needles' white is its specular term, open) and the tach's idle angle fixed (needle_param below a first tick
-above 0: tach region 7.9 -> 5.9). Every run went through bg_run; focus_watch logged no foreground change by FM3 / Godot / consoles.
+above 0: tach region 7.9 -> 5.9). The liveries (the player's yellow paint) read on this PC
+(new tools\live\liveries.ps1): **grid 13.9 / 13.4 / 13.0, chase 14.8 / 14.1 / 13.6, in-car 12.2 / 11.7 / 11.4**.
+Every run went through bg_run; focus_watch logged no foreground change by FM3 / Godot / consoles.
 
 **Where we stopped (2026-11-30):** the first PC (G:) is fully restored and checked (the paragraph below); nothing is
 half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)". frame-ir's local `main` = GitHub's

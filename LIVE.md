@@ -1094,7 +1094,10 @@ The user's last question was whether to chase the remaining uneven steps or call
    while a race is loaded: one traced frame through the debug server, every car-paint draw's t0 read from guest memory
    (peek) and decoded, named by its paint colour (c118 = the car's Combo_Colors RGB, the cars from the viewer's FM3N
    log); the viewer polls the folder and lays each livery over its car's paint colour. 8 cars in ~8 s; the player's
-   yellow CR-X 35.0 -> 12.5. Needs ReGPU's debug server (play.cmd has it on).
+   yellow CR-X 35.0 -> 12.5. Needs ReGPU's debug server (play.cmd has it on). Since 2026-11-30
+   `tools\live\liveries.ps1` does it in one hidden boot (through bg_run): needed once per PC / save (out\cars is not
+   in git; the first PC lacked it, so its chase view showed the CR-X red): grid 14.2 / 14.9 / 13.1 -> 13.9 / 13.4 /
+   13.0, chase 15.4 / 15.7 / 14.0 -> 14.8 / 14.1 / 13.6.
    Viewer speed there (RX 6650 XT, 720p, MSAA 4x, game uncapped beside it; `live_smooth.ps1 -Gltf`, 30 s): 32 fps,
    the same as the captured Ladera (33); the live reflection cube costs ~40%: `--live-cube-faces 2` 40 fps, `1` 45,
    `--live-cube 0` 52 (faces not rendered keep their last picture: reflections lag; default stays 6). With the game
