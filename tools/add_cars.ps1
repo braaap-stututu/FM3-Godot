@@ -16,7 +16,7 @@ $godotDir = Split-Path -Parent $repo
 $media = Join-Path $Fm3 'reference\rexglue recomp reference\hl360-forza3\game\disc1\Media'
 $db = Join-Path $Fm3 'Project Forza Plus 3\Main Game Changes\Media\DB\gamedb.slt'
 $unzip = Join-Path $repo 'tools\fm3unzip\fm3unzip.exe'
-$py = "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe"
+$py = "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe"; if (-not (Test-Path $py)) { $py = (Get-Command python).Source }
 $names = @($Cars | % { $_ -split '[,\s]+' })
 if ($Log -and (Test-Path $Log)) {
     $names += Select-String -Path $Log -Pattern 'is (\S+): no library model' | % { $_.Matches[0].Groups[1].Value }

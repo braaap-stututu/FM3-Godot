@@ -1438,8 +1438,15 @@ The user's last question was whether to chase the remaining uneven steps or call
   the second PC's folders: fm3_car_library.py looked for `<car>.carbin` against the wheel zip's lowercase file names
   with the mixed-case folder name (MIT_EclipseGTS_03), so no car got wheels ("0 wheel groups"); and world_view.gd's
   regex for a wheel mesh's corner was lowercase-only, so wheels took the body's matrix and sat inside the car. Both
-  case-blind now; the library rebuilt (28-32 wheel groups a car). Grid 13.5 / 12.9 / 12.6. Left: the rims dark grey
-  where the game's are bright silver, and the AI cars a little darker overall than the game's.
+  case-blind now; the library rebuilt (28-32 wheel groups a car). Grid 13.5 / 12.9 / 12.6. The same case trap in
+  world_view.gd's _lamp_settings / _lights_texture (each car's own lamp parameters and lights texture never applied:
+  the stems are the lowercase file names): grid 13.3 / 12.9 / 12.6. Measured on the Eclipse afterwards: body and rim
+  levels within a few steps of the game's (the darker look is shading detail).
+- **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
+  desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
+  the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not
+  reach the hidden desktop) and uses the PATH's python when Python 3.12 is not installed (also camrec, idat,
+  add_cars).
 - **The crowd's animations (2026-11-27 ~17:45; PLAN-NEXT 2):** the game animates its 3D people on the GPU: its crowd
   vertex shader 6ee601730a7f9f87 (114 draws on the grid: the near people) skins each person from one 1,201,992-byte
   buffer (fetch 94) that the race load builds by sampling every crowd animation through the codec (sub_82AABED0, at

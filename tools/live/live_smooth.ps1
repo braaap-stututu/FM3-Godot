@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 $g = (Resolve-Path "$PSScriptRoot\..\..\..").Path          # the Godot folder
 $r = (Resolve-Path "$g\..\FM3-ReGPU recomp").Path         # the FM3 repo beside it
 $py = (Get-Command python -ErrorAction SilentlyContinue).Source
-if (-not $py -or $py -like '*WindowsApps*') { $py = "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" }
+if ((-not $py -or $py -like '*WindowsApps*') -and (Test-Path "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe")) { $py = "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" }
 $out = "$g\frame-ir\out\live\smooth"
 New-Item -ItemType Directory -Force $out | Out-Null
 if (Get-Process fm3 -ErrorAction SilentlyContinue) { throw 'fm3 is running' }
@@ -52,4 +52,8 @@ if ($NoGodot) {
 if ($p) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
 Get-Process fm3 -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null }
 Start-Sleep 6
+# (on bg_run's hidden desktop CloseMainWindow does not reach the game's window: it stayed up, 2026-11-30; as
+# live_compare.ps1, stop it after the wait)
+Start-Sleep 6
+Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 if (-not $NoGodot) { & $py "$g\frame-ir\tools\live_smoothness.py" --window 10 "$out\$Tag.csv" }

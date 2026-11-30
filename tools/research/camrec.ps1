@@ -20,7 +20,7 @@ while (((Get-Date) - $t0).TotalSeconds -lt 180) {
 foreach ($v in 'FM3_GRID_TEST', 'FM3_MINIMIZED', 'FM3_LIVE', 'FM3_AI_PLAYER') { Set-Item "Env:$v" '' }
 if (-not $frozen) { throw "the grid did not freeze (see $log)" }
 . "$r\tools\fm3ctl.ps1"
-$py = "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe"
+$py = "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe"; if (-not (Test-Path $py)) { $py = (Get-Command python).Source }
 Fm3 'env FM3_FREEZE_TIME 0' | Out-Null    # the race starts; the AI drives the player's car
 Start-Sleep 6
 # The player's car-physics object (live_camera.cpp logs it; FH1's ICarDynamics layout as the lead: controls at +3904,
