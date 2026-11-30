@@ -2,6 +2,8 @@
 
 Kept as written during the session (not polished): they write to a temporary folder (`$sp` / the first argument), which
 you can point anywhere. Run from `frame-ir` (Python ones import `tools/`). LIVE.md "Other tracks" has the findings.
+The ones that boot FM3 or Godot: start them through `tools\bg_run.ps1 -Cmd '...'` (invisible desktop, low priority;
+LIVE.md "Test scripts").
 
 | Script | What it does |
 |---|---|

@@ -145,6 +145,12 @@ the eye sees at a fixed refresh):
 ## Test scripts (`tools\live\`)
 
 Both boot FM3's test grid themselves (minimized; the game must be closed and the monitor awake) and close it after.
+**Since 2026-11-29 run them through `tools\bg_run.ps1`** (an invisible desktop, idle / below-normal priority) so that
+nothing takes the user's focus, e.g. `& .\tools\bg_run.ps1 -Cmd 'powershell -ExecutionPolicy Bypass -File
+tools\live\live_compare.ps1 -Cameras 2 -Gltf <abs>\out\world\crownjewel.gltf' -Log <file> -Priority belownormal`.
+They set FM3_MINIMIZED, so FM3 shares the script's console (play.cmd `start /b`, fm3ctl `-NoNewWindow`: uncommitted in
+the FM3 repo) and Godot starts as its GUI exe: a new console would open in Windows Terminal on the user's desktop.
+Windows on that desktop can't be closed from the user's one by CloseMainWindow: the scripts force-stop after a wait.
 - `live_compare.ps1 [-AiPlayer] [-Steps 'race6:6,race15:9'] [-Cameras 2]`: the game's screenshot against Godot's
   picture at frozen moments (grid, camera views with RB, race moments); pictures in `out\live\compare\`.
 - `live_smooth.ps1 [-Seconds 60] [-Tag t] [-ViewerArgs '--live-raw'] [-NoGodot]`: an AI race with the viewer logging

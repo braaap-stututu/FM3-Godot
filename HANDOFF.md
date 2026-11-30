@@ -1,4 +1,11 @@
-# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-11-27)
+# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-11-30)
+
+**Where we stopped (2026-11-30):** the first PC (G:) is fully restored and checked (the paragraph below); nothing is
+half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)". frame-ir's local `main` = GitHub's
+`live-mirror` + the local commits 67aa9c5, 949bc89 and the notes commit after them, **not pushed** (push only when the
+user says; it would go to `live-mirror`). The FM3 repo keeps two
+uncommitted edits on purpose (the user's choice: play.cmd `start /b`, tools\fm3ctl.ps1 `-NoNewWindow`, both under
+FM3_MINIMIZED): leave them, the background tests need them.
 
 **2026-11-29 evening: back on the first PC (G:), restored from `Godot\FM3-Godot-continue`.** frame-ir, FM3-ReGPU
 (9fb2cb5; ReGPU re-pinned 921046b with the uncommitted fir tap + frame-feed-pause patch), notes, memory and work files

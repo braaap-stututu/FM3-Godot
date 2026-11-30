@@ -8,6 +8,26 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 (c) the driver's hands (3: dump the Granny files through the recomp); (d) done 2026-11-27: RoadAtlanta's exposure;
 (e) done: lamps / lenses on the live cube; (f) slip telemetry (8); (g) the menus (6, 7). Ask the user which first.
 
+## Start here (2026-11-30, first PC G:)
+
+State: restored and checked on 2026-11-29 (HANDOFF top): CrownJewel live_compare grid 14.2, chase 15.4, in-car 12.5
+(second PC 14.4 / 15.0 / 12.7); Ladera offline compare 17.2 / 15.6 / 15.2. All data regenerated; nothing in flight.
+How to work on this PC:
+- Start every program through `tools\bg_run.ps1` (invisible desktop, idle / below-normal, 4 math threads); never
+  Start-Process FM3, Godot or a console on the user's desktop, never open a new console (it lands in Windows
+  Terminal on their desktop). Check with `tools\focus_watch.ps1 -Seconds N -Out <log>` beside a new kind of run.
+- The user games meanwhile: keep builds narrow (`ninja -j 6`), a few workers for Python.
+- Before booting: fm3.exe closed, the monitor awake.
+
+Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also lists wheels, crowd, stage B):
+1. Section 0's leftovers: the warning-lamp panel (`cockpit_reflector` icons; tint ps 09716012 alone and capture in the
+   same boot), the track lightmap on the cabin (fetch 10, `trackLightmapSampler`), re-check the cockpit
+   draw-to-subset table for the index-line off-by-one, the HUD fonts (CAFF .dt).
+2. The driver's animations (section 3: Granny / Oodle1 via the recomp).
+3. Seen in the 2026-11-29 checks, not looked into: in the chase view the player's car is yellow in the game and red in
+   Godot (this PC's save, `out\user-route`?: the stream's paint / livery choice for the player).
+4. Stage B onward (LIVE.md "Stage B"), the menus (6, 7), telemetry (8).
+
 ## 0. The user's list of 2026-11-27 ~14:09 (work until midnight; LIVE.md "The user's notes of 2026-11-27 evening")
 
 Status 2026-11-27 ~18:15: everything on the list has been worked on (HANDOFF top: the summary). Left from it: the
