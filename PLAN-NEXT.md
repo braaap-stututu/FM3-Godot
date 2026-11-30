@@ -43,8 +43,13 @@ Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also 
    evening). Needs the game's per-position cabin light (fetch 10, the track lightmap) or a substitute; a global gain
    breaks CrownJewel (in-car 10.8 -> 21.2).
 6b. The other cars' steering arms (only the RSX has its poses: armsteer_live.ps1 needs a Free Play car pick for
-   others), the Nordschleife and the other disc 2 tracks live (LIVE.md), the frame-step unevenness at ~100 fps
-   uncapped (live_smooth step jitter p95 26-31% -> 41%: check with vsync).
+   others); the frame-step unevenness at ~100 fps uncapped (live_smooth step jitter p95 26-31% -> 41%; the exposure
+   view's full render every 10th frame is a suspect).
+6c. Tracks (live_track, 2026-11-30 evening; all scenes rebuilt with the palette / tree-card fixes): the road surface
+   grainier and brighter than the game's on Fujimi and AmalfiGP (the `road` family's asphalt scale or detail mix:
+   needs a capture of a road draw), AmalfiGP's sea dark where the game's is turquoise, the Nordschleife's cones
+   (race props), the GP's grass a little brighter. Live: Nordschleife 18.8, GP 20.7, AmalfiGP 19.4, Fujimi 25.1
+   (before the tree-card fix).
 7. Seen on 2026-11-30, small (LIVE.md has each): the first-person gloves on cars other than the CR-X (its pose for
    all: on the RSX they sit on the lower wheel where the game shows none); the pit canopy's fence (the same net seen
    steeper still vanishes); RoadAtlanta's sky / exposure in its one-shot compares; the 8 cars without a wheel zip;
