@@ -263,8 +263,12 @@ def build(car, cdir, wdir, db, outdir):
         return xds_mat(('lights' if lamp else 'nodamage') + ('_lod0' if lod == 0 else ''), mname,
                        cutout=mname in ('emblem', 'badge'))
 
-    def lit_of(sec, mname):
-        if sec.get('light') is None or mname.startswith('gauge') or (mname.startswith(tx.LAMP_MATERIALS) and not mname.startswith('tail_light')):
+    def lit_of(sec, mname, cockpit=False):
+        # (cockpit=True: no lamps in a cockpit; its 'reflector' is the warning-lamp panel, which the game lights like the
+        # leather and the metal (ps 09716012e9f6b3e1: texture x (the vertex light + the sun through the shadow, floor
+        # MinShadowValue 0.25)); left unlit as a lamp it fell back to the old light and glowed, 111 against the game's
+        # 3.6 on the CR-X's panel, 2026-11-30)
+        if sec.get('light') is None or mname.startswith('gauge') or (not cockpit and mname.startswith(tx.LAMP_MATERIALS) and not mname.startswith('tail_light')):
             return None
         k = CABIN_DIM if sec['name'] in CABIN_PARTS else 1.0
         return k * np.clip(sec['light'] / 107.0, 0.0, 1.0) ** 2.2
@@ -352,7 +356,7 @@ def build(car, cdir, wdir, db, outdir):
                 if mname == 'glass' and sec['name'] == 'interior':
                     continue
                 node = f'cockpit_{car}_cockpit_{mname}' + (f'-{sec["name"]}' if needle is not None else '')
-                lit = None if mname.startswith('gauge') else lit_of(sec, mname)
+                lit = None if mname.startswith('gauge') else lit_of(sec, mname, cockpit=True)
                 if lit is None and mname == 'gauge_emissive' and sec.get('sh4') is not None:
                     # (2026-11-28: the game lights the gauge faces like the dash, texture x the cabin light (ps
                     # 417907f8a8ea8a43): their transfer too, a neutral brightness 1 for the old light)

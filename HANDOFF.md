@@ -1,5 +1,12 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-11-30)
 
+**2026-11-30 midday ("continue"):** the cockpit draw table re-checked (every in-car draw paired with the index line
+before it: the game's material constants match our decode, so the 2026-11-27 "reversed lists" were that off-by-one)
+and the **warning-lamp panel fixed** (fm3_car_library.lit_of took the cockpit's `reflector` for a car lamp: no
+transfer, the old unshaded light): panel 111.6 -> 4.4 (game 3.6), in-car **12.2 / 11.7 / 11.4** (was 12.5), grid /
+chase unchanged; the whole car library rebuilt with it. New: tools/research/hlsldump.ps1 (ReGPU's HLSL of any shader
+from a hidden boot). Every run went through bg_run; focus_watch logged no foreground change by FM3 / Godot / consoles.
+
 **Where we stopped (2026-11-30):** the first PC (G:) is fully restored and checked (the paragraph below); nothing is
 half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)". frame-ir's local `main` = GitHub's
 `live-mirror` + the local commits 67aa9c5, 949bc89 and the notes commit after them, **not pushed** (push only when the

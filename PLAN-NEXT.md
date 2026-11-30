@@ -11,6 +11,7 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 ## Start here (2026-11-30, first PC G:)
 
 State: restored and checked on 2026-11-29 (HANDOFF top): CrownJewel live_compare grid 14.2, chase 15.4, in-car 12.5
+(12.2 since the lamp panel fix of 2026-11-30)
 (second PC 14.4 / 15.0 / 12.7); Ladera offline compare 17.2 / 15.6 / 15.2. All data regenerated; nothing in flight.
 How to work on this PC:
 - Start every program through `tools\bg_run.ps1` (invisible desktop, idle / below-normal, 4 math threads); never
@@ -20,9 +21,10 @@ How to work on this PC:
 - Before booting: fm3.exe closed, the monitor awake.
 
 Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also lists wheels, crowd, stage B):
-1. Section 0's leftovers: the warning-lamp panel (`cockpit_reflector` icons; tint ps 09716012 alone and capture in the
-   same boot), the track lightmap on the cabin (fetch 10, `trackLightmapSampler`), re-check the cockpit
-   draw-to-subset table for the index-line off-by-one, the HUD fonts (CAFF .dt).
+1. Section 0's leftovers: ~~the warning-lamp panel~~ and ~~the draw-to-subset table~~ done 2026-11-30 (in-car
+   12.2; LIVE.md "The cockpit draw table re-checked"); left: the gauge needles (game bright white, ours grey: draw 744's
+   1074f157 with GaugeEmissiveScale 2, HLSL in the recomp's out/run/out/hlsl), the track lightmap on the cabin (fetch
+   10, `trackLightmapSampler`, gates the cabin's sun in ps 09716012), the HUD fonts (CAFF .dt).
 2. The driver's animations (section 3: Granny / Oodle1 via the recomp).
 3. Seen in the 2026-11-29 checks, not looked into: in the chase view the player's car is yellow in the game and red in
    Godot (this PC's save, `out\user-route`?: the stream's paint / livery choice for the player).

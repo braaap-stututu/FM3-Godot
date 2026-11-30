@@ -1384,6 +1384,24 @@ The user's last question was whether to chase the remaining uneven steps or call
   27.7 (out/live/compare/arms2). **Trap (log order):** any earlier match of "a draw's index list" read the line after
   the draw: the cockpit's draw-to-subset table by first index (the "unresolved" roof / pillar list placed low, ~22:50
   on 2026-11-27) was most likely the same off-by-one; re-check it before using that table again.
+- **The cockpit draw table re-checked and the warning-lamp panel fixed (2026-11-30):** paired with the index line
+  BEFORE each draw (cap_same.txt, work/session-scripts/cockpit-captures), every in-car draw's material constants match
+  the material our decode gives its list (Normal.xml values): 742 ps 417907f8 = cloth (22949; not the gauge faces),
+  743 1074f157 = gauge_emissive (23603), 744 1074f157 = gauge_needle (23669: MinDiffuse 0.5, GaugeEmissiveScale 2),
+  745 3bb8846d = headliner (3870: CockpitHeadlinerColor 0.24), 746 09716012 = leather (13260: power 25, amount 0.15),
+  747 09716012 = metal (5801), 748 2d1bad31 = mirrorMiddle, 749 4d69c593 = mottled, 750 5741ce5e = plastic (6655),
+  751 09716012 = reflector (21278: power 3 / 5, amount 0.135), 752 rubber, 753 solid, 741 3a1f68e4 = chrome, 767
+  28bc0a23 = badge. So the 2026-11-27 "reversed lists" (roof vs leather) were only that off-by-one: our decode is
+  right. ps 09716012 (tools/research/hlsldump.ps1: ReGPU's HLSL from a hidden boot) = interior texture x
+  max(the vertex light + sun x min(track lightmap, max(shadow, MinShadowValue)), floor) + specular: textured, lit like
+  leather / metal. **The panel's cause:** fm3_car_library.lit_of took the cockpit's `reflector` for a car lamp
+  (LAMP_MATERIALS) and gave it no transfer, so the viewer drew it with the old unshaded light. Fixed (no lamps in a
+  cockpit), library rebuilt: lamp panel (1400-1560 x 1310-1380 of the in-car 2560 x 1440) game 3.6 / ours 111.6 ->
+  **4.4**; cluster 13.4 -> 6.1; in-car **12.5 / 12.0 / 11.8 -> 12.2 / 11.7 / 11.4**; grid / chase unchanged
+  (out/live/compare/lamp-litrefl-*). Tried first and dropped: pushing the gauge faces behind the lamp icons (no
+  effect: the icons are the reflector alone). Trap: a Godot shader that writes POSITION in a branch outputs it
+  undefined where the branch is skipped (needles vanished, dials turned see-through). Next seen there: the game's
+  needles are bright white, ours grey.
 - **The crowd's animations (2026-11-27 ~17:45; PLAN-NEXT 2):** the game animates its 3D people on the GPU: its crowd
   vertex shader 6ee601730a7f9f87 (114 draws on the grid: the near people) skins each person from one 1,201,992-byte
   buffer (fetch 94) that the race load builds by sampling every crowd animation through the codec (sub_82AABED0, at

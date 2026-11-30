@@ -14,6 +14,7 @@ LIVE.md "Test scripts").
 | `cubecmp.ps1 [-Index N] -Gltf <abs>` | the game's car reflection cube against the viewer's live cube: a capture (resolve dumps) plus the viewer's six faces (`FM3_DUMP_LIVE_CUBE=1`), same frozen moment |
 | `paintdbg.ps1 [-Index N] -Gltf <abs> [-Modes 0,1,2,3]` | the paint's reflection terms one at a time: the game's paint ps edited live, the viewer with `FM3_PAINT_DEBUG` |
 | `wtrack.ps1 [-Index N] [-Modes ..]` | the game's exposure W, scene (t0) and bloom (t4) on a Free Play track: the final pass edited live, display gamma off |
+| `hlsldump.ps1 -Hashes h1,h2 [-InCar]` | one boot to the frozen grid (in-car with -InCar), ReGPU's HLSL of those shaders (pixel or vertex, full 16-hex hash) into the recomp's `out/run/out/hlsl/sh_<hash>.hlsl` |
 | `physdump.ps1 -Out <dir> [-Count N -Every s -Start s]` | the player's physics object (8 KB) dumped over a race the AI drives (finding fields by behaviour) |
 | `physdrive.ps1 -Out <dir>` | the same while the debug pad drives: full throttle, hard braking, full steering lock (slip) |
 | `carobjdump.ps1 -Out <dir>` | a car object (16 KB) over a race (race position / laps / lap time hunt) |
