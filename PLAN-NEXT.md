@@ -10,9 +10,11 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 
 ## Start here (2026-11-30, first PC G:)
 
-State: restored and checked on 2026-11-29 (HANDOFF top): CrownJewel live_compare grid 14.2, chase 15.4, in-car 12.5
-(12.2 since the lamp panel fix of 2026-11-30)
-(second PC 14.4 / 15.0 / 12.7); Ladera offline compare 17.2 / 15.6 / 15.2. All data regenerated; nothing in flight.
+State at the end of 2026-11-30 (HANDOFF top): CrownJewel live_compare (HUD off) **grid 13.2, chase 14.4, in-car 11.0**
+(the start of the day 14.2 / 15.4 / 12.5; second PC 14.4 / 15.0 / 12.7); with our HUD on grid 11.9; Ladera offline
+17.0 / 15.4 / 15.0; RoadAtlanta in-car (RSX) 17.3. Nothing in flight. Generated on this PC and needed: the car library
+(rebuilt today, wheels for all but 8 cars), out\cars\live_liveries (liveries.ps1), out\world\ailines.json
+(fm3_ailines.py), CrownJewel and RoadAtlanta built (other tracks not: tools\build_track.ps1 -Track <Name>).
 How to work on this PC:
 - Start every program through `tools\bg_run.ps1` (invisible desktop, idle / below-normal, 4 math threads); never
   Start-Process FM3, Godot or a console on the user's desktop, never open a new console (it lands in Windows
@@ -30,6 +32,12 @@ Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also 
 3. ~~The player's car red in Godot, yellow in the game~~ (done 2026-11-30: the liveries were never read on this PC;
    `tools\live\liveries.ps1`; grid 13.9, chase 14.8).
 4. Stage B onward (LIVE.md "Stage B"), the menus (6, 7), telemetry (8).
+5. Seen on 2026-11-30, small (LIVE.md has each): the first-person gloves on cars other than the CR-X (its pose for
+   all: on the RSX they sit on the lower wheel where the game shows none); the pit canopy's fence (the same net seen
+   steeper still vanishes); RoadAtlanta's sky / exposure in its one-shot compares; the 8 cars without a wheel zip;
+   the _vclr tree shader's lightmap UV; the drawn view's camera class being 0 on frozen Free Play races (the viewer
+   now falls back to the director's: worth a look on the FM3 side, live_camera.cpp FM3V +84).
+Other tracks: only CrownJewel and RoadAtlanta are built on this PC; today's changes were checked on those two.
 
 ## 0. The user's list of 2026-11-27 ~14:09 (work until midnight; LIVE.md "The user's notes of 2026-11-27 evening")
 

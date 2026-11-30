@@ -19,12 +19,17 @@ light parts at the game's level; **opponent name tags** (the driver name found a
 repo's live_camera.cpp, committed there as 3226a82; drawn red in the game-style HUD); the tree cards' lightmap UV
 (byte 16 for tree_diff_opac_*: CrownJewel's black cypresses). Live: **grid 13.2 / 12.9 / 12.5, chase 14.3 / 13.6 /
 13.1, in-car 11.0 / 10.6 / 10.4** (HUD off); with our HUD on grid 12.1 / 11.3 / 10.9. Speed: chase 74 fps, in-car 62
-(the game running beside it). All in LIVE.md (entries dated 2026-11-30).
+(the game running beside it). Later that afternoon: the HUD map from the layout's AI line at once (Media/AI/Tracks
+.geo decoded: tools/fm3_ailines.py; the map turned as the game's), baked cut-outs keep their alpha down the mips (the
+pit canopy), the mirror camera placed from the middle mirror (a second car decoded: tools/research/mirrorcam.*), the
+cockpit light per track (SHCockpit), and **the in-car view on Free Play races fixed** (the switch fell back to nothing
+when the drawn view's camera class was 0: the RSX's cockpit hidden behind the exterior's dark cabin; RoadAtlanta in-car
+56.1 -> 17.3). All in LIVE.md (entries dated 2026-11-30).
 
-**Where we stopped (2026-11-30):** the first PC (G:) is fully restored and checked (the paragraph below); nothing is
-half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)". frame-ir's local `main` = GitHub's
-`live-mirror` + the local commits 67aa9c5, 949bc89 and the notes commit after them, **not pushed** (push only when the
-user says; it would go to `live-mirror`). The FM3 repo keeps two
+**Where we stopped (2026-11-30, ~17:40):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)".
+frame-ir's local `main` = GitHub's `live-mirror` + today's local commits (67aa9c5 ... the last), **not pushed** (push
+only when the user says; it would go to `live-mirror`). The FM3 repo has one new local commit, 3226a82 (FM3N v2, the
+driver names; fm3.exe rebuilt with it), also not pushed. The FM3 repo keeps two
 uncommitted edits on purpose (the user's choice: play.cmd `start /b`, tools\fm3ctl.ps1 `-NoNewWindow`, both under
 FM3_MINIMIZED): leave them, the background tests need them.
 
