@@ -2000,6 +2000,11 @@ func needle_param(ticks: Array, value: float) -> float:
 		return 0.0
 	if ticks.size() == 1:
 		return float(ticks[0][0])
+	# (below a first tick above 0, from the _min part (param 0 = value 0), not the next segment's slope extended: the
+	# CR-X's tach starts at (0.3, 3000) with 0.125 per 1000 after it, and its idle read ~0.7 where the game's needle
+	# shows ~1.15; 112 of the library's 519 gauges start above 0. 2026-11-30)
+	if value >= 0.0 and value < float(ticks[0][1]) and float(ticks[0][0]) > 0.0:
+		return value * float(ticks[0][0]) / maxf(float(ticks[0][1]), 1e-6)
 	var k := 0
 	while k < ticks.size() - 2 and value > float(ticks[k + 1][1]):
 		k += 1

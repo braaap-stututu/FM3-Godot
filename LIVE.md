@@ -1400,8 +1400,18 @@ The user's last question was whether to chase the remaining uneven steps or call
   **4.4**; cluster 13.4 -> 6.1; in-car **12.5 / 12.0 / 11.8 -> 12.2 / 11.7 / 11.4**; grid / chase unchanged
   (out/live/compare/lamp-litrefl-*). Tried first and dropped: pushing the gauge faces behind the lamp icons (no
   effect: the icons are the reflector alone). Trap: a Godot shader that writes POSITION in a branch outputs it
-  undefined where the branch is skipped (needles vanished, dials turned see-through). Next seen there: the game's
-  needles are bright white, ours grey.
+  undefined where the branch is skipped (needles vanished, dials turned see-through).
+  **The needles (same day):** every cockpit needle draw (734 / 736 / 738 in the _min sections, 744 the interior's
+  temperature needle) is ps 1074f157 with MinDiffuse 0.5, UseDiffuseInsteadOfSH 0.5, GaugeEmissiveScale 2; from its
+  HLSL (constants in the capture's order: pc[0] = c116 ... pc[16] = c255): colour = 2 tex x (0.5 L + 0.5 max(SHDir h,
+  0.5)) + specular (0.09 (r.l)^3 + 0.7 (r.l)^5 through the shadow), the faces' draw (743) 0.7 / 0.3. In the game only
+  the fuel / temperature needles are white, speedo / tach grey (~138, as ours at GAUGE_GAIN). Tried: one brighter needle
+  gain (worse in every gauge region), and the needles lit by fm3_cockpit_prt mode 2 from their transfer (built:
+  the library gives gauge_needle its transfer; tex_k 0.5 / 1.0): all four came out alike, regions mixed, in-car 12.2
+  either way: reverted. Left: the specular term (view and sun dependent), likely what whitens the fuel needles.
+  **The tach's idle fixed:** below a first tick above 0 (the CR-X's tach starts at (0.3, 3000), 0.125 per 1000 after)
+  needle_param extended the next segment's slope, so idle read ~0.7 against the game's ~1.15; now from the _min part
+  (0 at 0). 112 of the library's 519 gauges start above 0. Tach region 7.9 -> 5.9, cluster 6.1 -> 5.7 (in-car 12.2).
 - **The crowd's animations (2026-11-27 ~17:45; PLAN-NEXT 2):** the game animates its 3D people on the GPU: its crowd
   vertex shader 6ee601730a7f9f87 (114 draws on the grid: the near people) skins each person from one 1,201,992-byte
   buffer (fetch 94) that the race load builds by sampling every crowd animation through the codec (sub_82AABED0, at

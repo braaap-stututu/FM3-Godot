@@ -22,8 +22,9 @@ How to work on this PC:
 
 Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also lists wheels, crowd, stage B):
 1. Section 0's leftovers: ~~the warning-lamp panel~~ and ~~the draw-to-subset table~~ done 2026-11-30 (in-car
-   12.2; LIVE.md "The cockpit draw table re-checked"); left: the gauge needles (game bright white, ours grey: draw 744's
-   1074f157 with GaugeEmissiveScale 2, HLSL in the recomp's out/run/out/hlsl), the track lightmap on the cabin (fetch
+   12.2; LIVE.md "The cockpit draw table re-checked"); left: the fuel / temperature needles' white (the game's
+   1074f157 specular term; lighting them from their transfer did not separate them: LIVE.md; the tach's idle angle
+   fixed), the track lightmap on the cabin (fetch
    10, `trackLightmapSampler`, gates the cabin's sun in ps 09716012), the HUD fonts (CAFF .dt).
 2. The driver's animations (section 3: Granny / Oodle1 via the recomp).
 3. Seen in the 2026-11-29 checks, not looked into: in the chase view the player's car is yellow in the game and red in
