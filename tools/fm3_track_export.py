@@ -1363,6 +1363,12 @@ def main():
                         u16, u20 = fm3_track.uv_pair(me, 16), fm3_track.uv_pair(me, 20)
                         if u16.min() > -0.1 and u16.max() < 1.1 and u20.min() > -0.1 and u20.max() < 1.1:
                             me = dict(me, uv0=u16, uv1=u20)
+            if shader_.startswith('treecard_') and me['stride'] == 20 and os.environ.get('FM3_TREECARD_UV') != '16':
+                # treecard_* (treecard_diff_opac_2_2sd: Fujimi's hillside card walls): the texture's UV at byte 12, the
+                # lightmap's at byte 16. With byte 16 for both, each card's cut-out spread over the whole wall: square
+                # blocks of forest on the hills (2026-11-30, gone in a render from the live grid camera; FM3_TREECARD_UV=16
+                # as before)
+                me = dict(me, uv0=fm3_track.uv_pair(me, 12), uv1=fm3_track.uv_pair(me, 16))
             if '_vert' in shader_ and me['stride'] >= 28:
                 # *_vert_* shaders (barr_shad_diff_spec_vert_1: MapleValley's Castrol barriers; diff_spec_vert_1): their vertex
                 # shader fetches position, normal (12), a vertex colour (16), then the texture's UV (20) and the lightmap's
