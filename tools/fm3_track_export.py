@@ -1218,6 +1218,14 @@ def main():
                                     for k in ('Top', 'Bottom', 'Dir')}
                 except KeyError:
                     pass
+                try:
+                    # (2026-11-30) the cockpit's own sky (its draws' vertex SH: SHCockpitTop / Bottom) and the sun's scale
+                    # (CockpitDirectionalScalar = the cockpit pixel shaders' c209); their sun colour is SHDir (c179)
+                    light_['SHCockpit'] = {k.lower(): [float(at_['SHCockpit%s%s' % (k, c)]) for c in ('Red', 'Green', 'Blue')]
+                                           for k in ('Top', 'Bottom')}
+                    light_['SHCockpit']['scalar'] = float(at_.get('CockpitDirectionalScalar', 1.5))
+                except KeyError:
+                    pass
             fog_ = track_fog(ts_text)
             if fog_:
                 light_['Fog'] = fog_

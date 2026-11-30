@@ -1446,6 +1446,22 @@ func _track_crowds(gltf_path: String) -> Array:
 
 
 # The track's SHLighting top / bottom / dir colours (<track>_track.json 'SH'), or {} when it has none.
+var _track_json_cache := {}
+
+
+# The scene's <track>_track.json (fm3_track_export.py: the track's TrackSettings light), read once; {} if none.
+func _track_json() -> Dictionary:
+	if not _track_json_cache.has(_gltf_path):
+		var f := _gltf_path.get_basename() + "_track.json"
+		var t = JSON.parse_string(FileAccess.get_file_as_string(f)) if FileAccess.file_exists(f) else null
+		_track_json_cache[_gltf_path] = t if t is Dictionary else {}
+	return _track_json_cache[_gltf_path]
+
+
+static func _v3(a) -> Vector3:
+	return Vector3(float(a[0]), float(a[1]), float(a[2])) if a is Array and a.size() >= 3 else Vector3.ZERO
+
+
 func _track_sh(gltf_path: String) -> Dictionary:
 	var f := gltf_path.get_basename() + "_track.json"
 	var t = JSON.parse_string(FileAccess.get_file_as_string(f)) if FileAccess.file_exists(f) else null
@@ -3333,6 +3349,17 @@ func _cockpit_material(bm: BaseMaterial3D) -> ShaderMaterial:
 		if OS.get_environment("FM3_COCKPIT_TEX_K") != "":
 			sm.set_shader_parameter("tex_k", float(OS.get_environment("FM3_COCKPIT_TEX_K")))
 	sm.set_shader_parameter("sun_world", _sun_to)
+	# (2026-11-30) the track's own cockpit light (<track>_track.json SHCockpit: TrackSettings SHCockpitTop / Bottom, the
+	# sun's CockpitDirectionalScalar; the sun colour = the track's SHDir, as the cockpit pixel shaders' c179): the
+	# shader's defaults are CrownJewel's (0.3 / 0 / 1.5 / 0.78); RoadAtlanta 0.4, SHDir 0.9
+	var tj_ := _track_json()
+	if tj_.has("SHCockpit") and tj_["SHCockpit"] is Dictionary and OS.get_environment("FM3_COCKPIT_TRACK_SH") != "0":
+		var sc_: Dictionary = tj_["SHCockpit"]
+		sm.set_shader_parameter("sh_top", _v3(sc_.get("top", [0.3, 0.3, 0.3])))
+		sm.set_shader_parameter("sh_bottom", _v3(sc_.get("bottom", [0.0, 0.0, 0.0])))
+		sm.set_shader_parameter("dir_scale", float(sc_.get("scalar", 1.5)))
+		if tj_.has("SH") and tj_["SH"] is Dictionary and (tj_["SH"] as Dictionary).has("dir"):
+			sm.set_shader_parameter("dir_color", _v3(tj_["SH"]["dir"]))
 	if OS.get_environment("FM3_COCKPIT_PRT_DIR") != "":
 		sm.set_shader_parameter("dir_scale", float(OS.get_environment("FM3_COCKPIT_PRT_DIR")))
 	if OS.get_environment("FM3_COCKPIT_SUN_K") != "" and COCKPIT_PRT:
@@ -5319,6 +5346,19 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 				var k_ := "%s %d vis %s" % ["cockpit" if bool(part[5]) else "body", int((part[0] as GeometryInstance3D).cast_shadow), str((part[0] as GeometryInstance3D).visible)]
 				cnt[k_] = int(cnt.get(k_, 0)) + 1
 		print("world_view: in-car shadow casters of the player's car: ", cnt)
+		if OS.get_environment("FM3_INCAR_DEBUG") == "1":
+			# (tests: each cockpit part of the player's car, its visibility, material and distance from the eye; its mirrors)
+			print("world_view: in-car debug: player %08X %s, %d mirrors registered (%d for it)" % [player, _car_names.get(player, {}).get("name", "?"), _mirrors.size(), _mirrors.filter(func(mr): return mr["car"] == player).size()])
+			for part in _car_parts:
+				if int(part[1]) == player and bool(part[5]):
+					var gi2 := part[0] as GeometryInstance3D
+					var mat_ = (gi2 as MeshInstance3D).get_surface_override_material(0) if gi2 is MeshInstance3D and (gi2 as MeshInstance3D).get_surface_override_material_count() > 0 else null
+					var desc := "none"
+					if mat_ is ShaderMaterial:
+						desc = String((mat_ as ShaderMaterial).shader.resource_path).get_file()
+					elif mat_ != null:
+						desc = mat_.get_class()
+					print("  %s vis %s mat %s dist %.2f" % [gi2.name, str(gi2.visible), desc, (gi2.global_transform * (gi2 as MeshInstance3D).get_aabb().get_center()).distance_to(cam.origin)])
 	_cars_gone_update()
 	_fx_update(moves, wmoves)
 	_crowd_cheer_update()
