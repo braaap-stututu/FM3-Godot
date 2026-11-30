@@ -1442,6 +1442,13 @@ The user's last question was whether to chase the remaining uneven steps or call
   world_view.gd's _lamp_settings / _lights_texture (each car's own lamp parameters and lights texture never applied:
   the stems are the lowercase file names): grid 13.3 / 12.9 / 12.6. Measured on the Eclipse afterwards: body and rim
   levels within a few steps of the game's (the darker look is shading detail).
+- **Wheels for numbered race cars, the gloves' light parts (2026-11-30):** 57 library cars still had no wheels: 19 are
+  numbered race variants whose wheel zip is under a sibling's number (ACU_26_ARX01b_08 -> ACU_15_ARX01b_08):
+  fm3_car_library.py now falls back to that; the other 38 (DBR9, R10, Vipers, F430GT, DLC ...) have no wheel zip in
+  the game folder (DLC zips or other names: open). The first-person arms' light parts (the sleeves / fingers draw
+  56916c22) were mid grey where the game's are white-grey: fm3_driver_fp.py's gain 4.0 -> 12 (8 / 12 / 16 / 20: glove
+  regions 18.4 / 17.3 / 17.7 / 18.7 left): in-car **11.0 / 10.6 / 10.4**, grid 13.2 / 12.9 / 12.5, chase 14.3 / 13.6
+  / 13.1.
 - **Speed on the first PC (2026-11-30, live_smooth.ps1 -Seconds 30, AI race, the game running beside it, hidden
   desktop):** chase 74 fps, no frozen frames, step jitter median 6.4% / p95 24%; in-car 62 fps (the old mirrors 60:
   the shared rear view costs nothing). live_smooth.ps1 now stops the game after its wait (CloseMainWindow does not

@@ -30,8 +30,9 @@ COLOUR_PC = {'dark': 46, 'grey_a': 45, 'logo': 45, 'red': 44}  # (each draw's ba
 # index lists paired right: 56916c22 pc46 0.051 (the sleeves and the gloves' fingers), 52849793 pc45 0.345 (the gloves'
 # backs, under the logo: the suede), 11a5ef0a pc44 (0.94, 0.26, 0.14): the red piping)
 # (a gain per draw on top of LIGHT_K, fitted on the CR-X's in-car view: the suede backs' shader (ps 51168794) darkens its
-# 0.345 well below our plain colour: the backs read ~40 in the game, 77 with 1.0)
-GAIN = {'grey_a': float(os.environ.get('FM3_FP_SUEDE_K', '0.3')), 'dark': float(os.environ.get('FM3_FP_DARK_K', '4.0'))}
+# 0.345 well below our plain colour: the backs read ~40 in the game, 77 with 1.0; the sleeves / fingers 4.0 -> 12 on
+# 2026-11-30 with today's cockpit light: glove regions |diff| 23.2 / 25.4 -> 17.3 / 21.4, 8 18.4 / 22.6, 16 17.7 / 21.1)
+GAIN = {'grey_a': float(os.environ.get('FM3_FP_SUEDE_K', '0.3')), 'dark': float(os.environ.get('FM3_FP_DARK_K', '12.0'))}
 # (the gloves' logo, 2026-11-28 ~16:55: draw vs 0fe492477011ede7 / ps 0d59116ec420c1ec writes its fetch slot 1 straight
 # out, alpha-blended (blend 07060706), at UV1 (the vertex's dword 9): the Forza logo, 128 x 128 8888, the
 # ApendagesLogo shader's logoSampler, not in the game's files by name: read from the running game by

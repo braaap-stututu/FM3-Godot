@@ -380,6 +380,17 @@ def build(car, cdir, wdir, db, outdir):
             # on the first PC's folders, 2026-11-30)
             if f_.lower() == car.lower() + '.carbin':
                 wpath = os.path.join(root_, f_)
+    mo_ = re.match(r'^([A-Za-z0-9]+)_\d+_(.+)$', car)
+    if not wpath and wdir and mo_ and os.path.isdir(wdir):
+        # (a numbered race car without a wheel zip of its own, e.g. ACU_26_ARX01b_08: its sibling's with another
+        # number, ACU_15_ARX01b_08; 19 of the 57 wheel-less cars, 2026-11-30)
+        for d_ in sorted(os.listdir(wdir)):
+            mo2 = re.match(r'^%s_\d+_%s$' % (re.escape(mo_.group(1)), re.escape(mo_.group(2))), d_, re.I)
+            if mo2 and not wpath:
+                for root_, _, files in os.walk(os.path.join(wdir, d_)):
+                    for f_ in files:
+                        if f_.lower() == d_.lower() + '.carbin':
+                            wpath = os.path.join(root_, f_)
     nw = 0
     if wpath:
         wtex = os.path.dirname(wpath)
