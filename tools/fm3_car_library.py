@@ -401,6 +401,23 @@ def build(car, cdir, wdir, db, outdir):
                     for f_ in files:
                         if f_.lower() == d_.lower() + '.carbin':
                             wpath = os.path.join(root_, f_)
+    if not wpath and wdir and mo3 and os.path.isdir(wdir):
+        # (last: the same make, the model without an 'IE' edition suffix (CHE_Aveo5IE_09 -> CHE_Aveo5_09), else the
+        # longest shared start of the model name, 3+ letters (PAN_50_LMP01_02 -> PAN_11_LMP_03, SAL_11_S7R_02 ->
+        # SAL_2_S7_03, PEU_1_207_DLC -> PEU_207...): the remaining 8 cars, 2026-11-30)
+        make_, model_ = mo3.group(1).lower(), mo3.group(2).lower()
+        model_ie = model_[:-2] if model_.endswith('ie') else model_
+        best = (0, None)
+        for d_ in sorted(os.listdir(wdir)):
+            mo4 = re.match(r'^([A-Za-z0-9]+)_(?:\d+_)?(.+?)_[A-Za-z0-9]+$', d_)
+            if not mo4 or mo4.group(1).lower() != make_ or not os.path.exists(os.path.join(wdir, d_, d_.lower() + '.carbin')):
+                continue
+            m2 = mo4.group(2).lower()
+            score = 100 if m2 == model_ie else len(os.path.commonprefix([m2, model_ie]))
+            whole = model_ie.startswith(m2) or m2.startswith(model_ie)  # (S7 in S7R: 2 letters will do then)
+            if (score >= 3 or (whole and score >= 2)) and score > best[0]:
+                best = (score, os.path.join(wdir, d_, d_.lower() + '.carbin'))
+        wpath = best[1]
     nw = 0
     if wpath:
         wtex = os.path.dirname(wpath)
