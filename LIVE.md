@@ -1987,7 +1987,10 @@ The user's last question was whether to chase the remaining uneven steps or call
   later boot),
   (after all fixes, live: Sebring 18.7 -> **17.8**, Fujimi **24.3** with the hillside blocks gone; Sebring's pit tents
   show a second palette fault: the game's are white, orange, teal, brown and purple, ours nearly all one colour, so the
-  per-instance palette row (the .pvs flags' bits 9-13) is likely wrong or 0 for most of them: open)
+  per-instance palette row (the .pvs flags' bits 9-13) is likely wrong or 0 for most of them: open. Checked: the
+  plain tents (models 22-29: Ezup_type2_blue / red / yellow / green) all carry row 1 in their instance flags (the
+  type-1 ones row 5), their materials differ only in P[0].w and P[1].x, and their model records' extra textures are
+  lightmaps; so the colour per tent comes from somewhere not yet found (a capture of a tent draw would settle it))
   Fujimi's far hillside tree cards drawn as square blocks (**fixed**: treecard_diff_opac_2_2sd, stride 20, has its
   texture UV at byte 12 and the lightmap's at 16; we sampled both at 16, so each card's cut-out spread over the whole
   wall; an ID render from the live camera named VEG_CrdWall_light_001; a render from there after the fix shows the
