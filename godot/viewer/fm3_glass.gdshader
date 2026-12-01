@@ -25,6 +25,7 @@ uniform vec3 env_fallback = vec3(0.45, 0.52, 0.56);
 uniform bool has_lightmap = true;
 uniform vec2 scale0 = vec2(1.0);
 uniform vec3 tint0 = vec3(1.0);  // x: reflection amount (material parameter P[0].x)
+uniform float gain = 1.0;  // the final multiplier (recipe 'gain': P[0].w in _3, P[2].z in _norm_4)
 uniform vec3 tint1 = vec3(1.0);  // reflection tint (P[2].rgb: (0.5, 1, 1) on the office glass, its teal)
 uniform vec3 ambient = vec3(0.14, 0.14, 0.18);  // FM3 PS c247
 uniform vec3 sun = vec3(1.58, 1.57, 1.5);  // FM3 PS c248
@@ -54,7 +55,7 @@ void fragment() {
 		// the game's own combine (DIFF_SPEC_REFL_NORM_4.fxobj, disassembled): (diffuse + P[0].x * spec.a * cube) * P[2].z,
 		// lit by the lightmap like every surface (the reflection is added, not blended: MapleValley's office front lost its
 		// window frames under a fully reflective blend)
-		ALBEDO = to_linear(fm3_fog((base + t.a * tint0.x * env) * tint1.z * light, VERTEX));
+		ALBEDO = to_linear(fm3_fog((base + t.a * tint0.x * env) * gain * light, VERTEX));
 	} else {
 		ALBEDO = to_linear(fm3_fog(mix(base * light, glass, k), VERTEX));
 	}

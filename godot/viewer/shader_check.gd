@@ -4,7 +4,7 @@ extends SceneTree
 #   Godot_v4.7.2-stable_win64.exe --path frame-ir\godot -s res://viewer/shader_check.gd
 
 const SHADERS := ["fm3_carpaint", "fm3_carsolid", "fm3_cockpit_prt", "fm3_cockpit", "fm3_blend", "fm3_baked",
-	"fm3_carglass", "fm3_crowd", "fm3_water", "fm3_blend_alpha", "fm3_baked_cut"]
+	"fm3_carglass", "fm3_crowd", "fm3_water", "fm3_blend_alpha", "fm3_baked_cut", "fm3_glass"]
 var _n := 0
 
 

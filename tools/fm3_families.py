@@ -94,7 +94,10 @@ def recipe(shader, params, stride, slots):
                 'scale0': list(params[0][1:3]), 'scale1': list(params[1][:2]) if len(params) > 1 else [1.0, 1.0],
                 'tint0': [params[0][0]] * 3,
                 'tint1': list(params[2][:3]) if len(params) > 2 else [1.0, 1.0, 1.0],  # reflection tint (teal glass)
-                'slots': [slots[0], diff], 'has_diffuse': has_d}
+                'slots': [slots[0], diff], 'has_diffuse': has_d,
+                # the final gain: P[0].w in diff_spec_refl_3 (its ps: (diffuse + spec.a x P[0].x x cube) x c0.w x light),
+                # P[2].z in _norm_4 (2026-12-01; the viewer used P[2].z for both)
+                'gain': float(params[0][3]) if shader.endswith('_3') else (float(params[2][2]) if len(params) > 2 else 1.0)}
     if shader in ('shldr_blnd_3', 'terr_blnd_3', 'terr_blnduv2_spec_3') and len(slots) >= 3 and min(slots[:3]) >= 0             and len(params) >= 3 and stride >= 28:
         # Disassembled (tools/fm3_trackshader.py): albedo = lerp(A, B, value) with per-shader parameters; UV pairs: A 16,
         # B 20 (terr_blnduv2: 16), value 24 (terr_blnduv2: 20), lightmap 24

@@ -2277,6 +2277,7 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	var tex: Array = f["tex"]
 	if String(f["mode"]) == "refl":
 		sm.set_shader_parameter("has_diffuse", bool(f.get("has_diffuse", false)))
+		sm.set_shader_parameter("gain", float(f.get("gain", f["tint1"][2])))
 		var cube := _env_cube(gltf_path, String(tex[0]).get_base_dir())
 		sm.set_shader_parameter("has_env", cube != null)
 		if cube != null:

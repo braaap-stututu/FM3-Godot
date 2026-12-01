@@ -2349,3 +2349,8 @@ perf_run8, cockpit3, ... .ps1 / .log).
   (16x / biases, fixed tonight).
 - live.cmd and tools\live\drive.ps1 now open the viewer at 2560 x 1440, the game's size, so the pictures line up
   pixel for pixel (the user, 2026-12-01; `--size 1920x1080` for a lighter window).
+- **refl recipe's gain:** DIFF_SPEC_REFL_3's pixel shader re-read: (diffuse + spec.a x P[0].x x cube) x **P[0].w** x
+  the lightmap light; the viewer multiplied by P[2].z (right for _norm_4 only). New recipe field `gain` (P[0].w in _3,
+  P[2].z in _norm_4; old scenes fall back to tint1.z). The GP: 44 of 45 refl materials have P[0].w = 1 (the banner
+  `stripe` too: P = (0.8, 1, 1, 1), (1, 1, 2, 40)), one 0.8; GP rebuilt. So the banner's darker blue is not a missing
+  gain: its inputs (the cube, the lightmap, the texture) remain to check. fm3_glass added to shader_check.
