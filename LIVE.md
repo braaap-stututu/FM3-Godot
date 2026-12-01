@@ -2224,3 +2224,11 @@ perf_run8, cockpit3, ... .ps1 / .log).
   other vector matches). The Nurburgring GP live **19.6 / 22.7 / 16.8** (20.7 / 24.1 / 18.0 before); AmalfiGP blend
   meshes 19 -> 78 (few in the offline view). Le Mans rebuilt for the road edges, Amalfi / Autopark / LeMans again for
   the terrain recipe (terr_rebuild.ps1).
+- **More recipes (disassembled):** `rdedg_blnd_diff_opac_3` (Suzuka, the GP: the road_blnd_2 colour + an opacity map,
+  blend mode 22 `road1o`), `rdedg_blnd_diff_spec_low_3` (Fujimi, LeMans: the blend recipe with A at world x / z),
+  `shldr_blnd_spec_5` (MapleValley, the Nordschleife, the GP: the five-texture shoulder blend, Blend_B at the
+  lightmap's UV), `shldr_blnd_2` (the GP, Motegi, NewYork, RoadAtlanta: the road_blnd_2 code), Amalfi's
+  `rdedg_ovly_blnd_diff_spec_3` (the overlay of V.rgb on lerp(A, B, V.a), blend mode 23 `edgeovly`).
+- **Final live checks** (check_1201c.ps1): Suzuka 14.3, the GP 21.5 (19.6 in the boot before: another grid slot; its
+  grass was already ~30% too bright on 11-30: 137 / 174 / 92 vs the game's 105 / 130 / 73), AmalfiGP **18.5** (19.5),
+  LeMans **12.7** (14.0), Fujimi **23.4** (24.5), CrownJewel 13.4 / 13.8 / 10.4, Ladera 16.9 / 15.2 / 14.8.
