@@ -88,12 +88,30 @@ void vertex() {
 // trackLightmapSampler smoothstep (TrackLightMapParams), min'ed with the shadow on the sun term; 1 = in the open
 instance uniform float track_shade = 1.0;
 uniform float shade_floor = 0.35;  // (the parts without vertex light in full shade, against the open)
+// (2026-12-01) the shade per pixel for the player's car, as the game samples its track lightmap at each pixel's own
+// position: a window of the scene's shade map around the car (world_view.gd _shade_px_update); off (z = 0): track_shade
+uniform sampler2D shade_tex : filter_linear, repeat_disable, hint_default_white;
+uniform vec4 shade_win = vec4(0.0);  // window origin x / z (scene metres), 1 / size, 0 = off
+uniform vec2 shade_dl = vec2(0.3, 0.5);  // TrackLightMapParams DarkPoint / LightPoint
+varying float v_ts;
+
+float fm3_shade_px(vec3 wp) {
+	if (shade_win.z <= 0.0) {
+		return track_shade;
+	}
+	vec2 uv = (wp.xz - shade_win.xy) * shade_win.z;
+	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
+		return track_shade;
+	}
+	return smoothstep(shade_dl.x, shade_dl.y, texture(shade_tex, uv).r);
+}
 uniform int cull = 0;  // (0 both faces, as the cockpit; 1 front faces only: the driver, world_view.gd _attach_driver; 2 back only)
 
 void fragment() {
 	if ((cull == 1 && !FRONT_FACING) || (cull == 2 && FRONT_FACING)) {
 		discard;  // (the driver's arms: the in-car camera sits inside its shoulders)
 	}
+	v_ts = fm3_shade_px((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	vec4 t = texture(albedo_tex, UV);
 	if (alpha_cut >= 0.0 && t.a * albedo_color.a < alpha_cut) {
 		discard;
@@ -108,7 +126,7 @@ void fragment() {
 		alb_g = to_gamma(a * mix(sky_bottom, sky_top, up) * gain);  // (cars built before: the old light, unlit by the sun)
 		// (2026-12-01) these parts without the vertex light (the first-person arms): the track's shade under the car;
 		// the CR-X's gloves under RoadAtlanta's start bridge 17 in the game (0.35 of CrownJewel's sunlit grid, 48), ours 55
-		alb_g *= mix(shade_floor, 1.0, track_shade);
+		alb_g *= mix(shade_floor, 1.0, v_ts);
 	}
 	ALBEDO = vec3(1.0);
 }
@@ -116,26 +134,26 @@ void fragment() {
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		if (prt_use > 0.5 && flat_prt) {
-			DIFFUSE_LIGHT += to_linear(flat_color * prt_k * (prt_light + prt_sun * track_shade));
+			DIFFUSE_LIGHT += to_linear(flat_color * prt_k * (prt_light + prt_sun * v_ts));
 		} else if (prt_use > 0.5 && mode == 2) {
 			float nl = dot(NORMAL, LIGHT);
 			float h = pow(0.5 * nl + 0.5, 2.0);
-			float vis = min(track_shade, max(ATTENUATION, 0.25));
+			float vis = min(v_ts, max(ATTENUATION, 0.25));
 			vec3 l1 = prt_light + dir_scale * dir_color * max(nl, 0.0) * vis;
 			DIFFUSE_LIGHT += to_linear(2.0 * tex_k * alb_g * (0.5 * l1 + 0.5 * max(dir_color * h, vec3(0.5))));
 		} else if (prt_use > 0.5 && mode == 4) {
 			// (2026-12-01) as 3, the soft sun faded out on faces turned away from it (CrownJewel's inner A-pillar and door,
 			// lit by 3 where the game's stay dark)
 			float face = smoothstep(-0.1, 0.3, dot(NORMAL, LIGHT));
-			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * face * min(ATTENUATION, track_shade)));
+			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * face * min(ATTENUATION, v_ts)));
 		} else if (prt_use > 0.5 && mode == 3) {
 			// (2026-12-01) the vertices' SH-transferred sun (soft: lights faces turned well away from it, as the game's
 			// PRT does) through the shadow and the track's light under the car: RoadAtlanta's sunlit cabin is ~2-3x ours
 			// with mode 1's hard n.l, CrownJewel's (the roof shades it) matches either way
-			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * min(ATTENUATION, track_shade)));
+			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * min(ATTENUATION, v_ts)));
 		} else if (prt_use > 0.5) {
 			float ndl = max(dot(NORMAL, LIGHT), 0.0);
-			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + dir_scale * dir_color * sun_k * ndl * min(ATTENUATION, track_shade)));
+			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + dir_scale * dir_color * sun_k * ndl * min(ATTENUATION, v_ts)));
 		} else {
 			DIFFUSE_LIGHT += to_linear(alb_g);
 		}

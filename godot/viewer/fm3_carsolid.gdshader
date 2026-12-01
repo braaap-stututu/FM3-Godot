@@ -47,11 +47,33 @@ vec3 to_linear(vec3 c) {
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 
+// the track's light under this car (world_view.gd _shade_update from <scene>_shade.bin, 2026-12-01): the game's
+// trackLightmapSampler smoothstep (TrackLightMapParams), min'ed with the shadow on the sun term; 1 = in the open
+instance uniform float track_shade = 1.0;
+// (2026-12-01) the shade per pixel for the player's car, as the game samples its track lightmap at each pixel's own
+// position: a window of the scene's shade map around the car (world_view.gd _shade_px_update); off (z = 0): track_shade
+uniform sampler2D shade_tex : filter_linear, repeat_disable, hint_default_white;
+uniform vec4 shade_win = vec4(0.0);  // window origin x / z (scene metres), 1 / size, 0 = off
+uniform vec2 shade_dl = vec2(0.3, 0.5);  // TrackLightMapParams DarkPoint / LightPoint
+varying float v_ts;
+
+float fm3_shade_px(vec3 wp) {
+	if (shade_win.z <= 0.0) {
+		return track_shade;
+	}
+	vec2 uv = (wp.xz - shade_win.xy) * shade_win.z;
+	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
+		return track_shade;
+	}
+	return smoothstep(shade_dl.x, shade_dl.y, texture(shade_tex, uv).r);
+}
+
 void vertex() {
 	env_ab = UV2;
 }
 
 void fragment() {
+	v_ts = fm3_shade_px((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	vec4 t = texture(albedo_tex, UV);
 	base_gamma = t.rgb * albedo_color.rgb * (use_vertex_color ? COLOR.rgb : vec3(1.0));
 	ALBEDO = vec3(1.0);
@@ -70,16 +92,12 @@ void fragment() {
 	}
 }
 
-// the track's light under this car (world_view.gd _shade_update from <scene>_shade.bin, 2026-12-01): the game's
-// trackLightmapSampler smoothstep (TrackLightMapParams), min'ed with the shadow on the sun term; 1 = in the open
-instance uniform float track_shade = 1.0;
-
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		vec3 amb = max(sh_top * env_ab.x + sh_bottom * env_ab.y, vec3(0.0));
 		float o2w = max(sun_sh.x + sun_sh.y * dot(NORMAL, LIGHT), 0.0);
 		float x = clamp((o2w * sh_dir.r - (sh_transition - sh_transition_width)) / (2.0 * sh_transition_width), 0.0, 1.0);
-		float sh = min(track_shade, max(ATTENUATION, min_shadow));
+		float sh = min(v_ts, max(ATTENUATION, min_shadow));
 		vec3 lit = amb + sh_dir * o2w * x * x * (3.0 - 2.0 * x) * sh;
 		float rl = max(dot(reflect(-LIGHT, NORMAL), VIEW), 0.0);
 		vec3 spec = sh_dir * pow(rl, spec_power) * spec_amount * sh;

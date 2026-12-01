@@ -1255,6 +1255,96 @@ func _shade_raw(p: Vector3) -> float:
 	return float(_shade_bin[off + li]) / 255.0
 
 
+# The shade per pixel for the player's car (2026-12-01; FM3_SHADE_PX=0 off): the game samples its track lightmap at each
+# pixel's own world position (a 256 x 256 map centred on the player, LIVE.md), so a shadow edge across the car lights
+# half its cabin; here a 64 m window of the shade map (1 m texels; the layer the car stands on) around the player's car,
+# rebuilt when the car is 8 m from its centre, given to the car's own materials (shade_tex / shade_win / shade_dl).
+const SHADE_PX_N := 64
+var _shade_px_tex: ImageTexture = null
+var _shade_px_center := Vector2(INF, INF)
+var _shade_px_car = -1
+var _shade_px_low := false
+
+
+func _shade_px_update(moves: Dictionary, player) -> void:
+	if _shade_tiles.is_empty() or OS.get_environment("FM3_SHADE_PX") == "0":
+		return
+	if not moves.has(player) or not _car_inv.has(player):
+		return
+	var o: Vector3 = (moves[player] as Transform3D) * ((_car_inv[player] as Transform3D).affine_inverse().origin)
+	var low := _shade_is_low(o)
+	if player == _shade_px_car and low == _shade_px_low and Vector2(o.x, o.z).distance_to(_shade_px_center) < 8.0:
+		return
+	var t := _shade_tile
+	var t2 := t * t
+	var cx0 := int(floor(o.x / _shade_cell)) - SHADE_PX_N / 2
+	var cz0 := int(floor(o.z / _shade_cell)) - SHADE_PX_N / 2
+	var data := PackedByteArray()
+	for r in SHADE_PX_N:
+		var cz := cz0 + r
+		var tz := int(floor(float(cz) / t))
+		var lz := cz - tz * t
+		var cx := cx0
+		var left := SHADE_PX_N
+		while left > 0:
+			var tx := int(floor(float(cx) / t))
+			var lx := cx - tx * t
+			var n := mini(t - lx, left)
+			var key := Vector2i(tx, tz)
+			if _shade_tiles.has(key):
+				var off: int = int(_shade_tiles[key]) * t2 * 6 + (t2 if low else 0) + lz * t + lx
+				data.append_array(_shade_bin.slice(off, off + n))
+			else:
+				var fill := PackedByteArray()
+				fill.resize(n)
+				fill.fill(255)
+				data.append_array(fill)
+			cx += n
+			left -= n
+	var img := Image.create_from_data(SHADE_PX_N, SHADE_PX_N, false, Image.FORMAT_L8, data)
+	if _shade_px_tex == null:
+		_shade_px_tex = ImageTexture.create_from_image(img)
+	else:
+		_shade_px_tex.update(img)
+	var win := Vector4(cx0 * _shade_cell, cz0 * _shade_cell, 1.0 / (SHADE_PX_N * _shade_cell), 0.0)
+	var changed_car: bool = player != _shade_px_car
+	for part in _car_parts:
+		var mine: bool = part[1] == player
+		if not mine and not (changed_car and part[1] == _shade_px_car):
+			continue
+		var mi := part[0] as MeshInstance3D
+		if mi == null:
+			continue
+		for s_ in mi.get_surface_override_material_count():
+			var sm := mi.get_surface_override_material(s_) as ShaderMaterial
+			if sm == null:
+				continue
+			if mine:
+				sm.set_shader_parameter("shade_tex", _shade_px_tex)
+				sm.set_shader_parameter("shade_win", win)
+				sm.set_shader_parameter("shade_dl", _shade_dl)
+			else:
+				sm.set_shader_parameter("shade_win", Vector4.ZERO)  # (the car that was the player's before)
+	_shade_px_car = player
+	_shade_px_low = low
+	_shade_px_center = Vector2(o.x, o.z)
+
+
+func _shade_is_low(p: Vector3) -> bool:
+	# (the car stands on the lower layer: under a bridge's deck or a tree's crown, as _shade_raw decides)
+	var cx := int(floor(p.x / _shade_cell))
+	var cz := int(floor(p.z / _shade_cell))
+	var tk := Vector2i(int(floor(float(cx) / _shade_tile)), int(floor(float(cz) / _shade_tile)))
+	if not _shade_tiles.has(tk):
+		return false
+	var t2 := _shade_tile * _shade_tile
+	var off: int = int(_shade_tiles[tk]) * t2 * 6
+	var li := (cz - tk.y * _shade_tile) * _shade_tile + (cx - tk.x * _shade_tile)
+	var th := _shade_bin.decode_s16(off + 2 * t2 + 2 * li)
+	var lh := _shade_bin.decode_s16(off + 4 * t2 + 2 * li)
+	return th != -32768 and lh != -32768 and p.y < float(th) / 10.0 - 1.5
+
+
 func _shade_update(moves: Dictionary, player = -1) -> void:
 	if not _shade_loaded:
 		_shade_load(_gltf_path)
@@ -3575,6 +3665,7 @@ func _lamp_glow(nm: String, kind: String) -> Vector3:
 
 func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle = null) -> void:
 	_shade_val.erase(car)  # (its new part takes the car's track_shade on the next update)
+	_shade_px_car = -1  # (and the player's window, set again on its new parts)
 	if String(m.name).contains("_cockpit_mirror"):
 		_add_mirror(m, car)
 	if String(m.name).begins_with("cockpit_"):
@@ -5808,6 +5899,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 				turn = needle_turn(part[7], part[1])
 			(part[0] as Node3D).global_transform = (moves[part[1]] as Transform3D) * turn * (part[2] as Transform3D)
 	_shade_update(moves, player)
+	_shade_px_update(moves, player)
 	_update_mirrors(player, in_car, cam)
 	if not _live_cube_cams.is_empty():
 		# the live reflection cube follows the player car (the car nearest the camera), 0.8 m above its origin

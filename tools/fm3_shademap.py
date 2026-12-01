@@ -9,8 +9,8 @@ surface facing up (normal y > 0.5) is sampled at <= half a cell and kept per cel
 and the highest one at least LAYER_GAP below it: the road under a bridge keeps its own shade).
 
 Output beside the scene: <scene>_shade.json {cell, tile, tiles: [[tx, tz], ...], dark, light} and <scene>_shade.bin:
-per tile (in that order) tile x tile cells of u8 top value, u8 low value, i16 top height, i16 low height (decimetres,
--32768 = none), each array whole in turn (values row-major z then x). Coordinates are the scene's (glTF) x / z.
+per tile (in that order) tile x tile cells of u8 top value, u8 low value (the top one where there is no lower layer;
+255 for a cell without a surface), i16 top height, i16 low height (decimetres, -32768 = none), each array whole in turn (values row-major z then x). Coordinates are the scene's (glTF) x / z.
 """
 import json
 import os
@@ -152,13 +152,14 @@ def build(groups, tex_out, out_base, read_rgba, dark=0.3, light=0.5, cell=1.0, t
     nt = len(tiles)
     lx, lz = cx - tx * tile, cz - tz * tile
     li = tinv * tile * tile + lz * tile + lx
-    tv = np.zeros(nt * tile * tile, np.uint8)
-    lv = np.zeros(nt * tile * tile, np.uint8)
+    tv = np.full(nt * tile * tile, 255, np.uint8)  # (cells without a surface: open, as a missing tile)
+    lv = np.full(nt * tile * tile, 255, np.uint8)
     th = np.full(nt * tile * tile, NONE_H, np.int16)
     lh = np.full(nt * tile * tile, NONE_H, np.int16)
     tv[li] = np.clip(np.round(top_v), 0, 255).astype(np.uint8)
     th[li] = np.clip(np.round(top_h * 10), -32767, 32767).astype(np.int16)
     has = ~np.isnan(low_h)
+    lv[li] = tv[li]  # (no lower layer: the top one, so a window read from the low array is right everywhere)
     lv[li[has]] = np.clip(np.round(low_v[has]), 0, 255).astype(np.uint8)
     lh[li[has]] = np.clip(np.round(low_h[has] * 10), -32767, 32767).astype(np.int16)
     blob = bytearray()
