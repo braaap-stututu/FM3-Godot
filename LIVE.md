@@ -2326,3 +2326,7 @@ perf_run8, cockpit3, ... .ps1 / .log).
   FM3_A2C; only alpha-scissor materials get it, so the opaque world cannot go see-through as on 11-30). First look on
   the GP: the chain-link fences nearly vanish at a distance (thin wires' averaged alpha), where the game shows the mesh;
   A/B with a cut-out texture bias (FM3_CUT_BIAS, the game's -1.1875) running.
+- **Cut-outs, decided** (cut_ab.ps1, the GP, one boot each): coverage + the game's bias -1.1875 **19.7 / 22.6 / 17.4**,
+  plain cut + bias 20.1 / 22.9 / 17.5, the old cut at 0 20.0 / 22.6 / 19.0; side by side the chain-link fences read as
+  the game's diamond mesh with coverage + bias, speckled with the old. Default now (fm3_baked_cut for every alpha-scissor
+  track material, tex_bias -1.1875 on cut-outs; FM3_A2C=0, FM3_CUT_BIAS=<b> tests).

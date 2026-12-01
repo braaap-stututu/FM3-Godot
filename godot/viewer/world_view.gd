@@ -1634,8 +1634,10 @@ func _crowd3d_update() -> void:
 static func _cutout_tests(sm: ShaderMaterial) -> void:
 	if OS.get_environment("FM3_ALPHA_MIP_K") != "":
 		sm.set_shader_parameter("alpha_mip_k", float(OS.get_environment("FM3_ALPHA_MIP_K")))
-	if OS.get_environment("FM3_CUT_BIAS") != "":
-		sm.set_shader_parameter("tex_bias", float(OS.get_environment("FM3_CUT_BIAS")))
+	# the cut-outs at the game's track bias (-1.1875): with alpha-to-coverage the GP's chain-link fences read as the
+	# game's mesh (live A/B 2026-12-01: coverage + bias 19.7 / 22.6 / 17.4, plain cut + bias 20.1 / 22.9 / 17.5, old
+	# 20.0 / 22.6 / 19.0; coverage alone made thin wires vanish). FM3_CUT_BIAS=<b> tests
+	sm.set_shader_parameter("tex_bias", float(OS.get_environment("FM3_CUT_BIAS")) if OS.get_environment("FM3_CUT_BIAS") != "" else -1.1875)
 
 
 # Name tags (_hud_feed): the capitals' pixel height at 1440 lines = TAG_A + TAG_B / metres, clamped (fitted on the game's
