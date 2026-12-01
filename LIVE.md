@@ -2169,3 +2169,10 @@ perf_run8, cockpit3, ... .ps1 / .log).
   gloves 55 vs 48 per car (the game 39); the whole-crop numbers (21 vs 13) were the game's own hands moving between the
   variants (its idle hand animation: in-boot variants are noisy in-car); the second boot's car had rolled off its
   slot. CrownJewel unchanged (10.4). Left opt-in until a boot with a shadow edge across the car shows it.
+- **Stage B: into a race and back out (tested; the open item "leaving a race back to the menus"):**
+  `tools\live\stageb_exit.ps1` boots with FM3_STAGE_B=1 / FM3_LIVE=1 (hidden, the tour route), starts the live viewer
+  on RoadAtlanta, races, pauses, quits, takes the post-race menu to the track select and back to the environment
+  select, a game and a viewer picture at each step (out\live\stageb). All seven steps: the environment select through
+  the game's frame feed; the race drawn by the viewer with the game's HUD laid over; the pause menu and the post-race
+  menu laid over the viewer's race / replay; the track select and the environment select after the race through the
+  feed again (the viewer went back to the game's frames by itself). The feed read 0.14 ms on average, 8 ms at most.

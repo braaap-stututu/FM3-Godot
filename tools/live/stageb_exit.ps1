@@ -1,0 +1,57 @@
+# Stage B: into a race and back out to the menus (2026-12-01; LIVE.md "Stage B": leaving a race was not tested). Boots FM3
+# with stage B and the live stream (FM3_STAGE_B=1, FM3_LIVE=1) through the tour route, starts the live viewer on
+# -Gltf, races Free Play environment -Index, then pauses, quits the race and goes on to the track select; at each step a
+# picture of the game and of the viewer (<Out>\<step>-game.png / -godot.png) and the viewer's log. Run through
+# tools\bg_run.ps1.  powershell -ExecutionPolicy Bypass -File frame-ir\tools\live\stageb_exit.ps1 -Index 16 -Gltf <abs>
+param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '')
+$ErrorActionPreference = 'Continue'
+$g = (Resolve-Path "$PSScriptRoot\..\..\..").Path
+$r = (Resolve-Path "$g\..\FM3-ReGPU recomp").Path
+if (-not $Gltf) { $Gltf = "$g\frame-ir\out\world\roadatlanta.gltf" }
+if (-not $Out) { $Out = "$g\frame-ir\out\live\stageb" }
+New-Item -ItemType Directory -Force $Out | Out-Null
+if (Get-Process fm3 -ErrorAction SilentlyContinue) { throw 'fm3 is running' }
+$env:Path = "$env:LOCALAPPDATA\Programs\Python\Python312;$env:Path"
+Push-Location $r
+. "$r\tools\tour.ps1" -Run "stageb_exit"
+Pop-Location
+if (-not (Start-TourBoot @{ FM3_LIVE = '1'; FM3_STAGE_B = '1' })) { Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force; throw 'boot route failed' }
+$godot = "$g\Godot_v4.7.2-stable_win64.exe"
+$liveOut = "$Out\viewer.png"
+$vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf', "`"$Gltf`"", '--lit',
+    '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"")
+$p = Start-Process $godot -ArgumentList $vargs -RedirectStandardOutput "$Out\godot.log" -RedirectStandardError "$Out\godot.err.log" -PassThru
+Start-Sleep 15
+function Snap([string]$step) {
+    Fm3 "shot $Out\$step-game.png" | Out-Null
+    Remove-Item $liveOut -ErrorAction SilentlyContinue
+    New-Item -ItemType File "$liveOut.shot" -Force | Out-Null
+    for ($i = 0; $i -lt 30 -and -not (Test-Path $liveOut); $i++) { Start-Sleep 1 }
+    if (Test-Path $liveOut) { Move-Item $liveOut "$Out\$step-godot.png" -Force; "step ${step} - both pictures" } else { "step ${step} - no viewer picture" }
+}
+Snap '0-envselect'
+for ($i = 0; $i -lt $Index; $i++) { Tour-Press RIGHT 0.9 }
+if (-not (Tour-Expect trackselect { Tour-Press A 4 } 2 "$Index-trackselect")) { 'track select not reached' }
+Tour-Press A 2
+Start-Sleep 70
+Snap '1-prerace'
+if (-not (Tour-Expect menu { Tour-Press LB 1 } 3 "$Index-prerace")) { 'pre-race menu not reached' }
+Tour-Press A 20
+Snap '2-race'
+if (-not (Tour-Expect menu { Tour-Press START 2 } 3 "$Index-pause")) { 'pause not reached' }
+Snap '3-pause'
+for ($i = 0; $i -lt 6; $i++) { Tour-Press DOWN 0.6 }
+Tour-Press A 2; Tour-Press A 10                  # Quit race, confirm
+Snap '4-postrace'
+if (-not (Tour-Expect menu { Tour-Press LB 1 } 3 "$Index-postrace")) { 'post-race menu not reached' }
+if (-not (Tour-Expect trackselect { Tour-Press A 8 } 1 "$Index-continue")) { 'track select (after) not reached' }
+Start-Sleep 5
+Snap '5-trackselect'
+if (-not (Tour-Expect envselect { Tour-Press B 3 } 2 "$Index-back")) { 'environment select (after) not reached' }
+Start-Sleep 5
+Snap '6-envselect'
+Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'Godot*' -and $_.CommandLine -like '*world_view.gd*' -and $_.CommandLine -like '*--live*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Get-Process fm3 -ErrorAction SilentlyContinue | % { $_.CloseMainWindow() | Out-Null }
+Start-Sleep 8
+Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
