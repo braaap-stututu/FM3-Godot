@@ -10,9 +10,12 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 
 ## Start here (2026-12-02, first PC G:)
 
-State at the end of 2026-12-01 (HANDOFF top; LIVE.md "2026-12-01" has every measurement): CrownJewel live_compare
-(HUD off) **grid 13.4, chase 13.8, in-car 10.4**; Ladera offline **16.9 / 15.2 / 14.9**; the Nordschleife 14.2
-(18.1 on 11-30); RoadAtlanta 15-16, Sebring 17-19, Fujimi 24.5, AmalfiGP 19.5 (boots differ by grid slot). Viewer
+State at the end of 2026-12-01 (HANDOFF top; LIVE.md "2026-12-01" has every measurement): **16x anisotropic
+filtering is the default again** (the recomp draws so; the far road now as sharp as the game's), with it CrownJewel
+live_compare (HUD off) **grid 13.8, chase 14.2, in-car 10.5** (13.4 / 13.7 / 10.4 without: the per-pixel score
+punishes grain that never lines up; judge filtering by per-region sharpness); Ladera offline 16.9 / 15.2 / 14.9
+(before 16x); the Nordschleife 14.2 (18.1 on 11-30); the GP 19.0 (its grass fixed), MapleValley 21.9, LeMans 12.7;
+RoadAtlanta 15-16, Sebring 17-19, Fujimi 23.4, AmalfiGP 18.5 (boots differ by grid slot). Viewer
 speed (CrownJewel AI race): chase ~100-106 fps, in-car ~91-97; in a stage B race ~270 fps.
 Nothing in flight, the tree clean, all committed locally on frame-ir main, **not pushed**. Generated on this PC
 and current: the car library, out\cars\live_liveries, out\cars\driver_fp\{acu_rsxtypes_02, hon_crxsi_91},

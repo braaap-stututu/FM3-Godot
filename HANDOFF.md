@@ -71,6 +71,15 @@ missed (its pixel code splits the multiply across the vector and scalar sides); 
 21.8): the game's own shader run with MapleValley's RoadSpec gives a specular of 1-2.7 (ours the same x 1/1.265, the
 gate clamp), the mips are the file's own (box-like), the sun and the constants' order check out; an opt-in HDR path
 (`FM3_HDR=1`: colour above 1, float viewport, exposure on the linear picture) gains nothing there (W tops at 1.14).
+LeMans' four `rdedg_*` road-edge kinds got recipes (323 meshes; live 12.7 / 12.1 / 11.7). **Distant textures (the
+user: "the biggest remaining visual issues are anisotropy related")**: the recomp draws every surface texture with
+**16x anisotropic filtering** (ReGPU's default; `aniso_from_game=0` in out\user\settings.ini), not trilinear as the
+console's fetch constants ask, so the 2026-11-30 "off, as the game" was wrong: **16x is the project default again**
+(also the lightmaps, the third / fourth blend layers, the crowd; `FM3_ANISO=0` = off). The far road's sharpness now
+matches the game's (grid near-left 5.60 -> 7.62, game 7.95); the whole-frame mean difference rises a little (grid 13.4
+-> 13.8, chase 13.7 -> 14.2, in-car 10.4 -> 10.5): judge filtering by sharpness per region, not by that score. The
+fetch constants' LOD biases (track diffuse -1.1875, lightmaps -0.75) are opt-in switches (`FM3_TEX_BIAS`,
+`FM3_LM_BIAS`): with 16x they over-sharpen trees, left off.
 
 **2026-11-30 late (23:25-00:55, "another 90 minutes"):** the Nordschleife's verges green (the five-texture shoulder
 blend, shldr_blnd_spec_uv2_5, blend mode 20); **cones** from each layout's CollObjs.xml with the track's co_*.bin
