@@ -8,37 +8,47 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 (c) the driver's hands (3: dump the Granny files through the recomp); (d) done 2026-11-27: RoadAtlanta's exposure;
 (e) done: lamps / lenses on the live cube; (f) slip telemetry (8); (g) the menus (6, 7). Ask the user which first.
 
-## Start here (2026-12-01, first PC G:)
+## Start here (2026-12-02, first PC G:)
 
-State at the end of 2026-11-30 / ~00:40 on 2026-12-01 (HANDOFF top): CrownJewel live_compare (HUD off) **grid 13.4,
-chase 13.8, in-car 10.8**; Ladera offline **16.9 / 15.2 / 14.9**; Sebring 17.4 (road gate clamped); Nordschleife 18.1
-(before tonight's verges / cones; later boots differ by grid slot); AmalfiGP 19.4, Fujimi 24.3, Nurburgring GP 20.7.
-Viewer speed (CrownJewel AI race): chase ~104 fps, in-car ~93.
+State at the end of 2026-12-01 (HANDOFF top; LIVE.md "2026-12-01" has every measurement): CrownJewel live_compare
+(HUD off) **grid 13.4, chase 13.8, in-car 10.4**; Ladera offline **16.9 / 15.2 / 14.9**; the Nordschleife 14.2
+(18.1 on 11-30); RoadAtlanta 15-16, Sebring 17-19, Fujimi 24.5, AmalfiGP 19.5 (boots differ by grid slot). Viewer
+speed (CrownJewel AI race): chase ~100-106 fps, in-car ~91-97; in a stage B race ~270 fps.
 Nothing in flight, the tree clean, all committed locally on frame-ir main, **not pushed**. Generated on this PC
-and current: the car library, out\cars\live_liveries, out\world\ailines.json, and **every track scene** (21, rebuilt
-00:10-00:40 with tonight's exporter: palettes B G R by ModelData.x, cones, the sea, the shoulder blend; crowd json
-from before, unchanged). Scripts and logs of every run: `Godot\work\backup-2026-11-29\` (build_all3.ps1 = rebuild all).
+and current: the car library, out\cars\live_liveries, out\cars\driver_fp\{acu_rsxtypes_02, hon_crxsi_91},
+out\world\ailines.json, and **every track scene** (21, build_all6 + LeMans / Autopark again: shade maps, prop models
+with textures and markers, the sea's shader, parked cars, decals, verges). Scripts and logs of every run:
+`Godot\work\backup-2026-11-29\` (build_all6.ps1 = rebuild all).
 How to work on this PC:
 - Start every program through `tools\bg_run.ps1` (invisible desktop, idle / below-normal, 4 math threads); never
   Start-Process FM3, Godot or a console on the user's desktop, never open a new console (it lands in Windows
-  Terminal on their desktop). Check with `tools\focus_watch.ps1 -Seconds N -Out <log>` beside a new kind of run.
+  Terminal on their desktop); start Godot's GUI exe there, not _console.exe.
 - The user games meanwhile: keep builds narrow (`ninja -j 6`), a few workers for Python.
-- Before booting: fm3.exe closed, the monitor awake.
+- Before booting: fm3.exe closed, the monitor awake. **Compile-check before committing or building**
+  (`python -m py_compile`, `godot\viewer\shader_check.gd` through bg_run for shaders, `--check-only` for GDScript).
 - Live checks per track: `tools\live\live_track.ps1 -Index <tour index> -Gltf <abs gltf> -FreezeAfter 20 -Name <tag>`
-  (indices: 0 Amalfi Coast, 4 Fujimi, 12 Nurburgring GP, 13 Nordschleife, 14 Positano, 16 RoadAtlanta, 17 Sebring,
-  20 Silverstone). The grid slot (and so the view) changes per boot: for an A/B of one look, render offline from the
-  live camera the viewer logs (`world_view: live camera [... O: (x, y, z)]`: --look-from O --look-at O - 20 Z), as
-  gate_ab.ps1 / sea2.ps1 do.
+  (indices: tour.ps1 $TourEnvs: 0 Amalfi Coast, 3 Catalunya, 4 Fujimi, 7 Le Mans, 12 Nurburgring GP, 13 Nordschleife,
+  14 Positano, 16 RoadAtlanta, 17 Sebring, 20 Silverstone, 22 Suzuka). In-car / cockpit A/Bs: `live_steer.ps1 -Variants
+  "a:ENV=v,b:ENV=v"` (one boot), `-ManuSteps 20 -CarSteps 4` = the CR-X (Honda; tools\research\manuprobe.ps1 finds
+  others). The grid slot changes per boot: for one look, render offline from the live camera the viewer logs
+  (`--look-from O --look-at O - 20 Z`; offline renders have no cars and run darker than live).
+- Stage B: `tools\live\stageb_exit.ps1` (into a race and back out, pictures at each step; `-RaceSeconds N -StageB 0/1`
+  for the frame rates).
 
-**Suggested first steps tomorrow (ask the user which):**
-1. Quick confirmations of tonight's unseen bits: Silverstone's cones live (index 20), a Mini's white roof (any boot
-   with one near the camera), the tents' colours on RoadAtlanta / LeMans / the GP (palette props everywhere changed).
-2. The cockpit in the sun (item 6 below: the shade-map plan).
-3. Props: the cones' texture (decode the co_*.bin material), brake markers / boxes / barriers (find how a marker
-   picks among a track's co_brakemarker* models), CrownJewel's cone model (not in its folder).
-4. The sea's waves (OCEAN_ANIM_NORM_REFL_5: NormalMapA scrolled by TimeGain), the Nordschleife verge a bit dark.
-5. Renderer speed: RENDERER-OPTIMIZATION.md's texture arrays, the render thread, the rest of the per-frame script;
-   the frame-step unevenness at ~100 fps.
+**Suggested next (ask the user which):**
+1. **The user's call: the other layouts' scenes** (`tools\build_layouts.ps1`: ~34 scenes, ~22 GB beside the 14 GB
+   now, ~45 min at idle; the viewer already picks `<track>_<NN>.gltf` for the race's layout). Not run: disk space.
+2. The cockpit's sun: RoadAtlanta's in-car wants the sun x2 where CrownJewel's wants x1 (LIVE.md table); the
+   per-pixel shade (`FM3_SHADE_PX=1`, opt-in) needs a boot with a shadow edge across the player's car to judge; what
+   shades CrownJewel's cabin in the game that ours misses.
+3. Props: Silverstone's corner boards (SilvBM1 / 2: no rule found for which co_marker<name>.bin), RoadAtlanta's 'a'
+   markers' side (a guess), boxes / Catalunya's barriers (no models found); Fujimi's crossing cones.
+4. Shaders still without a recipe (`python tools\research\norecipe2.py`): `chain_diff_spec_opac_2_2sd`,
+   `terr_blnd_spec_3` / `shldr_blnd_spec_3` on Amalfi / NurburgringF1 (the recipe's parameter test), `rdedg_*`
+   high / decal kinds (LeMans); Fujimi's road shader (`road_blnd_diff_spec_unlit_3`, the generic recipe); the
+   zebra's contrast.
+5. Renderer speed: the script's packet loop (~0.7 ms for ~140 packets a frame), texture arrays (RENDERER-OPTIMIZATION).
+6. The HUD fonts (`Media\UI\Fonts.zip` *_vector_aa.dt: an undocumented vector format).
 
 **Evening of 2026-11-30 (HANDOFF top):** the viewer 74 -> 101 fps in the chase view, 62 -> 91 in-car (depth prepass
 off, the car parts' state set on change; RENDERER-OPTIMIZATION.md for what is left: texture arrays, the render
