@@ -10,6 +10,7 @@ var _cam_near_base := -1.0  # (the scene camera's own near plane; in-car views u
 var _wheel_log_ms := 0  # (FM3_WHEEL_LOG=1 debug)
 var _wheel_log_basis := Basis()
 var _sky_nodes := []  # the sky dome's meshes: kept on the camera (_process)
+var _sky_dy := float(OS.get_environment("FM3_SKY_DY")) if OS.get_environment("FM3_SKY_DY") != "" else 0.0  # (tests: the dome moved up / down, m)
 var _triple_layout := ""  # --triple <layout.json>: three screens (core/triple_view layout), stitched side by side
 var _screens := []
 var _msaa := 0  # --msaa 2|4|8 on the screens
@@ -6216,7 +6217,7 @@ func _process(_delta: float) -> bool:
 	# the sky dome stays centred on the camera, as FM3 draws it (fm3_track_export.py: skydome_ nodes)
 	if _cam != null and _cam.is_inside_tree():
 		for sk in _sky_nodes:
-			(sk as Node3D).global_position = _cam.global_position
+			(sk as Node3D).global_position = _cam.global_position + Vector3(0, _sky_dy, 0)
 	if _live_port > 0 and _frames > 3:
 		tp_ = Time.get_ticks_usec()
 		_live_step()
