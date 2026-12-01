@@ -2195,4 +2195,8 @@ perf_run8, cockpit3, ... .ps1 / .log).
   P[0].w x lerp(diffuse, palette colour, paint mask (slot 3)), the palette (slot 4) at u = ModelData.x / 32, + the
   cube by the spec map (slot 0: left out). fm3_families.py: the `palette` mode with those slots. Fujimi offline: the
   cars dark green / brown / grey now. CrownJewel live 13.4 / 13.8 / 10.4, Ladera 16.9 / 15.2 / 14.9 (unchanged).
-  Fujimi's faint zebra crossing (RDLINE_Fuji_* meshes): left.
+  Fujimi's zebra crossing: an exact ID render (FM3_NO_EXPOSURE=1 keeps the ID colours) put a material 'sidewalk'
+  over it, shader `rdline_diff_opac_2` (road decals, 14 tracks), no recipe: drawn opaque by its texture, a smeared
+  grey band. Disassembled: t0.rgb x P[0].z x the lightmap, opacity t0.a, t0 at UV x P[0].xy: the opac2 mode with t0
+  as its own opacity. Offline: the crossing's stripes separate now (still less contrast than the game's); the game's
+  two cones there have no model in Fujimi's files.

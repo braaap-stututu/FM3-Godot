@@ -110,6 +110,13 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'opac2', 'src0': 16, 'src1': 24, 'mask': None, 'lm': 20, 'vclr': False,
                 'scale0': list(params[0][:2]), 'scale1': list(params[1][:2]), 'tint0': [1.0, 1.0, 1.0],
                 'tint1': [1.0, 1.0, 1.0], 'slots': slots[:2]}
+    if shader == 'rdline_diff_opac_2' and slots and slots[0] >= 0 and params and stride >= 24:
+        # road decals (Fujimi's zebra crossings: material 'sidewalk'; RDLINE_DIFF_OPAC_2.fxobj disassembled, 2026-12-01):
+        # t0.rgb x P[0].z x the lightmap, opacity t0.a; t0 at UV 16 x P[0].xy, the lightmap at 20. No recipe before: drawn
+        # opaque by its base texture, a grey band over the crossing. Drawn by the opac2 mode with t0 as its own opacity
+        return {'mode': 'opac2', 'src0': 16, 'src1': 16, 'mask': None, 'lm': 20, 'vclr': False,
+                'scale0': list(params[0][:2]), 'scale1': list(params[0][:2]), 'tint0': [1.0, 1.0, 1.0],
+                'tint1': [1.0, 1.0, 1.0], 'slots': [slots[0], slots[0]]}
     if shader == 'rdline_blnd_diff_spec_opac_3' and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 3 and stride >= 24:
         # NewYork's road lines (disassembled): as rdline_blnd_spec_opac_3, but the opacity is a third texture's alpha
         # (Opacity_Map, slot 2 = material slot 3 here, at UV 16 * P[2].xy); drawn opaque they were bright white bars
