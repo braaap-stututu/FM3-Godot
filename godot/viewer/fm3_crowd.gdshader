@@ -15,7 +15,7 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded;
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 albedo_color = vec4(1.0, 1.0, 1.0, 1.0);  // (a factor for tests, FM3_CROWD3D_K)
 uniform vec3 crowd_dark = vec3(0.492, 0.512, 0.541);
 uniform vec3 crowd_light = vec3(1.194, 1.154, 1.084);
