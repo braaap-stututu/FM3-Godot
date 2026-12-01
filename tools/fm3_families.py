@@ -110,7 +110,8 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'opac2', 'src0': 16, 'src1': 24, 'mask': None, 'lm': 20, 'vclr': False,
                 'scale0': list(params[0][:2]), 'scale1': list(params[1][:2]), 'tint0': [1.0, 1.0, 1.0],
                 'tint1': [1.0, 1.0, 1.0], 'slots': slots[:2]}
-    if shader in ('rdline_diff_opac_2', 'rddet_diff_opac_2', 'rdline_mip_diff_opac_2') and slots and slots[0] >= 0 and params \n            and stride >= 24:
+    if shader in ('rdline_diff_opac_2', 'rddet_diff_opac_2', 'rdline_mip_diff_opac_2') and slots and slots[0] >= 0 and params \
+            and stride >= 24:
         # road decals (Fujimi's zebra crossings: material 'sidewalk'; RDLINE_DIFF_OPAC_2.fxobj disassembled, 2026-12-01):
         # t0.rgb x P[0].z x the lightmap, opacity t0.a; t0 at UV 16 x P[0].xy, the lightmap at 20. No recipe before: drawn
         # opaque by its base texture, a grey band over the crossing. Drawn by the opac2 mode with t0 as its own opacity
