@@ -1,4 +1,4 @@
-# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-01, ~00:40)
+# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-01, ~23:30)
 
 **2026-11-30 midday ("continue"):** the cockpit draw table re-checked (every in-car draw paired with the index line
 before it: the game's material constants match our decode, so the 2026-11-27 "reversed lists" were that off-by-one)
@@ -82,6 +82,17 @@ fetch constants' LOD biases (track diffuse -1.1875, lightmaps -0.75) are opt-in 
 `FM3_LM_BIAS`): with 16x they over-sharpen trees, left off. Under 16x the generic road recipe's grain takes a +1
 bias, and the road edges' left-out offsets were not small (Fujimi's shoulder 2.5x too dark): **Fujimi 23.1 -> 17.3**.
 
+**2026-12-01 late (21:00-23:30):** more recipes and filtering under 16x: the `rdedg` high_4 / low_4 / decal kinds take
+their placed-position second layer (uv2 = x, z) and both offsets (add0 / add1); the terrain blend (terr_blnd_spec_norm_5)
+reads its normal-map slot as a relief term (opt-in strength: ours is a 64 px stand-in for the game's 512 DXN); the
+refl recipe's detail slot test fixed; **cut-outs (fences, wires) get alpha-to-coverage** in their own shader
+(fm3_baked_cut.gdshader, `FM3_A2C=0` off) with the game's -1.1875 bias so thin wires stay; the cobbles' grain bias -1
+(a live A/B; the offline +1.5 had the game's car in its region). Live: GP 19.5, MapleValley 18.7, LeMans 11.5, AmalfiGP
+19.2, no track over-sharpened. AmalfiGP's "lower resolution" (the user): 61 of its textures exist only as 32 px stream
+copies on both discs, so the game draws them at 32 px too; the visible gap was the viewer window: **live.cmd and
+drive.ps1 now open at 2560 x 1440, the game's size** (the user: pictures must line up pixel for pixel). Open: the GP
+banner's blue too dark, MapleValley's glare ~3x, the sky's horizon band (a 340 m dome matched the sky, worsened the frame).
+
 **2026-11-30 late (23:25-00:55, "another 90 minutes"):** the Nordschleife's verges green (the five-texture shoulder
 blend, shldr_blnd_spec_uv2_5, blend mode 20); **cones** from each layout's CollObjs.xml with the track's co_*.bin
 model (tools/fm3_collobj.py; Nordschleife 54, Sebring 177, RoadAtlanta 31, Motegi 24, LeMans 12; CrownJewel's model
@@ -92,7 +103,7 @@ glare's lightmap gate clamped to 0..1** (Nordschleife glare 253 clipped -> 172, 
 the palettes are B G R A after all** (the evening's R G B A was wrong; Sebring's eight pit tents now match the game
 in order). Every track rebuilt after (build_all3.ps1). All in LIVE.md "2026-11-30 late".
 
-**Where we stopped (2026-12-01, ~00:40):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-01)".
+**Where we stopped (2026-12-01, ~23:30):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-02)".
 frame-ir's local `main` = GitHub's `live-mirror` + today's local commits (67aa9c5 ... the last), **not pushed** (push
 only when the user says; it would go to `live-mirror`). The FM3 repo has one new local commit, 3226a82 (FM3N v2, the
 driver names; fm3.exe rebuilt with it), also not pushed. The FM3 repo keeps two

@@ -14,8 +14,11 @@ State at the end of 2026-12-01 (HANDOFF top; LIVE.md "2026-12-01" has every meas
 filtering is the default again** (the recomp draws so; the far road now as sharp as the game's), with it CrownJewel
 live_compare (HUD off) **grid 13.8, chase 14.2, in-car 10.5** (13.4 / 13.7 / 10.4 without: the per-pixel score
 punishes grain that never lines up; judge filtering by per-region sharpness); Ladera offline 16.9 / 15.2 / 14.9
-(before 16x); the Nordschleife 14.2 (18.1 on 11-30); the GP 19.0 (its grass fixed), MapleValley 21.9, LeMans 12.7;
-RoadAtlanta 15-16, Sebring 17-19, Fujimi 17.3, AmalfiGP 18.5 (boots differ by grid slot). Viewer
+(before 16x); the Nordschleife 14.2 (18.1 on 11-30); the GP 19.5 (its grass fixed), MapleValley 18.7, LeMans 11.5;
+RoadAtlanta 15-16 (18.9 under 16x), Sebring 15.8, Fujimi 17.3, AmalfiGP 19.2, Catalunya 12.5, Silverstone 12.9,
+Suzuka 14.3 (boots differ by grid slot). Late 12-01: cut-outs with alpha-to-coverage (fm3_baked_cut), rdedg recipes
+with offsets, live.cmd at 2560 x 1440 (the game's size). Open visual items: the GP banner's blue too dark (refl recipe
+x P0.w x lightmap?), MapleValley's glare ~3x, the sky's horizon band, the terrain normal map (64 px stand-in vs 512 DXN). Viewer
 speed (CrownJewel AI race): chase ~100-106 fps, in-car ~91-97; in a stage B race ~270 fps.
 Nothing in flight, the tree clean, all committed locally on frame-ir main, **not pushed**. Generated on this PC
 and current: the car library, out\cars\live_liveries, out\cars\driver_fp\{acu_rsxtypes_02, hon_crxsi_91},
