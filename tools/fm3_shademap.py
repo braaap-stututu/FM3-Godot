@@ -42,9 +42,12 @@ def _samples(P, T, cell):
     return np.concatenate(ws), np.concatenate(ti)
 
 
-def build(groups, tex_out, out_base, read_rgba, dark=0.3, light=0.5, cell=1.0, tile=32):
+def build(groups, tex_out, out_base, read_rgba, dark=0.3, light=0.5, cell=1.0, tile=32, lines=None, near=100.0):
     """groups: the exporter's {(name, base png, lightmap png, family): [(P, T, uv, luv, rec, ex), ...]} (lightmaps not
-    yet in atlas pages); read_rgba(path) -> (h, w, 4) uint8 or None. Writes <out_base>_shade.json / .bin."""
+    yet in atlas pages); read_rgba(path) -> (h, w, 4) uint8 or None. Writes <out_base>_shade.json / .bin.
+    Kept: the tiles with any cell darker than LightPoint (a missing tile reads as fully lit, the viewer's default) and,
+    with lines (the track's AI lines, (n, 2) x / z each), within `near` m of one (cars drive there): Autopark 155 ->
+    a few MB, the Nordschleife 114."""
     imgs = {}
     keys, hs, vs = [], [], []
     for key, parts in groups.items():
@@ -123,6 +126,28 @@ def build(groups, tex_out, out_base, read_rgba, dark=0.3, light=0.5, cell=1.0, t
     cz = cells % (1 << 21) - (1 << 20)
     tx, tz = np.floor_divide(cx, tile), np.floor_divide(cz, tile)
     tkey = tx * (1 << 24) + tz
+    # (the tiles worth keeping: some shade in them (below LightPoint, either layer), near an AI line when given)
+    shade_c = (top_v < light * 255.0) | (~np.isnan(low_h) & (low_v < light * 255.0))
+    keep_t = np.unique(tkey[shade_c])
+    if lines:
+        L = np.concatenate([np.asarray(l_, np.float64).reshape(-1, 2) for l_ in lines if len(l_)])
+        kt_x, kt_z = np.floor_divide(keep_t, 1 << 24), keep_t % (1 << 24)
+        kt_x = np.where(kt_z >= (1 << 23), kt_x + 1, kt_x)
+        kt_z = np.where(kt_z >= (1 << 23), kt_z - (1 << 24), kt_z)
+        cxz = np.stack([(kt_x + 0.5) * tile * cell, (kt_z + 0.5) * tile * cell], 1)
+        ok = np.zeros(len(keep_t), bool)
+        for i0 in range(0, len(L), 2048):
+            seg = L[i0:i0 + 2048]
+            d2 = ((cxz[:, None, :] - seg[None, :, :]) ** 2).sum(2).min(1)
+            ok |= d2 < (near + tile * cell) ** 2
+        keep_t = keep_t[ok]
+    sel = np.isin(tkey, keep_t)
+    n_all = len(cells)
+    cells, top_h, top_v, low_h, low_v = cells[sel], top_h[sel], top_v[sel], low_h[sel], low_v[sel]
+    cx, cz, tx, tz, tkey = cx[sel], cz[sel], tx[sel], tz[sel], tkey[sel]
+    if not len(cells):
+        print('shade map: no shade near the track')
+        return None
     tiles, tinv = np.unique(tkey, return_inverse=True)
     nt = len(tiles)
     lx, lz = cx - tx * tile, cz - tz * tile
@@ -149,6 +174,6 @@ def build(groups, tex_out, out_base, read_rgba, dark=0.3, light=0.5, cell=1.0, t
     with open(out_base + '_shade.json', 'w', newline='\n') as f:
         json.dump({'cell': cell, 'tile': tile, 'dark': dark, 'light': light, 'layer_gap': LAYER_GAP,
                    'tiles': [[int(a), int(b)] for a, b in zip(ttx, ttz)]}, f)
-    print(f'shade map: {len(cells)} cells ({int(has.sum())} with a lower layer) in {nt} tiles of {tile} m, '
+    print(f'shade map: {len(cells)} of {n_all} cells ({int(has.sum())} with a lower layer) in {nt} tiles of {tile} m, '
           f'{len(blob) // 1024} KB')
     return out_base + '_shade.json'

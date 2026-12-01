@@ -18,6 +18,7 @@ uniform vec2 scale2 = vec2(1.0);
 uniform sampler2D tex4 : filter_linear_mipmap, repeat_enable, hint_default_white;  // mode 20: Blend_B
 uniform vec2 scale3 = vec2(1.0);
 uniform vec4 rot4 = vec4(0.0);  // mode 20: the layers' rotations (radians)
+uniform bool shldr5_swap = false;  // mode 20 (test, FM3_SHLDR5_SWAP=1): Blend_B at the second UV's y / x
 uniform sampler2D light_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform int mode = 1;
 uniform bool has_lightmap = true;
@@ -106,7 +107,7 @@ void fragment() {
 		vec3 lb = texture(tex1, fm3_rot(b * scale0, rot4.x)).rgb;
 		float ma = texture(tex2, fm3_rot(s2 * scale1, rot4.y)).a;
 		vec3 lc = texture(tex3, fm3_rot(b * scale2, rot4.z)).rgb;
-		float mb = texture(tex4, fm3_rot(s2 * scale3, rot4.w)).a;
+		float mb = texture(tex4, fm3_rot((shldr5_swap ? s2.yx : s2) * scale3, rot4.w)).a;
 		a = mix(mix(la, lb, ma), lc, mb);
 	} else if (mode == 16) {
 		// shldr_blnd_spec_vclr_dualmix_4 (disassembled, simplified): lerp(A * tint0, B * tint1, v.g) * vertex colour

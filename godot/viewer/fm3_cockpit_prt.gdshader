@@ -87,6 +87,7 @@ void vertex() {
 // the track's light under this car (world_view.gd _shade_update from <scene>_shade.bin, 2026-12-01): the game's
 // trackLightmapSampler smoothstep (TrackLightMapParams), min'ed with the shadow on the sun term; 1 = in the open
 instance uniform float track_shade = 1.0;
+uniform float shade_floor = 0.35;  // (the parts without vertex light in full shade, against the open)
 uniform int cull = 0;  // (0 both faces, as the cockpit; 1 front faces only: the driver, world_view.gd _attach_driver; 2 back only)
 
 void fragment() {
@@ -105,6 +106,9 @@ void fragment() {
 		}
 		float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y * 0.5 + 0.5;
 		alb_g = to_gamma(a * mix(sky_bottom, sky_top, up) * gain);  // (cars built before: the old light, unlit by the sun)
+		// (2026-12-01) these parts without the vertex light (the first-person arms): the track's shade under the car;
+		// the CR-X's gloves under RoadAtlanta's start bridge 17 in the game (0.35 of CrownJewel's sunlit grid, 48), ours 55
+		alb_g *= mix(shade_floor, 1.0, track_shade);
 	}
 	ALBEDO = vec3(1.0);
 }

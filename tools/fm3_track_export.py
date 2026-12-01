@@ -1290,7 +1290,7 @@ def main():
                     # map (grey), the second the flag's picture)
                     j = starts[k] + (1 if sh_k.startswith('anim_flag') and starts[k] + 1 < len(plain) else 0)
                     file_tex[mat_name] = (plain[j], sh_k)
-                    file_texs[mat_name] = plain[starts[k]:starts[k] + counts[k]]
+                    file_texs[mat_name] = plain[starts[k]:starts[k] + (counts[k] if k < len(counts) else 1)]
             if atlas:
                 file_lm = atlas[0]
             # The file's own material table (fm3_track._parse_materials): slot 0 = base texture, slot 7 = lightmap,
@@ -1723,7 +1723,12 @@ def main():
     # the shade map under the cars (fm3_shademap.py, 2026-12-01; FM3_SHADEMAP=0 none): before the atlas, each group
     # still on its own lightmap
     if os.environ.get('FM3_SHADEMAP') != '0':
-        fm3_shademap.build(groups, tex_out, os.path.splitext(out)[0], _read_rgba_png, tlm_dl[0], tlm_dl[1])
+        lines_ = None
+        ail_s = os.path.join(os.path.dirname(os.path.abspath(out)), 'ailines.json')
+        if '--pvs' in sys.argv and os.path.exists(ail_s):
+            tr_ = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[sys.argv.index('--pvs') + 1])))).lower()
+            lines_ = [v_ for k_, v_ in json.load(open(ail_s)).items() if k_.rsplit('_', 2)[0] == tr_ or k_.split('_')[0] == tr_]
+        fm3_shademap.build(groups, tex_out, os.path.splitext(out)[0], _read_rgba_png, tlm_dl[0], tlm_dl[1], lines=lines_)
     if '--no-lm-atlas' not in sys.argv:
         groups = atlas_lightmaps(groups, tex_out)
     nv = nt = 0

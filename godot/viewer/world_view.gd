@@ -2191,6 +2191,8 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	sm.set_shader_parameter("sun_dir", _sun_to)
 	sm.set_shader_parameter("albedo_tex", _load_tex(gltf_path, tex[0]))
 	sm.set_shader_parameter("road_gate_clamp", OS.get_environment("FM3_ROAD_GATE_CLAMP") != "0")
+	if OS.get_environment("FM3_SHLDR5_SWAP") == "1":
+		sm.set_shader_parameter("shldr5_swap", true)
 	sm.set_shader_parameter("tex1", _load_tex(gltf_path, tex[1]))
 	if tex.size() > 2:
 		sm.set_shader_parameter("tex2", _load_tex(gltf_path, tex[2]))
