@@ -1306,7 +1306,7 @@ def main():
                 mesh_mat[me_['index_offset']] = (shn, mt_, texl)
                 if os.environ.get('FM3_DEBUG_MAT') and os.environ['FM3_DEBUG_MAT'].lower() in ((me_['material'] or '') + ' ' + shn).lower():
                     # (debugging aid: a material's shader, parameters and per-slot texture ids)
-                    print('mat', os.path.basename(path), me_['material'], shn, [list(map(float, q)) for q in mt_['params']],
+                    print('mat', os.path.basename(path), me_['material'], shn, 'stride', me_.get('stride'), [list(map(float, q)) for q in mt_['params']],
                           ['%x' % pv['textures'][texl[s]]['id'] if 0 <= s < len(texl) else None for s in sl])
                 if sl and 0 <= sl[0] < len(texl):
                     mesh_tex[me_['index_offset']] = (pv['textures'][texl[sl[0]]]['id'], shn)

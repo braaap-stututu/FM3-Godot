@@ -116,7 +116,7 @@ void fragment() {
 		vec3 lb = texture(tex1, fm3_rot(b * scale0, rot4.x)).rgb;
 		float ma = texture(tex2, fm3_rot(s2 * scale1, rot4.y)).a;
 		vec3 lc = texture(tex3, fm3_rot(b * scale2, rot4.z)).rgb;
-		float mb = texture(tex4, fm3_rot((shldr5_swap ? s2.yx : s2) * scale3, rot4.w)).a;
+		float mb = texture(tex4, fm3_rot((shldr5_swap ? uv23.wz : uv23.zw) * scale3, rot4.w)).a;  // (Blend_B's UV: the second's or the lightmap's)
 		a = mix(mix(la, lb, ma), lc, mb);
 	} else if (mode == 16) {
 		// shldr_blnd_spec_vclr_dualmix_4 (disassembled, simplified): lerp(A * tint0, B * tint1, v.g) * vertex colour
