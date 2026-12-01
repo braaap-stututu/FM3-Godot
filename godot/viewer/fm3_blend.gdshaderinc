@@ -99,6 +99,9 @@ void fragment() {
 			t1 *= tint1;  // (the second layer's own tint: shldr_blnd_3's P[1]; 1 in the older recipes)
 		}
 		a = mix(t0, t1, m);
+	} else if (mode == 21) {
+		// shldr_blnd_spec_2 (disassembled): A x B x P[0].z, A at UV x scale0, B at the lightmap's UV x scale1
+		a = texture(albedo_tex, UV * scale0, grain_bias).rgb * texture(tex1, uv23.xy * scale1).rgb * tint0.x;
 	} else if (mode == 20) {
 		// shldr_blnd_spec_uv2_5 (the Nordschleife's verges, disassembled): lerp(lerp(A, B, Blend_A.a), C, Blend_B.a)
 		vec2 b = UV;
