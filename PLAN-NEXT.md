@@ -8,20 +8,37 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 (c) the driver's hands (3: dump the Granny files through the recomp); (d) done 2026-11-27: RoadAtlanta's exposure;
 (e) done: lamps / lenses on the live cube; (f) slip telemetry (8); (g) the menus (6, 7). Ask the user which first.
 
-## Start here (2026-11-30, first PC G:)
+## Start here (2026-12-01, first PC G:)
 
-State at the end of 2026-11-30 (HANDOFF top): CrownJewel live_compare (HUD off) **grid 13.4, chase 14.3, in-car 10.8**
-(the start of the day 14.2 / 15.4 / 12.5; second PC 14.4 / 15.0 / 12.7); with our HUD on grid 11.9; Ladera offline
-17.0 / 15.4 / 15.0; RoadAtlanta in-car (RSX) 17.3; Suzuka chase 15.3, in-car 12.5; Sebring chase 18.7, in-car 17.9.
-Nothing in flight. Generated on this PC and needed: the car library
-(rebuilt today, wheels for all but 8 cars), out\cars\live_liveries (liveries.ps1), out\world\ailines.json
-(fm3_ailines.py), CrownJewel, RoadAtlanta, Suzuka and Sebring built (others not: tools\build_track.ps1 -Track <Name>).
+State at the end of 2026-11-30 / ~00:40 on 2026-12-01 (HANDOFF top): CrownJewel live_compare (HUD off) **grid 13.4,
+chase 13.8, in-car 10.8**; Ladera offline **16.9 / 15.2 / 14.9**; Sebring 17.4 (road gate clamped); Nordschleife 18.1
+(before tonight's verges / cones; later boots differ by grid slot); AmalfiGP 19.4, Fujimi 24.3, Nurburgring GP 20.7.
+Viewer speed (CrownJewel AI race): chase ~104 fps, in-car ~93.
+Nothing in flight, the tree clean, all committed locally on frame-ir main, **not pushed**. Generated on this PC
+and current: the car library, out\cars\live_liveries, out\world\ailines.json, and **every track scene** (21, rebuilt
+00:10-00:40 with tonight's exporter: palettes B G R by ModelData.x, cones, the sea, the shoulder blend; crowd json
+from before, unchanged). Scripts and logs of every run: `Godot\work\backup-2026-11-29\` (build_all3.ps1 = rebuild all).
 How to work on this PC:
 - Start every program through `tools\bg_run.ps1` (invisible desktop, idle / below-normal, 4 math threads); never
   Start-Process FM3, Godot or a console on the user's desktop, never open a new console (it lands in Windows
   Terminal on their desktop). Check with `tools\focus_watch.ps1 -Seconds N -Out <log>` beside a new kind of run.
 - The user games meanwhile: keep builds narrow (`ninja -j 6`), a few workers for Python.
 - Before booting: fm3.exe closed, the monitor awake.
+- Live checks per track: `tools\live\live_track.ps1 -Index <tour index> -Gltf <abs gltf> -FreezeAfter 20 -Name <tag>`
+  (indices: 0 Amalfi Coast, 4 Fujimi, 12 Nurburgring GP, 13 Nordschleife, 14 Positano, 16 RoadAtlanta, 17 Sebring,
+  20 Silverstone). The grid slot (and so the view) changes per boot: for an A/B of one look, render offline from the
+  live camera the viewer logs (`world_view: live camera [... O: (x, y, z)]`: --look-from O --look-at O - 20 Z), as
+  gate_ab.ps1 / sea2.ps1 do.
+
+**Suggested first steps tomorrow (ask the user which):**
+1. Quick confirmations of tonight's unseen bits: Silverstone's cones live (index 20), a Mini's white roof (any boot
+   with one near the camera), the tents' colours on RoadAtlanta / LeMans / the GP (palette props everywhere changed).
+2. The cockpit in the sun (item 6 below: the shade-map plan).
+3. Props: the cones' texture (decode the co_*.bin material), brake markers / boxes / barriers (find how a marker
+   picks among a track's co_brakemarker* models), CrownJewel's cone model (not in its folder).
+4. The sea's waves (OCEAN_ANIM_NORM_REFL_5: NormalMapA scrolled by TimeGain), the Nordschleife verge a bit dark.
+5. Renderer speed: RENDERER-OPTIMIZATION.md's texture arrays, the render thread, the rest of the per-frame script;
+   the frame-step unevenness at ~100 fps.
 
 **Evening of 2026-11-30 (HANDOFF top):** the viewer 74 -> 101 fps in the chase view, 62 -> 91 in-car (depth prepass
 off, the car parts' state set on change; RENDERER-OPTIMIZATION.md for what is left: texture arrays, the render
@@ -62,7 +79,7 @@ Open, in the order I'd suggest (ask the user which first; CLAUDE.md "Next" also 
    steeper still vanishes); RoadAtlanta's sky / exposure in its one-shot compares; the 8 cars without a wheel zip;
    the _vclr tree shader's lightmap UV; the drawn view's camera class being 0 on frozen Free Play races (the viewer
    now falls back to the director's: worth a look on the FM3 side, live_camera.cpp FM3V +84).
-Other tracks: only CrownJewel, RoadAtlanta, Suzuka and Sebring are built on this PC; today's changes were checked on those.
+Every track is built on this PC (2026-12-01 00:40).
 
 ## 0. The user's list of 2026-11-27 ~14:09 (work until midnight; LIVE.md "The user's notes of 2026-11-27 evening")
 

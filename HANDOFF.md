@@ -1,4 +1,4 @@
-# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-11-30)
+# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-01, ~00:40)
 
 **2026-11-30 midday ("continue"):** the cockpit draw table re-checked (every in-car draw paired with the index line
 before it: the game's material constants match our decode, so the 2026-11-27 "reversed lists" were that off-by-one)
@@ -61,7 +61,7 @@ glare's lightmap gate clamped to 0..1** (Nordschleife glare 253 clipped -> 172, 
 the palettes are B G R A after all** (the evening's R G B A was wrong; Sebring's eight pit tents now match the game
 in order). Every track rebuilt after (build_all3.ps1). All in LIVE.md "2026-11-30 late".
 
-**Where we stopped (2026-12-01, ~00:55):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-11-30)".
+**Where we stopped (2026-12-01, ~00:40):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-01)".
 frame-ir's local `main` = GitHub's `live-mirror` + today's local commits (67aa9c5 ... the last), **not pushed** (push
 only when the user says; it would go to `live-mirror`). The FM3 repo has one new local commit, 3226a82 (FM3N v2, the
 driver names; fm3.exe rebuilt with it), also not pushed. The FM3 repo keeps two
