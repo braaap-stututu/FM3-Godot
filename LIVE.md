@@ -2330,3 +2330,14 @@ perf_run8, cockpit3, ... .ps1 / .log).
   plain cut + bias 20.1 / 22.9 / 17.5, the old cut at 0 20.0 / 22.6 / 19.0; side by side the chain-link fences read as
   the game's diamond mesh with coverage + bias, speckled with the old. Default now (fm3_baked_cut for every alpha-scissor
   track material, tex_bias -1.1875 on cut-outs; FM3_A2C=0, FM3_CUT_BIAS=<b> tests).
+- **The sky's horizon band (open):** the GP's sky (and Suzuka's) is a deeper blue than the game's near the horizon
+  (top-left 104 / 151 / 204 vs 135 / 194 / 221). Live A/B on the GP raising the dome (`FM3_SKY_DY`, new test switch;
+  one boot each): 0 / 340 / 675 m: sky bands closest at 340 (y 60-90: 93 / 156 / 254 vs the game's 84 / 158 / 255; at
+  0 71 / 137 / 245; 675 far too pale) but the whole frame 19.8 / 22.8 / 17.6, 21.0 / 21.9 / 22.1, 28.8 / 32.7 / 32.9:
+  not settled on one track; the dome stays where SkyboxHeightOffset puts it.
+- **Amalfi's low-resolution textures (the user, ~22:10):** 61 of AmalfiGP's textures (259 material slots) come from
+  the .stx stream's 32 px copies (51) or 64 px CAFF copies (10): several town buildings' base textures
+  (BLDG_Amfi_CheckerGeneric_A_001, Castle_003, PTA02_Hotel_001, PTA02_005, PTA03_007), the terrain's third layer
+  (Rock#3, Grass#3) and its normal map. Their full-size .bix are not in AmalfiGP's bin.zip (3,287 entries), though the
+  stx names them from AmalfiGP's own source folder: where the game gets them is open (its frame also draws 30 objects
+  with 32 x 32 base textures). live.cmd opens the viewer at 1920 x 1080 where the game renders 2560 x 1440.
