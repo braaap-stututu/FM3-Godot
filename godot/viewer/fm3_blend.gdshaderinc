@@ -32,6 +32,9 @@ uniform vec2 scale0 = vec2(1.0);
 uniform vec2 scale1 = vec2(1.0);
 uniform vec3 tint0 = vec3(1.0);
 uniform vec3 tint1 = vec3(1.0);
+uniform float relief_k = 0.0;  // mode 9: the normal map's relief (fm3_families.py 'relief'; 0 = off)
+uniform float nrm_scale = 1.0;
+uniform vec2 relief_flip = vec2(1.0);  // (tests: FM3_RELIEF_FLIP=x,y signs)
 uniform vec3 add0 = vec3(0.0);  // mode 1: offsets added to the first / second layer (fm3_families.py add0 / add1)
 uniform vec3 add1 = vec3(0.0);
 uniform vec3 tint2 = vec3(0.0);  // mode 19: the paint colour added to the grain (P[2])
@@ -232,6 +235,24 @@ void fragment() {
 		}
 	}
 	vec3 light = has_lightmap ? mix(ambient, sun, texture(light_tex, UV2, lm_bias).rgb) : vec3(unlit_level);
+	if (mode == 9 && relief_k > 0.0) {
+		// (2026-12-01) the terrain's normal map (tex4, at UV x nrm_scale) lights it as the game's in-race shader does:
+		// light x (1 + k (N_map.L - N.L)); the tangent frame from screen derivatives (no tangents in the scene)
+		vec2 nuv = UV * nrm_scale;
+		vec2 nt = texture(tex4, nuv).rg * 2.0 - 1.0;
+		nt *= relief_flip;
+		vec3 nn = vec3(nt, sqrt(max(1.0 - dot(nt, nt), 0.0)));
+		vec3 N0 = normalize(NORMAL);
+		vec3 dp1 = dFdx(VERTEX), dp2 = dFdy(VERTEX);
+		vec2 du1 = dFdx(nuv), du2 = dFdy(nuv);
+		vec3 dp2p = cross(dp2, N0), dp1p = cross(N0, dp1);
+		vec3 Tt = dp2p * du1.x + dp1p * du2.x;
+		vec3 Bt = dp2p * du1.y + dp1p * du2.y;
+		float im = inversesqrt(max(max(dot(Tt, Tt), dot(Bt, Bt)), 1e-12));
+		vec3 Nm = normalize(Tt * im * nn.x + Bt * im * nn.y + N0 * nn.z);
+		vec3 Lv = normalize((VIEW_MATRIX * vec4(sun_dir, 0.0)).xyz);
+		light *= max(1.0 + relief_k * (dot(Nm, Lv) - dot(N0, Lv)), 0.0);
+	}
 	vec3 c = a * light;
 	if (road_spec_on && spec_mask >= 0.0 && has_lightmap) {
 		float m = mix(road_spec.x, road_spec.y, spec_mask) + mix(road_spec.w, road_spec.z, spec_skid);

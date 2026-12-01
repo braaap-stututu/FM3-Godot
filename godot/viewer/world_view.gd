@@ -2311,6 +2311,14 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	for k_ in ["add0", "add1"]:
 		if f.has(k_):
 			sm.set_shader_parameter(k_, Vector3(f[k_][0], f[k_][1], f[k_][2]))
+	if f.has("relief") and tex.size() > 4:
+		# the terrain's normal-map relief (blend mode 9; FM3_RELIEF_K=<k> overrides, 0 = off; FM3_RELIEF_FLIP=x,y signs)
+		var rk := OS.get_environment("FM3_RELIEF_K")
+		sm.set_shader_parameter("relief_k", float(rk) if rk != "" else float(f["relief"]))
+		sm.set_shader_parameter("nrm_scale", float(f.get("nrm_scale", 1.0)))
+		if OS.get_environment("FM3_RELIEF_FLIP") != "":
+			var rf := OS.get_environment("FM3_RELIEF_FLIP").split_floats(",")
+			sm.set_shader_parameter("relief_flip", Vector2(rf[0], rf[1]))
 	if OS.get_environment("FM3_GRAIN_BIAS") != "":
 		sm.set_shader_parameter("grain_bias", float(OS.get_environment("FM3_GRAIN_BIAS")))
 	elif mode_name in ["road", "ovly"]:
@@ -2319,7 +2327,11 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 		# speckled: near-road detail (mean neighbour difference) the game 10.2, -1 32.4, 0 13.0 (offline, the live camera).
 		# FM3_GRAIN_BIAS_GENERIC=<b>: this bias (tests; -1 = the old)
 		var gbg := OS.get_environment("FM3_GRAIN_BIAS_GENERIC")
-		sm.set_shader_parameter("grain_bias", float(gbg) if gbg != "" else (GRAIN_BIAS_GENERIC if mode_name == "road" else 0.0))
+		sm.set_shader_parameter("grain_bias", float(gbg) if gbg != "" else (GRAIN_BIAS_GENERIC if mode_name == "road" else GRAIN_BIAS_OVLY))
+	if mode_name == "blend3" and _tex_bias == 0.0:
+		# (2026-12-01) the terrain's layers at the game's sharper mips: its fetches carry -1.1875 (AmalfiGP capture); with
+		# 16x, -1 there: the cliff's detail 22.3 / 27.2 / 24.8 -> 29.2 / 32.4 / 30.9 at -1.1875, the game's 26.9 / 30.4 / 29.5
+		sm.set_shader_parameter("tex_bias", BLEND3_TEX_BIAS)
 	if mode_name in ["road", "paint", "edge"]:
 		var g := _load_tex(gltf_path, tex[0])
 		if g != null:
@@ -4037,6 +4049,10 @@ const HDR_MAX := 64.0
 # live camera 0 / 1 / 2: 29.7 / 16.5 / 8.3 there, left road 20.6 / 15.1 / 11.5 vs 14.2). The ovly recipe (AmalfiGP's
 # cobbles) keeps 0
 const GRAIN_BIAS_GENERIC := 1.0
+# (AmalfiGP's cobbles, the ovly recipe, under 16x: offline from the live camera, detail 0 / +1 / +2: 20.1 / 16.3 / 13.5,
+# the game's 14.4)
+const GRAIN_BIAS_OVLY := 1.5
+const BLEND3_TEX_BIAS := -1.0
 # The game's texture LOD biases (fm3_baked / fm3_blend tex_bias, lm_bias; 2026-12-01, read from a MapleValley capture's
 # fetch constants: track diffuse -1.1875, lightmaps -0.75). FM3_TEX_BIAS / FM3_LM_BIAS=<b> override (0 = Godot's)
 var _tex_bias := float(OS.get_environment("FM3_TEX_BIAS")) if OS.get_environment("FM3_TEX_BIAS") != "" else 0.0

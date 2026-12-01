@@ -176,12 +176,20 @@ def recipe(shader, params, stride, slots):
         # terr_blnd_spec_norm_5 (AmalfiGP's cliffs and slopes; disassembled from TERR_BLND_SPEC_NORM_5.fxobj): v = the
         # blend value texture (slot 2) at UV byte 20; albedo = lerp(lerp(A, B, v.g), C, v.b) * v.r * P[0].rgb * P[2].z,
         # A (slot 0) at UV 16 * P[1].x, B (slot 1) at UV 20 * P[1].y, C (slot 3) at UV 16 * P[1].z; the lightmap at 24
-        # (slot 4, the normal map, not used)
+        # (slot 4, the normal map: 2026-12-01 evening, its in-race variant (with sunDir) lights the terrain through it:
+        # run in fir_vs with AmalfiGP's captured constants, the diffuse light changes by ~0.75 x the change of N.L from the
+        # flat normal (below the lightmap gate; a specular term above it, left out). The normal map at UV 16 x P[2].y;
+        # blend mode 9's relief term, fm3_blend.gdshaderinc)
         z = params[2][2] if len(params) > 2 else 1.0
-        return {'mode': 'blend3', 'src0': 16, 'src1': 20, 'mask': 20, 'lm': 24, 'vclr': False,
-                'scale0': [params[1][0]] * 2, 'scale1': [params[1][1]] * 2, 'scale2': [params[1][2]] * 2,
-                'tint0': [params[0][i] * z for i in range(3)], 'tint1': [1.0, 1.0, 1.0],
-                'slots': [slots[0], slots[1], slots[2], slots[3]]}
+        r = {'mode': 'blend3', 'src0': 16, 'src1': 20, 'mask': 20, 'lm': 24, 'vclr': False,
+             'scale0': [params[1][0]] * 2, 'scale1': [params[1][1]] * 2, 'scale2': [params[1][2]] * 2,
+             'tint0': [params[0][i] * z for i in range(3)], 'tint1': [1.0, 1.0, 1.0],
+             'slots': [slots[0], slots[1], slots[2], slots[3]]}
+        if len(slots) >= 5 and slots[4] >= 0 and len(params) > 2:
+            r['slots'].append(slots[4])
+            r['nrm_scale'] = float(params[2][1])
+            r['relief'] = 0.75
+        return r
     if shader == 'shldr_blnd_spec_2' and len(slots) >= 2 and min(slots[:2]) >= 0 and len(params) >= 2 and stride >= 24:
         # verges as a detail product (Catalunya, Suzuka, LeMans, Autopark; SHLDR_BLND_SPEC_2.fxobj disassembled,
         # 2026-12-01): A (slot 1, Blend_A) at UV 16 x P[1].xy times B (slot 0, Blend_B) at the lightmap's UV 20 x P[0].xy,
