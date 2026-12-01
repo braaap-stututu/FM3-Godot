@@ -2115,3 +2115,28 @@ perf_run8, cockpit3, ... .ps1 / .log).
 - **Separate render thread** (perf_ab round 8, `[rendering] driver/threads/thread_model=2`): chase 111 fps vs 102 /
   107 (base twice), in-car 97 vs 91, but step jitter p95 51% vs 49% (in-car 56% vs 47%) and a frame more latency:
   left off.
+- **The CR-X's own steering arms (done):** `tools\research\manuprobe.ps1` (screenshots along the Free Play
+  manufacturer screen; `-Manu N` along that maker's car list) found Honda 20 steps right and the CR-X SiR ('91) 4 along
+  its list; armsteer_live.ps1 and live_steer.ps1 take `-ManuSteps / -CarSteps` (their own copy of the tour's boot
+  steps). The CR-X captured at RoadAtlanta at -1 / -0.5 / 0 / 0.5 / 1 (work\arms_steer_crx), built with
+  `python tools\fm3_driver_fp.py ..\work\arms_dump out\cars\HON_CRXsi_91_anchors.json out\cars\driver_fp\hon_crxsi_91
+  --steer ..\work\arms_steer_crx` (the poses move the arms up to 0.26 m); the viewer picks it up by the car's name.
+  Live (crx_steer.ps1, the CR-X picked): the hands where the game's are at -1, 0 and 1 (hand over hand at full lock);
+  CrownJewel's frozen grid unchanged (10.4 with or without: stick 0). That boot's player stood under the start bridge
+  (track shade 0.00): the game's gloves 17 where ours were 55 (CrownJewel's sunlit grid: 48 / 51): the arms (no vertex
+  light, the old fixed light) now x mix(0.35, 1, track_shade) (fm3_cockpit_prt shade_floor).
+- **Frame pacing** (perf_ab round 9, chase, 30 s each): uncapped 95 fps step jitter p95 48%; vsync on the hidden
+  desktop changes nothing (95 fps, 46%); `run/max_fps=90` p95 32%, `=60` 20%, but the car shake p95 1.9 -> 4.6 / 7.0 cm
+  and speed jitter rises: left uncapped (`--fps N` caps it for a session).
+- **After the full rebuild (build_all4; 21 tracks, 26 min):** the Nordschleife live **14.2 / 13.7 / 13.2** (18.1 on
+  2026-11-30: its verges, cones with their texture, the road glare), RoadAtlanta 16.1 / 15.1 / 13.4, Sebring 19.0 /
+  19.0 / 18.5 (other boots, other grid slots: RoadAtlanta 15.0, Sebring 17.4 earlier), CrownJewel 13.4 / 13.8 / 10.4,
+  Ladera offline 16.9 / 15.2 / 14.9. A FujimiKaido file without shader blocks failed the new texture-block line
+  (fixed). The shade maps were large where the whole land is lit ground (Autopark 155 MB, the Nordschleife 114,
+  Fujimi 79): now only the tiles with some shade within 100 m of the track's AI lines (Autopark 10 MB); rebuilt
+  again (build_all5).
+- Small: the Nordschleife verge (Blend_B's UV order swapped: no difference; live it was within ~5 of the game in that
+  boot) closed; CrownJewel's cone model does not exist in its files (its layouts list cones the game cannot draw
+  either: closed); Sebring's markers / turn markers and Mugello's cone (16-byte vertices, UVs elsewhere) are not
+  placed by any layout: left; the HUD fonts (`Media\UI\Fonts.zip` *_vector_aa.dt, an undocumented vector format):
+  left.
