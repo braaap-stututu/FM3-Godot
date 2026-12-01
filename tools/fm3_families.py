@@ -85,12 +85,16 @@ def recipe(shader, params, stride, slots):
         # at UV0 * P[0].yz, its alpha x P[0].x the environment cube's reflection; the colour is the Diffuse texture,
         # material slot 2 at UV0 * P[1].xy (the shaders' constant tables, every track; until 2026-11-25 the SPEC mask was
         # drawn as the colour: MapleValley's glass office front a dark wall)
-        diff = slots[2] if len(slots) > 2 and slots[2] >= 0 else slots[0]
+        # (has_diffuse: slot 2 filled. Until 2026-12-01 it compared the two slots' textures, so a sign whose SPEC mask and
+        # diffuse are the same texture (the GP's Mercedes-Benz banner, 'stripe', diff_spec_refl_3 [b78, b49, b78]) drew
+        # no diffuse: a dark reflection where the game shows the white-on-blue banner)
+        has_d = len(slots) > 2 and slots[2] >= 0
+        diff = slots[2] if has_d else slots[0]
         return {'mode': 'refl', 'src0': pairs[0], 'src1': pairs[0], 'mask': None, 'lm': None, 'vclr': False,
                 'scale0': list(params[0][1:3]), 'scale1': list(params[1][:2]) if len(params) > 1 else [1.0, 1.0],
                 'tint0': [params[0][0]] * 3,
                 'tint1': list(params[2][:3]) if len(params) > 2 else [1.0, 1.0, 1.0],  # reflection tint (teal glass)
-                'slots': [slots[0], diff], 'has_diffuse': diff != slots[0]}
+                'slots': [slots[0], diff], 'has_diffuse': has_d}
     if shader in ('shldr_blnd_3', 'terr_blnd_3', 'terr_blnduv2_spec_3') and len(slots) >= 3 and min(slots[:3]) >= 0             and len(params) >= 3 and stride >= 28:
         # Disassembled (tools/fm3_trackshader.py): albedo = lerp(A, B, value) with per-shader parameters; UV pairs: A 16,
         # B 20 (terr_blnduv2: 16), value 24 (terr_blnduv2: 20), lightmap 24
