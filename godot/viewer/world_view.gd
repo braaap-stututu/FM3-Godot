@@ -209,6 +209,7 @@ const BAKED_SHADER = preload("res://viewer/fm3_baked.gdshader")
 # mask; FM3_A2C=0: the plain shader (alpha scissor only) as before
 const BAKED_CUT_SHADER = preload("res://viewer/fm3_baked_cut.gdshader")
 var _a2c := OS.get_environment("FM3_A2C") != "0"
+# (FM3_CUT_BIAS=<b>: the cut-outs' texture bias, tests; _cutout_tests)
 const BAKED_BLEND_SHADER = preload("res://viewer/fm3_baked_blend.gdshader")
 const GLASS_SHADER = preload("res://viewer/fm3_glass.gdshader")
 const CARPAINT_SHADER = preload("res://viewer/fm3_carpaint.gdshader")
@@ -1633,6 +1634,8 @@ func _crowd3d_update() -> void:
 static func _cutout_tests(sm: ShaderMaterial) -> void:
 	if OS.get_environment("FM3_ALPHA_MIP_K") != "":
 		sm.set_shader_parameter("alpha_mip_k", float(OS.get_environment("FM3_ALPHA_MIP_K")))
+	if OS.get_environment("FM3_CUT_BIAS") != "":
+		sm.set_shader_parameter("tex_bias", float(OS.get_environment("FM3_CUT_BIAS")))
 
 
 # Name tags (_hud_feed): the capitals' pixel height at 1440 lines = TAG_A + TAG_B / metres, clamped (fitted on the game's

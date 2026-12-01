@@ -2317,3 +2317,12 @@ perf_run8, cockpit3, ... .ps1 / .log).
   on AmalfiGP (agp_ovly_ab.ps1, one boot each), the ovly grain bias 0 / -1: mean |diff| 21.5 / **19.4**, sharpness over
   the tiles 0.87 / 0.96 of the game's, no tile too sharp: `GRAIN_BIAS_OVLY` -1. Rule: offline sharpness regions must
   avoid where the game's picture has cars.
+- **Dark signs (refl recipe):** the GP's Mercedes-Benz banner (`stripe`, `diff_spec_refl_3` [b78, b49, b78]) drew as a
+  dark reflection: `has_diffuse` compared the SPEC mask's and the diffuse's textures, the same one here. Disassembled:
+  colour = (diffuse (sampler 2 = slot 2) + SPEC.a x P[0].x x the cube) x P[0].w x the lightmap. Now: a diffuse whenever
+  slot 2 is filled (33 materials: the GP 28, one each on Catalunya, LeMans, the Nordschleife, RoadAmerica,
+  SunsetInfield; rebuilt). The GP live 19.7 (19.5); the banner's lettering back (its blue still darker than the game's).
+- **Cut-outs with alpha-to-coverage** in their own shader (fm3_baked_cut.gdshader = fm3_baked.gdshaderinc with
+  FM3_A2C; only alpha-scissor materials get it, so the opaque world cannot go see-through as on 11-30). First look on
+  the GP: the chain-link fences nearly vanish at a distance (thin wires' averaged alpha), where the game shows the mesh;
+  A/B with a cut-out texture bias (FM3_CUT_BIAS, the game's -1.1875) running.
