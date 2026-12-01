@@ -2300,3 +2300,15 @@ perf_run8, cockpit3, ... .ps1 / .log).
   session scratchpad): no over-sharpening anywhere (AmalfiGP ours 11.6 vs the game's 13.7 over all tiles, Catalunya 5.9
   / 6.2, RoadAtlanta 8.7 / 8.3); the worse three are boot differences: their worst tiles are the cars and the near road
   (RoadAtlanta's frame was frozen after the start: the cars sit elsewhere in the two pictures).
+- **AmalfiGP's cliff and cobbles under 16x** (the user's distant-detail point, continued). An AmalfiGP capture
+  (capconsts.ps1 -Index 0): the terrain draws (`terr_blnd_spec_norm_5`, ps 9b342d6b) sample all four layers at LOD bias
+  -1.1875, the lightmap -0.75, the normal map (DXN 512 x 512) at 0 with 2:1. Offline from the live camera, sharpness
+  (game / ours before / now): cliff tiles 26.9 / 22.3 / 27.7, 30.4 / 27.2 / 31.8, 29.5 / 24.8 / 29.9 with the terrain
+  at `tex_bias` -1 (BLEND3_TEX_BIAS; -1.1875 overshoots ~8% with 16x); the cobbles (ovly) 14.4 / 20.1 / 14.4 with
+  grain bias +1.5 (GRAIN_BIAS_OVLY; +1 16.3, +2 13.5). Live AmalfiGP **20.3 -> 19.2**. Also the terrain's in-race
+  normal-map lighting, run in fir_vs with the captured constants (c224 = RoadGloss (3, 17, 0.6, 0.7), P[2] = (7.2, 12,
+  1, 0), c247 0 / c248 1.93): below the lightmap gate the diffuse light changes by ~0.75 x the change of N.L from the
+  flat normal; above it a specular term (left out). Blend mode 9 now has that relief (derivative tangent frame,
+  `relief_k` 0.75, FM3_RELIEF_K / FM3_RELIEF_FLIP tests), but **open:** our slot 4 texture is a 64 x 64 near-flat map
+  (_0x2CF.bin, 49 KB) where the game fetches a 512 x 512 DXN one: the material's slot 4 points elsewhere than the
+  game's t4 (the relief has no visible effect until that is found).
