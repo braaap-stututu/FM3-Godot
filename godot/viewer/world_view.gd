@@ -84,7 +84,10 @@ const COCKPIT_LAYER := 8
 # (the game's cockpit light, fm3_cockpit_prt.gdshader: default since 2026-11-28 (with the flat headliner, in-car 16.4 ->
 # 14.2); FM3_COCKPIT_PRT=0 the old fitted light, =2 the decoded dash shader for all)
 var COCKPIT_PRT := OS.get_environment("FM3_COCKPIT_PRT") != "0"
-var COCKPIT_MODE := int(OS.get_environment("FM3_COCKPIT_PRT")) if OS.get_environment("FM3_COCKPIT_PRT") in ["2", "3", "4"] else 1  # (3: the soft PRT sun x the shadow, 2026-12-01)
+# (2026-12-01) mode 3 by default: the soft PRT-transferred sun x min(shadow, the track's shade under the car); one boot
+# each, RoadAtlanta's in-car cabin (crop) 38.5 -> ~29, CrownJewel in-car 10.8 -> 10.4; FM3_COCKPIT_PRT=1 the hard n.l
+# sun (mode 1), 2 the decoded dash shader, 4 mode 3 faded on faces turned away (worse)
+var COCKPIT_MODE := int(OS.get_environment("FM3_COCKPIT_PRT")) if OS.get_environment("FM3_COCKPIT_PRT") in ["1", "2", "3", "4"] else 3
 var _prt_logged := false
 const CROWD_LAYER := 64  # (the 3D crowd: left out of the live reflection cube)
 const STATIC_LAYER := 16  # (the lightmapped track: casts shadows only for the DYNLIT sun)

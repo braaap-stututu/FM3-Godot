@@ -2078,3 +2078,39 @@ perf_run8, cockpit3, ... .ps1 / .log).
   (the game's formula), fm3_cockpit_prt: its sun term x min(shadow, track_shade). `FM3_SHADEMAP=0` off. Live on
   RoadAtlanta: the grid cars 0.83-0.99, a car driving under the start bridge 0.65 -> 0.00, another standing in shade
   0.31. (tools: `godot\viewer\shader_check.gd` compiles the car / track shaders on the GPU, through bg_run.)
+- **The cockpit's sun, mode 3 now the default (FM3_COCKPIT_PRT=1 the old):** the game's cabin at RoadAtlanta changes
+  between boots with the grid slot (the start bridge's shade), so cockpit A/Bs need one boot: **live_steer.ps1
+  -Variants "a:ENV=v,b:ENV=v"** runs several viewers in one boot (each its own pictures `<Name>-<variant>_<x>-*`).
+  The track shade under the player's car logs as `track shade <id> <gate> ... player` (0.48 and 0.61 in two boots:
+  partly shaded slots). Measured (RoadAtlanta in-car crop 0.2,0.6,0.6,0.4, one boot per row; CrownJewel live_ab):
+  | variant | RoadAtlanta boot 1 | boot 2 | boot 3 | CrownJewel in-car |
+  | mode 1 (hard n.l x shadow) | 22.2 | 38.0 / 40.6 / 39.4 | 38.5 | 10.8 |
+  | mode 3 (the vertices' PRT sun x min(shadow, track shade)) | 29.8 | 32.3 / 29.7 / 28.0 | - | **10.4** |
+  | mode 3, sun x1.5 | | | 26.0 | 11.7 |
+  | mode 3, sun x2 | | 22.9 / 24.6 | 23.3 | 13.7 |
+  | mode 3 without the shade map | 40.6 | 38.5 | | |
+  | mode 4 (3 faded on faces turned from the sun), x2 / x3 | 33.6 / 34.7 (vs 25.7 mode 3 x2) | | | 13.0 / 16.2 |
+  Mode 3 x1 is better than mode 1 on both tracks; RoadAtlanta would take x2 (its cabin lit even on faces turned
+  from the sun: the wheel and the gloves, light bounced off the sunlit dash in the PRT transfer) where CrownJewel's
+  game cabin stays dark (its roof shades it; ours lets more sun onto the inner A-pillar and door). Left: what shades
+  CrownJewel's cabin in the game that ours misses (the cockpit's own shadow map?), then the sun x2.
+- **The sea's own shader (fm3_water.gdshader):** the lit material showed no waves however strong its normal map (the
+  game's waves are the reflection changing with the wave normals); the shader mixes a base colour towards the
+  reflected colour by the Fresnel term of two scrolling NormalMapA layers, plus the sun's glint, unlit. 6 m tiles were
+  averaged flat by the mips seen from the road: 30 m, slope x1.5, reflection x1.5 fit AmalfiGP from the live camera
+  (115, 158, 163), std 35-46 against the game's (116, 154, 157), std 36-50 (the old material 27-40, no waves).
+  `FM3_SEA_SHADER=0` the lit material; tests FM3_SEA_BASE / _REFL "r,g,b", _WAVE, _REFL_K, _TILE_M, _SPEC, _DEBUG.
+- **Props, their own textures:** a co_*.bin's texture is in the file itself (the .data's 'texture 04.05.05.0032'
+  record: format at +0x18, size at +0x24; data at the first 4 KB after the index buffer); cones orange with their
+  white band and black base, LeMans' / Tsukuba's green and orange ones, markers, poles. The vertex scan now stops on
+  denormals (the index words read as floats), not on values below 1e-5 (a marker's tiny coordinate ended it): every
+  model reads but Sebring's markers / turn markers and Mugello's cone. **Brake markers:** CollObjs.xml's GraphicsName
+  is only a running index; a marker texture is a strip of numerals and each model's UVs pick one (co_brakemarker0N =
+  N), so fm3_collobj.plan() groups a track's markers along its AI line (out\world\ailines.json, the scene's x / z;
+  45 points ~ 180 m) and numbers each group N..1 in driving order; RoadAtlanta's 'a' models (the board on the other
+  side of its post) for the markers right of the line (a guess, not seen yet). RoadAtlanta 3 x 3 + 2 singles,
+  LagunaSeca groups of 4 (01-04), SunsetInfield 4 x 2, Mugello 2 + 1. Silverstone's corner boards (SilvBM1 / 2,
+  co_marker<name>.bin) have no rule yet.
+- **Separate render thread** (perf_ab round 8, `[rendering] driver/threads/thread_model=2`): chase 111 fps vs 102 /
+  107 (base twice), in-car 97 vs 91, but step jitter p95 51% vs 49% (in-car 56% vs 47%) and a frame more latency:
+  left off.
