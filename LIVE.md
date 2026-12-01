@@ -2278,3 +2278,11 @@ perf_run8, cockpit3, ... .ps1 / .log).
   game's biases (`FM3_TEX_BIAS=-1.1875 FM3_LM_BIAS=-0.75`, new opt-in switches in fm3_baked / fm3_blend) 5.89; mid
   road 6.93 / 4.87 / 6.07 / 6.06 / 5.34; buildings 5.83 / 5.86 / 6.28 / 6.29 / 6.37; trees 19.99 / 21.93 / 22.02 /
   22.02 / 22.82. Anisotropy closes the road's gap; the biases alone do less and sharpen the trees past the game's.
+- **16x anisotropic filtering again, the project default** (project.godot level 4; `FM3_ANISO=0` = off for A/Bs).
+  Live A/B on CrownJewel, one boot each (live_ab.ps1 "off:,a16:FM3_ANISO=16"): mean |diff| grid 13.4 -> 13.8, chase
+  13.7 -> 14.2, in-car 10.4 -> 10.5 (the per-pixel score punishes grain that never lands on the game's pixels), but the
+  sharpness of the distant road reaches the game's: grid near-left road game 7.95 / off 5.60 / 16x 7.62, mid road
+  9.85 / 9.06 / 10.15; chase left 8.54 / 5.65 / 8.23, mid 8.26 / 7.19 / 8.54. Side by side (out\live\compare
+  aniso_crop_*.png) the asphalt, the painted stripes and the kerbs' texture match the game with 16x and smear into
+  flat bands without it. Rule kept from now on: judge texture filtering by sharpness per region, not the whole-frame
+  mean difference.
