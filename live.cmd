@@ -7,8 +7,8 @@ rem stops drawing races itself and this window shows the game's own frames while
 rem race. It starts on CrownJewel's scene (out\world\crownjewel.gltf) and follows the track the game loads
 rem (out\world\<track>.gltf, built by tools\build_track.ps1); to start on another track:
 rem   live.cmd --gltf <abs path>\out\world\<track>.gltf   (the last --gltf wins)
-rem Extra arguments go to world_view.gd (e.g. --triple godot\bench\g1\layout_auto.json, --size 2560x1440).
+rem Extra arguments go to world_view.gd (e.g. --triple godot\bench\g1\layout_auto.json, --size 1920x1080 for a lighter window).
 set ROOT=%~dp0
 set SCENE=%ROOT%out\world\crownjewel.gltf
 if not exist "%SCENE%" set SCENE=%ROOT%out\world\ladera.gltf
-"%ROOT%..\Godot_v4.7.2-stable_win64.exe" --path "%ROOT%godot" -s res://viewer/world_view.gd -- --gltf "%SCENE%" --out "%ROOT%out\world\live.png" --size 1920x1080 --lit --live 7342 %*
+"%ROOT%..\Godot_v4.7.2-stable_win64.exe" --path "%ROOT%godot" -s res://viewer/world_view.gd -- --gltf "%SCENE%" --out "%ROOT%out\world\live.png" --size 2560x1440 --lit --live 7342 %*

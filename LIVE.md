@@ -2347,3 +2347,5 @@ perf_run8, cockpit3, ... .ps1 / .log).
   32 px too (its frame fetches 30 such 32 x 32 base textures): not a deficit of ours. What reads as lower resolution is
   more likely the viewer window (live.cmd's 1920 x 1080 vs the game's 2560 x 1440) and the far-detail filtering
   (16x / biases, fixed tonight).
+- live.cmd and tools\live\drive.ps1 now open the viewer at 2560 x 1440, the game's size, so the pictures line up
+  pixel for pixel (the user, 2026-12-01; `--size 1920x1080` for a lighter window).

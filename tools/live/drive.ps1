@@ -40,7 +40,7 @@ if (-not $KeepGameRendering) {
 }
 $glog = "$out\drive-godot.log"
 $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf',
-    "`"$g\frame-ir\out\world\ladera.gltf`"", '--lit', '--live', '7342', '--fps', "$Fps", '--size', '1920x1080')
+    "`"$g\frame-ir\out\world\ladera.gltf`"", '--lit', '--live', '7342', '--fps', "$Fps", '--size', '2560x1440')
 if ($Log) { $vargs += @('--live-log', "`"$Log`"") }
 $vargs += @($ViewerArgs -split ' ' | Where-Object { $_ })  # e.g. -ViewerArgs '--live-smooth 0' or '--fullscreen'
 $p = Start-Process "$g\Godot_v4.7.2-stable_win64_console.exe" -ArgumentList $vargs -RedirectStandardOutput $glog -PassThru -WindowStyle Normal
