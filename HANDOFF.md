@@ -79,7 +79,8 @@ console's fetch constants ask, so the 2026-11-30 "off, as the game" was wrong: *
 matches the game's (grid near-left 5.60 -> 7.62, game 7.95); the whole-frame mean difference rises a little (grid 13.4
 -> 13.8, chase 13.7 -> 14.2, in-car 10.4 -> 10.5): judge filtering by sharpness per region, not by that score. The
 fetch constants' LOD biases (track diffuse -1.1875, lightmaps -0.75) are opt-in switches (`FM3_TEX_BIAS`,
-`FM3_LM_BIAS`): with 16x they over-sharpen trees, left off.
+`FM3_LM_BIAS`): with 16x they over-sharpen trees, left off. Under 16x the generic road recipe's grain takes a +1
+bias, and the road edges' left-out offsets were not small (Fujimi's shoulder 2.5x too dark): **Fujimi 23.1 -> 17.3**.
 
 **2026-11-30 late (23:25-00:55, "another 90 minutes"):** the Nordschleife's verges green (the five-texture shoulder
 blend, shldr_blnd_spec_uv2_5, blend mode 20); **cones** from each layout's CollObjs.xml with the track's co_*.bin
