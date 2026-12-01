@@ -260,7 +260,8 @@ def recipe(shader, params, stride, slots):
         if min(k) >= 0:
             return {'mode': 'blend', 'src0': pairs[0], 'src1': 'xz', 'mask': pairs[-1], 'lm': pairs[-1], 'vclr': False,
                     'scale0': list(params[1][:2]), 'scale1': [params[1][3]] * 2, 'tint0': list(params[0][:3]),
-                    'tint1': [1.0, 1.0, 1.0], 'slots': k}
+                    'tint1': [1.0, 1.0, 1.0], 'add1': list(params[3][:3]) if len(params) >= 4 else [0.0] * 3,
+                    'slots': k}
     if shader in ('rdedg_blnd_diff_spec_low_4', 'rdedg_blnd_diff_spec_decal_low_6') and len(params) >= 3 \
             and len(pairs) >= 2 and len(slots) >= (5 if shader.endswith('_6') else 4):
         # LeMans' road edges, the low kinds with an offset map (RDEDG_BLND_DIFF_SPEC_LOW_4 / _DECAL_LOW_6.fxobj
@@ -274,15 +275,17 @@ def recipe(shader, params, stride, slots):
             return {'mode': 'blend', 'src0': 'xz', 'src1': pairs[1] if six else pairs[0], 'mask': pairs[-1],
                     'lm': pairs[-1], 'vclr': False, 'scale0': [params[1][0]] * 2,
                     'scale1': list(params[3][:2]) if six else list(params[1][1:3]), 'tint0': [1.0, 1.0, 1.0],
-                    'tint1': list(params[2][:3]), 'slots': k}
+                    'tint1': list(params[2][:3]), 'add0': list(params[0][:3]), 'slots': k}
     if shader == 'rdedg_blnd_diff_spec_low_3' and len(slots) >= 3 and min(slots[:3]) >= 0 \
             and len(params) >= 3 and len(pairs) >= 2:
         # road edges, the low-detail kind (Fujimi, LeMans; RDEDG_BLND_DIFF_SPEC_LOW_3.fxobj disassembled, 2026-12-01):
         # lerp(A + P[0], B x P[2], V) x the lightmap; A (slot 0) at world (x, z) x P[1].x, B (slot 1) at UV x P[1].yz,
         # V (slot 2) at the lightmap's UV. The blend mode (P[0]'s small offset on A left out). No recipe before: A alone
+        # (P[0] added to A since 2026-12-01 evening, add0: not small at all on Fujimi, 0.19 on a grain of mean 0.125;
+        # without it the shoulder came out 78 / 70 / 68 against the game's 136 / 126 / 123)
         return {'mode': 'blend', 'src0': 'xz', 'src1': pairs[0], 'mask': pairs[-1], 'lm': pairs[-1], 'vclr': False,
                 'scale0': [params[1][0]] * 2, 'scale1': list(params[1][1:3]), 'tint0': [1.0, 1.0, 1.0],
-                'tint1': list(params[2][:3]), 'slots': slots[:3]}
+                'tint1': list(params[2][:3]), 'add0': list(params[0][:3]), 'slots': slots[:3]}
     if EDGE.match(shader) and len(slots) >= 4 and min(slots[:4]) >= 0 and len(params) >= 4 and len(pairs) >= 3:
         return {'mode': 'edge', 'src0': 'xz', 'src1': 16, 'mask': 20, 'lm': 24, 'vclr': False,
                 'scale0': [params[0][0]] * 2, 'scale1': [1.0, 1.0], 'scale2': list(params[3][:2]),

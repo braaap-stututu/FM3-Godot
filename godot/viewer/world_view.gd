@@ -2308,13 +2308,18 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 		sm.set_shader_parameter("tint2", Vector3(f["tint2"][0], f["tint2"][1], f["tint2"][2]))
 	if f.has("chan"):
 		sm.set_shader_parameter("paint_chan", float(f["chan"]))
+	for k_ in ["add0", "add1"]:
+		if f.has(k_):
+			sm.set_shader_parameter(k_, Vector3(f[k_][0], f[k_][1], f[k_][2]))
 	if OS.get_environment("FM3_GRAIN_BIAS") != "":
 		sm.set_shader_parameter("grain_bias", float(OS.get_environment("FM3_GRAIN_BIAS")))
-	elif mode_name in ["road", "ovly"] and OS.get_environment("FM3_GRAIN_BIAS_GENERIC") != "-1":
+	elif mode_name in ["road", "ovly"]:
 		# (2026-12-01) no mip bias on the generic road recipe (road_blnd_diff_spec*: Fujimi's asphalt, undecoded) and
 		# AmalfiGP's cobbles (ovly): the -1 that gives the decoded road recipes the game's grain made Fujimi's road
-		# speckled: near-road detail (mean neighbour difference) the game 10.2, -1 32.4, 0 13.0 (offline, the live camera)
-		sm.set_shader_parameter("grain_bias", 0.0)
+		# speckled: near-road detail (mean neighbour difference) the game 10.2, -1 32.4, 0 13.0 (offline, the live camera).
+		# FM3_GRAIN_BIAS_GENERIC=<b>: this bias (tests; -1 = the old)
+		var gbg := OS.get_environment("FM3_GRAIN_BIAS_GENERIC")
+		sm.set_shader_parameter("grain_bias", float(gbg) if gbg != "" else (GRAIN_BIAS_GENERIC if mode_name == "road" else 0.0))
 	if mode_name in ["road", "paint", "edge"]:
 		var g := _load_tex(gltf_path, tex[0])
 		if g != null:
@@ -4027,6 +4032,11 @@ var _no_road_spec := OS.get_environment("FM3_NO_ROAD_SPEC") != ""
 # HDR before its final pass (the road glare 1-2.7x white on MapleValley), ours was clipped at 1 first
 var _hdr := OS.get_environment("FM3_HDR") == "1"
 const HDR_MAX := 64.0
+# The generic road recipe's grain mip bias (Fujimi's asphalt; see _blend_material): 0 with anisotropy off; +1 with
+# 16x (2026-12-01: 16x made it speckled again, live near-right road detail 19.1 against the game's 9.6; offline from the
+# live camera 0 / 1 / 2: 29.7 / 16.5 / 8.3 there, left road 20.6 / 15.1 / 11.5 vs 14.2). The ovly recipe (AmalfiGP's
+# cobbles) keeps 0
+const GRAIN_BIAS_GENERIC := 1.0
 # The game's texture LOD biases (fm3_baked / fm3_blend tex_bias, lm_bias; 2026-12-01, read from a MapleValley capture's
 # fetch constants: track diffuse -1.1875, lightmaps -0.75). FM3_TEX_BIAS / FM3_LM_BIAS=<b> override (0 = Godot's)
 var _tex_bias := float(OS.get_environment("FM3_TEX_BIAS")) if OS.get_environment("FM3_TEX_BIAS") != "" else 0.0
