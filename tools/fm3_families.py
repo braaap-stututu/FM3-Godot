@@ -228,6 +228,15 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'road', 'src0': 'xz', 'src1': 20 if stride >= 28 else pairs[0], 'mask': None, 'lm': None,
                 'vclr': False, 'scale0': [params[0][0]] * 2, 'scale1': [1.0, 1.0], 'tint0': [1.0, 1.0, 1.0], 'tint1': [1.0, 1.0, 1.0],
                 'slots': slots[:2]}
+    if shader == 'rdedg_blnd_diff_opac_3' and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 4 \
+            and len(pairs) >= 2:
+        # road edges with an opacity map (Suzuka, NurburgringF1; RDEDG_BLND_DIFF_OPAC_3.fxobj disassembled, 2026-12-01):
+        # the road_blnd_2 colour g x P[0] + v x (g + P[2] - g x P[0]), g = the grain (slot 0) at world (x, z) x P[1].x,
+        # v = the blend value (slot 1) at the lightmap's UV x P[1].yz; opacity = slot 2 at the second UV x P[3].xy
+        # (its red). Blend mode 22 (road1o). No recipe before: the grain alone, opaque
+        return {'mode': 'road1o', 'src0': 'xz', 'src1': pairs[0], 'mask': pairs[1], 'lm': pairs[0], 'vclr': False,
+                'scale0': [params[1][0]] * 2, 'scale1': list(params[1][1:3]), 'scale2': list(params[3][:2]),
+                'tint0': list(params[0][:3]), 'tint1': list(params[2][:3]), 'slots': slots[:3]}
     if shader == 'rdedg_blnd_diff_spec_low_3' and len(slots) >= 3 and min(slots[:3]) >= 0 \
             and len(params) >= 3 and len(pairs) >= 2:
         # road edges, the low-detail kind (Fujimi, LeMans; RDEDG_BLND_DIFF_SPEC_LOW_3.fxobj disassembled, 2026-12-01):

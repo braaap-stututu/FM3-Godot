@@ -99,6 +99,12 @@ void fragment() {
 			t1 *= tint1;  // (the second layer's own tint: shldr_blnd_3's P[1]; 1 in the older recipes)
 		}
 		a = mix(t0, t1, m);
+	} else if (mode == 22) {
+		// rdedg_blnd_diff_opac_3 (disassembled): the road_blnd_2 colour, opacity = tex2's red at uv23.zw x scale2
+		vec3 g = texture(albedo_tex, UV * scale0, grain_bias).rgb;
+		vec3 v = texture(tex1, uv23.xy * scale1).rgb;
+		a = g * tint0 + v * (g + tint1 - g * tint0);
+		alpha_v = texture(tex2, uv23.zw * scale2).r;
 	} else if (mode == 21) {
 		// shldr_blnd_spec_2 (disassembled): A x B x P[0].z, A at UV x scale0, B at the lightmap's UV x scale1
 		a = texture(albedo_tex, UV * scale0, grain_bias).rgb * texture(tex1, uv23.xy * scale1).rgb * tint0.x;
