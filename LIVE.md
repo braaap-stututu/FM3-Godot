@@ -2294,3 +2294,9 @@ perf_run8, cockpit3, ... .ps1 / .log).
   0.19 on a grain of mean 0.125 (A + P[0] = 2.5x A). The blend mode now adds `add0` / `add1` (low kinds A + P[0], high
   kinds B + P[3]). Fujimi live **23.1 -> 17.3** (the road beside the car 9.5 vs the game's 8.4); LeMans 12.9 / 12.2 /
   11.5 (12.7 / 12.1 / 11.7).
+- **Every track under 16x** (check_a16.ps1, one boot each; grid slots differ per boot): AmalfiGP 20.3 (18.5 before),
+  Catalunya 12.5 (10.5), MapleValley **18.7** (21.9), the GP 19.5 (19.0), the Nordschleife 13.8 (14.2), RoadAtlanta 18.9
+  (15-16), Sebring **15.8** (17-19), Silverstone 12.9, Suzuka 14.3 (14.3). Sharpness per tile (8 x 6, tiles.py in the
+  session scratchpad): no over-sharpening anywhere (AmalfiGP ours 11.6 vs the game's 13.7 over all tiles, Catalunya 5.9
+  / 6.2, RoadAtlanta 8.7 / 8.3); the worse three are boot differences: their worst tiles are the cars and the near road
+  (RoadAtlanta's frame was frozen after the start: the cars sit elsewhere in the two pictures).
