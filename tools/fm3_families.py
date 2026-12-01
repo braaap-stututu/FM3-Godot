@@ -249,6 +249,32 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'edgeovly', 'src0': pairs[0], 'src1': pairs[0], 'mask': pairs[1], 'lm': pairs[-1], 'vclr': False,
                 'scale0': list(params[0][:2]), 'scale1': list(params[1][:2]), 'scale2': list(params[2][:2]),
                 'tint0': [1.0, 1.0, 1.0], 'tint1': [1.0, 1.0, 1.0], 'slots': slots[:3]}
+    if shader in ('rdedg_blnd_diff_spec_high_4', 'rdedg_blnd_diff_spec_decal_high_6') and len(params) >= 2 \
+            and len(pairs) >= 2 and len(slots) >= (5 if shader.endswith('_6') else 4):
+        # LeMans' road edges, the high-detail kinds (RDEDG_BLND_DIFF_SPEC_HIGH_4 / _DECAL_HIGH_6.fxobj disassembled,
+        # 2026-12-01): lerp(A x P[0], B + P[3], V.r) x the lightmap; A (slot 0) at the first UV x P[1].xy (mixed in the
+        # game with a rotated copy by an offset map, slot 1: left out, as dualmix), B (slot 2) at world (x, z) x P[1].w
+        # (its small P[3] offset left out; _6 also lays a road decal, slot 3 at the second UV, over B: left out), V
+        # (slot 3 / 4) at the lightmap's UV. The blend mode. No recipe before: A alone
+        k = [slots[0], slots[2], slots[4] if shader.endswith('_6') else slots[3]]
+        if min(k) >= 0:
+            return {'mode': 'blend', 'src0': pairs[0], 'src1': 'xz', 'mask': pairs[-1], 'lm': pairs[-1], 'vclr': False,
+                    'scale0': list(params[1][:2]), 'scale1': [params[1][3]] * 2, 'tint0': list(params[0][:3]),
+                    'tint1': [1.0, 1.0, 1.0], 'slots': k}
+    if shader in ('rdedg_blnd_diff_spec_low_4', 'rdedg_blnd_diff_spec_decal_low_6') and len(params) >= 3 \
+            and len(pairs) >= 2 and len(slots) >= (5 if shader.endswith('_6') else 4):
+        # LeMans' road edges, the low kinds with an offset map (RDEDG_BLND_DIFF_SPEC_LOW_4 / _DECAL_LOW_6.fxobj
+        # disassembled, 2026-12-01): low_3's lerp(A + P[0], B x P[2], V.r) x the lightmap; A (slot 0) at world (x, z) x
+        # P[1].x; B at UV x P[1].yz (low_4: slot 1, the first UV) / x P[3].xy (_6: slot 2, the second UV; a road decal,
+        # slot 1 at the first UV, over A: left out); the rotated copy of B by the offset map left out; V (slot 3 / 4) at
+        # the lightmap's UV. The blend mode. No recipe before: A alone
+        six = shader.endswith('_6')
+        k = [slots[0], slots[2] if six else slots[1], slots[4] if six else slots[3]]
+        if min(k) >= 0 and (not six or (len(params) >= 4 and len(pairs) >= 3)):
+            return {'mode': 'blend', 'src0': 'xz', 'src1': pairs[1] if six else pairs[0], 'mask': pairs[-1],
+                    'lm': pairs[-1], 'vclr': False, 'scale0': [params[1][0]] * 2,
+                    'scale1': list(params[3][:2]) if six else list(params[1][1:3]), 'tint0': [1.0, 1.0, 1.0],
+                    'tint1': list(params[2][:3]), 'slots': k}
     if shader == 'rdedg_blnd_diff_spec_low_3' and len(slots) >= 3 and min(slots[:3]) >= 0 \
             and len(params) >= 3 and len(pairs) >= 2:
         # road edges, the low-detail kind (Fujimi, LeMans; RDEDG_BLND_DIFF_SPEC_LOW_3.fxobj disassembled, 2026-12-01):

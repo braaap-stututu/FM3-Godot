@@ -1571,6 +1571,8 @@ def main():
                     ex = dict(fam_ex)
                     if fam['src0'] == 'xz':  # world-space grain: the placed position
                         uv = P[:, [0, 2]].astype(np.float32)
+                    if fam.get('src1') == 'xz':  # (the second layer at world x / z: LeMans' high road edges)
+                        ex['uv2'] = P[:, [0, 2]].astype(np.float32)
                 elif 'nolm' in ft_sh.lower() and me['stride'] == 24 and uv is not None and not is_sky and luv is None:
                     # *_nolm shaders (e.g. barr_shad_diff_spec_nolm_1, CrownJewel's pit wall; disassembled 2026-11-26):
                     # no lightmap; the light is baked per vertex, an ARGB8 colour at byte 20 (A = 255), and the pixel

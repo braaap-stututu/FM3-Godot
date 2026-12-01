@@ -62,6 +62,16 @@ CR-X's own steering arms** (Free Play car pick in armsteer_live / live_steer, to
 and left: Godot's render thread (+6% fps, worse pacing), frame caps (even steps, more car shake). The Nordschleife
 live 18.1 -> 14.2. All in LIVE.md "2026-12-01".
 
+**2026-12-01 evening (19:30-01:00):** the last recipes' scenes rebuilt (MapleValley, the Nurburgring, NurburgringF1,
+Motegi, NewYork, RoadAtlanta, Amalfi); MapleValley live **21.9** (24-26 before). **The GP's too-bright grass fixed**: an
+ID render from the live camera found material `Grass` = `shldr_diff_spec_vclr_1`, whose x0.7 gain the term reader
+missed (its pixel code splits the multiply across the vector and scalar sides); fm3_trackshader's gain pattern widened
+(only this shader changes of 993): grass 137 / 174 / 92 -> **98 / 121 / 68, game 96 / 118 / 63**, the GP live 19.0.
+**MapleValley's road glare** (ours flat white where the game's keeps the asphalt's grain; neighbour difference 2.4 vs
+21.8): the game's own shader run with MapleValley's RoadSpec gives a specular of 1-2.7 (ours the same x 1/1.265, the
+gate clamp), the mips are the file's own (box-like), the sun and the constants' order check out; an opt-in HDR path
+(`FM3_HDR=1`: colour above 1, float viewport, exposure on the linear picture) gains nothing there (W tops at 1.14).
+
 **2026-11-30 late (23:25-00:55, "another 90 minutes"):** the Nordschleife's verges green (the five-texture shoulder
 blend, shldr_blnd_spec_uv2_5, blend mode 20); **cones** from each layout's CollObjs.xml with the track's co_*.bin
 model (tools/fm3_collobj.py; Nordschleife 54, Sebring 177, RoadAtlanta 31, Motegi 24, LeMans 12; CrownJewel's model
