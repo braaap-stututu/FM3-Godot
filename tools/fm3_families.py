@@ -123,6 +123,14 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'rdline2', 'src0': 16, 'src1': 20, 'mask': None, 'lm': 20, 'vclr': False,
                 'scale0': list(params[1][:2]), 'scale1': list(params[2][:2]), 'tint0': list(params[0][:3]),
                 'tint1': [params[1][2]] * 3, 'slots': slots[:2]}
+    if shader.startswith('diff_clr_spec_opac_refl') and len(slots) >= 5 and min(slots[:5]) >= 0 and len(params) >= 2:
+        # palette-painted props with a reflection (Fujimi's parked cars; DIFF_CLR_SPEC_OPAC_REFL_4.fxobj disassembled,
+        # 2026-12-01): diffuse (slot 2) at UV * P[1].xy x P[0].w x lerp(diffuse, palette colour, the paint mask (slot 3)),
+        # the palette (slot 4) at u = ModelData.x / 32 (the instance's data_x), + the cube by the spec map (slot 0, left
+        # out). Drawn by its base texture before: every parked car white
+        return {'mode': 'palette', 'src0': 16, 'src1': 16, 'mask': None, 'lm': 20 if stride >= 24 else None, 'vclr': False,
+                'scale0': list(params[1][:2]), 'scale1': [1.0, 1.0], 'tint0': [params[0][3]] * 3, 'tint1': [1.0, 1.0, 1.0],
+                'slots': [slots[2], slots[3]], 'palette_slot': slots[4]}
     if shader in ('diff_clr_spec_2', 'barr_shad_diff_clr_spec_2') and len(slots) >= 3 and min(slots[:3]) >= 0 and params:
         # palette-tinted props (tyre walls, wall pieces; disassembled): t0 * P[0].z * lerp(t0, palette, mask.a), t0 at UV 16
         # * P[0].xy, the paint mask (slot 1) at UV 16, the palette colour per instance (fm3_track_export: tint1)

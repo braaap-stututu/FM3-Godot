@@ -2189,3 +2189,10 @@ perf_run8, cockpit3, ... .ps1 / .log).
   game / ours: Fujimi live near 10.6 / 10.9 (31.7 before), ahead 4.6 / 4.4, right 7.1 / 5.9; AmalfiGP offline ahead
   5.5 / 5.1 (8.4 before), right 8.6 / 8.0 (13.5). Whole frames as before (Fujimi 24.5, AmalfiGP 19.5, CrownJewel 13.4 /
   13.8 / 10.4: grain never lines up pixel for pixel).
+- **Parked cars and other palette props with a reflection** (`diff_clr_spec_opac_refl_4`, on nearly every track: no
+  recipe, so drawn with their white base texture; Fujimi's car park all white where the game's are dark green, grey,
+  blue): disassembled (the colour variant of DIFF_CLR_SPEC_OPAC_REFL_4.fxobj): diffuse (slot 2) at UV x P[1].xy x
+  P[0].w x lerp(diffuse, palette colour, paint mask (slot 3)), the palette (slot 4) at u = ModelData.x / 32, + the
+  cube by the spec map (slot 0: left out). fm3_families.py: the `palette` mode with those slots. Fujimi offline: the
+  cars dark green / brown / grey now. CrownJewel live 13.4 / 13.8 / 10.4, Ladera 16.9 / 15.2 / 14.9 (unchanged).
+  Fujimi's faint zebra crossing (RDLINE_Fuji_* meshes): left.
