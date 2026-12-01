@@ -2140,3 +2140,8 @@ perf_run8, cockpit3, ... .ps1 / .log).
   either: closed); Sebring's markers / turn markers and Mugello's cone (16-byte vertices, UVs elsewhere) are not
   placed by any layout: left; the HUD fonts (`Media\UI\Fonts.zip` *_vector_aa.dt, an undocumented vector format):
   left.
+- **The live cube's far plane** (perf_ab round 10; its 2 faces a frame drew 2806 calls against the main view's 1060):
+  3000 m (default) 100 / 106 fps, 600 m 104, 300 m 102: noise, not the bound. The fps log's script share is ~1.8 ms
+  of a ~10 ms frame (packets 0.72 ms for ~140 a frame, the cars 0.95); the main view 0.7 ms CPU / 1.5 GPU; the game
+  runs on the same GPU beside it. Left.
+- **build_all5** (16:00-16:23): every scene again with the trimmed shade maps (1.3-29 MB each).
