@@ -2286,3 +2286,11 @@ perf_run8, cockpit3, ... .ps1 / .log).
   aniso_crop_*.png) the asphalt, the painted stripes and the kerbs' texture match the game with 16x and smear into
   flat bands without it. Rule kept from now on: judge texture filtering by sharpness per region, not the whole-frame
   mean difference.
+- **Fujimi after 16x: the generic road's grain bias +1 and the road edges' offsets** (edges_add.ps1). 16x made the
+  generic road recipe (Fujimi's undecoded `road_blnd_diff_spec_unlit_3`) speckled again (near-right road detail 19.1
+  vs the game's 9.6): its grain bias is now +1 (`GRAIN_BIAS_GENERIC`; the cobbles' ovly keeps 0; FM3_GRAIN_BIAS_GENERIC
+  =<b> tests, the albedo bias is now grain_bias + tex_bias). The dark left lane (78 / 70 / 68 vs the game's 136 / 126 /
+  123) was the shoulder `rdedg_blnd_diff_spec_low_3`: the recipe had left out "P[0]'s small offset on A", which is
+  0.19 on a grain of mean 0.125 (A + P[0] = 2.5x A). The blend mode now adds `add0` / `add1` (low kinds A + P[0], high
+  kinds B + P[3]). Fujimi live **23.1 -> 17.3** (the road beside the car 9.5 vs the game's 8.4); LeMans 12.9 / 12.2 /
+  11.5 (12.7 / 12.1 / 11.7).
