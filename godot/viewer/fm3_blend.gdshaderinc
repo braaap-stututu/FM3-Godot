@@ -13,13 +13,13 @@
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D tex1 : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D tex2 : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
-uniform sampler2D tex3 : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D tex3 : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform vec2 scale2 = vec2(1.0);
-uniform sampler2D tex4 : filter_linear_mipmap, repeat_enable, hint_default_white;  // mode 20: Blend_B
+uniform sampler2D tex4 : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;  // mode 20: Blend_B
 uniform vec2 scale3 = vec2(1.0);
 uniform vec4 rot4 = vec4(0.0);  // mode 20: the layers' rotations (radians)
 uniform bool shldr5_swap = false;  // mode 20 (test, FM3_SHLDR5_SWAP=1): Blend_B at the second UV's y / x
-uniform sampler2D light_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D light_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 // The game's texture LOD biases (2026-12-01, a MapleValley capture's fetch constants): the track's diffuse textures
 // at -1.1875 (456 fetches, 27 shaders), its lightmaps at -0.75 (564), a few shaders' own sampler states (the road
 // grain -1.375): every distant texture a mip or more sharper than Godot's default 0. world_view.gd sets them

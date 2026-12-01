@@ -8,7 +8,7 @@ render_mode cull_disabled, depth_draw_never, ambient_light_disabled, specular_di
 #include "res://viewer/fm3_carshadow.gdshaderinc"
 
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
-uniform sampler2D light_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D light_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 // The game's texture LOD biases (2026-12-01, a MapleValley capture's fetch constants): the track's diffuse textures
 // at -1.1875 (456 fetches, 27 shaders), its lightmaps at -0.75 (564), a few shaders' own sampler states (the road
 // grain -1.375): every distant texture a mip or more sharper than Godot's default 0. world_view.gd sets them
