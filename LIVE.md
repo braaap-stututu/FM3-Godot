@@ -2354,3 +2354,9 @@ perf_run8, cockpit3, ... .ps1 / .log).
   P[2].z in _norm_4; old scenes fall back to tint1.z). The GP: 44 of 45 refl materials have P[0].w = 1 (the banner
   `stripe` too: P = (0.8, 1, 1, 1), (1, 1, 2, 40)), one 0.8; GP rebuilt. So the banner's darker blue is not a missing
   gain: its inputs (the cube, the lightmap, the texture) remain to check. fm3_glass added to shader_check.
+  Live GP after the rebuild: 19.6 / 22.5 / 17.0 (unchanged). The main stand's whole front is darker than the game's,
+  not just the banner (regions in gp_gain-cmp.png, game / ours): banner (30, 42, 53) / (21, 27, 33), the glass band
+  under it (40, 52, 59) / (23, 25, 25: the game's is sky-blue), the DUNLOP band (29, 35, 33) / (20, 23, 21). A boot
+  with `FM3_GLASS_PART=2` (the glass = its cube reflection only) left those regions as they were (26, 29, 31 on the
+  band): so the band is either not a refl material or the live reflection cube path skips debug_part. Next: an ID
+  render of the stand from a live camera (which materials), then their lightmap / cube.
