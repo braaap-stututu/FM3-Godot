@@ -57,12 +57,17 @@ def recipe(shader, params, stride, slots):
         # (the specular vector's intensity: 0.2..1.2 on CrownJewel, 1.5 on Catalunya's verges, 2.0 on AmalfiGP; above
         # 1.0 the recipe used to be skipped and the verge drew its slot 0 alone: gravel where the game has lawn)
         k = next((i for i, p in enumerate(params) if 0.05 <= p[2] <= 4.0 and p[3] >= 5), None)
+        shldr3 = shader == 'shldr_blnd_spec_3' and len(params) > 2 and abs(params[1][3] - 1.0) < 1e-3
+        if k is None and shldr3:
+            # (2026-12-01) the NurburgringF1's and Amalfi's shldr_blnd_spec_3: P[0] = (1, 1, 0.7, 1.5), P[2].z 10: the
+            # same layout as below (the test above wants P[0].w >= 5): drawn by slot 0 alone before (dirt for grass)
+            k = 0
         if k is None:
             return None
         tint0 = list(params[0][:3]) if k > 0 else [1.0, 1.0, 1.0]
         s1 = k + 1
         tint1 = list(params[k + 2][:3]) if (vclr and k + 2 < len(params)) else [1.0, 1.0, 1.0]
-        if k == 0 and len(params) > 2 and abs(params[1][3] - 1.0) < 1e-3 and params[2][2] == 0.0:
+        if k == 0 and len(params) > 2 and abs(params[1][3] - 1.0) < 1e-3 and (params[2][2] == 0.0 or shldr3):
             # shldr_blnd_spec_3 (disassembled, SHLDR_BLND_SPEC_3.fxobj): lerp(A, B * P[1].rgb, v), A at UV * P[0].xy,
             # B at the same UV * P[2].xy (P[1]: (1,1,1) on CrownJewel, greys and browns on Catalunya)
             tint1, s1 = list(params[1][:3]), 2
