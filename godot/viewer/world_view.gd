@@ -4049,9 +4049,11 @@ const HDR_MAX := 64.0
 # live camera 0 / 1 / 2: 29.7 / 16.5 / 8.3 there, left road 20.6 / 15.1 / 11.5 vs 14.2). The ovly recipe (AmalfiGP's
 # cobbles) keeps 0
 const GRAIN_BIAS_GENERIC := 1.0
-# (AmalfiGP's cobbles, the ovly recipe, under 16x: offline from the live camera, detail 0 / +1 / +2: 20.1 / 16.3 / 13.5,
-# the game's 14.4)
-const GRAIN_BIAS_OVLY := 1.5
+# (AmalfiGP's cobbles, the ovly recipe: +1.5 tried 2026-12-01 from an offline region that held the game's car (no cars
+# offline): live the near cobbles went blurry (tile detail 28 vs ours 13); the game's own fetches are at -1.19 / -1.375.
+# Live A/B (agp_ovly_ab.ps1, one boot each) 0 / -1: mean |diff| 21.5 / 19.4, sharpness over the tiles 0.87 / 0.96 of the
+# game's, no tile too sharp at -1)
+const GRAIN_BIAS_OVLY := -1.0
 const BLEND3_TEX_BIAS := -1.0
 # The game's texture LOD biases (fm3_baked / fm3_blend tex_bias, lm_bias; 2026-12-01, read from a MapleValley capture's
 # fetch constants: track diffuse -1.1875, lightmaps -0.75). FM3_TEX_BIAS / FM3_LM_BIAS=<b> override (0 = Godot's)

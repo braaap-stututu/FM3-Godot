@@ -2312,3 +2312,8 @@ perf_run8, cockpit3, ... .ps1 / .log).
   `relief_k` 0.75, FM3_RELIEF_K / FM3_RELIEF_FLIP tests), but **open:** our slot 4 texture is a 64 x 64 near-flat map
   (_0x2CF.bin, 49 KB) where the game fetches a 512 x 512 DXN one: the material's slot 4 points elsewhere than the
   game's t4 (the relief has no visible effect until that is found).
+- **Correction, the cobbles:** the +1.5 above came from an offline region that held the game's car (offline renders have
+  no cars); live the near cobbles went blurry. The game's two-texture road draws all sample at -1.19 / -1.375. Live A/B
+  on AmalfiGP (agp_ovly_ab.ps1, one boot each), the ovly grain bias 0 / -1: mean |diff| 21.5 / **19.4**, sharpness over
+  the tiles 0.87 / 0.96 of the game's, no tile too sharp: `GRAIN_BIAS_OVLY` -1. Rule: offline sharpness regions must
+  avoid where the game's picture has cars.
