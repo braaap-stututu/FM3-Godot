@@ -219,6 +219,14 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'road', 'src0': 'xz', 'src1': 20 if stride >= 28 else pairs[0], 'mask': None, 'lm': None,
                 'vclr': False, 'scale0': [params[0][0]] * 2, 'scale1': [1.0, 1.0], 'tint0': [1.0, 1.0, 1.0], 'tint1': [1.0, 1.0, 1.0],
                 'slots': slots[:2]}
+    if shader in ('rdedg_blnd_diff_spec_low_3', 'rdedg_blnd_diff_opac_3') and len(slots) >= 3 and min(slots[:3]) >= 0 \
+            and len(params) >= 3 and len(pairs) >= 2:
+        # road edges, the low-detail kind (Fujimi, LeMans; RDEDG_BLND_DIFF_SPEC_LOW_3.fxobj disassembled, 2026-12-01):
+        # lerp(A + P[0], B x P[2], V) x the lightmap; A (slot 0) at world (x, z) x P[1].x, B (slot 1) at UV x P[1].yz,
+        # V (slot 2) at the lightmap's UV. The blend mode (P[0]'s small offset on A left out). No recipe before: A alone
+        return {'mode': 'blend', 'src0': 'xz', 'src1': pairs[0], 'mask': pairs[1], 'lm': pairs[1], 'vclr': False,
+                'scale0': [params[1][0]] * 2, 'scale1': list(params[1][1:3]), 'tint0': [1.0, 1.0, 1.0],
+                'tint1': list(params[2][:3]), 'slots': slots[:3]}
     if EDGE.match(shader) and len(slots) >= 4 and min(slots[:4]) >= 0 and len(params) >= 4 and len(pairs) >= 3:
         return {'mode': 'edge', 'src0': 'xz', 'src1': 16, 'mask': 20, 'lm': 24, 'vclr': False,
                 'scale0': [params[0][0]] * 2, 'scale1': [1.0, 1.0], 'scale2': list(params[3][:2]),
