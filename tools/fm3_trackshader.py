@@ -120,7 +120,10 @@ def simple_terms(path):
         m = re.search(r'tfetch r(\d+)\.\w+ <- t%d ' % base, ln)
         if m:
             t0 = m.group(1)
-        m = re.search(r'mul r\d+\.\w+ = r(\d+)\.xyzz, c(\d+)\.([xyzw])\3\3\3,', ln)
+        # (any colour swizzle of the base texture, not only .xyzz: shldr_diff_spec_vclr_1, the GP's grass, multiplies
+        # r1.yzzz by c0.z on the vector side, its .x on the scalar side; 2026-12-01. '.wwww' excluded: NewYork's glow
+        # shaders' alpha x c0.w. Over all 993 track shader files this adds only that one gain)
+        m = re.search(r'mul r\d+\.\w+ = r(\d+)\.(?!w)[xyzw]{4}, c(\d+)\.([xyzw])\3\3\3,', ln)
         if t0 is not None and m and m.group(1) == t0 and int(m.group(2)) < 100 and 'gain' not in out:
             out['gain'] = (int(m.group(2)), 'xyzw'.index(m.group(3)))
     _SIMPLE[path] = out
