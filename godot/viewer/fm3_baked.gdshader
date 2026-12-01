@@ -9,6 +9,11 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled, diffuse_la
 
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D light_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
+// The game's texture LOD biases (2026-12-01, a MapleValley capture's fetch constants): the track's diffuse textures
+// at -1.1875 (456 fetches, 27 shaders), its lightmaps at -0.75 (564), a few shaders' own sampler states (the road
+// grain -1.375): every distant texture a mip or more sharper than Godot's default 0. world_view.gd sets them
+uniform float tex_bias = 0.0;
+uniform float lm_bias = 0.0;
 uniform vec4 albedo_color = vec4(1.0);
 uniform vec3 ambient = vec3(0.14, 0.14, 0.18);  // FM3 PS c247 (Ladera)
 uniform vec3 sun = vec3(1.58, 1.57, 1.5);  // FM3 PS c248
@@ -29,8 +34,8 @@ vec3 to_linear(vec3 c) {
 
 void fragment() {
 	fm3_wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec4 a = texture(albedo_tex, UV) * albedo_color;
-	vec3 lm = use_vlight ? COLOR.rgb : texture(light_tex, UV2).rgb;
+	vec4 a = texture(albedo_tex, UV, tex_bias) * albedo_color;
+	vec3 lm = use_vlight ? COLOR.rgb : texture(light_tex, UV2, lm_bias).rgb;
 	ALBEDO = to_linear(fm3_fog(a.rgb * mix(ambient, sun, lm) * gain, VERTEX));
 	if (alpha_cut >= 0.0) {
 		// (2026-11-30) Thin cut-outs (CrownJewel's pit canopy net and fences, alpha mean 35 / 255) vanished at a distance:

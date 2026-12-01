@@ -20,6 +20,11 @@ uniform vec2 scale3 = vec2(1.0);
 uniform vec4 rot4 = vec4(0.0);  // mode 20: the layers' rotations (radians)
 uniform bool shldr5_swap = false;  // mode 20 (test, FM3_SHLDR5_SWAP=1): Blend_B at the second UV's y / x
 uniform sampler2D light_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
+// The game's texture LOD biases (2026-12-01, a MapleValley capture's fetch constants): the track's diffuse textures
+// at -1.1875 (456 fetches, 27 shaders), its lightmaps at -0.75 (564), a few shaders' own sampler states (the road
+// grain -1.375): every distant texture a mip or more sharper than Godot's default 0. world_view.gd sets them
+uniform float tex_bias = 0.0;
+uniform float lm_bias = 0.0;
 uniform int mode = 1;
 uniform bool has_lightmap = true;
 uniform bool vclr = false;
@@ -77,6 +82,9 @@ vec2 fm3_rot(vec2 p, float a) {
 	return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a));
 }
 
+// (a blend layer at the game's diffuse bias; a macro: Godot refuses one function for samplers with different filters)
+#define fm3_tb(s, uv) texture(s, uv, tex_bias)
+
 // The colour's upper bound (FM3_HDR=1, 2026-12-01: above 1 kept, the viewport in floating point, the exposure pass
 // mapping it down as the game's final pass maps its HDR scene: MapleValley's road glare is 1-2.7x white in the game's own
 // code (tools/research/roadprobe.py with its RoadSpec), so ours clipped flat where the game's keeps the asphalt's grain)
@@ -94,9 +102,9 @@ void fragment() {
 	float spec_mask = -1.0;  // >= 0: this mode has the road specular (the base texture's alpha)
 	float spec_skid = 0.0;
 	if (mode == 1) {
-		vec3 t0 = texture(albedo_tex, UV * scale0, grain_bias).rgb * tint0;
-		vec3 t1 = texture(tex1, uv23.xy * scale1).rgb;
-		float m = texture(tex2, uv23.zw).r;
+		vec3 t0 = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb * tint0;
+		vec3 t1 = fm3_tb(tex1, uv23.xy * scale1).rgb;
+		float m = fm3_tb(tex2, uv23.zw).r;
 		if (vclr) {
 			t0 *= COLOR.rgb;
 			t1 *= mix(vec3(1.0), tint1, COLOR.a);
@@ -106,47 +114,47 @@ void fragment() {
 		a = mix(t0, t1, m);
 	} else if (mode == 23) {
 		// rdedg_ovly_blnd_diff_spec_3 (disassembled): the overlay of V.rgb on lerp(A, B, V.a)
-		vec3 ea = texture(albedo_tex, UV * scale0, grain_bias).rgb;
-		vec3 eb = texture(tex1, UV * scale1).rgb;
-		vec4 ev = texture(tex2, uv23.zw * scale2);
+		vec3 ea = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb;
+		vec3 eb = fm3_tb(tex1, UV * scale1).rgb;
+		vec4 ev = fm3_tb(tex2, uv23.zw * scale2);
 		vec3 em = mix(ea, eb, ev.a);
 		a = mix(2.0 * em * ev.rgb, 1.0 - 2.0 * (1.0 - em) * (1.0 - ev.rgb), step(0.5, ev.rgb));
 	} else if (mode == 22) {
 		// rdedg_blnd_diff_opac_3 (disassembled): the road_blnd_2 colour, opacity = tex2's red at uv23.zw x scale2
-		vec3 g = texture(albedo_tex, UV * scale0, grain_bias).rgb;
-		vec3 v = texture(tex1, uv23.xy * scale1).rgb;
+		vec3 g = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb;
+		vec3 v = fm3_tb(tex1, uv23.xy * scale1).rgb;
 		a = g * tint0 + v * (g + tint1 - g * tint0);
-		alpha_v = texture(tex2, uv23.zw * scale2).r;
+		alpha_v = fm3_tb(tex2, uv23.zw * scale2).r;
 	} else if (mode == 21) {
 		// shldr_blnd_spec_2 (disassembled): A x B x P[0].z, A at UV x scale0, B at the lightmap's UV x scale1
-		a = texture(albedo_tex, UV * scale0, grain_bias).rgb * texture(tex1, uv23.xy * scale1).rgb * tint0.x;
+		a = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb * fm3_tb(tex1, uv23.xy * scale1).rgb * tint0.x;
 	} else if (mode == 20) {
 		// shldr_blnd_spec_uv2_5 (the Nordschleife's verges, disassembled): lerp(lerp(A, B, Blend_A.a), C, Blend_B.a)
 		vec2 b = UV;
 		vec2 s2 = uv23.xy;
-		vec3 la = texture(albedo_tex, b * scale0, grain_bias).rgb;
-		vec3 lb = texture(tex1, fm3_rot(b * scale0, rot4.x)).rgb;
-		float ma = texture(tex2, fm3_rot(s2 * scale1, rot4.y)).a;
-		vec3 lc = texture(tex3, fm3_rot(b * scale2, rot4.z)).rgb;
-		float mb = texture(tex4, fm3_rot((shldr5_swap ? uv23.wz : uv23.zw) * scale3, rot4.w)).a;  // (Blend_B's UV: the second's or the lightmap's)
+		vec3 la = texture(albedo_tex, b * scale0, min(grain_bias, tex_bias)).rgb;
+		vec3 lb = fm3_tb(tex1, fm3_rot(b * scale0, rot4.x)).rgb;
+		float ma = fm3_tb(tex2, fm3_rot(s2 * scale1, rot4.y)).a;
+		vec3 lc = fm3_tb(tex3, fm3_rot(b * scale2, rot4.z)).rgb;
+		float mb = fm3_tb(tex4, fm3_rot((shldr5_swap ? uv23.wz : uv23.zw) * scale3, rot4.w)).a;  // (Blend_B's UV: the second's or the lightmap's)
 		a = mix(mix(la, lb, ma), lc, mb);
 	} else if (mode == 16) {
 		// shldr_blnd_spec_vclr_dualmix_4 (disassembled, simplified): lerp(A * tint0, B * tint1, v.g) * vertex colour
-		vec3 la = texture(albedo_tex, UV * scale0, grain_bias).rgb * tint0;
-		vec3 lb = texture(tex1, uv23.xy * scale1).rgb * tint1;
-		a = mix(la, lb, texture(tex3, uv23.zw).g) * COLOR.rgb;
+		vec3 la = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb * tint0;
+		vec3 lb = fm3_tb(tex1, uv23.xy * scale1).rgb * tint1;
+		a = mix(la, lb, fm3_tb(tex3, uv23.zw).g) * COLOR.rgb;
 	} else if (mode == 15) {
 		// palette props (diff_clr_spec_2, disassembled): t0 * gain * lerp(t0, palette colour, mask.a)
-		vec3 t0 = texture(albedo_tex, UV * scale0, grain_bias).rgb;
-		a = t0 * tint0.x * mix(t0, tint1, texture(tex1, uv23.xy * scale1).a);
+		vec3 t0 = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb;
+		a = t0 * tint0.x * mix(t0, tint1, fm3_tb(tex1, uv23.xy * scale1).a);
 	} else if (mode == 13) {
 		// rdedg_diff_opac_2 (road-edge decals, disassembled): t0 at UV * scale0, opacity = t1.a at CUSTOM0.xy * scale1
-		a = texture(albedo_tex, UV * scale0, grain_bias).rgb;
-		alpha_v = texture(tex1, uv23.xy * scale1).a;
+		a = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb;
+		alpha_v = fm3_tb(tex1, uv23.xy * scale1).a;
 	} else if (mode == 18) {
 		// road_blnd_2 (disassembled): g * tint0 + v * (g + tint1 - g * tint0)
-		vec4 g = texture(albedo_tex, UV * scale0, grain_bias);
-		vec3 v = texture(tex1, uv23.xy * scale1).rgb;
+		vec4 g = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias));
+		vec3 v = fm3_tb(tex1, uv23.xy * scale1).rgb;
 		// (2026-11-25: the 1.11-1.22x was the console's display table, now in fm3_exposure.gdshader; road1_gain is 1)
 		// x road1_gain: FITTED, not from the code: with the formula alone the road came out 1.11-1.22x the game's on both
 		// CrownJewel's grid and Motegi (cause open: the grain's sampling?)
@@ -156,76 +164,76 @@ void fragment() {
 	} else if (mode == 19) {
 		// shldr_4clr_blnd_mask (painted asphalt, disassembled): g' = grain + mask * P[2],
 		// g' * P[0] + v * (g' + P[4] - g' * P[0]) (fm3_families.py paint4)
-		vec3 g = texture(albedo_tex, UV * scale0, grain_bias).rgb;
-		vec4 mk = texture(tex1, uv23.xy * scale1);
+		vec3 g = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb;
+		vec4 mk = fm3_tb(tex1, uv23.xy * scale1);
 		vec3 gp = g + (paint_chan == 0.0 ? mk.r : mk.g) * tint2;
-		vec3 v = texture(tex2, uv23.zw * scale2).rgb;
+		vec3 v = fm3_tb(tex2, uv23.zw * scale2).rgb;
 		a = gp * tint0 + v * (gp + tint1 - gp * tint0);
 	} else if (mode == 17) {
 		// rdline_blnd_diff_spec_opac_3 (disassembled): lerp(tint0, t0, t1) * tint1.x, opacity = tex2.a at UV * scale2
-		vec4 t0 = texture(albedo_tex, UV * scale0, grain_bias);
-		a = mix(tint0, t0.rgb, texture(tex1, uv23.xy * scale1).rgb) * tint1.x;
-		alpha_v = texture(tex2, UV * scale2).a;
+		vec4 t0 = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias));
+		a = mix(tint0, t0.rgb, fm3_tb(tex1, uv23.xy * scale1).rgb) * tint1.x;
+		alpha_v = fm3_tb(tex2, UV * scale2).a;
 	} else if (mode == 14) {
 		// rdline_blnd_diff_opac_2 (road lines, disassembled): lerp(tint0, t0, t1) * tint1.x, opacity t0.a
-		vec4 t0 = texture(albedo_tex, UV * scale0, grain_bias);
-		a = mix(tint0, t0.rgb, texture(tex1, uv23.xy * scale1).rgb) * tint1.x;
+		vec4 t0 = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias));
+		a = mix(tint0, t0.rgb, fm3_tb(tex1, uv23.xy * scale1).rgb) * tint1.x;
 		alpha_v = t0.a;
 	} else if (mode == 11 || mode == 12) {
 		// road_2blnd_uv3_3 (11) / road_2blnd_3 (12), disassembled
-		vec4 g = texture(albedo_tex, UV * scale0, grain_bias);
-		vec3 c = texture(tex1, uv23.xy * scale1).rgb;
-		float v = texture(tex2, uv23.zw * scale2).g;
+		vec4 g = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias));
+		vec3 c = fm3_tb(tex1, uv23.xy * scale1).rgb;
+		float v = fm3_tb(tex2, uv23.zw * scale2).g;
 		a = mode == 11 ? mix(g.a * tint0, (g.rgb + tint1) * c, v) : g.rgb * tint0 + v * c * (g.rgb + tint1 - g.rgb * tint0);
 		spec_mask = g.a;
 		spec_skid = mode == 11 ? c.g * v : v;
 	} else if (mode == 10) {
 		// road_3clr_blnd_2 (disassembled): grain * tint0 + v * (grain + tint1 - grain * tint0), v = t1.rgb * t1.a
-		vec3 g = texture(albedo_tex, UV * scale0, grain_bias).rgb;
-		vec4 t1 = texture(tex1, uv23.xy * scale1);
+		vec3 g = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb;
+		vec4 t1 = fm3_tb(tex1, uv23.xy * scale1);
 		a = g * tint0 + t1.rgb * t1.a * (g + tint1 - g * tint0);
-		spec_mask = texture(albedo_tex, UV * scale0, grain_bias).a;
+		spec_mask = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).a;
 		spec_skid = t1.r * t1.a;
 	} else if (mode == 9) {
 		// three layers by a value texture (terr_blnd_spec_norm_5, disassembled): lerp(lerp(A, B, v.g), C, v.b) * v.r * tint0
-		vec3 v = texture(tex2, uv23.zw).rgb;
-		vec3 la = texture(albedo_tex, UV * scale0, grain_bias).rgb;
-		vec3 lb = texture(tex1, uv23.xy * scale1).rgb;
-		vec3 lc = texture(tex3, UV * scale2).rgb;
+		vec3 v = fm3_tb(tex2, uv23.zw).rgb;
+		vec3 la = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb;
+		vec3 lb = fm3_tb(tex1, uv23.xy * scale1).rgb;
+		vec3 lc = fm3_tb(tex3, UV * scale2).rgb;
 		a = mix(mix(la, lb, v.g), lc, v.b) * v.r * tint0;
 	} else if (mode == 8) {
 		// overlay blend (road_diff_spec_ovly_2, disassembled): t1 < 0.5 ? 2 t0 t1 : 1 - 2 (1 - t0)(1 - t1)
-		vec3 t0 = texture(albedo_tex, UV * scale0, grain_bias).rgb;
-		vec3 t1 = texture(tex1, uv23.xy * scale1).rgb;
+		vec3 t0 = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb;
+		vec3 t1 = fm3_tb(tex1, uv23.xy * scale1).rgb;
 		a = mix(2.0 * t0 * t1, 1.0 - 2.0 * (1.0 - t0) * (1.0 - t1), step(0.5, t1));
-		spec_mask = texture(albedo_tex, UV * scale0, grain_bias).a;
+		spec_mask = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).a;
 		spec_skid = t1.r;
 	} else if (mode == 7) {
-		a = texture(albedo_tex, UV * scale0, grain_bias).rgb;
+		a = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb;
 	} else if (mode == 6) {
-		a = texture(albedo_tex, UV * scale0, grain_bias).rgb * mix(tint0, vec3(1.0), texture(tex1, uv23.xy * scale1).g);
+		a = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb * mix(tint0, vec3(1.0), fm3_tb(tex1, uv23.xy * scale1).g);
 	} else if (mode == 5) {
-		a = mix(texture(albedo_tex, UV * scale0, grain_bias).rgb, texture(tex1, uv23.xy * scale1).rgb, texture(tex2, uv23.zw).r);
+		a = mix(texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb, fm3_tb(tex1, uv23.xy * scale1).rgb, fm3_tb(tex2, uv23.zw).r);
 	} else {
-		vec3 grain = vec3(dot(texture(albedo_tex, UV * scale0, grain_bias).rgb, vec3(0.299, 0.587, 0.114))) / max(grain_mean, 0.05);  // (luminance: the game's asphalt is neutral grey)
-		vec4 s = texture(tex1, uv23.xy * scale1);
+		vec3 grain = vec3(dot(texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).rgb, vec3(0.299, 0.587, 0.114))) / max(grain_mean, 0.05);  // (luminance: the game's asphalt is neutral grey)
+		vec4 s = fm3_tb(tex1, uv23.xy * scale1);
 		if (mode == 2) {
 			a = s.rgb * 0.34 * grain;
-			spec_mask = texture(albedo_tex, UV * scale0, grain_bias).a;
+			spec_mask = texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).a;
 			spec_skid = s.r;
 		} else if (mode == 4) {
-			vec3 dirt = texture(tex2, uv23.xy * scale2).rgb;
-			float m = texture(tex3, uv23.zw).r;
+			vec3 dirt = fm3_tb(tex2, uv23.xy * scale2).rgb;
+			float m = fm3_tb(tex3, uv23.zw).r;
 			a = mix(dirt, s.rgb * 0.34 * grain, m);
 		} else {
 			a = mix(vec3(0.16) * grain, tint1 * paint_gain, s.a);
 		}
 	}
-	vec3 light = has_lightmap ? mix(ambient, sun, texture(light_tex, UV2).rgb) : vec3(unlit_level);
+	vec3 light = has_lightmap ? mix(ambient, sun, texture(light_tex, UV2, lm_bias).rgb) : vec3(unlit_level);
 	vec3 c = a * light;
 	if (road_spec_on && spec_mask >= 0.0 && has_lightmap) {
 		float m = mix(road_spec.x, road_spec.y, spec_mask) + mix(road_spec.w, road_spec.z, spec_skid);
-		float gate = max(0.0, (texture(light_tex, UV2).r - road_gloss.z) / max(road_gloss.w - road_gloss.z, 1e-4));
+		float gate = max(0.0, (texture(light_tex, UV2, lm_bias).r - road_gloss.z) / max(road_gloss.w - road_gloss.z, 1e-4));
 		if (road_gate_clamp) {
 			gate = min(gate, 1.0);
 		}
@@ -237,7 +245,7 @@ void fragment() {
 	if (mode == 7) {
 		vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
 		vec3 env = r.y > 0.0 ? mix(env_horizon, env_zenith, sqrt(r.y)) : mix(env_horizon, env_ground, sqrt(-r.y));
-		float k = clamp(texture(albedo_tex, UV * scale0, grain_bias).a * tint0.x, 0.0, 1.0);
+		float k = clamp(texture(albedo_tex, UV * scale0, min(grain_bias, tex_bias)).a * tint0.x, 0.0, 1.0);
 		float fres = 0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 		c = mix(c, env, k * fres);  // reflective glazing replaces the base where the mask says so
 	}

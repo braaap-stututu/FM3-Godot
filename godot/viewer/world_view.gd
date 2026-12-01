@@ -4027,6 +4027,10 @@ var _no_road_spec := OS.get_environment("FM3_NO_ROAD_SPEC") != ""
 # HDR before its final pass (the road glare 1-2.7x white on MapleValley), ours was clipped at 1 first
 var _hdr := OS.get_environment("FM3_HDR") == "1"
 const HDR_MAX := 64.0
+# The game's texture LOD biases (fm3_baked / fm3_blend tex_bias, lm_bias; 2026-12-01, read from a MapleValley capture's
+# fetch constants: track diffuse -1.1875, lightmaps -0.75). FM3_TEX_BIAS / FM3_LM_BIAS=<b> override (0 = Godot's)
+var _tex_bias := float(OS.get_environment("FM3_TEX_BIAS")) if OS.get_environment("FM3_TEX_BIAS") != "" else 0.0
+var _lm_bias := float(OS.get_environment("FM3_LM_BIAS")) if OS.get_environment("FM3_LM_BIAS") != "" else 0.0
 
 
 # The static world's ambient / sun (c247 / c248) from the track's TrackSettings DarkColor / LightColor, written by
@@ -4041,6 +4045,10 @@ func _apply_track_light(sm: ShaderMaterial, gltf_path: String) -> void:
 		sm.set_shader_parameter("shadow_strength", float(OS.get_environment("FM3_SHADOW_K")))
 	if _hdr:
 		sm.set_shader_parameter("out_max", HDR_MAX)
+	if _tex_bias != 0.0:
+		sm.set_shader_parameter("tex_bias", _tex_bias)
+	if _lm_bias != 0.0:
+		sm.set_shader_parameter("lm_bias", _lm_bias)
 	if not (t is Dictionary):
 		return
 	if t.has("ShadowColor") and OS.get_environment("FM3_SHADOW_K") == "" and OS.get_environment("FM3_NO_SHADOW_COLOR") == "":

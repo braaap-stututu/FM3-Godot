@@ -2253,11 +2253,28 @@ perf_run8, cockpit3, ... .ps1 / .log).
   -0.7353) = our sun node exactly); the grain's mips (the file's own mip chain is box-like: alpha std 16.0 / 9.2 vs
   box 16.3 / 9.7); the grain bias (-3 offline: neighbour difference 2.2 -> 4.3); keeping values above 1
   (`FM3_HDR=1`, new opt-in: 2.2 -> 3.1; MapleValley's white point tops out at 290 / 255 = 1.14, so a 1.5 specular clips
-  anyway). The game's glare pixels (110-229) put its specular at ~0.2-0.7 there: ~3x less than ours, by a per-pixel
-  input (the normal, the lightmap at the road, the shadow map's term) not found.
+  anyway); the normals (ours rebuilt from the geometry, the file's 10:10:10 ones within 0.22 deg on 40 MapleValley road
+  meshes). The game's glare pixels (110-229) put its specular at ~0.2-0.7 there: ~3x less than ours. Left: the
+  lightmap at the road and the shadow map's term (the specular scales linearly with the shadow sample, as the sun's
+  diffuse does; what the game's two s_grayscaleShadowMap fetches hold there is not known).
 - **Shaders surveyed as "no recipe" that need none:** `diff_spec_opac_2` (texture x P[0].z x lightmap, opacity its
   alpha: what the generic path does) and `chain_diff_spec_opac_2_2sd` (texture x lightmap, opacity alpha x fade).
 - **LeMans' road edges, four recipes** (disassembled; fm3_families.py): `rdedg_blnd_diff_spec_high_4` /
   `_decal_high_6`: lerp(A x P[0], B + P[3], V.r), A at the first UV x P[1].xy, B at world x / z x P[1].w (the exporter
   now places a world-x/z second source too); `_low_4` / `_decal_low_6`: low_3's lerp(A + P[0], B x P[2], V.r) with B at
   the first / second UV. Left out: the offset map's rotated copy (anti-tiling), the road decals, the small P offsets.
+- **LeMans with the four road-edge recipes** (blend meshes 334 -> 657, exactly the four shaders' 323): live **12.7 /
+  12.1 / 11.7**.
+- **Distant textures: the recomp draws with 16x anisotropic filtering** (the user: "the biggest remaining visual issues
+  are anisotropy related, at least the distant stuff"). The console's fetch constants (MapleValley capture, dword 3
+  bits 25-27) ask for none on nearly every texture (2:1 on the road's value map), which is why 2026-11-30 turned ours
+  off "as the game"; but ReGPU gives its surface sampler 16x unless the launcher's "Anisotropy as the game asks" is on
+  (src/gpu_host.cpp, ReGPU renderer.cpp SamplerAnisotropy), and this PC's out\user\settings.ini has
+  `aniso_from_game=0`. The fetch constants also carry LOD biases (dword 4 bits 12-21, 1/32 steps): track diffuse
+  -1.1875 (456 fetches, 27 shaders), lightmaps -0.75 (564), the road grain -1.375 and its value map -0.75 + 2:1 from
+  ROAD_3CLR_BLND_2.fxobj's own sampler-state block (pairs (sampler << 16 | state, value): state 0x1c the LOD bias,
+  0x24 the max anisotropy); cars / HUD 0. Sharpness (mean neighbour difference), MapleValley's live camera, ours
+  rendered at 2560 and halved as the game's picture: far road game 6.25 / ours 5.08 / 4x aniso 6.22 / 16x 6.51 / the
+  game's biases (`FM3_TEX_BIAS=-1.1875 FM3_LM_BIAS=-0.75`, new opt-in switches in fm3_baked / fm3_blend) 5.89; mid
+  road 6.93 / 4.87 / 6.07 / 6.06 / 5.34; buildings 5.83 / 5.86 / 6.28 / 6.29 / 6.37; trees 19.99 / 21.93 / 22.02 /
+  22.02 / 22.82. Anisotropy closes the road's gap; the biases alone do less and sharpen the trees past the game's.
