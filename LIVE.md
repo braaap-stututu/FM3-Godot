@@ -2181,3 +2181,11 @@ perf_run8, cockpit3, ... .ps1 / .log).
   265-272 fps (main view 150-670 draws, the cube 1811). Stage B off (the live mirror): the game 236 fps, 3,140 draws,
   GPU 3.6 ms, its draw thread 73-77% busy. So in stage B the game's own frame is ~1.6 ms of GPU (clears, post, HUD):
   little left to take out.
+- **Fujimi's speckled road (fixed) and AmalfiGP's cobbles:** Fujimi's asphalt is `road_blnd_diff_spec_unlit_3`
+  (disassembled: road, skids, two bump-blend fetches, the lightmap and a shadow map: not decoded yet), drawn by our
+  generic `road` recipe; with the mip bias -1 that gives the decoded road recipes the game's grain (2026-11-26) it came
+  out speckled. The generic `road` and the cobbles' `ovly` recipes now sample without the bias
+  (`FM3_GRAIN_BIAS_GENERIC=-1` the old; `FM3_GRAIN_BIAS` still overrides all). Road detail (mean neighbour difference)
+  game / ours: Fujimi live near 10.6 / 10.9 (31.7 before), ahead 4.6 / 4.4, right 7.1 / 5.9; AmalfiGP offline ahead
+  5.5 / 5.1 (8.4 before), right 8.6 / 8.0 (13.5). Whole frames as before (Fujimi 24.5, AmalfiGP 19.5, CrownJewel 13.4 /
+  13.8 / 10.4: grain never lines up pixel for pixel).

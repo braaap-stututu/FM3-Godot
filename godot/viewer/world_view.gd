@@ -2310,6 +2310,11 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 		sm.set_shader_parameter("paint_chan", float(f["chan"]))
 	if OS.get_environment("FM3_GRAIN_BIAS") != "":
 		sm.set_shader_parameter("grain_bias", float(OS.get_environment("FM3_GRAIN_BIAS")))
+	elif mode_name in ["road", "ovly"] and OS.get_environment("FM3_GRAIN_BIAS_GENERIC") != "-1":
+		# (2026-12-01) no mip bias on the generic road recipe (road_blnd_diff_spec*: Fujimi's asphalt, undecoded) and
+		# AmalfiGP's cobbles (ovly): the -1 that gives the decoded road recipes the game's grain made Fujimi's road
+		# speckled: near-road detail (mean neighbour difference) the game 10.2, -1 32.4, 0 13.0 (offline, the live camera)
+		sm.set_shader_parameter("grain_bias", 0.0)
 	if mode_name in ["road", "paint", "edge"]:
 		var g := _load_tex(gltf_path, tex[0])
 		if g != null:
