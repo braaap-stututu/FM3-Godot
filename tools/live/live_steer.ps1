@@ -9,7 +9,8 @@
 #
 # Output: frame-ir\out\live\steer\<Name>_<x>-{game,godot,cmp}.png and a compare line per step. Run through bg_run.ps1.
 param([Parameter(Mandatory = $true)][int]$Index, [Parameter(Mandatory = $true)][string]$Gltf, [string]$Name = '',
-    [string]$Steps = '-1,-0.5,0,0.5,1', [double]$After = 24, [string]$ViewerArgs = '', [string]$Crop = '')
+    [string]$Steps = '-1,-0.5,0,0.5,1', [double]$After = 24, [string]$ViewerArgs = '', [string]$Crop = '',
+    [string]$Variants = '')
 $ErrorActionPreference = 'Continue'
 if (-not $env:FM3_UPSCALER) { $env:FM3_UPSCALER = 'off' }
 if (-not $env:FM3_MSAA) { $env:FM3_MSAA = '4' }
@@ -35,6 +36,14 @@ if (-not (Tour-Expect menu { Tour-Press LB 1 } 3 "$Index-prerace")) { Get-Proces
 Tour-Press A $After                            # past the countdown: the race runs, the car stands
 Fm3 'press RB 500' | Out-Null; Start-Sleep 3
 Fm3 'press RB 500' | Out-Null; Start-Sleep 3   # the in-car view
+# -Variants "a:ENV=v;ENV2=v,b:ENV=v" (2026-12-01): several viewers one after another in this one boot (the game's state,
+# e.g. its grid slot, stays the same), each picture named <Name>-<variant>_<x>-*.png
+$vlist = if ($Variants) { $Variants -split ',(?=[A-Za-z0-9_-]+:)' } else { @(':') }
+$baseName = $Name
+foreach ($vv in $vlist) {
+$vname, $venvs = $vv -split ':', 2
+$vset = @(); foreach ($e in ($venvs -split ';')) { if ($e) { $k, $val = $e -split '=', 2; Set-Item "env:$k" $val; $vset += $k } }
+$Name = if ($vname) { "$baseName-$vname" } else { $baseName }
 $godot = "$g\Godot_v4.7.2-stable_win64_console.exe"
 $liveOut = "$out\$Name-godot-raw.png"
 Remove-Item $liveOut, "$liveOut.shot" -ErrorAction SilentlyContinue
@@ -57,6 +66,11 @@ foreach ($x in ($Steps -split ',')) {
     if ($Crop) { $cargs += @('--crop', $Crop) }
     $res = & $godot --headless --path "$g\frame-ir\godot" -s res://viewer/compare.gd -- @cargs 2>&1 | Select-String 'mean'
     "$Name stick $x : $($res.Line)"
+}
+Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'Godot*' -and $_.CommandLine -like '*world_view.gd*' -and $_.CommandLine -like '*--live*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+foreach ($k in $vset) { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
+Start-Sleep 3
 }
 Fm3 'stick l 0 0 -1' | Out-Null
 Stop-Process -Id $p.Id -ErrorAction SilentlyContinue

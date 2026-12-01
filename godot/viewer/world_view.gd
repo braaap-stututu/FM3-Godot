@@ -84,7 +84,7 @@ const COCKPIT_LAYER := 8
 # (the game's cockpit light, fm3_cockpit_prt.gdshader: default since 2026-11-28 (with the flat headliner, in-car 16.4 ->
 # 14.2); FM3_COCKPIT_PRT=0 the old fitted light, =2 the decoded dash shader for all)
 var COCKPIT_PRT := OS.get_environment("FM3_COCKPIT_PRT") != "0"
-var COCKPIT_MODE := 2 if OS.get_environment("FM3_COCKPIT_PRT") == "2" else 1
+var COCKPIT_MODE := int(OS.get_environment("FM3_COCKPIT_PRT")) if OS.get_environment("FM3_COCKPIT_PRT") in ["2", "3"] else 1  # (3: the soft PRT sun x the shadow, 2026-12-01)
 var _prt_logged := false
 const CROWD_LAYER := 64  # (the 3D crowd: left out of the live reflection cube)
 const STATIC_LAYER := 16  # (the lightmapped track: casts shadows only for the DYNLIT sun)
@@ -405,6 +405,13 @@ func _init() -> void:
 				baked += 1
 				continue
 			m = m.duplicate()
+			if m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_water", false)):
+				# the sea's waves (fm3_track_export.py, 2026-12-01): its normal map scrolled in _process (FM3_SEA_WAVES=0: still)
+				_water_mats.append(m)
+				if OS.get_environment("FM3_SEA_NORMAL") != "":
+					m.normal_scale = float(OS.get_environment("FM3_SEA_NORMAL"))
+				if OS.get_environment("FM3_SEA_ROUGH") != "":
+					m.roughness = float(OS.get_environment("FM3_SEA_ROUGH"))
 			if m.resource_name == "fm3_shadow_blob":
 				# a car's soft contact shadow (fir_world.py): lie just above the road it would otherwise z-fight
 				mi.position += Vector3(0, 0.03, 0)  # (before entering the tree: local = world, glTF nodes sit at the root)
@@ -1152,6 +1159,103 @@ func _car_solid_material(m: BaseMaterial3D, nm: String, mesh: Mesh, s: int) -> S
 # the game's own seated people (out/spectators, tools/fm3_spectators.py: static, in their seated pose; the animations
 # are not decoded yet) in place of the 'crowd_people' cards: one MultiMesh per figure and texture. The person's facing
 # angle as the cards' (their right = (cos a, 0, -sin a)); FM3_CROWD3D_YAW adds a turn (degrees) for tests.
+# The track's shade map under the cars (2026-12-01; tools/fm3_shademap.py, <scene>_shade.json / .bin; FM3_SHADEMAP=0
+# off): the game projects the track's own lightmaps onto the cars from above (the paint / cockpit shaders' fetch 10,
+# trackLightmapSampler) and takes min(smoothstep(DarkPoint, LightPoint, it), the shadow) on their sun term. Here one
+# value per car (the mean over 1.5 x 1.5 m around it, the layer the car is on), set as the instance uniform track_shade
+# of its parts (fm3_carpaint / fm3_carsolid / fm3_cockpit_prt).
+var _shade_tiles := {}  # Vector2i tile -> its index in _shade_bin
+var _shade_bin := PackedByteArray()
+var _shade_cell := 1.0
+var _shade_tile := 32
+var _shade_dl := Vector2(0.3, 0.5)
+var _shade_val := {}  # car -> the value set on its parts
+var _shade_loaded := false
+
+
+var _water_mats := []  # the sea's materials (their normal map scrolls)
+
+
+func _water_step(delta: float) -> void:
+	if _water_mats.is_empty() or OS.get_environment("FM3_SEA_WAVES") == "0":
+		return
+	for wm in _water_mats:
+		(wm as BaseMaterial3D).uv1_offset += Vector3(0.011, 0.007, 0.0) * delta
+
+
+func _shade_load(gltf_path: String) -> void:
+	_shade_loaded = true
+	_shade_tiles.clear()
+	_shade_val.clear()
+	if OS.get_environment("FM3_SHADEMAP") == "0" or gltf_path == "":
+		return
+	var jf := gltf_path.get_basename() + "_shade.json"
+	var bf := gltf_path.get_basename() + "_shade.bin"
+	if not FileAccess.file_exists(jf) or not FileAccess.file_exists(bf):
+		print("world_view: no shade map (%s)" % jf)
+		return
+	var j = JSON.parse_string(FileAccess.get_file_as_string(jf))
+	if not (j is Dictionary):
+		return
+	_shade_cell = float(j["cell"])
+	_shade_tile = int(j["tile"])
+	_shade_dl = Vector2(float(j.get("dark", 0.3)), float(j.get("light", 0.5)))
+	_shade_bin = FileAccess.get_file_as_bytes(bf)
+	var i := 0
+	for t in j["tiles"]:
+		_shade_tiles[Vector2i(int(t[0]), int(t[1]))] = i
+		i += 1
+	print("world_view: shade map: %d tiles of %d m, remap %.2f..%.2f" % [i, _shade_tile, _shade_dl.x, _shade_dl.y])
+
+
+func _shade_raw(p: Vector3) -> float:
+	# the lightmap brightness (0..1) of the surface the point stands on, or -1 where the map has none
+	var cx := int(floor(p.x / _shade_cell))
+	var cz := int(floor(p.z / _shade_cell))
+	var tk := Vector2i(int(floor(float(cx) / _shade_tile)), int(floor(float(cz) / _shade_tile)))
+	if not _shade_tiles.has(tk):
+		return -1.0
+	var t2 := _shade_tile * _shade_tile
+	var off: int = int(_shade_tiles[tk]) * t2 * 6
+	var li := (cz - tk.y * _shade_tile) * _shade_tile + (cx - tk.x * _shade_tile)
+	var th := _shade_bin.decode_s16(off + 2 * t2 + 2 * li)
+	if th == -32768:
+		return -1.0
+	var lh := _shade_bin.decode_s16(off + 4 * t2 + 2 * li)
+	# (the top surface unless the car is well below it: a bridge's deck, a tree's crown above the road)
+	if lh != -32768 and p.y < float(th) / 10.0 - 1.5:
+		return float(_shade_bin[off + t2 + li]) / 255.0
+	return float(_shade_bin[off + li]) / 255.0
+
+
+func _shade_update(moves: Dictionary, player = -1) -> void:
+	if not _shade_loaded:
+		_shade_load(_gltf_path)
+	if _shade_tiles.is_empty():
+		return
+	for car in moves:
+		if not _car_inv.has(car):
+			continue
+		var o: Vector3 = (moves[car] as Transform3D) * ((_car_inv[car] as Transform3D).affine_inverse().origin)
+		var sum := 0.0
+		var n := 0
+		for dx in [-0.75, 0.0, 0.75]:
+			for dz in [-0.75, 0.0, 0.75]:
+				var v := _shade_raw(o + Vector3(dx, 0.0, dz))
+				if v >= 0.0:
+					sum += v
+					n += 1
+		var g := 1.0 if n == 0 else smoothstep(_shade_dl.x, _shade_dl.y, sum / n)
+		if absf(g - float(_shade_val.get(car, -1.0))) < 0.02:
+			continue
+		if not _shade_val.has(car) or absf(g - float(_shade_val[car])) > 0.1:
+			print("world_view: track shade %08X %.2f (lightmap %.2f, %d cells)%s" % [car, g, sum / maxi(n, 1), n, " player" if car == player else ""])
+		_shade_val[car] = g
+		for part in _car_parts:
+			if part[1] == car:
+				(part[0] as GeometryInstance3D).set_instance_shader_parameter("track_shade", g)
+
+
 func _crowd3d() -> void:
 	if OS.get_environment("FM3_CROWD3D") == "0" or _gltf_path == "":
 		return
@@ -3441,6 +3545,7 @@ func _lamp_glow(nm: String, kind: String) -> Vector3:
 
 
 func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle = null) -> void:
+	_shade_val.erase(car)  # (its new part takes the car's track_shade on the next update)
 	if String(m.name).contains("_cockpit_mirror"):
 		_add_mirror(m, car)
 	if String(m.name).begins_with("cockpit_"):
@@ -5673,6 +5778,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 			if part[7] != null and (part[0] as Node3D).visible:
 				turn = needle_turn(part[7], part[1])
 			(part[0] as Node3D).global_transform = (moves[part[1]] as Transform3D) * turn * (part[2] as Transform3D)
+	_shade_update(moves, player)
 	_update_mirrors(player, in_car, cam)
 	if not _live_cube_cams.is_empty():
 		# the live reflection cube follows the player car (the car nearest the camera), 0.8 m above its origin
@@ -5893,6 +5999,7 @@ func _process(_delta: float) -> bool:
 	if _frames == 3:
 		_crowd3d()
 	var tp_ := Time.get_ticks_usec()
+	_water_step(_delta)
 	_crowd3d_update()
 	tp_ = _pf("crowd", tp_)
 	_exposure_update()

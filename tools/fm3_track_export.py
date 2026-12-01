@@ -37,6 +37,7 @@ import fm3_trackshader  # noqa: E402
 import fm3_car  # noqa: E402
 import fm3_carbin  # noqa: E402
 import fm3_collobj  # noqa: E402
+import fm3_shademap  # noqa: E402
 import fir_read as fr  # noqa: E402
 import fir_frame  # noqa: E402
 import re  # noqa: E402
@@ -1160,6 +1161,7 @@ def main():
     sky_origin = np.zeros(3)
     sky_height = np.zeros(3)
     shadow_dir = None  # TrackSettings.xml ShadowLightDirection (game space): the sun of a capture-free scene
+    tlm_dl = [0.3, 0.5]  # TrackSettings.xml TrackLightMapParams DarkPoint / LightPoint (the shade map's remap)
     crowd_shade = [1.0, 1.0, 1.0]  # TrackSettings <Crowds> dark_x/y/z: the crowd under the stands' roofs
     # The sky's brightness: TrackSettings skyScale (the game's sky shader scale; CrownJewel 1, where the unlit dome matched
     # the game within 6%). The per-track exposure is the viewer's final pass, for the sky as for everything else.
@@ -1232,6 +1234,10 @@ def main():
                     light_['SHCockpit']['scalar'] = float(at_.get('CockpitDirectionalScalar', 1.5))
                 except KeyError:
                     pass
+            m_tlm = re.search(r'<TrackLightMapParams\s+DarkPoint="([-0-9.]+)"\s+LightPoint="([-0-9.]+)"', ts_text)
+            if m_tlm:
+                tlm_dl[:] = [float(m_tlm.group(1)), float(m_tlm.group(2))]
+                light_['TrackLightMap'] = list(tlm_dl)
             fog_ = track_fog(ts_text)
             if fog_:
                 light_['Fog'] = fog_
@@ -1260,6 +1266,7 @@ def main():
                 me_['uv0'] = raw_[:, 12:16].copy().view('>u2').reshape(-1, 2) / 65535.0
                 me_['normals'] = None
         file_tex, file_lm, mesh_tex, mesh_lm, mesh_mat = {}, None, {}, {}, {}
+        file_texs = {}  # (each material's whole texture block, in shader-slot order: the sea's wave normals)
         mm = re.search(r'out\.(\d+)\.rmb', path)
         if pv is not None and mm and int(mm.group(1)) < len(pv['models']):
             mid = int(mm.group(1))
@@ -1283,6 +1290,7 @@ def main():
                     # map (grey), the second the flag's picture)
                     j = starts[k] + (1 if sh_k.startswith('anim_flag') and starts[k] + 1 < len(plain) else 0)
                     file_tex[mat_name] = (plain[j], sh_k)
+                    file_texs[mat_name] = plain[starts[k]:starts[k] + counts[k]]
             if atlas:
                 file_lm = atlas[0]
             # The file's own material table (fm3_track._parse_materials): slot 0 = base texture, slot 7 = lightmap,
@@ -1296,7 +1304,7 @@ def main():
                 sl = mt_['slots']
                 shn = shaders[mt_['shader']] if mt_['shader'] < len(shaders) else ''
                 mesh_mat[me_['index_offset']] = (shn, mt_, texl)
-                if os.environ.get('FM3_DEBUG_MAT') and os.environ['FM3_DEBUG_MAT'].lower() in (me_['material'] or '').lower():
+                if os.environ.get('FM3_DEBUG_MAT') and os.environ['FM3_DEBUG_MAT'].lower() in ((me_['material'] or '') + ' ' + shn).lower():
                     # (debugging aid: a material's shader, parameters and per-slot texture ids)
                     print('mat', os.path.basename(path), me_['material'], shn, [list(map(float, q)) for q in mt_['params']],
                           ['%x' % pv['textures'][texl[s]]['id'] if 0 <= s < len(texl) else None for s in sl])
@@ -1488,6 +1496,19 @@ def main():
                     # ~(85, 87, 68): a turquoise, rougher surface (the colour fitted to that measurement)
                     rec = dict(rec, factor=[0.30, 0.62, 0.66, 0.97], roughness=0.35)
                 uv, base_png = None, None
+                if shader_.startswith('ocean_') and os.environ.get('FM3_SEA_WAVES') != '0':
+                    # (2026-12-01) its waves: NormalMapA (the material's slot 1) at the mesh's UV, scrolled by the viewer
+                    # (the game scrolls two copies by TimeGain); FM3_SEA_WAVES=0: flat
+                    tx_ = file_texs.get(name) or []
+                    if os.environ.get('FM3_DEBUG_MAT', '').lower() == 'ocean':
+                        print('ocean', os.path.basename(path), name, me['stride'], ['%x' % t for t in tx_],
+                              None if me.get('uv0') is None else (me['uv0'].min(0).tolist(), me['uv0'].max(0).tolist()))
+                    npng_ = bix_png(tx_[1]) if len(tx_) > 1 else None
+                    if npng_:
+                        # (its own UV spans ~0.01 per mesh: the game scales it in the vertex shader; here world x / z,
+                        # one wave tile per 6 m, FM3_SEA_TILE)
+                        rec = dict(rec, normal_png=npng_)
+                        uv = (P0[:, [0, 2]] / float(os.environ.get('FM3_SEA_TILE', '6'))).astype(np.float32)
             mm_ = None if shader_.startswith(('lake_', 'ocean_')) else mesh_mat.get(me['index_offset'])
             if mm_ is not None:
                 r_ = fm3_families.recipe(mm_[0], mm_[1]['params'], me['stride'], mm_[1]['slots'])
@@ -1653,30 +1674,56 @@ def main():
              {'factor': crowd_shade + [1.0], 'blend': 'MASK'}, None))
         print(f'crowd: {npeople} people in {ncell} cells from {os.path.basename(crowd_file)}')
 
-    # The layout's cones (CollObjs.xml beside the .pvs, the track's co_*.bin model; fm3_collobj.py; 2026-11-30): where
-    # the game places them at the start (it moves them when hit; not streamed). FM3_PROPS=0 leaves them out.
+    # The layout's props (CollObjs.xml beside the .pvs, the track's co_*.bin models; fm3_collobj.py; 2026-11-30, the
+    # markers and the models' own textures 2026-12-01): where the game places them at the start (it moves them when hit;
+    # not streamed). FM3_PROPS=0 leaves them out, FM3_PROP_TEX=0 draws the cones orange / white without their texture.
     if '--pvs' in sys.argv and os.environ.get('FM3_PROPS', '1') != '0':
         pvs_dir = os.path.dirname(os.path.abspath(sys.argv[sys.argv.index('--pvs') + 1]))
         co_xml = os.path.join(pvs_dir, 'CollObjs.xml')
-        n_props = 0
+        n_props, kinds = 0, {}
         if os.path.exists(co_xml):
+            line_ = None
+            ail_ = os.path.join(os.path.dirname(os.path.abspath(out)), 'ailines.json')
+            mr_ = re.search(r'Ribbon_(\d+)', pvs_dir)
+            if os.path.exists(ail_) and mr_:
+                key_ = os.path.basename(os.path.dirname(pvs_dir)).lower() + '_' + mr_.group(1)
+                line_ = json.load(open(ail_)).get(key_)
             meshes_ = {}
-            for ptype, pos, R in fm3_collobj.objects(co_xml):
-                if ptype not in meshes_:
-                    files_ = [os.path.join(os.path.dirname(pvs_dir), f_) for f_ in fm3_collobj.MODELS.get(ptype, ())]
-                    files_ = [f_ for f_ in files_ if os.path.exists(f_)]
-                    meshes_[ptype] = fm3_collobj.load_mesh(files_[0]) if files_ else None
-                mesh_ = meshes_[ptype]
+            for file_, pos, R, ptype in fm3_collobj.plan(co_xml, os.path.dirname(pvs_dir), line_):
+                if file_ is None:
+                    continue
+                if file_ not in meshes_:
+                    mesh_ = fm3_collobj.load_mesh(file_)
+                    png_ = None
+                    if mesh_ is not None and os.environ.get('FM3_PROP_TEX') != '0':
+                        img_ = fm3_collobj.load_texture(file_, len(mesh_[0]))
+                        if img_ is not None:
+                            png_ = 'prop_' + os.path.basename(os.path.dirname(pvs_dir)).lower() + '_' + os.path.basename(file_)[:-4] + '.png'
+                            os.makedirs(tex_out, exist_ok=True)
+                            fr.write_png(os.path.join(tex_out, png_), img_.shape[1], img_.shape[0], np.ascontiguousarray(img_).tobytes())
+                            mesh_ = mesh_ + (fm3_collobj.load_uv(file_, len(mesh_[0])),)
+                    meshes_[file_] = (mesh_, png_)
+                mesh_, png_ = meshes_[file_]
                 if mesh_ is None:
                     continue
-                Pm, Tm = mesh_
+                Pm, Tm = mesh_[0], mesh_[1]
                 Pw = ((Pm @ R.T + pos) @ F.T).astype(np.float32)
-                for nm_, Tp in zip(('prop_cone', 'prop_cone_white'), fm3_collobj.cone_parts(Pm, Tm)):
-                    if len(Tp):
-                        groups.setdefault((nm_, None, None, None), []).append((Pw, Tp.astype(np.int64), None, None, None, None))
+                kinds[os.path.basename(file_)] = kinds.get(os.path.basename(file_), 0) + 1
                 n_props += 1
-        print(f'props: {n_props} cones from CollObjs.xml')
+                if png_ is not None:
+                    groups.setdefault(('prop_' + os.path.basename(file_)[:-4].lower(), png_, None, None), []).append(
+                        (Pw, Tm.astype(np.int64), mesh_[2], None, {'factor': [1, 1, 1, 1], 'blend': False}, None))
+                    continue
+                if ptype in fm3_collobj.MODELS:
+                    for nm_, Tp in zip(('prop_cone', 'prop_cone_white'), fm3_collobj.cone_parts(Pm, Tm)):
+                        if len(Tp):
+                            groups.setdefault((nm_, None, None, None), []).append((Pw, Tp.astype(np.int64), None, None, None, None))
+        print(f'props: {n_props} from CollObjs.xml {kinds}')
 
+    # the shade map under the cars (fm3_shademap.py, 2026-12-01; FM3_SHADEMAP=0 none): before the atlas, each group
+    # still on its own lightmap
+    if os.environ.get('FM3_SHADEMAP') != '0':
+        fm3_shademap.build(groups, tex_out, os.path.splitext(out)[0], _read_rgba_png, tlm_dl[0], tlm_dl[1])
     if '--no-lm-atlas' not in sys.argv:
         groups = atlas_lightmaps(groups, tex_out)
     nv = nt = 0
@@ -1720,6 +1767,13 @@ def main():
                 mat['alphaMode'] = 'MASK' if blend == 'MASK' else 'BLEND'
                 if mat['alphaMode'] == 'MASK':
                     mat['alphaCutoff'] = 0.5
+        if base is None and rec and rec.get('water') and rec.get('normal_png') and all(q[2] is not None for q in parts):
+            # the sea's waves (2026-12-01): its normal map at the mesh's UV; the viewer scrolls it (extras fm3_water)
+            U = np.ascontiguousarray(np.concatenate([q[2] for q in parts]).astype(np.float32))
+            accessors.append({'bufferView': add_view(U.tobytes(), 34962), 'componentType': 5126, 'count': len(U), 'type': 'VEC2'})
+            prim['attributes']['TEXCOORD_0'] = len(accessors) - 1
+            mat['normalTexture'] = {'index': image(rec['normal_png'])}
+            mat['extras'] = dict(mat.get('extras', {}), fm3_water=True)
         if lm is not None:
             L = np.ascontiguousarray(np.concatenate([q[3] for q in parts]).astype(np.float32))
             accessors.append({'bufferView': add_view(L.tobytes(), 34962), 'componentType': 5126, 'count': len(L), 'type': 'VEC2'})

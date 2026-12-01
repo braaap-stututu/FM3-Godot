@@ -70,12 +70,16 @@ void fragment() {
 	}
 }
 
+// the track's light under this car (world_view.gd _shade_update from <scene>_shade.bin, 2026-12-01): the game's
+// trackLightmapSampler smoothstep (TrackLightMapParams), min'ed with the shadow on the sun term; 1 = in the open
+instance uniform float track_shade = 1.0;
+
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		vec3 amb = max(sh_top * env_ab.x + sh_bottom * env_ab.y, vec3(0.0));
 		float o2w = max(sun_sh.x + sun_sh.y * dot(NORMAL, LIGHT), 0.0);
 		float x = clamp((o2w * sh_dir.r - (sh_transition - sh_transition_width)) / (2.0 * sh_transition_width), 0.0, 1.0);
-		float sh = max(ATTENUATION, min_shadow);
+		float sh = min(track_shade, max(ATTENUATION, min_shadow));
 		vec3 lit = amb + sh_dir * o2w * x * x * (3.0 - 2.0 * x) * sh;
 		float rl = max(dot(reflect(-LIGHT, NORMAL), VIEW), 0.0);
 		vec3 spec = sh_dir * pow(rl, spec_power) * spec_amount * sh;

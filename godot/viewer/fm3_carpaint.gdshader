@@ -130,6 +130,9 @@ uniform vec2 sun_sh = vec2(0.375, 0.541);
 uniform float sh_transition = 0.5;
 uniform float sh_transition_width = 0.3;
 uniform float min_shadow = 0.25;
+// the track's light under this car (world_view.gd _shade_update from <scene>_shade.bin, 2026-12-01): the game's
+// trackLightmapSampler smoothstep (TrackLightMapParams), min'ed with the shadow on the sun term; 1 = in the open
+instance uniform float track_shade = 1.0;
 uniform int debug_out = 0;
 
 // Crash damage (2026-11-27): the vertex's damage amount (CUSTOM0.r, set by world_view.gd _damage_step from the car's
@@ -175,7 +178,7 @@ void fragment() {
 
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		float sh = 1.0 - shadow_strength + shadow_strength * ATTENUATION;
+		float sh = min(1.0 - shadow_strength + shadow_strength * ATTENUATION, track_shade);
 		float ndl = max(dot(NORMAL, LIGHT), 0.0);
 		float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y * 0.5 + 0.5;
 		bool has_ab = !(env_ab.x == 0.0 && env_ab.y == 0.0);
@@ -184,7 +187,7 @@ void light() {
 		if (game_sun) {
 			float o2w = max(sun_sh.x + sun_sh.y * dot(NORMAL, LIGHT), 0.0);
 			float x = clamp((o2w * sh_dir.r - (sh_transition - sh_transition_width)) / (2.0 * sh_transition_width), 0.0, 1.0);
-			sh = max(ATTENUATION, min_shadow);
+			sh = min(track_shade, max(ATTENUATION, min_shadow));
 			diff = amb + sh_dir * o2w * x * x * (3.0 - 2.0 * x) * sh;
 		}
 		vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;

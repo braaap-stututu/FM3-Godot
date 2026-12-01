@@ -2053,3 +2053,28 @@ paintmix_cj, sea2, props_all, gate_ab, gate_cj, gate_seb, pal_seb .ps1, their .l
   texture (orange + white band is a stand-in) and other prop types (brake markers, boxes, barriers); the sea's waves;
   the Nordschleife verge a little dark (56 / 63 / 35 vs 64 / 67 / 44); the Mini's roof fix not seen live yet (no Mini
   near the camera in the later boots).
+
+## 2026-12-01 (13:30-01:00): the track's shade under the cars, prop textures, the sea's waves, the cockpit's sun
+
+All runs hidden (bg_run.ps1); scripts and logs in `Godot\work\backup-2026-11-29\` (confirm_1201, shade_ra, ocean_dbg,
+perf_run8, cockpit3, ... .ps1 / .log).
+- **Confirmations of 2026-11-30 late (live_track):** Silverstone 14.8 / 15.9 / 16.0 (no cone in that view; the road
+  glare behind the car measures 193 vs the game's 189, 174 vs 164 further on: fine), RoadAtlanta 15.0 / 14.2 / 14.5,
+  the Nurburgring GP 20.7 / 24.1 / 18.0 (as before).
+- **The game's track lightmap is a resolved render target:** a capture's resolves land in the recomp's
+  `out\run\out\res` as `<address>_WxH_vN.png`; fetch 10's address from tools\research\tlmdump.ps1 (150EA000 on
+  CrownJewel's grid) is `150EA000_512x512_v0.png` there: built by 5 draws (#563-567, vs 3bffbf4d / 0ff77731, a 256 x
+  256 target, cleared to white) that sample t7 = the track's own lightmaps (DXT1 512 x 512 / 1024 x 512): the track's
+  lit surfaces drawn from above around the car. On CrownJewel's grid it is 231-255 everywhere (sunlit; DarkPoint 0.30,
+  LightPoint 0.50: gate 1).
+- **The shade map (tools/fm3_shademap.py, the exporter writes `<scene>_shade.json / .bin`):** the same from the
+  scene: every lit, upward-facing surface (normal y > 0.5) sampled at half a metre, per 1 m cell the highest surface's
+  lightmap brightness and the highest one at least 2.5 m below it (a road under a bridge or a tree's crown keeps its
+  own), in 32 m tiles. RoadAtlanta 1.31 M cells, 9 MB (a top-down picture shows the tree and building shadows);
+  AmalfiGP 0.84 M. TrackSettings TrackLightMapParams in `_track.json` ("TrackLightMap"). The viewer (`_shade_update`)
+  takes per car the mean over 3 x 3 m around its origin on the layer it stands on (the top one unless the car is 1.5 m
+  below it), smoothsteps it by DarkPoint / LightPoint and sets the instance uniform `track_shade` on the car's parts
+  (only when it changes by > 0.02); fm3_carpaint / fm3_carsolid: sh = min(track_shade, max(shadow, MinShadowValue))
+  (the game's formula), fm3_cockpit_prt: its sun term x min(shadow, track_shade). `FM3_SHADEMAP=0` off. Live on
+  RoadAtlanta: the grid cars 0.83-0.99, a car driving under the start bridge 0.65 -> 0.00, another standing in shade
+  0.31. (tools: `godot\viewer\shader_check.gd` compiles the car / track shaders on the GPU, through bg_run.)

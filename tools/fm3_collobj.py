@@ -8,7 +8,8 @@ they start).
 co_*.bin (e.g. co_orgcone.bin): a CAFF container ("CAFF21.11.05.0034"), 0x190-byte header, then the .gpu section
 (its size at 0x60), .data (0x88), .stream (0xB4). The .gpu section starts with the vertex buffer, stride 20: position
 3 x f32 BE, 4 bytes (packed normal?), UV 2 x f16; then a u16 BE triangle list, then shader microcode. The counts are
-found by scanning (positions within 5 m; indices below the vertex count). co_orgcone: 110 vertices, 89 triangles,
+found by scanning (positions within 20 m and not denormal: the index words read as floats are; indices below
+the vertex count). co_orgcone: 110 vertices, 89 triangles,
 0.40 m wide, 0.83 m tall. The material (texture) is not decoded: drawn orange with a white band (the game's cones).
 
     python tools/fm3_collobj.py <co_*.bin>      (prints the mesh's counts and bounds)
@@ -35,7 +36,7 @@ def load_mesh(path):
     n = 0
     while (n + 1) * 20 <= len(g):
         x, y, z = struct.unpack('>3f', g[n * 20:n * 20 + 12])
-        if not all(np.isfinite(v) and abs(v) < 5 and (v == 0 or abs(v) > 1e-5) for v in (x, y, z)):
+        if not all(np.isfinite(v) and abs(v) < 20 and (v == 0 or abs(v) > 1e-30) for v in (x, y, z)):
             break
         n += 1
     if n < 3:
@@ -56,6 +57,37 @@ def load_mesh(path):
     return P, T
 
 
+def load_uv(path, n):
+    """The first n vertices' UV (bytes 16-19, two f16; the texture repeats: up to 2.4 x 1.8 on co_orgcone)."""
+    d = open(path, 'rb').read()
+    g = d[0x190:]
+    return np.array([np.frombuffer(g[i * 20 + 16:i * 20 + 20], '>f2') for i in range(n)]).astype(np.float32)
+
+
+def load_texture(path, n_vertices):
+    """The model's own texture (2026-12-01), (h, w, 4) uint8 or None: the .data section's 'texture 04.05.05.0032'
+    record (format word at +0x18, width / height at +0x24, as fm3_tex.load_caff_texture), its data in .gpu at the first
+    4 KB boundary after the index buffer (co_orgcone: DXT1 64 x 128 at 0x1000, orange, a white band, the black base;
+    LeMans' 64 x 64 green and orange cones too). The file names it _0x<id>.tga.bin, but no such file ships."""
+    import re
+    import fm3_tex
+    d = open(path, 'rb').read()
+    m = re.search(rb'texture\x0004\.05', d)
+    if not m:
+        return None
+    word = struct.unpack_from('>I', d, m.start() + 0x18)[0]
+    w, h = struct.unpack_from('>HH', d, m.start() + 0x24)
+    g = d[0x190:0x190 + struct.unpack('>I', d[0x60:0x64])[0]]
+    o = n_vertices * 20
+    while o + 2 <= len(g) and struct.unpack('>H', g[o:o + 2])[0] < n_vertices:
+        o += 2
+    off = (o + 0xFFF) & ~0xFFF
+    if not (0 < w <= 1024 and 0 < h <= 1024) or off >= len(g):
+        return None
+    img = fm3_tex.decode(g[off:off + max(w * h, 4096)], w, h, word & 63, (word >> 6) & 3)
+    return None if img is None else np.asarray(img, np.uint8)
+
+
 def objects(xml_path):
     """[(PhysicsType, position (3,), 3x3 with the X / Y / Z axes as columns)] from a CollObjs.xml."""
     s = open(xml_path, errors='replace').read()
@@ -70,6 +102,73 @@ def objects(xml_path):
             continue
         R = np.array([[float(a.group(i)) for i in (1, 2, 3)] for a in ax]).T
         out.append((m.group(1), np.array([float(p.group(i)) for i in (1, 2, 3)]), R))
+    return out
+
+
+# Marker types -> their model files' prefix in the track folder (2026-12-01). A marker's texture is a strip of numerals
+# (4 3 2 1, 100 200, ...) and each model's UVs pick one: co_brakemarker0N shows N (Nurburgring's 050 / 100 / 150 the
+# same order), so a group of markers before a corner takes N = 3, 2, 1 in driving order (the AI line). The 'a' models
+# (RoadAtlanta) hang the board off the other side of its post: used for the markers right of the line (a guess).
+MARKERS = {'BrakeMarker': 'co_brakemarker', 'RoadAtlBM': 'co_brakemarker', 'MugelloBM': 'co_brakemarker',
+           'NurbBM': 'co_brakemarker', 'SunsetBM': 'co_largeflatbm', 'NurbCylinder': 'co_brakecylinder',
+           'SilvPole': 'co_pole'}
+GROUP_GAP = 45  # AI line points (~4 m apart): markers closer than this along the line are one group
+
+
+def plan(xml_path, track_dir, line=None):
+    """[(model file, position (3,), axes (3, 3), PhysicsType)] for a layout's CollObjs.xml: cones by MODELS, markers by
+    MARKERS numbered along the AI line (line: (n, 2) points in the scene's x / z = game x / -z), or None for a type
+    without a model in track_dir."""
+    objs = objects(xml_path)
+    out = []
+    files = sorted(f for f in os.listdir(track_dir) if f.lower().startswith('co_') and f.lower().endswith('.bin'))
+    marks = {}
+    for i, (ptype, pos, R) in enumerate(objs):
+        if ptype in MODELS:
+            fs = [f for f in MODELS[ptype] if os.path.exists(os.path.join(track_dir, f))]
+            out.append((os.path.join(track_dir, fs[0]) if fs else None, pos, R, ptype))
+        elif ptype in MARKERS:
+            marks.setdefault(ptype, []).append(len(out))
+            out.append((None, pos, R, ptype))
+        else:
+            out.append((None, pos, R, ptype))
+    for ptype, idx in marks.items():
+        pre = MARKERS[ptype]
+        plain = [f for f in files if f.lower().startswith(pre) and not f.lower()[:-4].endswith('a')]
+        alt = [f for f in files if f.lower().startswith(pre) and f.lower()[:-4].endswith('a')]
+        if not plain:
+            continue
+        num = {i: 1 for i in idx}
+        side = {i: -1.0 for i in idx}
+        if line is not None and len(line) > 2:
+            L = np.asarray(line, np.float64)
+            at = {}
+            for i in idx:
+                p = np.array([out[i][1][0], -out[i][1][2]])
+                k = int(np.argmin(np.linalg.norm(L - p, axis=1)))
+                t = L[(k + 1) % len(L)] - L[k]
+                d = p - L[k]
+                at[i] = k
+                side[i] = float(np.sign(t[0] * d[1] - t[1] * d[0]))
+            order = sorted(idx, key=lambda i: at[i])
+            groups, cur = [], [order[0]]
+            for a, b in zip(order, order[1:]):
+                if at[b] - at[a] <= GROUP_GAP:
+                    cur.append(b)
+                else:
+                    groups.append(cur)
+                    cur = [b]
+            groups.append(cur)
+            if len(groups) > 1 and (at[groups[0][0]] + len(L) - at[groups[-1][-1]]) <= GROUP_GAP:
+                groups[0] = groups[-1] + groups[0]  # (a group across the line's start)
+                groups.pop()
+            for g in groups:
+                for k, i in enumerate(g):
+                    num[i] = len(g) - k
+        for i in idx:
+            pool = alt if (side[i] > 0 and alt) else plain
+            f = pool[min(num[i], len(pool)) - 1]
+            out[i] = (os.path.join(track_dir, f), out[i][1], out[i][2], ptype)
     return out
 
 

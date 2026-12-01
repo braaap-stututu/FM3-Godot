@@ -84,6 +84,9 @@ void vertex() {
 	}
 }
 
+// the track's light under this car (world_view.gd _shade_update from <scene>_shade.bin, 2026-12-01): the game's
+// trackLightmapSampler smoothstep (TrackLightMapParams), min'ed with the shadow on the sun term; 1 = in the open
+instance uniform float track_shade = 1.0;
 uniform int cull = 0;  // (0 both faces, as the cockpit; 1 front faces only: the driver, world_view.gd _attach_driver; 2 back only)
 
 void fragment() {
@@ -109,16 +112,21 @@ void fragment() {
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		if (prt_use > 0.5 && flat_prt) {
-			DIFFUSE_LIGHT += to_linear(flat_color * prt_k * (prt_light + prt_sun));
+			DIFFUSE_LIGHT += to_linear(flat_color * prt_k * (prt_light + prt_sun * track_shade));
 		} else if (prt_use > 0.5 && mode == 2) {
 			float nl = dot(NORMAL, LIGHT);
 			float h = pow(0.5 * nl + 0.5, 2.0);
-			float vis = max(ATTENUATION, 0.25);
+			float vis = min(track_shade, max(ATTENUATION, 0.25));
 			vec3 l1 = prt_light + dir_scale * dir_color * max(nl, 0.0) * vis;
 			DIFFUSE_LIGHT += to_linear(2.0 * tex_k * alb_g * (0.5 * l1 + 0.5 * max(dir_color * h, vec3(0.5))));
+		} else if (prt_use > 0.5 && mode == 3) {
+			// (2026-12-01) the vertices' SH-transferred sun (soft: lights faces turned well away from it, as the game's
+			// PRT does) through the shadow and the track's light under the car: RoadAtlanta's sunlit cabin is ~2-3x ours
+			// with mode 1's hard n.l, CrownJewel's (the roof shades it) matches either way
+			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * min(ATTENUATION, track_shade)));
 		} else if (prt_use > 0.5) {
 			float ndl = max(dot(NORMAL, LIGHT), 0.0);
-			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + dir_scale * dir_color * sun_k * ndl * ATTENUATION));
+			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + dir_scale * dir_color * sun_k * ndl * min(ATTENUATION, track_shade)));
 		} else {
 			DIFFUSE_LIGHT += to_linear(alb_g);
 		}
