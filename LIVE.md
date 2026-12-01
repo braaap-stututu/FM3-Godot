@@ -2176,3 +2176,8 @@ perf_run8, cockpit3, ... .ps1 / .log).
   the game's frame feed; the race drawn by the viewer with the game's HUD laid over; the pause menu and the post-race
   menu laid over the viewer's race / replay; the track select and the environment select after the race through the
   feed again (the viewer went back to the game's frames by itself). The feed read 0.14 ms on average, 8 ms at most.
+- **Stage B's cost in a race** (stageb_exit.ps1 -RaceSeconds 40, RoadAtlanta, chase view, the game's perf lines and the
+  viewer's fps log): stage B on: the game at its 120 fps cap, 8.3 ms a frame, **372 draws, GPU 1.6 ms**; the viewer
+  265-272 fps (main view 150-670 draws, the cube 1811). Stage B off (the live mirror): the game 236 fps, 3,140 draws,
+  GPU 3.6 ms, its draw thread 73-77% busy. So in stage B the game's own frame is ~1.6 ms of GPU (clears, post, HUD):
+  little left to take out.

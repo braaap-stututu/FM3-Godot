@@ -3,7 +3,7 @@
 # -Gltf, races Free Play environment -Index, then pauses, quits the race and goes on to the track select; at each step a
 # picture of the game and of the viewer (<Out>\<step>-game.png / -godot.png) and the viewer's log. Run through
 # tools\bg_run.ps1.  powershell -ExecutionPolicy Bypass -File frame-ir\tools\live\stageb_exit.ps1 -Index 16 -Gltf <abs>
-param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '')
+param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1')
 $ErrorActionPreference = 'Continue'
 $g = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 $r = (Resolve-Path "$g\..\FM3-ReGPU recomp").Path
@@ -15,11 +15,12 @@ $env:Path = "$env:LOCALAPPDATA\Programs\Python\Python312;$env:Path"
 Push-Location $r
 . "$r\tools\tour.ps1" -Run "stageb_exit"
 Pop-Location
-if (-not (Start-TourBoot @{ FM3_LIVE = '1'; FM3_STAGE_B = '1' })) { Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force; throw 'boot route failed' }
+if (-not (Start-TourBoot @{ FM3_LIVE = '1'; FM3_STAGE_B = $StageB })) { Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force; throw 'boot route failed' }
 $godot = "$g\Godot_v4.7.2-stable_win64.exe"
 $liveOut = "$Out\viewer.png"
 $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf', "`"$Gltf`"", '--lit',
     '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"")
+$env:FM3_FPS_LOG = '1'
 $p = Start-Process $godot -ArgumentList $vargs -RedirectStandardOutput "$Out\godot.log" -RedirectStandardError "$Out\godot.err.log" -PassThru
 Start-Sleep 15
 function Snap([string]$step) {
@@ -38,6 +39,12 @@ Snap '1-prerace'
 if (-not (Tour-Expect menu { Tour-Press LB 1 } 3 "$Index-prerace")) { 'pre-race menu not reached' }
 Tour-Press A 20
 Snap '2-race'
+if ($RaceSeconds -gt 0) {
+    # (-RaceSeconds: the race runs that long first; the game's perf lines and the viewer's fps log cover it)
+    $logp = "$r\out\run\fm3.log"; $b0 = (Get-Content $logp).Count
+    Start-Sleep $RaceSeconds
+    @(Get-Content $logp | Select-Object -Skip $b0 | Select-String 'perf lite') | ForEach-Object { $_.Line } | Set-Content "$Out\race-perf.txt"
+}
 if (-not (Tour-Expect menu { Tour-Press START 2 } 3 "$Index-pause")) { 'pause not reached' }
 Snap '3-pause'
 for ($i = 0; $i -lt 6; $i++) { Tour-Press DOWN 0.6 }
