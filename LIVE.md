@@ -2341,3 +2341,9 @@ perf_run8, cockpit3, ... .ps1 / .log).
   (Rock#3, Grass#3) and its normal map. Their full-size .bix are not in AmalfiGP's bin.zip (3,287 entries), though the
   stx names them from AmalfiGP's own source folder: where the game gets them is open (its frame also draws 30 objects
   with 32 x 32 base textures). live.cmd opens the viewer at 1920 x 1080 where the game renders 2560 x 1440.
+  **Settled:** disc 2's AmalfiGP (unpacked, 3,235 files) is the same (no 0x3F5 / 0x231, the same 64 x 64 0x2CF); each
+  of those .stx stream entries occupies exactly a padded 32 x 32 (32 KB DXT5 / 16 KB DXT1 with tiling and packed mips),
+  no larger copy inside. The shipped game has no full-size version of those 61 textures anywhere, so it draws them at
+  32 px too (its frame fetches 30 such 32 x 32 base textures): not a deficit of ours. What reads as lower resolution is
+  more likely the viewer window (live.cmd's 1920 x 1080 vs the game's 2560 x 1440) and the far-detail filtering
+  (16x / biases, fixed tonight).
