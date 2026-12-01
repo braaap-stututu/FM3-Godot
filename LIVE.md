@@ -2213,3 +2213,7 @@ perf_run8, cockpit3, ... .ps1 / .log).
   Left in the list: the generic cut-out paths (grass / tree / bush / chain cards: drawn with alpha already),
   `diff_spec_opac_2` (1,544 meshes, two textures), `chain_diff_spec_opac_2_2sd`, `rdedg_blnd_diff_spec_low_3`,
   `terr_blnd_spec_3` / `shldr_blnd_spec_3` where the existing recipe's parameter test fails (Amalfi, NurburgringF1).
+- **Evening check after build_all6** (check_1201b.ps1; every scene rebuilt with the parked cars, the decals, the
+  shldr_blnd_spec_2 verges): Suzuka **14.2** / 14.7 / 14.1 (15.3 on 11-30), Catalunya **10.5** / 10.7 / 10.8, LeMans
+  14.0 / 13.3 / 12.1, the Nordschleife 13.7 / 13.3 / 12.8, CrownJewel 13.4 / 13.8 / 10.4, Ladera 16.9 / 15.2 / 14.9.
+  LeMans rebuilt after it with the low road-edge recipe.
