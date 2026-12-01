@@ -57,6 +57,10 @@ def recipe(shader, params, stride, slots):
         # (the specular vector's intensity: 0.2..1.2 on CrownJewel, 1.5 on Catalunya's verges, 2.0 on AmalfiGP; above
         # 1.0 the recipe used to be skipped and the verge drew its slot 0 alone: gravel where the game has lawn)
         k = next((i for i, p in enumerate(params) if 0.05 <= p[2] <= 4.0 and p[3] >= 5), None)
+        if k is None:
+            # (2026-12-01) a specular vector with intensity 0 (AmalfiGP's terr_blnd_spec_3: P[1] = (4, 4, 0, 10), its
+            # cement, rock, lemon grove and grass: slot 0 alone before); only when nothing else matched
+            k = next((i for i, p in enumerate(params) if 0.0 <= p[2] <= 4.0 and p[3] >= 5), None)
         shldr3 = shader == 'shldr_blnd_spec_3' and len(params) > 2 and abs(params[1][3] - 1.0) < 1e-3
         if k is None and shldr3:
             # (2026-12-01) the NurburgringF1's and Amalfi's shldr_blnd_spec_3: P[0] = (1, 1, 0.7, 1.5), P[2].z 10: the
