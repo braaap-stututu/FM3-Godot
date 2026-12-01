@@ -51,6 +51,17 @@ live scripts now stop a viewer that restarted itself on the race's track scene (
 the Nordschleife's shoulder shader (decoded, not implemented), the per-instance palette row (Sebring's tents), the
 sunlit cockpit (a plan in PLAN-NEXT). All in LIVE.md "2026-11-30 evening".
 
+**2026-12-01 ("continue until 1 AM"):** the game's track lightmap found as a resolved render target (the track's
+lightmaps drawn from above) and rebuilt as a **shade map** per scene (tools/fm3_shademap.py, `<scene>_shade.*`): each
+car's `track_shade` gates its paint's sun as the game's formula and the cockpit's; **cockpit mode 3** (the vertices'
+PRT sun x min(shadow, track shade)) by default: RoadAtlanta in-car ~38 -> ~29, CrownJewel in-car 10.8 -> 10.4;
+the first-person arms dim in shade. **Props:** the co_*.bin models' own textures (cones with their white band and
+black base, green cones, markers, poles) and **brake markers** numbered along the AI line. **The sea's own shader**
+(waves as the reflection changing: AmalfiGP (115, 158, 163) vs the game's (116, 154, 157), waves visible). **The
+CR-X's own steering arms** (Free Play car pick in armsteer_live / live_steer, tools/research/manuprobe.ps1). Measured
+and left: Godot's render thread (+6% fps, worse pacing), frame caps (even steps, more car shake). The Nordschleife
+live 18.1 -> 14.2. All in LIVE.md "2026-12-01".
+
 **2026-11-30 late (23:25-00:55, "another 90 minutes"):** the Nordschleife's verges green (the five-texture shoulder
 blend, shldr_blnd_spec_uv2_5, blend mode 20); **cones** from each layout's CollObjs.xml with the track's co_*.bin
 model (tools/fm3_collobj.py; Nordschleife 54, Sebring 177, RoadAtlanta 31, Motegi 24, LeMans 12; CrownJewel's model
