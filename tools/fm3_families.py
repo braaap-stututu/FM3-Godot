@@ -241,6 +241,14 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'road1o', 'src0': 'xz', 'src1': pairs[0], 'mask': pairs[1], 'lm': pairs[0], 'vclr': False,
                 'scale0': [params[1][0]] * 2, 'scale1': list(params[1][1:3]), 'scale2': list(params[3][:2]),
                 'tint0': list(params[0][:3]), 'tint1': list(params[2][:3]), 'slots': slots[:3]}
+    if shader == 'rdedg_ovly_blnd_diff_spec_3' and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 3 \
+            and len(pairs) >= 2:
+        # Amalfi's road edges (RDEDG_OVLY_BLND_DIFF_SPEC_3.fxobj disassembled, 2026-12-01): m = lerp(A, B, V.a), then the
+        # overlay of V.rgb on m (as road_diff_spec_ovly_2); A (slot 0) at UV x P[0].xy, B (slot 1) at the same UV x
+        # P[1].xy, V (slot 2) at the second UV x P[2].xy. Blend mode 23 (edgeovly). No recipe before: A alone
+        return {'mode': 'edgeovly', 'src0': pairs[0], 'src1': pairs[0], 'mask': pairs[1], 'lm': pairs[-1], 'vclr': False,
+                'scale0': list(params[0][:2]), 'scale1': list(params[1][:2]), 'scale2': list(params[2][:2]),
+                'tint0': [1.0, 1.0, 1.0], 'tint1': [1.0, 1.0, 1.0], 'slots': slots[:3]}
     if shader == 'rdedg_blnd_diff_spec_low_3' and len(slots) >= 3 and min(slots[:3]) >= 0 \
             and len(params) >= 3 and len(pairs) >= 2:
         # road edges, the low-detail kind (Fujimi, LeMans; RDEDG_BLND_DIFF_SPEC_LOW_3.fxobj disassembled, 2026-12-01):

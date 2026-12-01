@@ -99,6 +99,13 @@ void fragment() {
 			t1 *= tint1;  // (the second layer's own tint: shldr_blnd_3's P[1]; 1 in the older recipes)
 		}
 		a = mix(t0, t1, m);
+	} else if (mode == 23) {
+		// rdedg_ovly_blnd_diff_spec_3 (disassembled): the overlay of V.rgb on lerp(A, B, V.a)
+		vec3 ea = texture(albedo_tex, UV * scale0, grain_bias).rgb;
+		vec3 eb = texture(tex1, UV * scale1).rgb;
+		vec4 ev = texture(tex2, uv23.zw * scale2);
+		vec3 em = mix(ea, eb, ev.a);
+		a = mix(2.0 * em * ev.rgb, 1.0 - 2.0 * (1.0 - em) * (1.0 - ev.rgb), step(0.5, ev.rgb));
 	} else if (mode == 22) {
 		// rdedg_blnd_diff_opac_3 (disassembled): the road_blnd_2 colour, opacity = tex2's red at uv23.zw x scale2
 		vec3 g = texture(albedo_tex, UV * scale0, grain_bias).rgb;
