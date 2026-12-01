@@ -2145,3 +2145,8 @@ perf_run8, cockpit3, ... .ps1 / .log).
   of a ~10 ms frame (packets 0.72 ms for ~140 a frame, the cars 0.95); the main view 0.7 ms CPU / 1.5 GPU; the game
   runs on the same GPU beside it. Left.
 - **build_all5** (16:00-16:23): every scene again with the trimmed shade maps (1.3-29 MB each).
+- **The cockpit with the CR-X at RoadAtlanta** (cockpit6.ps1, the car picked; RoadAtlanta wanted the sun x2 with the
+  RSX: the car or the light?): boot 1 (the player's shade 0.61) mode 1 18.1, mode 3 13.6, x2 11.8; boot 2 (0.00, under
+  the start bridge) 14.3 / 11.1 / 11.2. So it is RoadAtlanta's light, not the RSX: the sun x2 helps where some sun
+  reaches the car, while CrownJewel's grid (gate 1) wants x1 (10.4 vs 13.7). Left at x1; next: why CrownJewel's game
+  cabin stays darker than ours under the same sun (its inner A-pillar and door: our shadow lets more sun in).
