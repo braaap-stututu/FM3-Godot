@@ -2244,3 +2244,20 @@ perf_run8, cockpit3, ... .ps1 / .log).
   19.6 in the boots before); the grass strip left of the grid (0-300 x 340-385) **98 / 121 / 68 vs the game's 96 /
   118 / 63** (was 137 / 174 / 92 vs 105 / 130 / 73). The shader also multiplies by the vertex colour, not carried on
   the generic path (left out: the gain alone matches).
+- **MapleValley's road glare, checked (open):** ours is flat white at the lower left (mean 207, neighbour difference
+  2.4) where the game's keeps the asphalt's grain (176, 21.8); the shaded road is as sharp in both (3.5 vs 2.8). Ruled
+  out, each measured: the formula (road_3clr_blnd_2's full pixel shader run in fir_vs with MapleValley's RoadSpec
+  (-0.404, 1.413, 0.025, 2.01) gives a specular of 1-2.7 at the highlight, ours the same / 1.265: the lightmap gate's
+  clamp); the runtime constants (a MapleValley capture, `work\backup-2026-11-29\capconsts_g.ps1` = research/capconsts
+  with this PC's paths: the road draws' pc223 / pc224 as our json, TimeGain.w 1, sunColor 1, sunDir (0.4231, 0.5294,
+  -0.7353) = our sun node exactly); the grain's mips (the file's own mip chain is box-like: alpha std 16.0 / 9.2 vs
+  box 16.3 / 9.7); the grain bias (-3 offline: neighbour difference 2.2 -> 4.3); keeping values above 1
+  (`FM3_HDR=1`, new opt-in: 2.2 -> 3.1; MapleValley's white point tops out at 290 / 255 = 1.14, so a 1.5 specular clips
+  anyway). The game's glare pixels (110-229) put its specular at ~0.2-0.7 there: ~3x less than ours, by a per-pixel
+  input (the normal, the lightmap at the road, the shadow map's term) not found.
+- **Shaders surveyed as "no recipe" that need none:** `diff_spec_opac_2` (texture x P[0].z x lightmap, opacity its
+  alpha: what the generic path does) and `chain_diff_spec_opac_2_2sd` (texture x lightmap, opacity alpha x fade).
+- **LeMans' road edges, four recipes** (disassembled; fm3_families.py): `rdedg_blnd_diff_spec_high_4` /
+  `_decal_high_6`: lerp(A x P[0], B + P[3], V.r), A at the first UV x P[1].xy, B at world x / z x P[1].w (the exporter
+  now places a world-x/z second source too); `_low_4` / `_decal_low_6`: low_3's lerp(A + P[0], B x P[2], V.r) with B at
+  the first / second UV. Left out: the offset map's rotated copy (anti-tiling), the road decals, the small P offsets.

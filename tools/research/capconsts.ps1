@@ -1,7 +1,9 @@
-param([int]$Index = 8, [string]$Name = 'maplevalley')
+param([int]$Index = 8, [string]$Name = 'maplevalley', [string]$Out = '')
+# (2026-12-01: paths relative to this script, both PCs; -Out = the folder for cap-<name>.log / .png, default the
+# Godot folder's work\. Read the log's draws: "draw #n vs <hash> ps <hash>" then its "pcN = x y z w" lines)
 $ErrorActionPreference = 'Continue'
-$r = 'C:\claude code projects\handoff-2026-11-22\FM3-ReGPU recomp'
-$sp = "$env:TEMP\claude\b4f71e9586294878\44eb78d4-f1a3-4b9f-ab51-d1a43a9081b2\scratchpad"
+$r = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\FM3-ReGPU recomp')).Path
+$sp = if ($Out) { $Out } else { (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\work')).Path }
 if (Get-Process fm3 -ErrorAction SilentlyContinue) { throw 'fm3 is running' }
 $env:Path = "$env:LOCALAPPDATA\Programs\Python\Python312;$env:Path"
 Push-Location $r
