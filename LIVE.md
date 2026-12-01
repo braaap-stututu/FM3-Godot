@@ -2150,3 +2150,13 @@ perf_run8, cockpit3, ... .ps1 / .log).
   the start bridge) 14.3 / 11.1 / 11.2. So it is RoadAtlanta's light, not the RSX: the sun x2 helps where some sun
   reaches the car, while CrownJewel's grid (gate 1) wants x1 (10.4 vs 13.7). Left at x1; next: why CrownJewel's game
   cabin stays darker than ours under the same sun (its inner A-pillar and door: our shadow lets more sun in).
+- **The game's track lightmap checked against our shade map** (tools\research\tlm_live.ps1: a running Free Play race
+  with the car picked, REGPU_TRACE_VC=1, in-car, a capture; the resolved targets in the recomp's out\run\out\res):
+  every car has its own map, the player 256 x 256 (here 15BFE000), each other car 64 x 64 (15C3E000, 1628D000, ...),
+  centred on the car (the projection rows put the car's position at the centre). RoadAtlanta, the player under the
+  start bridge: the game's map (112, 116, 123) = 0.45 all over, our shade map 0.46 at that car (gate 0 both); the other
+  cars' maps white (sunlit), as ours. So the shade map's values agree; the difference left is that the game samples
+  its map per pixel (each cabin pixel at its own world position) where we set one value a car: on a shadow edge
+  (RoadAtlanta's 7th slot, ours 0.48-0.61) the game's sunlit half gets the full sun. That (not the light's strength)
+  is likely why RoadAtlanta's in-car likes the sun x2. Next: the shade per pixel (a small texture around the player
+  from the tiles, as the game's 256 x 256, sampled by world x / z in the car shaders).
