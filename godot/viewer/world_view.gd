@@ -1255,7 +1255,8 @@ func _shade_raw(p: Vector3) -> float:
 	return float(_shade_bin[off + li]) / 255.0
 
 
-# The shade per pixel for the player's car (2026-12-01; FM3_SHADE_PX=0 off): the game samples its track lightmap at each
+# The shade per pixel for the player's car (2026-12-01; opt-in, FM3_SHADE_PX=1: in a sunlit slot it read 1.0 where
+# the car's mean was 0.9, gloves 55 vs 48, the game's 39; its case, a shadow edge across the car, not caught yet): the game samples its track lightmap at each
 # pixel's own world position (a 256 x 256 map centred on the player, LIVE.md), so a shadow edge across the car lights
 # half its cabin; here a 64 m window of the shade map (1 m texels; the layer the car stands on) around the player's car,
 # rebuilt when the car is 8 m from its centre, given to the car's own materials (shade_tex / shade_win / shade_dl).
@@ -1267,7 +1268,7 @@ var _shade_px_low := false
 
 
 func _shade_px_update(moves: Dictionary, player) -> void:
-	if _shade_tiles.is_empty() or OS.get_environment("FM3_SHADE_PX") == "0":
+	if _shade_tiles.is_empty() or OS.get_environment("FM3_SHADE_PX") != "1":
 		return
 	if not moves.has(player) or not _car_inv.has(player):
 		return

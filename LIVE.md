@@ -2160,3 +2160,12 @@ perf_run8, cockpit3, ... .ps1 / .log).
   (RoadAtlanta's 7th slot, ours 0.48-0.61) the game's sunlit half gets the full sun. That (not the light's strength)
   is likely why RoadAtlanta's in-car likes the sun x2. Next: the shade per pixel (a small texture around the player
   from the tiles, as the game's 256 x 256, sampled by world x / z in the car shaders).
+- **The shade per pixel (opt-in, `FM3_SHADE_PX=1`):** world_view.gd `_shade_px_update` copies a 64 x 64 m window of
+  the shade map around the player's car (1 m texels, the layer the car stands on; rebuilt when the car is 8 m from its
+  centre: 64 row copies) into a texture the car's own materials sample at each pixel's world x / z (`fm3_shade_px` in
+  fm3_carpaint / fm3_carsolid / fm3_cockpit_prt; a fragment -> light varying). The shade maps' empty cells now read
+  255 (open) and the low array holds the top value where there is no lower layer (exporter; the existing maps patched).
+  Tested at RoadAtlanta with the CR-X (shadepx.ps1): that boot's slot was sunlit (the car's mean 0.90, per pixel ~1.0):
+  gloves 55 vs 48 per car (the game 39); the whole-crop numbers (21 vs 13) were the game's own hands moving between the
+  variants (its idle hand animation: in-boot variants are noisy in-car); the second boot's car had rolled off its
+  slot. CrownJewel unchanged (10.4). Left opt-in until a boot with a shadow edge across the car shows it.
