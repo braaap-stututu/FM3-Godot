@@ -2217,3 +2217,10 @@ perf_run8, cockpit3, ... .ps1 / .log).
   shldr_blnd_spec_2 verges): Suzuka **14.2** / 14.7 / 14.1 (15.3 on 11-30), Catalunya **10.5** / 10.7 / 10.8, LeMans
   14.0 / 13.3 / 12.1, the Nordschleife 13.7 / 13.3 / 12.8, CrownJewel 13.4 / 13.8 / 10.4, Ladera 16.9 / 15.2 / 14.9.
   LeMans rebuilt after it with the low road-edge recipe.
+- **Two blend recipes' parameter tests relaxed** (the materials drew slot 0 alone): `shldr_blnd_spec_3` with
+  P[0] = (1, 1, 0.7, 1.5) and P[2].z 10 (NurburgringF1, Amalfi: their grass / dirt / gravel verges; the test wanted
+  P[0].w >= 5): the recipe's own layout (A at UV x P[0].xy, B x P[1].rgb at UV x P[2].xy); `terr_blnd_spec_3` with a
+  zero-intensity specular vector (AmalfiGP's cement / rock / lemon grove / grass: P[1] = (4, 4, 0, 10); only when no
+  other vector matches). The Nurburgring GP live **19.6 / 22.7 / 16.8** (20.7 / 24.1 / 18.0 before); AmalfiGP blend
+  meshes 19 -> 78 (few in the offline view). Le Mans rebuilt for the road edges, Amalfi / Autopark / LeMans again for
+  the terrain recipe (terr_rebuild.ps1).
