@@ -189,6 +189,19 @@ def recipe(shader, params, stride, slots):
                 'scale0': list(params[0][:2]), 'scale1': list(params[1][:2]), 'scale2': list(params[2][:2]),
                 'scale3': list(params[3][:2]), 'rot': [params[0][2], params[0][3], params[1][2], params[1][3]],
                 'tint0': [1.0, 1.0, 1.0], 'tint1': [1.0, 1.0, 1.0], 'slots': slots[:5]}
+    if shader in ('road_diff_spec_ovly_blur_detailscale_2', 'shldr_diff_spec_ovly_vendor_2') and len(slots) >= 2 \
+            and min(slots[:2]) >= 0 and params and len(pairs) >= 2:
+        # Amalfi's other overlay shaders (disassembled 2026-12-01: the same overlay code as road_diff_spec_ovly_2, other
+        # coordinates): the road's blur_detailscale: t0 at world (x, z) x P[0].x, t1 at the lightmap's UV x P[0].yz;
+        # the vendor shoulder: t0 at UV x P[0].xy, t1 at world (x, z) x P[0].z. No recipe before: t0 alone (286 + 340
+        # meshes on AmalfiGP / Amalfi)
+        if shader.startswith('road_'):
+            return {'mode': 'ovly', 'src0': 'xz', 'src1': pairs[1], 'mask': None, 'lm': pairs[1], 'vclr': False,
+                    'scale0': [params[0][0]] * 2, 'scale1': list(params[0][1:3]), 'tint0': [1.0, 1.0, 1.0],
+                    'tint1': [1.0, 1.0, 1.0], 'slots': slots[:2]}
+        return {'mode': 'ovly', 'src0': pairs[0], 'src1': 'xz', 'mask': None, 'lm': pairs[1], 'vclr': False,
+                'scale0': list(params[0][:2]), 'scale1': [params[0][2]] * 2, 'tint0': [1.0, 1.0, 1.0],
+                'tint1': [1.0, 1.0, 1.0], 'slots': slots[:2]}
     if OVLY.match(shader) and len(slots) >= 2 and min(slots[:2]) >= 0 and len(params) >= 2 and len(pairs) >= 2:
         # road_diff_spec_ovly_2 (AmalfiGP's cobbles; disassembled from the game's own ROAD_DIFF_SPEC_OVLY_2.fxobj,
         # tools/fm3_trackshader.py): an overlay blend, t0 (c120 = P[0]: UV0 * xy) and t1 (c121 = P[1]: the lightmap's UV

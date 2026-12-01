@@ -2200,3 +2200,16 @@ perf_run8, cockpit3, ... .ps1 / .log).
   grey band. Disassembled: t0.rgb x P[0].z x the lightmap, opacity t0.a, t0 at UV x P[0].xy: the opac2 mode with t0
   as its own opacity. Offline: the crossing's stripes separate now (still less contrast than the game's); the game's
   two cones there have no model in Fujimi's files.
+- **Recipes for shaders that had none** (tools\research\norecipe2.py: meshes per shader without a recipe, disc 2
+  included, the one-texture opacity shaders too). Done this evening, each disassembled:
+  - `rddet_diff_opac_2` (road cracks / patches: the Nordschleife, MapleValley, Mugello, Sebring) and
+    `rdline_mip_diff_opac_2` (the Nurburgring's lines): the same code as the zebra decal (opacity = t0.a; cracks' alpha
+    at most 180 of 255, cut out at 0.5 before);
+  - `shldr_blnd_spec_2` (verges on Catalunya, Suzuka, LeMans, Autopark): A (slot 1) at UV x P[1].xy x B (slot 0) at
+    the lightmap's UV x P[0].xy x P[0].z, blend mode 21 (`mul2`);
+  - Amalfi's `shldr_diff_spec_ovly_vendor_2` / `road_diff_spec_ovly_blur_detailscale_2`: the overlay code of
+    road_diff_spec_ovly_2, the second texture at world x / z x P[0].z (vendor) / the first at world x / z x P[0].x
+    (blur_detailscale): the `ovly` mode (AmalfiGP 35 -> 111 meshes; not yet seen against a game picture).
+  Left in the list: the generic cut-out paths (grass / tree / bush / chain cards: drawn with alpha already),
+  `diff_spec_opac_2` (1,544 meshes, two textures), `chain_diff_spec_opac_2_2sd`, `rdedg_blnd_diff_spec_low_3`,
+  `terr_blnd_spec_3` / `shldr_blnd_spec_3` where the existing recipe's parameter test fails (Amalfi, NurburgringF1).
