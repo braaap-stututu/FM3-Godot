@@ -84,7 +84,7 @@ const COCKPIT_LAYER := 8
 # (the game's cockpit light, fm3_cockpit_prt.gdshader: default since 2026-11-28 (with the flat headliner, in-car 16.4 ->
 # 14.2); FM3_COCKPIT_PRT=0 the old fitted light, =2 the decoded dash shader for all)
 var COCKPIT_PRT := OS.get_environment("FM3_COCKPIT_PRT") != "0"
-var COCKPIT_MODE := int(OS.get_environment("FM3_COCKPIT_PRT")) if OS.get_environment("FM3_COCKPIT_PRT") in ["2", "3"] else 1  # (3: the soft PRT sun x the shadow, 2026-12-01)
+var COCKPIT_MODE := int(OS.get_environment("FM3_COCKPIT_PRT")) if OS.get_environment("FM3_COCKPIT_PRT") in ["2", "3", "4"] else 1  # (3: the soft PRT sun x the shadow, 2026-12-01)
 var _prt_logged := false
 const CROWD_LAYER := 64  # (the 3D crowd: left out of the live reflection cube)
 const STATIC_LAYER := 16  # (the lightmapped track: casts shadows only for the DYNLIT sun)
@@ -200,6 +200,7 @@ var _game_seq := 0  # the last drawn game frame's number and raw time
 var _game_raw := 0.0
 var _live_log: FileAccess  # --live-log <csv>: per viewer frame, time and the shown camera and followed car positions
 const TripleCameras = preload("res://triple_cameras.gd")
+const WATER_SHADER := preload("res://viewer/fm3_water.gdshader")  # the sea (2026-12-01)
 const BAKED_SHADER = preload("res://viewer/fm3_baked.gdshader")
 const BAKED_BLEND_SHADER = preload("res://viewer/fm3_baked_blend.gdshader")
 const GLASS_SHADER = preload("res://viewer/fm3_glass.gdshader")
@@ -407,6 +408,26 @@ func _init() -> void:
 			m = m.duplicate()
 			if m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_water", false)):
 				# the sea's waves (fm3_track_export.py, 2026-12-01): its normal map scrolled in _process (FM3_SEA_WAVES=0: still)
+				if lit and OS.get_environment("FM3_SEA_SHADER") != "0" and m.normal_texture != null:
+					# (its own shader: the waves as reflection, fm3_water.gdshader; FM3_SEA_BASE / FM3_SEA_REFL "r,g,b",
+					# FM3_SEA_WAVE, FM3_SEA_SPEC: tests)
+					var sw := ShaderMaterial.new()
+					sw.shader = WATER_SHADER
+					sw.set_shader_parameter("normal_tex", m.normal_texture)
+					sw.set_shader_parameter("sun_dir", _sun_to)
+					for kv in [["FM3_SEA_BASE", "base_col"], ["FM3_SEA_REFL", "refl_col"]]:
+						if OS.get_environment(kv[0]) != "":
+							var cv := OS.get_environment(kv[0]).split_floats(",")
+							sw.set_shader_parameter(kv[1], Vector3(cv[0], cv[1], cv[2]))
+					if OS.get_environment("FM3_SEA_DEBUG") != "":
+						sw.set_shader_parameter("debug_out", int(OS.get_environment("FM3_SEA_DEBUG")))
+					for kv in [["FM3_SEA_WAVE", "wave"], ["FM3_SEA_SPEC", "spec_k"], ["FM3_SEA_REFL_K", "refl_k"], ["FM3_SEA_TILE_M", "tile"]]:
+						if OS.get_environment(kv[0]) != "":
+							sw.set_shader_parameter(kv[1], float(OS.get_environment(kv[0])))
+					_water_shader_mats.append(sw)
+					mi.set_surface_override_material(s, sw)
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					continue
 				_water_mats.append(m)
 				if OS.get_environment("FM3_SEA_NORMAL") != "":
 					m.normal_scale = float(OS.get_environment("FM3_SEA_NORMAL"))
@@ -674,6 +695,8 @@ func _init() -> void:
 	for cm in _car_mats:
 		(cm as ShaderMaterial).set_shader_parameter("sun_dir", -sun_fwd)  # (towards the sun: the glass highlight)
 	_sun_to = -sun_fwd
+	for wm in _water_shader_mats:
+		(wm as ShaderMaterial).set_shader_parameter("sun_dir", _sun_to)
 	for bm in _blend_mats:
 		(bm as ShaderMaterial).set_shader_parameter("sun_dir", _sun_to)
 	print("world_view: %d wheel rim surfaces dimmed, %d sky dome meshes (kept on the camera)" % [rim_set, _sky_nodes.size()])
@@ -1174,6 +1197,7 @@ var _shade_loaded := false
 
 
 var _water_mats := []  # the sea's materials (their normal map scrolls)
+var _water_shader_mats := []  # the sea's fm3_water.gdshader materials (their sun is set once known)
 
 
 func _water_step(delta: float) -> void:

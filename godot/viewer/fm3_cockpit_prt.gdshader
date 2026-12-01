@@ -119,6 +119,11 @@ void light() {
 			float vis = min(track_shade, max(ATTENUATION, 0.25));
 			vec3 l1 = prt_light + dir_scale * dir_color * max(nl, 0.0) * vis;
 			DIFFUSE_LIGHT += to_linear(2.0 * tex_k * alb_g * (0.5 * l1 + 0.5 * max(dir_color * h, vec3(0.5))));
+		} else if (prt_use > 0.5 && mode == 4) {
+			// (2026-12-01) as 3, the soft sun faded out on faces turned away from it (CrownJewel's inner A-pillar and door,
+			// lit by 3 where the game's stay dark)
+			float face = smoothstep(-0.1, 0.3, dot(NORMAL, LIGHT));
+			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * face * min(ATTENUATION, track_shade)));
 		} else if (prt_use > 0.5 && mode == 3) {
 			// (2026-12-01) the vertices' SH-transferred sun (soft: lights faces turned well away from it, as the game's
 			// PRT does) through the shadow and the track's light under the car: RoadAtlanta's sunlit cabin is ~2-3x ours
