@@ -4022,6 +4022,11 @@ var _blend_mats := []  # the track's blend materials (their road specular needs 
 # MapleValley facing the sun 36.1 -> 25.8 live (before the exposure it overshot: glare 253 vs 176); Motegi 23.4,
 # Catalunya 20.3 (no harm). FM3_NO_ROAD_SPEC=1: off.
 var _no_road_spec := OS.get_environment("FM3_NO_ROAD_SPEC") != ""
+# FM3_HDR=1 (opt-in, 2026-12-01): the window and the measuring view in floating point, the blend shaders' colour kept
+# above 1 (out_max), the exposure pass reading the linear HDR picture (fm3_exposure.gdshader hdr_in): the game's scene is
+# HDR before its final pass (the road glare 1-2.7x white on MapleValley), ours was clipped at 1 first
+var _hdr := OS.get_environment("FM3_HDR") == "1"
+const HDR_MAX := 64.0
 
 
 # The static world's ambient / sun (c247 / c248) from the track's TrackSettings DarkColor / LightColor, written by
@@ -4034,6 +4039,8 @@ func _apply_track_light(sm: ShaderMaterial, gltf_path: String) -> void:
 	# (tests: FM3_SHADOW_K=<s>: how dark the cars' and people's sun shadows on the track are, 0..1)
 	if OS.get_environment("FM3_SHADOW_K") != "":
 		sm.set_shader_parameter("shadow_strength", float(OS.get_environment("FM3_SHADOW_K")))
+	if _hdr:
+		sm.set_shader_parameter("out_max", HDR_MAX)
 	if not (t is Dictionary):
 		return
 	if t.has("ShadowColor") and OS.get_environment("FM3_SHADOW_K") == "" and OS.get_environment("FM3_NO_SHADOW_COLOR") == "":
@@ -4194,6 +4201,9 @@ func _setup_exposure(gltf_path: String) -> void:
 	if OS.get_environment("FM3_EXPO_SSCALE") != "":
 		_expo_mat.set_shader_parameter("s_scale", float(OS.get_environment("FM3_EXPO_SSCALE")))
 	rect.material = _expo_mat
+	if _hdr:
+		root.use_hdr_2d = true
+		_expo_mat.set_shader_parameter("hdr_in", true)
 	if not _expo_post:
 		# The scene before this pass, for the luminance measurement, as the game's luminance pass reads its scene before
 		# the final pass: a small view of the same world through a copy of the camera, drawn only when a measurement is
@@ -4204,6 +4214,7 @@ func _setup_exposure(gltf_path: String) -> void:
 		_expo_vp.size = Vector2i(128, 72)
 		_expo_vp.world_3d = root.find_world_3d()
 		_expo_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_expo_vp.use_hdr_2d = _hdr
 		_expo_cam = Camera3D.new()
 		_expo_vp.add_child(_expo_cam)
 		root.add_child(_expo_vp)
@@ -4281,6 +4292,15 @@ func _expo_sum(im: Image, n: int) -> void:
 	if im == null or im.is_empty():
 		return
 	var ss := float(_expo_mat.get_shader_parameter("s_scale"))
+	if _hdr and im.get_format() in [Image.FORMAT_RGBAH, Image.FORMAT_RGBAF]:
+		# (FM3_HDR: linear values, above 1 too: each pixel to the game's gamma units first, then averaged)
+		var sh := 0.0
+		for y in im.get_height():
+			for x in im.get_width():
+				var c := im.get_pixel(x, y)
+				sh += _enc_srgb(c.r) * 0.2126 + _enc_srgb(c.g) * 0.7152 + _enc_srgb(c.b) * 0.0722
+		_expo_adapt(sh * ss / float(im.get_width() * im.get_height()), n)
+		return
 	if OS.get_environment("FM3_EXPO_PIXELS") != "1":
 		# (2026-11-30, RENDERER-OPTIMIZATION.md 7: the mean colour from the image's own mip chain, its levels, mostly in the
 		# engine's code: the GDScript loop read 9,216 pixels one by one every 10th frame. FM3_EXPO_PIXELS=1: the loop)
@@ -4411,8 +4431,21 @@ func _expo_adapt(y_s: float, n: int) -> void:
 # The viewer's picture as shown (the exposure pass's alpha carries a measurement: dropped).
 func _root_picture() -> Image:
 	var img := root.get_texture().get_image()
+	if img.get_format() in [Image.FORMAT_RGBAH, Image.FORMAT_RGBAF]:
+		# (FM3_HDR: the window's picture is linear: to sRGB as the screen shows it)
+		var out := Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGB8)
+		for y in img.get_height():
+			for x in img.get_width():
+				var c := img.get_pixel(x, y)
+				out.set_pixel(x, y, Color(_enc_srgb(c.r), _enc_srgb(c.g), _enc_srgb(c.b)))
+		return out
 	img.convert(Image.FORMAT_RGB8)
 	return img
+
+
+static func _enc_srgb(x: float) -> float:
+	x = maxf(x, 0.0)
+	return x * 12.92 if x < 0.0031308 else 1.055 * pow(x, 1.0 / 2.4) - 0.055
 
 
 # The track the game loads ("FM3T", 2026-11-27, FM3-ReGPU live_camera.cpp: the last Media/Tracks folder it opened a file

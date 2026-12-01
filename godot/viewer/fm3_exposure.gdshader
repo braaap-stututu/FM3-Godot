@@ -33,8 +33,26 @@ float toe(float v) {
 	return mix(TOE[i], TOE[i + 1], t) / 255.0;
 }
 
+// FM3_HDR=1 (world_view.gd): the viewport in floating point, so the screen texture is linear and may exceed 1: it is
+// taken to the game's gamma units here (the sRGB curve extended above 1), and the result back to linear for the output
+uniform bool hdr_in = false;
+
+vec3 enc_srgb(vec3 x) {
+	x = max(x, vec3(0.0));
+	return mix(x * 12.92, 1.055 * pow(x, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, x));
+}
+
+vec3 dec_srgb(vec3 c) {
+	c = clamp(c, 0.0, 1.0);
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+
 void fragment() {
-	vec3 s = texture(screen_tex, SCREEN_UV).rgb * s_scale;
+	vec3 s = texture(screen_tex, SCREEN_UV).rgb;
+	if (hdr_in) {
+		s = enc_srgb(s);
+	}
+	s *= s_scale;
 	float y = dot(s, vec3(0.2, 0.7152, 0.0722));
 	float yp = y * 0.9874;
 	float wb = max(white - black, 1e-4);
@@ -44,5 +62,5 @@ void fragment() {
 	if (display_toe) {
 		c = vec3(toe(c.r), toe(c.g), toe(c.b));
 	}
-	COLOR = vec4(c, 1.0);
+	COLOR = vec4(hdr_in ? dec_srgb(c) : c, 1.0);
 }

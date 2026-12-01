@@ -2232,3 +2232,15 @@ perf_run8, cockpit3, ... .ps1 / .log).
 - **Final live checks** (check_1201c.ps1): Suzuka 14.3, the GP 21.5 (19.6 in the boot before: another grid slot; its
   grass was already ~30% too bright on 11-30: 137 / 174 / 92 vs the game's 105 / 130 / 73), AmalfiGP **18.5** (19.5),
   LeMans **12.7** (14.0), Fujimi **23.4** (24.5), CrownJewel 13.4 / 13.8 / 10.4, Ladera 16.9 / 15.2 / 14.8.
+- **MapleValley after the shldr_blnd_spec_5 rebuild** (s5_rebuild.ps1): live **21.9** / 20.3 / 19.9 (24.0-25.8 in the
+  earlier checks). The Nordschleife and the GP rebuilt with it too.
+- **The GP's too-bright grass, found:** an exact ID render from the live camera (FM3_NO_EXPOSURE=1 --id) put material
+  `Grass` (no recipe, colour factor 1) over the grass; FM3_DEBUG_MAT=grass on a debug export: 63 meshes of
+  `shldr_diff_spec_vclr_1` and 46 of `shldr_diff_spec_1`, both P[0] = (1, 1, 0.7, 1.5). The plain one got its x0.7
+  (fm3_trackshader.simple_terms' gain) and the vclr one did not: its pixel code multiplies the texture's `r1.yzzz` by
+  c0.z on the vector side and `.x` on the scalar side, which the gain pattern (`.xyzz` only) missed. The pattern now
+  takes any colour swizzle except `.wwww` (NewYork's glow shaders multiply the alpha by c0.w); over all 993 track
+  shader files it adds only this one gain. NurburgringF1 rebuilt, live (gp_grass.ps1): **19.0** / 22.0 / 16.6 (21.5 /
+  19.6 in the boots before); the grass strip left of the grid (0-300 x 340-385) **98 / 121 / 68 vs the game's 96 /
+  118 / 63** (was 137 / 174 / 92 vs 105 / 130 / 73). The shader also multiplies by the vertex colour, not carried on
+  the generic path (left out: the gain alone matches).

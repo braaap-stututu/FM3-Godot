@@ -77,8 +77,13 @@ vec2 fm3_rot(vec2 p, float a) {
 	return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a));
 }
 
+// The colour's upper bound (FM3_HDR=1, 2026-12-01: above 1 kept, the viewport in floating point, the exposure pass
+// mapping it down as the game's final pass maps its HDR scene: MapleValley's road glare is 1-2.7x white in the game's own
+// code (tools/research/roadprobe.py with its RoadSpec), so ours clipped flat where the game's keeps the asphalt's grain)
+uniform float out_max = 1.0;
+
 vec3 to_linear(vec3 c) {
-	c = clamp(c, 0.0, 1.0);
+	c = clamp(c, 0.0, out_max);
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 
