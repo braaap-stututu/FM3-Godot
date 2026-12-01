@@ -205,6 +205,10 @@ var _live_log: FileAccess  # --live-log <csv>: per viewer frame, time and the sh
 const TripleCameras = preload("res://triple_cameras.gd")
 const WATER_SHADER := preload("res://viewer/fm3_water.gdshader")  # the sea (2026-12-01)
 const BAKED_SHADER = preload("res://viewer/fm3_baked.gdshader")
+# (2026-12-01) the cut-outs (fences, nets, foliage cards) with alpha-to-coverage under MSAA, as the game's alpha to
+# mask; FM3_A2C=0: the plain shader (alpha scissor only) as before
+const BAKED_CUT_SHADER = preload("res://viewer/fm3_baked_cut.gdshader")
+var _a2c := OS.get_environment("FM3_A2C") != "0"
 const BAKED_BLEND_SHADER = preload("res://viewer/fm3_baked_blend.gdshader")
 const GLASS_SHADER = preload("res://viewer/fm3_glass.gdshader")
 const CARPAINT_SHADER = preload("res://viewer/fm3_carpaint.gdshader")
@@ -454,7 +458,7 @@ func _init() -> void:
 				# *_nolm track shaders (fm3_track_export.py): light baked per vertex (COLOR_0), texture x lerp(dark, light,
 				# vertex light) as for a lightmap (fm3_baked.gdshader use_vlight). FM3_NO_VLIGHT=1: Godot's lighting as before.
 				var sv := ShaderMaterial.new()
-				sv.shader = BAKED_SHADER
+				sv.shader = BAKED_CUT_SHADER if (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _a2c) else BAKED_SHADER
 				sv.set_shader_parameter("albedo_tex", m.albedo_texture)
 				sv.set_shader_parameter("albedo_color", m.albedo_color)
 				sv.set_shader_parameter("gain", baked_gain)
@@ -472,7 +476,7 @@ func _init() -> void:
 				# FM3's static world: its baked colour lightmap (slot 7, UV2) carries the light; the sun only adds
 				# the shadows of dynamic objects (fm3_baked.gdshader). Its own shadows are in the lightmap: it casts none.
 				var sm := ShaderMaterial.new()
-				sm.shader = BAKED_BLEND_SHADER if _blended(m) else BAKED_SHADER
+				sm.shader = BAKED_BLEND_SHADER if _blended(m) else (BAKED_CUT_SHADER if (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _a2c) else BAKED_SHADER)
 				sm.set_shader_parameter("albedo_tex", m.albedo_texture)
 				sm.set_shader_parameter("light_tex", m.ao_texture)
 				sm.set_shader_parameter("albedo_color", m.albedo_color)
