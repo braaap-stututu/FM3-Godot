@@ -2084,6 +2084,7 @@ perf_run8, cockpit3, ... .ps1 / .log).
   The track shade under the player's car logs as `track shade <id> <gate> ... player` (0.48 and 0.61 in two boots:
   partly shaded slots). Measured (RoadAtlanta in-car crop 0.2,0.6,0.6,0.4, one boot per row; CrownJewel live_ab):
   | variant | RoadAtlanta boot 1 | boot 2 | boot 3 | CrownJewel in-car |
+  |---|---|---|---|---|
   | mode 1 (hard n.l x shadow) | 22.2 | 38.0 / 40.6 / 39.4 | 38.5 | 10.8 |
   | mode 3 (the vertices' PRT sun x min(shadow, track shade)) | 29.8 | 32.3 / 29.7 / 28.0 | - | **10.4** |
   | mode 3, sun x1.5 | | | 26.0 | 11.7 |

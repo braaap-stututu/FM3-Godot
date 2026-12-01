@@ -10,7 +10,7 @@
 # Output: frame-ir\out\live\steer\<Name>_<x>-{game,godot,cmp}.png and a compare line per step. Run through bg_run.ps1.
 param([Parameter(Mandatory = $true)][int]$Index, [Parameter(Mandatory = $true)][string]$Gltf, [string]$Name = '',
     [string]$Steps = '-1,-0.5,0,0.5,1', [double]$After = 24, [string]$ViewerArgs = '', [string]$Crop = '',
-    [string]$Variants = '')
+    [string]$Variants = '', [int]$ManuSteps = 0, [int]$CarSteps = 0)
 $ErrorActionPreference = 'Continue'
 if (-not $env:FM3_UPSCALER) { $env:FM3_UPSCALER = 'off' }
 if (-not $env:FM3_MSAA) { $env:FM3_MSAA = '4' }
@@ -27,7 +27,26 @@ $env:Path = "$env:LOCALAPPDATA\Programs\Python\Python312;$env:Path"
 Push-Location $r
 . "$r\tools\tour.ps1" -Run "steer-$Name"
 Pop-Location
-if (-not (Start-TourBoot @{ FM3_LIVE = '1' })) { Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force; throw 'boot route failed' }
+# (-ManuSteps / -CarSteps, 2026-12-01: another car than the RSX, as tools\research\armsteer_live.ps1: Honda = 20, its
+# CR-X SiR = 4)
+function Start-CarBoot {
+    $env:FM3_MINIMIZED = '1'; $env:FM3_LIVE = '1'
+    Start-Process cmd.exe "/c `"$r\play.cmd`"" -WindowStyle Hidden
+    Remove-Item env:FM3_MINIMIZED, env:FM3_LIVE
+    Start-Sleep 20
+    Tour-Conn
+    if (-not (Tour-Expect mainmenu { Fm3 'press A 400' | Out-Null; Start-Sleep 5 } 8 'title')) { return $false }
+    Tour-Press DOWN 1; Tour-Press A 4
+    Tour-Press A 5
+    for ($i = 0; $i -lt $ManuSteps; $i++) { Tour-Press RIGHT 1.0 }
+    Tour-Press A 5
+    for ($i = 0; $i -lt $CarSteps; $i++) { Fm3 'hold RIGHT' | Out-Null; Start-Sleep -Milliseconds 120; Fm3 'release RIGHT' | Out-Null; Start-Sleep 2 }
+    if (-not (Tour-Expect assists { Tour-Press A 5 } 3 'assists')) { return $false }
+    if (-not (Tour-Expect envselect { Tour-Press A 4 } 1 'envselect')) { return $false }
+    $true
+}
+$booted = if ($ManuSteps -gt 0 -or $CarSteps -gt 0) { Start-CarBoot } else { Start-TourBoot @{ FM3_LIVE = '1' } }
+if (-not $booted) { Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force; throw 'boot route failed' }
 for ($i = 0; $i -lt $Index; $i++) { Tour-Press RIGHT 0.9 }
 if (-not (Tour-Expect trackselect { Tour-Press A 4 } 2 "$Index-trackselect")) { Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force; throw 'track select not reached' }
 Tour-Press A 2
