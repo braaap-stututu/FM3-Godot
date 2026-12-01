@@ -254,7 +254,7 @@ def recipe(shader, params, stride, slots):
         # LeMans' road edges, the high-detail kinds (RDEDG_BLND_DIFF_SPEC_HIGH_4 / _DECAL_HIGH_6.fxobj disassembled,
         # 2026-12-01): lerp(A x P[0], B + P[3], V.r) x the lightmap; A (slot 0) at the first UV x P[1].xy (mixed in the
         # game with a rotated copy by an offset map, slot 1: left out, as dualmix), B (slot 2) at world (x, z) x P[1].w
-        # (its small P[3] offset left out; _6 also lays a road decal, slot 3 at the second UV, over B: left out), V
+        # (+ P[3]: add1; _6 also lays a road decal, slot 3 at the second UV, over B: left out), V
         # (slot 3 / 4) at the lightmap's UV. The blend mode. No recipe before: A alone
         k = [slots[0], slots[2], slots[4] if shader.endswith('_6') else slots[3]]
         if min(k) >= 0:
@@ -280,7 +280,7 @@ def recipe(shader, params, stride, slots):
             and len(params) >= 3 and len(pairs) >= 2:
         # road edges, the low-detail kind (Fujimi, LeMans; RDEDG_BLND_DIFF_SPEC_LOW_3.fxobj disassembled, 2026-12-01):
         # lerp(A + P[0], B x P[2], V) x the lightmap; A (slot 0) at world (x, z) x P[1].x, B (slot 1) at UV x P[1].yz,
-        # V (slot 2) at the lightmap's UV. The blend mode (P[0]'s small offset on A left out). No recipe before: A alone
+        # V (slot 2) at the lightmap's UV. The blend mode (+ P[0]: add0). No recipe before: A alone
         # (P[0] added to A since 2026-12-01 evening, add0: not small at all on Fujimi, 0.19 on a grain of mean 0.125;
         # without it the shoulder came out 78 / 70 / 68 against the game's 136 / 126 / 123)
         return {'mode': 'blend', 'src0': 'xz', 'src1': pairs[0], 'mask': pairs[-1], 'lm': pairs[-1], 'vclr': False,
