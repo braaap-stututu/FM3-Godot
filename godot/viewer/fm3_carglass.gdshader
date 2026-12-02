@@ -63,7 +63,11 @@ uniform float player_env = 1.0;
 // 5.4 (14 / 21 / 27, game 12 / 20 / 26), RoadAtlanta RSX 3.5 (29 / 31 / 28, game 30 / 29 / 25), CrownJewel CR-X
 // 11.0 -> 5.7; the RSX's roof (sunroof) 17.6.
 uniform bool live_glass = true;
-uniform float live_glass_scale = 1.0;
+// 0.7 since 2026-12-02: after the sky formula (brighter sky, also in the live cube) the RSX's rear window was lighter
+// than the game's on most tracks (Catalunya 36 / 46 / 51 vs 20 / 30 / 35); one boot each, 1.0 / 0.7 / 0.5: Sebring 15.6 /
+// 15.5 / 15.5, Silverstone 14.3 / 14.3 / 14.3 (g 15.4 / 15.3 / 15.3), Catalunya 11.0 / 10.9 / 10.8, CrownJewel grid 13.6
+// / 13.5 (chase, in-car equal)
+uniform float live_glass_scale = 0.7;
 uniform bool player_glass = false;
 // A lamp lens drawn with this formula (world_view.gd FM3_LENS=game, 2026-11-25): it faces outwards, so the player's
 // own lenses reflect the surroundings like any car's (no player_env dimming).
