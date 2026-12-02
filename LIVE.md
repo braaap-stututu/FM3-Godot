@@ -2418,6 +2418,12 @@ perf_run8, cockpit3, ... .ps1 / .log).
   (bix_00f3c 256 x 1024 = the capture's t1 size, 0034f, 0033d, 00f35) give r x a mean 0.45-0.56 (p10 0.22-0.40), a skid
   term ~1.0 on its own: m > 1 -> white. For the game's m the skid there must be ~0.9: where it samples Blend_Value
   (c121 Blend_Value_uvOS x P[1].yz, the UV set) is the remaining difference; needs a per-pixel capture.
+  Later: every MapleValley road draw (ps bd874dc8, 10 draws) binds **t0 (Blend_B: the grain, whose alpha is the
+  specular mask) = an ARGB8 512 x 512 at 0585A000**, not a track DXT5 like our bix_0033c (512 x 512 DXT5, alpha mean 21);
+  draws #200-#20x read that texture with scissors 128 / 64 / 32 and resolve the copies (0599A000 ...): the game makes
+  its mips at runtime. Where 0585A000 comes from is open (the next lead for the glare: dump it from a .fir capture,
+  REGPU_FIR_CAPTURE, M1.md "How to capture"). `Media\Tracks\wfp.xds` (512 x 512 ARGB8, the same fetch word 84000002)
+  is only a "Property of Turn 10 Studios" watermark, not it.
 - **Fujimi (live 21-24, the third worst):** grey translucent wedges in the sky (top left, above the road) =
   `TERR_FUJI_MT_008` (`diff_opac_clampv_2`, a mountain card cut out by its alpha): alpha-to-coverage drew its mid alpha
   translucent; with `FM3_A2C=0` the mountain is solid as in the game. Alpha-to-coverage is now only on the thin
