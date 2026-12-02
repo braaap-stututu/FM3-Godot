@@ -2441,6 +2441,12 @@ perf_run8, cockpit3, ... .ps1 / .log).
   not the driver (the skid term is); the file's alpha stays.
 - **Viewer speed after the day's changes** (perf_ab, CrownJewel AI race, 30 s, the user gaming beside it): chase 93 /
   97 / 102 fps (98 over the run), in-car 80 / 84 / 87 (87); before 100-106 / 91-97: within ~5%.
+- **Offline Ladera (rebuild_ladera -Compare) now 16.3 / 18.2 / 20.0** (was 16.9 / 15.2 / 14.9): the sky formula's
+  skyGain x alpha (CrownJewel 0.1, its capture-based sky alpha ~1: x1.1 in gamma) makes the offline sky ~10% brighter
+  than the 11-29 capture's screenshot (top 110 / 162 / 215 vs 105 / 147 / 188; `FM3_SKY_SHADER=0` 98 / 146 / 193 and
+  16.8 / 15.5 / 15.3); the grey grain is neutral there (16.5 / 18.2 / 19.8 without). Live against the running game the
+  same scene scored better with it (grid 13.5 vs 13.6, chase 14.1 vs 14.2, in-car 10.5 vs 10.6): the live picture is the
+  reference; the offline one predates today's exposure state.
 - **Fujimi (live 21-24, the third worst):** grey translucent wedges in the sky (top left, above the road) =
   `TERR_FUJI_MT_008` (`diff_opac_clampv_2`, a mountain card cut out by its alpha): alpha-to-coverage drew its mid alpha
   translucent; with `FM3_A2C=0` the mountain is solid as in the game. Alpha-to-coverage is now only on the thin
