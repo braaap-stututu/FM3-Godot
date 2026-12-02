@@ -2452,6 +2452,11 @@ perf_run8, cockpit3, ... .ps1 / .log).
   One boot each, -1 / -0.5 / 0: the Nordschleife 15.0 / 15.0 / 14.9, Suzuka 13.5 / 13.4 / 13.3, the GP 15.7 / 15.5 /
   15.4, CrownJewel grid 13.4 / 13.3 (chase 13.9 / 13.8, in-car 10.5 / 10.4); sharpness ours / game over the tiles 1.13 /
   1.11 / 1.07, 1.06 / 1.04 / 1.02, the GP 1.05 / **1.00** / 0.95: -0.5 (0 goes softer than the game).
+- **Fujimi's traffic-light lamps (open):** the lit lamp is `Material__37` = `diff_glow_1` (P = (2.3, 1, 1, 0), (5.8,
+  0, 0, 0)); its pixel shader: t0.rgb x (1 + t0.a x P[0].x) x the lightmap light (t0 at UV x P[0].yz). A recipe for it
+  (tried, reverted): the lamp came out darker than the plain path draws it (the instance's .pvs lightmap is dark
+  inside the housing, and the exporter attaches it even without the shader's slot 7). Before trying again: what
+  lights the game's lamp (its t7 for that draw in a capture).
 - **Fujimi (live 21-24, the third worst):** grey translucent wedges in the sky (top left, above the road) =
   `TERR_FUJI_MT_008` (`diff_opac_clampv_2`, a mountain card cut out by its alpha): alpha-to-coverage drew its mid alpha
   translucent; with `FM3_A2C=0` the mountain is solid as in the game. Alpha-to-coverage is now only on the thin
