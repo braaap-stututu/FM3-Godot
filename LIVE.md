@@ -2454,3 +2454,8 @@ perf_run8, cockpit3, ... .ps1 / .log).
   0.2-0.4 (skyGain 0.4). **One GP boot: 20.1 / 22.9 / 17.4 -> 16.4 / 17.5 / 16.4**; game / new / old: sky top left
   (143, 212, 244) / (136, 203, 242) / (114, 171, 241), high (81, 156, 255) / (78, 150, 255) / (70, 136, 245), horizon
   (163, 232, 248) / (157, 226, 250) / (127, 185, 249). (The 340 m dome of 12-01 was chasing this.)
+  All scenes rebuilt; one boot per track, new / old (`FM3_SKY_SHADER=0`): AmalfiGP 19.0 / 19.0, Fujimi 17.2 / 17.2,
+  LeMans 13.3 / 13.3, Catalunya 10.1 / 10.1, MapleValley **21.7 / 22.0**, the GP **16.0 / 17.3 / 16.3 vs 19.6 / 22.5 /
+  17.3**, the Nordschleife 13.8 / 13.9, RoadAtlanta 18.8 / 18.7, Sebring 17.4 / 17.2 (slightly worse), Silverstone
+  14.5 / 14.0 / 14.2 vs 14.4 / 14.3 / 14.4, Suzuka **12.7 / 13.3 / 13.1 vs 13.3 / 13.8 / 13.2**; CrownJewel (live_ab)
+  grid 13.5 / 13.3 / 13.1 vs 13.6 / 13.4 / 13.2, chase 14.1 vs 14.2, in-car 10.5 vs 10.6.
