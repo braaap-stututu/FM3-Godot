@@ -38,7 +38,7 @@ ROAD_DIFF = re.compile(r'^road_blnd_diff_spec')
 EDGE = re.compile(r'^rdedg_blnd_diff_spec_bump')
 MIX = re.compile(r'^(shldr|terr)_blnd_spec_vclr_mix')
 PAINT = re.compile(r'^shldr_4clr_blnd_mask')
-REFL = re.compile(r'^diff_spec_refl_(norm_4|3)$')
+REFL = re.compile(r'^diff_spec_(opac_)?refl_(norm_4|3)$')
 OVLY = re.compile(r'^road_diff_spec_ovly_2$')
 BLEND3 = re.compile(r'^terr_blnd_spec_norm_5$')
 ROAD3 = re.compile(r'^road_3clr_blnd_2$')
@@ -97,7 +97,10 @@ def recipe(shader, params, stride, slots):
                 'slots': [slots[0], diff], 'has_diffuse': has_d,
                 # the final gain: P[0].w in diff_spec_refl_3 (its ps: (diffuse + spec.a x P[0].x x cube) x c0.w x light),
                 # P[2].z in _norm_4 (2026-12-01; the viewer used P[2].z for both)
-                'gain': float(params[0][3]) if shader.endswith('_3') else (float(params[2][2]) if len(params) > 2 else 1.0)}
+                'gain': float(params[0][3]) if shader.endswith('_3') else (float(params[2][2]) if len(params) > 2 else 1.0),
+                # diff_spec_opac_refl_3 (2026-12-02, the GP stand's window band): the same colour, alpha = mix(P[1].z, 1,
+                # diffuse.a), blended (its ps disassembled)
+                'opacity': float(params[1][2]) if '_opac_' in shader and len(params) > 1 else None}
     if shader in ('shldr_blnd_3', 'terr_blnd_3', 'terr_blnduv2_spec_3') and len(slots) >= 3 and min(slots[:3]) >= 0             and len(params) >= 3 and stride >= 28:
         # Disassembled (tools/fm3_trackshader.py): albedo = lerp(A, B, value) with per-shader parameters; UV pairs: A 16,
         # B 20 (terr_blnduv2: 16), value 24 (terr_blnduv2: 20), lightmap 24

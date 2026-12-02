@@ -2360,3 +2360,12 @@ perf_run8, cockpit3, ... .ps1 / .log).
   with `FM3_GLASS_PART=2` (the glass = its cube reflection only) left those regions as they were (26, 29, 31 on the
   band): so the band is either not a refl material or the live reflection cube path skips debug_part. Next: an ID
   render of the stand from a live camera (which materials), then their lightmap / cube.
+- **See-through windows (2026-12-02):** the ID render (live camera, unlit `--id`: with `--lit` the ID colours are
+  tone-mapped and decode wrong) named the stand's bands: the banner `stripe` and `blackshort` (diff_spec_refl_3), the
+  glass band and the DUNLOP band one mesh `windows` = **`diff_spec_opac_refl_3`, which had no recipe** (drawn as the
+  plain baked texture, opaque). Its main pixel shader (ps at 5360 of 3): the refl_3 colour, (diffuse + spec.a x P[0].x
+  x cube) x P[0].w x light, and **alpha = P[1].z + (1 - P[1].z) x diffuse.a** (P[1].z 0.6 on `windows`), blended. Now
+  the refl recipe with `opacity` = P[1].z and fm3_glass_opac.gdshader (fm3_glass.gdshaderinc with FM3_GLASS_OPAC,
+  blend_mix; `FM3_GLASS_OPAC=0` = the old opaque glass). The GP: 42 materials (the stand, shelters, gazebo, box
+  trucks). Offline from the live camera the glass band 17 / 19 / 18 -> 24 / 30 / 29 and the stand's interior and
+  people show through as in the game; banner 16 / 19 / 21 -> 17 / 20 / 23. Live check pending (FM3 was in use).

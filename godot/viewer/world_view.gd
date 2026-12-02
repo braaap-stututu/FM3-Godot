@@ -213,6 +213,7 @@ var _a2c := OS.get_environment("FM3_A2C") != "0"
 # (FM3_CUT_BIAS=<b>: the cut-outs' texture bias, tests; _cutout_tests)
 const BAKED_BLEND_SHADER = preload("res://viewer/fm3_baked_blend.gdshader")
 const GLASS_SHADER = preload("res://viewer/fm3_glass.gdshader")
+const GLASS_OPAC_SHADER = preload("res://viewer/fm3_glass_opac.gdshader")  # (diff_spec_opac_refl_3: see-through glass)
 const CARPAINT_SHADER = preload("res://viewer/fm3_carpaint.gdshader")
 const CARGLASS_SHADER = preload("res://viewer/fm3_carglass.gdshader")
 const CARLENS_SHADER = preload("res://viewer/fm3_carlens.gdshader")
@@ -2278,6 +2279,9 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	if String(f["mode"]) == "refl":
 		sm.set_shader_parameter("has_diffuse", bool(f.get("has_diffuse", false)))
 		sm.set_shader_parameter("gain", float(f.get("gain", f["tint1"][2])))
+		if f.get("opacity") != null and OS.get_environment("FM3_GLASS_OPAC") != "0":
+			sm.shader = GLASS_OPAC_SHADER
+			sm.set_shader_parameter("opacity", float(f["opacity"]))
 		var cube := _env_cube(gltf_path, String(tex[0]).get_base_dir())
 		sm.set_shader_parameter("has_env", cube != null)
 		if cube != null:
