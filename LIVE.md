@@ -2371,3 +2371,21 @@ perf_run8, cockpit3, ... .ps1 / .log).
   people show through as in the game; banner 16 / 19 / 21 -> 17 / 20 / 23. **Live GP 19.6 / 22.5 / 17.0 -> 19.2 / 22.0 /
   16.5**; game / ours: glass band (40, 53, 60) / (33, 40, 40) (was 23, 25, 25), DUNLOP band (27, 32, 31) / (25, 29, 26),
   banner (30, 42, 54) / (22, 29, 36) (open: the game's glass and banner bluer, the cube's share).
+- **bg_run's environment (2026-12-02): A/Bs of 12-01 / 12-02 run as `bg_run -Cmd "cmd /c set X=v&& prog"` were
+  void:** the command line runs inside a .cmd file, which parses the `&&` itself, so X lands in a throwaway child cmd
+  and prog runs on the defaults (`FM3_GLASS_PART=2`, the GP `FM3_A2C=0` run, `FM3_ALPHA_MIP_K`, `FM3_DYN_CUT`,
+  `FM3_PROPS=0` on the debug exports). A/Bs through live_ab / job scripts (Set-Item env: in PowerShell) were fine.
+  New: `bg_run.ps1 -Env 'A=1;B=x'` (set lines in the .cmd file, checked); and **`live_track.ps1 -Variants
+  "a:,b:ENV=v;ENV=v"`**: one boot, one frozen game picture, one viewer per variant (boots differ by grid slot: two
+  runs' pictures do not compare, the game vs game difference between two GP boots was 23).
+- **Glass x the static cube's gain:** the game reads the static cube with its fetch constant's exponent (x2 on race
+  tracks, envcube.json) wherever it samples it; the track glass took it at x1 (the car paint had it). Now
+  `cube_gain` in fm3_glass (`FM3_GLASS_CUBE_GAIN` tests). One GP boot, -Variants: x1 20.0 / 22.7 / 17.3, **x2 19.9 /
+  22.6 / 17.0**; the glass band 30.1 -> 28.6 from the game, the garage glass behind the fence 19.8 -> 18.3. Also the
+  opac recipe's `tint1` no longer takes P[2] (there the specular power, (40, 0, 0): a red debug view).
+- **The GP's chain-link fences** (`chainlink1`, baked with a lightmap, alpha-to-coverage): fainter than the game's
+  (neighbour difference 4.1 vs 7.5 over the pit fence); `FM3_A2C=0` 5.2 but the frame 20.1 (worse): left on. Offline
+  (no MSAA) `FM3_ALPHA_MIP_K` 0.25 / 0.6 / 1.2 and `FM3_CUT_BIAS` 0 barely change it: open. The garage glass behind it
+  stays darker (24 vs 33). Also new: the sun-lit (no lightmap) cut-outs get the baked cut-outs' treatment
+  (fm3_dynlit_cut.gdshader: alpha down the mips, the -1.1875 bias, alpha-to-coverage; `FM3_DYN_CUT=0` = the old
+  discard); the GP fence is not one of them (no measured effect yet).

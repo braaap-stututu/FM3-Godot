@@ -93,7 +93,8 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'refl', 'src0': pairs[0], 'src1': pairs[0], 'mask': None, 'lm': None, 'vclr': False,
                 'scale0': list(params[0][1:3]), 'scale1': list(params[1][:2]) if len(params) > 1 else [1.0, 1.0],
                 'tint0': [params[0][0]] * 3,
-                'tint1': list(params[2][:3]) if len(params) > 2 else [1.0, 1.0, 1.0],  # reflection tint (teal glass)
+                # reflection tint (teal glass; in diff_spec_opac_refl_3 P[2] is the specular power, (40, 0, 0): not a tint)
+                'tint1': list(params[2][:3]) if len(params) > 2 and '_opac_' not in shader else [1.0, 1.0, 1.0],
                 'slots': [slots[0], diff], 'has_diffuse': has_d,
                 # the final gain: P[0].w in diff_spec_refl_3 (its ps: (diffuse + spec.a x P[0].x x cube) x c0.w x light),
                 # P[2].z in _norm_4 (2026-12-01; the viewer used P[2].z for both)

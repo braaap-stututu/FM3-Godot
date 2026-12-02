@@ -12,7 +12,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Cmd,
     [ValidateSet('low', 'belownormal')][string]$Priority = 'low',
-    [string]$Log = ''
+    [string]$Log = '',
+    [string]$Env = ''
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\quiet_start.ps1"
@@ -21,7 +22,9 @@ foreach ($v in 'OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS') { S
 $bat = Join-Path $env:TEMP ("bg_run_{0}.cmd" -f [guid]::NewGuid().ToString('N'))
 try {
     $line = if ($Log) { "$Cmd > `"$Log`" 2>&1" } else { $Cmd }
-    "@echo off`r`n$line`r`nexit /b %errorlevel%`r`n" | Set-Content -Encoding ascii -NoNewline $bat
+    $sets = ''
+    foreach ($e in ($Env -split ';')) { if ($e.Trim()) { $sets += "set `"$($e.Trim())`"`r`n" } }
+    "@echo off`r`n$sets$line`r`nexit /b %errorlevel%`r`n" | Set-Content -Encoding ascii -NoNewline $bat
     $p = Start-Quiet -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c `"$bat`"" -Desktop 'fm3bg' `
         -Idle:($Priority -eq 'low')
     $p.WaitForExit()

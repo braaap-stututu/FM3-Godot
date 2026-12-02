@@ -4,12 +4,16 @@
 # compares the game's own picture with Godot's (compare.gd), as live_compare.ps1 does on the CrownJewel career grid.
 #
 #   powershell -ExecutionPolicy Bypass -File frame-ir\tools\live\live_track.ps1 -Index 3 -Gltf <abs>\out\world\catalunya.gltf
-#       [-Name catalunya] [-FreezeAfter 8] [-ViewerArgs '...']
+#       [-Name catalunya] [-FreezeAfter 8] [-ViewerArgs '...'] [-Variants "a:,b:FM3_X=0;FM3_Y=1"]
+#
+# -Variants (2026-12-02): A / B within one boot (boots differ by grid slot, so pictures from two runs do not compare):
+# one frozen game picture, then one viewer per variant (name:ENV=v;ENV=v, "name:" = none) with that environment, each
+# compared with the same game picture: <Name>-<variant>-{godot,cmp}.png and one compare line per variant.
 #
 # -Index: the environment (tour.ps1's list: 0 Amalfi Coast, 3 Catalunya, 7 Le Mans, ... 24 Twin Ring Motegi).
 # Output: frame-ir\out\live\tracks\<Name>-{game,godot,cmp}.png and the compare line.
 param([Parameter(Mandatory = $true)][int]$Index, [Parameter(Mandatory = $true)][string]$Gltf, [string]$Name = '',
-    [double]$FreezeAfter = 8.0, [string]$ViewerArgs = '', [int]$Cameras = 0, [switch]$Liveries)
+    [double]$FreezeAfter = 8.0, [string]$ViewerArgs = '', [int]$Cameras = 0, [switch]$Liveries, [string]$Variants = '')
 $ErrorActionPreference = 'Continue'
 # The game at the viewer's anti-aliasing (4x MSAA, 2026-11-26): the user's FSR 3 forces FM3's MSAA to 1x; set
 # FM3_UPSCALER / FM3_MSAA / FM3_AA beforehand to compare another setting.
@@ -39,33 +43,43 @@ Tour-Press A $FreezeAfter                      # Start race; the car intro and c
 Fm3 'env FM3_FREEZE_TIME 1' | Out-Null          # the world stops (frame_time.cpp)
 Start-Sleep 2
 for ($k = 0; $k -lt $Cameras; $k++) { Fm3 'press RB 500' | Out-Null; Start-Sleep 2 }
-# the viewer beside it
+# the viewer beside it (once per variant; the game's picture once)
 $godot = "$g\Godot_v4.7.2-stable_win64_console.exe"
-$liveOut = "$out\$Name-godot-raw.png"
-Remove-Item $liveOut, "$liveOut.shot", "$out\$Name-godot.png", "$out\$Name-cmp.png" -ErrorAction SilentlyContinue  # (no stale picture: a viewer that failed to start once left the last run's to be compared)
-$vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf', "`"$Gltf`"", '--lit',
-    '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"") + @($ViewerArgs -split ' ' | Where-Object { $_ })
-$p = Start-Process ($godot -replace "_console", "") -ArgumentList $vargs -RedirectStandardOutput "$out\$Name-godot.log" `
-    -RedirectStandardError "$out\$Name-godot.err.log" -PassThru -WindowStyle Normal
-Start-Sleep 25
-if ($Liveries) {
-    # (2026-11-30: this race's liveries (e.g. the Free Play RSX's windscreen banner) from the frozen game, named by the
-    # viewer's log (its FM3N cars), keyed car + colour; the viewer polls the folder and applies them before the shot)
-    $db = (Resolve-Path "$g\..\FM3-files\game\Media\DB\gamedb.slt").Path
-    & python "$g\frame-ir\tools\live_liveries.py" "$r\out\run" $db "$g\frame-ir\out\cars\live_liveries" "$out\$Name-godot.log" 2>&1 | Select-Object -Last 2
-    Start-Sleep 6
-}
 $gameShot = "$out\$Name-game.png"
 Remove-Item $gameShot -ErrorAction SilentlyContinue
-Fm3 "shot $gameShot" | Out-Null
-New-Item -ItemType File "$liveOut.shot" | Out-Null
-for ($i = 0; $i -lt 60 -and -not (Test-Path $liveOut); $i++) { Start-Sleep 1 }
-Start-Sleep 1
-if (Test-Path $liveOut) { Copy-Item $liveOut "$out\$Name-godot.png" -Force }
-$res = & $godot --headless --path "$g\frame-ir\godot" -s res://viewer/compare.gd -- $gameShot "$out\$Name-godot.png" "$out\$Name-cmp.png" 1280 2>&1 |
-    Select-String 'mean'
-"$Name : $($res.Line)"
-Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+$vlist = if ($Variants) { $Variants -split ',(?=[A-Za-z0-9_-]+:)' } else { @('') }
+foreach ($v in $vlist) {
+    $vn, $venv = if ($v) { $v -split ':', 2 } else { '', '' }
+    $tag = if ($vn) { "$Name-$vn" } else { $Name }
+    $set = @()
+    foreach ($e in ($venv -split ';')) { if ($e) { $k_, $val_ = $e -split '=', 2; Set-Item "env:$k_" $val_; $set += $k_ } }
+    $liveOut = "$out\$tag-godot-raw.png"
+    Remove-Item $liveOut, "$liveOut.shot", "$out\$tag-godot.png", "$out\$tag-cmp.png" -ErrorAction SilentlyContinue  # (no stale picture: a viewer that failed to start once left the last run's to be compared)
+    $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf', "`"$Gltf`"", '--lit',
+        '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"") + @($ViewerArgs -split ' ' | Where-Object { $_ })
+    $p = Start-Process ($godot -replace "_console", "") -ArgumentList $vargs -RedirectStandardOutput "$out\$tag-godot.log" `
+        -RedirectStandardError "$out\$tag-godot.err.log" -PassThru -WindowStyle Normal
+    Start-Sleep 25
+    if ($Liveries) {
+        # (2026-11-30: this race's liveries (e.g. the Free Play RSX's windscreen banner) from the frozen game, named by the
+        # viewer's log (its FM3N cars), keyed car + colour; the viewer polls the folder and applies them before the shot)
+        $db = (Resolve-Path "$g\..\FM3-files\game\Media\DB\gamedb.slt").Path
+        & python "$g\frame-ir\tools\live_liveries.py" "$r\out\run" $db "$g\frame-ir\out\cars\live_liveries" "$out\$tag-godot.log" 2>&1 | Select-Object -Last 2
+        Start-Sleep 6
+    }
+    if (-not (Test-Path $gameShot)) { Fm3 "shot $gameShot" | Out-Null }
+    New-Item -ItemType File "$liveOut.shot" | Out-Null
+    for ($i = 0; $i -lt 60 -and -not (Test-Path $liveOut); $i++) { Start-Sleep 1 }
+    Start-Sleep 1
+    if (Test-Path $liveOut) { Copy-Item $liveOut "$out\$tag-godot.png" -Force }
+    $res = & $godot --headless --path "$g\frame-ir\godot" -s res://viewer/compare.gd -- $gameShot "$out\$tag-godot.png" "$out\$tag-cmp.png" 1280 2>&1 |
+        Select-String 'mean'
+    "$tag : $($res.Line)"
+    Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'Godot*' -and $_.CommandLine -like '*world_view.gd*' -and $_.CommandLine -like '*--live*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep 2
+    foreach ($k_ in $set) { Remove-Item "env:$k_" -ErrorAction SilentlyContinue }
+}
 # (and a viewer it started again on the race's own track scene, _live_track: it kept the port, 2026-11-30)
 Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'Godot*' -and $_.CommandLine -like '*world_view.gd*' -and $_.CommandLine -like '*--live*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Get-Process fm3 -ErrorAction SilentlyContinue | % { $_.CloseMainWindow() | Out-Null }

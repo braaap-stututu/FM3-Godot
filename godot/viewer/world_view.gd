@@ -570,7 +570,10 @@ func _init() -> void:
 					and m.resource_name != "fm3_shadow_blob":
 				# the track's sun-lit surfaces without a lightmap: the game's formula (fm3_dynlit.gdshader)
 				var dm := ShaderMaterial.new()
-				dm.shader = load("res://viewer/fm3_dynlit.gdshader")
+				var cut_ := m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and OS.get_environment("FM3_DYN_CUT") != "0"
+				dm.shader = load("res://viewer/fm3_dynlit_cut.gdshader" if cut_ else "res://viewer/fm3_dynlit.gdshader")
+				if cut_:
+					_cutout_tests(dm)
 				dm.set_shader_parameter("albedo_tex", m.albedo_texture)
 				dm.set_shader_parameter("albedo_color", _vec4(m.albedo_color))
 				dm.set_shader_parameter("use_vcol", m.vertex_color_use_as_albedo)
@@ -2286,6 +2289,8 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 		sm.set_shader_parameter("has_env", cube != null)
 		if cube != null:
 			sm.set_shader_parameter("env_cube", cube)
+			# (2026-12-02: the game reads the static cube with its fetch constant's x2 here too; the glass had x1)
+			sm.set_shader_parameter("cube_gain", _env_cube_gain(gltf_path) if OS.get_environment("FM3_GLASS_CUBE_GAIN") == "" else float(OS.get_environment("FM3_GLASS_CUBE_GAIN")))
 		if OS.get_environment("FM3_ENV_FLIP") != "":
 			var fl := OS.get_environment("FM3_ENV_FLIP").split_floats(",")
 			sm.set_shader_parameter("env_flip", Vector3(fl[0], fl[1], fl[2]))
