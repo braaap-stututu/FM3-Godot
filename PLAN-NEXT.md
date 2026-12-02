@@ -37,7 +37,7 @@ Suzuka 14.3 (boots differ by grid slot). Late 12-01: cut-outs with alpha-to-cove
 with offsets, live.cmd at 2560 x 1440 (the game's size). Open visual items: the GP main stand's front 1.4-2x too dark
 (banner, glass band, DUNLOP band; the refl gain is right: LIVE.md, an ID render next), MapleValley's glare ~3x, the sky's horizon band, the terrain normal map (64 px stand-in vs 512 DXN). Viewer
 speed (CrownJewel AI race): chase ~100-106 fps, in-car ~91-97; in a stage B race ~270 fps.
-Nothing in flight, the tree clean, all committed on frame-ir main and **pushed to GitHub `live-mirror`** (2026-12-01 night). Generated on this PC
+Nothing in flight, the tree clean, all committed on frame-ir main; GitHub `live-mirror` has up to 2026-12-01, **12-02's commits not pushed**. Generated on this PC
 and current: the car library, out\cars\live_liveries, out\cars\driver_fp\{acu_rsxtypes_02, hon_crxsi_91},
 out\world\ailines.json, and **every track scene** (21, build_all6 + LeMans / Autopark again: shade maps, prop models
 with textures and markers, the sea's shader, parked cars, decals, verges). Scripts and logs of every run:
