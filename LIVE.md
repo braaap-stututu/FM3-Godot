@@ -2438,3 +2438,9 @@ perf_run8, cockpit3, ... .ps1 / .log).
     17.7 / 17.8 (all +0.1), Suzuka 13.1 / 13.2 / 12.8: never worse. (Scores across boots move with the grid slot.)
   - MapleValley's road3 recipe samples Blend_Value at the lightmap UV x P[1].yz as the game's code (c121 x c1.yz): the
     UV scale is not the skid difference either.
+  - **Cones on tracks without a cone model** (fm3_collobj.plan): FujimiKaido and CrownJewel ship no co_*cone.bin, so
+    their layouts' cones were left out; now another track's (the first in name order with one; each track's file
+    differs a little, the same orange cone; `FM3_CONE_FALLBACK=0` off). Fujimi's two grid cones now stand where the
+    game draws them (the crosswalk, the right edge). CrownJewel (Ribbon_04, 18 cones): none in the grid / chase / in-car
+    views; a test build without the scene's 3D crowd read 13.9 / 14.4 / 10.7 vs 13.8 / 14.2 / 10.6, the difference
+    being the crowd, not the cones.
