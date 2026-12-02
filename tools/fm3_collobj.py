@@ -125,8 +125,17 @@ def plan(xml_path, track_dir, line=None):
     marks = {}
     for i, (ptype, pos, R) in enumerate(objs):
         if ptype in MODELS:
-            fs = [f for f in MODELS[ptype] if os.path.exists(os.path.join(track_dir, f))]
-            out.append((os.path.join(track_dir, fs[0]) if fs else None, pos, R, ptype))
+            fs = [os.path.join(track_dir, f) for f in MODELS[ptype] if os.path.exists(os.path.join(track_dir, f))]
+            if not fs and os.environ.get('FM3_CONE_FALLBACK') != '0':
+                # (2026-12-02) tracks without a cone model of their own (FujimiKaido, CrownJewel: the game still draws
+                # their layouts' cones): another track's, the first in name order that has one (each track's file
+                # differs slightly; the shape and colours are the same orange cone)
+                up = os.path.dirname(os.path.abspath(track_dir))
+                for t in sorted(os.listdir(up)):
+                    fs = [os.path.join(up, t, f) for f in MODELS[ptype] if os.path.exists(os.path.join(up, t, f))]
+                    if fs:
+                        break
+            out.append((fs[0] if fs else None, pos, R, ptype))
         elif ptype in MARKERS:
             marks.setdefault(ptype, []).append(len(out))
             out.append((None, pos, R, ptype))
