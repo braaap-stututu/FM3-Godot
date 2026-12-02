@@ -2446,3 +2446,11 @@ perf_run8, cockpit3, ... .ps1 / .log).
     game draws them (the crosswalk, the right edge). CrownJewel (Ribbon_04, 18 cones): none in the grid / chase / in-car
     views; a test build without the scene's 3D crowd read 13.9 / 14.4 / 10.7 vs 13.8 / 14.2 / 10.6, the difference
     being the crowd, not the cones.
+- **The sky's formula (the horizon band, fixed):** SKY_DIFF_DESAT_1's main pixel shader (disassembled): colour =
+  texture.rgb x (SkyScale.x + TimeGain.y x texture.a), in gamma space; the captures' runtime constants: c222 =
+  (skyScale, 0, cubeSkyScale, cubeSkyGain), c249 = (time, **skyGain**, 0, 1) (MapleValley 1.25 / 1.2, AmalfiGP 1.2 /
+  0.11 = their TrackSettings). We drew texture x skyScale on the linear colour, no skyGain. Now fm3_sky.gdshader (the
+  exporter writes extras fm3_sky_scale / fm3_sky_alpha; `FM3_SKY_SHADER=0` = the old). The GP's sky textures' alpha
+  0.2-0.4 (skyGain 0.4). **One GP boot: 20.1 / 22.9 / 17.4 -> 16.4 / 17.5 / 16.4**; game / new / old: sky top left
+  (143, 212, 244) / (136, 203, 242) / (114, 171, 241), high (81, 156, 255) / (78, 150, 255) / (70, 136, 245), horizon
+  (163, 232, 248) / (157, 226, 250) / (127, 185, 249). (The 340 m dome of 12-01 was chasing this.)

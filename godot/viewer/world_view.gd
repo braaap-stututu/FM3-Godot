@@ -213,7 +213,8 @@ var _a2c := OS.get_environment("FM3_A2C") != "0"
 # (FM3_CUT_BIAS=<b>: the cut-outs' texture bias, tests; _cutout_tests)
 const BAKED_BLEND_SHADER = preload("res://viewer/fm3_baked_blend.gdshader")
 const GLASS_SHADER = preload("res://viewer/fm3_glass.gdshader")
-const GLASS_OPAC_SHADER = preload("res://viewer/fm3_glass_opac.gdshader")  # (diff_spec_opac_refl_3: see-through glass)
+const GLASS_OPAC_SHADER = preload("res://viewer/fm3_glass_opac.gdshader")
+const SKY_SHADER = preload("res://viewer/fm3_sky.gdshader")  # (the game's sky formula, 2026-12-02)  # (diff_spec_opac_refl_3: see-through glass)
 const CARPAINT_SHADER = preload("res://viewer/fm3_carpaint.gdshader")
 const CARGLASS_SHADER = preload("res://viewer/fm3_carglass.gdshader")
 const CARLENS_SHADER = preload("res://viewer/fm3_carlens.gdshader")
@@ -447,6 +448,18 @@ func _init() -> void:
 				# a car's soft contact shadow (fir_world.py): lie just above the road it would otherwise z-fight
 				mi.position += Vector3(0, 0.03, 0)  # (before entering the tree: local = world, glTF nodes sit at the root)
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if lit and m.has_meta("extras") and m.get_meta("extras") is Dictionary and m.get_meta("extras").has("fm3_sky_alpha") \
+					and m.albedo_texture != null and OS.get_environment("FM3_SKY_SHADER") != "0":
+				# the game's sky formula (fm3_sky.gdshader, 2026-12-02): texture x (skyScale + skyGain x alpha), gamma space
+				var sk := ShaderMaterial.new()
+				sk.shader = SKY_SHADER
+				sk.set_shader_parameter("albedo_tex", m.albedo_texture)
+				sk.set_shader_parameter("sky_scale", float(m.get_meta("extras")["fm3_sky_scale"]))
+				sk.set_shader_parameter("sky_gain", float(m.get_meta("extras")["fm3_sky_alpha"]))
+				if OS.get_environment("FM3_SKY_K") != "":
+					sk.set_shader_parameter("test_k", float(OS.get_environment("FM3_SKY_K")))
+				mi.set_surface_override_material(s, sk)
+				continue
 			if m.has_meta("extras") and m.get_meta("extras") is Dictionary and m.get_meta("extras").has("fm3_sky_gain"):
 				# the sky dome's brightness against CrownJewel's (TrackSettings skyScale / tone white point; fm3_track_export)
 				var sg := float(m.get_meta("extras")["fm3_sky_gain"])

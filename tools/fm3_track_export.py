@@ -1172,6 +1172,7 @@ def main():
     # The sky's brightness: TrackSettings skyScale (the game's sky shader scale; CrownJewel 1, where the unlit dome matched
     # the game within 6%). The per-track exposure is the viewer's final pass, for the sky as for everything else.
     sky_gain = 1.0
+    sky_alpha_gain = 0.0
     if '--camera-from' in sys.argv:
         ref_ = json.load(open(sys.argv[sys.argv.index('--camera-from') + 1]))
         for n_ in ref_['nodes']:
@@ -1193,6 +1194,9 @@ def main():
             # (2026-11-25: skyScale only. The white point's 275 / W was the exposure, which the viewer's final pass
             # (fm3_exposure.gdshader) now applies to the whole picture: Motegi's sky came out 1.19x the game's, 275 / 229.6)
             sky_gain = float(mo2.group(1)) if mo2 else 1.0
+            # (2026-12-02) and skyGain: the sky shader's colour = texture.rgb x (skyScale + skyGain x texture.a)
+            mo3 = re.search(r'<skyGain value="([-0-9.e]+)"', ts_text)
+            sky_alpha_gain = float(mo3.group(1)) if mo3 else 0.0
             mo = re.search(r'<ShadowLightDirection x="([-0-9.e]+)" y="([-0-9.e]+)" z="([-0-9.e]+)"', ts_text)
             if mo:
                 shadow_dir = np.array([float(mo.group(k)) for k in (1, 2, 3)])
@@ -1779,6 +1783,9 @@ def main():
             mat['extensions'] = {'KHR_materials_unlit': {}}
             if abs(sky_gain - 1.0) > 1e-3:
                 mat['extras'] = {'fm3_sky_gain': round(sky_gain, 4)}
+            # the game's sky formula (fm3_sky.gdshader): skyScale and skyGain, both always written
+            mat['extras'] = dict(mat.get('extras', {}), fm3_sky_scale=round(sky_gain, 4),
+                                 fm3_sky_alpha=round(sky_alpha_gain, 4))
             lm = None
         prim = {'attributes': {}}
         accessors.append({'bufferView': add_view(P.tobytes(), 34962), 'componentType': 5126, 'count': len(P), 'type': 'VEC3',
