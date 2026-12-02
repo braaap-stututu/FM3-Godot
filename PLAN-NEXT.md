@@ -8,7 +8,16 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 (c) the driver's hands (3: dump the Granny files through the recomp); (d) done 2026-11-27: RoadAtlanta's exposure;
 (e) done: lamps / lenses on the live cube; (f) slip telemetry (8); (g) the menus (6, 7). Ask the user which first.
 
-## Start here (2026-12-02, first PC G:)
+## Start here (2026-12-03, first PC G:)
+
+**2026-12-02 (HANDOFF top, LIVE.md "2026-12-02"):** one-boot A/Bs now: `live_track.ps1 -Variants "a:,b:ENV=v"` (any
+Free Play track; two boots' pictures do not compare) and `bg_run.ps1 -Env 'A=1'` (never `cmd /c set X=v&&` in -Cmd:
+dropped). Done: see-through reflective glass (`diff_spec_opac_refl_3`), alpha-to-coverage on every cut-out but the
+clampv mountain cards (Fujimi -2), clr_* plain colours (Fujimi's wires), cones on tracks without a cone model. One-boot
+scores ~17:30: AmalfiGP 19.6, Fujimi 21.0, LeMans 13.0, Catalunya 10.2, MapleValley 26.6, GP 19.5, Nordschleife 15.5,
+RoadAtlanta 18.3, Sebring 17.1, Silverstone 16.4, Suzuka 13.1 (r channel; boots move them ~±2). Open: MapleValley's
+glare (the skid input: LIVE.md), the GP fences fainter than the game's, the GP glass / banner less blue, Fujimi's
+traffic-light lamps unlit.
 
 State at the end of 2026-12-01 (HANDOFF top; LIVE.md "2026-12-01" has every measurement): **16x anisotropic
 filtering is the default again** (the recomp draws so; the far road now as sharp as the game's), with it CrownJewel
@@ -42,16 +51,16 @@ How to work on this PC:
   for the frame rates).
 
 **Suggested next (ask the user which):**
-0. **The GP main stand's front 1.4-2x too dark** (banner, glass band, DUNLOP band; LIVE.md "refl recipe's gain"):
-   an ID render (`--id`) from a live camera to name its materials, then their lightmap / cube; check why
-   `FM3_GLASS_PART=2` changed nothing there (the live reflection cube path?). Live check: `live_track.ps1 -Index 12`.
+0. **MapleValley's road glare** (the worst track, 26.6): our skid input (Blend_Value r x a ~0.5) adds ~1 of specular
+   where the game's must be ~0.1 (LIVE.md "2026-12-02"); a per-pixel capture of the road draw (its t1 sample at the
+   glare) would settle it. (The GP stand: done 12-02, the window band's glass recipe.)
 1. **The user's call: the other layouts' scenes** (`tools\build_layouts.ps1`: ~34 scenes, ~22 GB beside the 14 GB
    now, ~45 min at idle; the viewer already picks `<track>_<NN>.gltf` for the race's layout). Not run: disk space.
 2. The cockpit's sun: RoadAtlanta's in-car wants the sun x2 where CrownJewel's wants x1 (LIVE.md table); the
    per-pixel shade (`FM3_SHADE_PX=1`, opt-in) needs a boot with a shadow edge across the player's car to judge; what
    shades CrownJewel's cabin in the game that ours misses.
 3. Props: Silverstone's corner boards (SilvBM1 / 2: no rule found for which co_marker<name>.bin), RoadAtlanta's 'a'
-   markers' side (a guess), boxes / Catalunya's barriers (no models found); Fujimi's crossing cones.
+   markers' side (a guess), boxes / Catalunya's barriers (no models found). (Fujimi's crossing cones: done 12-02.)
 4. Shaders still without a recipe (`python tools\research\norecipe2.py`): `chain_diff_spec_opac_2_2sd`,
    `terr_blnd_spec_3` / `shldr_blnd_spec_3` on Amalfi / NurburgringF1 (the recipe's parameter test), `rdedg_*`
    high / decal kinds (LeMans); Fujimi's road shader (`road_blnd_diff_spec_unlit_3`, the generic recipe); the

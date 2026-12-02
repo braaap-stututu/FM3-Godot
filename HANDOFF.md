@@ -1,4 +1,4 @@
-# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-01, ~23:30)
+# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-02, ~18:00)
 
 **2026-11-30 midday ("continue"):** the cockpit draw table re-checked (every in-car draw paired with the index line
 before it: the game's material constants match our decode, so the 2026-11-27 "reversed lists" were that off-by-one)
@@ -93,6 +93,20 @@ copies on both discs, so the game draws them at 32 px too; the visible gap was t
 drive.ps1 now open at 2560 x 1440, the game's size** (the user: pictures must line up pixel for pixel). Open: the GP
 banner's blue too dark, MapleValley's glare ~3x, the sky's horizon band (a 340 m dome matched the sky, worsened the frame).
 
+**2026-12-02 (from 12:55, "continue until 3 AM"):** testing tools first: **`bg_run.ps1 -Env 'A=1;B=x'`** (a `cmd /c
+set X=v&& prog` in -Cmd silently drops X: those A/Bs of 12-01 / 12-02 were void, redone) and **`live_track.ps1
+-Variants "a:,b:ENV=v"`** (one boot, one frozen game picture, a viewer per variant: two boots' pictures do not compare,
+the grid slot moves). Found and fixed with them: the GP stand's window band = `diff_spec_opac_refl_3` (no recipe:
+opaque texture) -> the refl recipe with the game's opacity, blended only below opacity 1 and writing depth (the first
+version made Sebring's motorhomes see-through and Fujimi's houses break up); the static cube's x2 is not for the glass;
+**Fujimi** (the third worst): grey wedges in the sky were mountain cards (`diff_opac_clampv_2`) drawn translucent by
+alpha-to-coverage -> coverage on every cut-out but the clampv cards (Fujimi 21.0 vs 23.0 in one boot, the GP's fences
+keep it); its power lines (`clr_0`) now the game's dark grey (clr_* materials take P[0], unlit); its grid cones
+(tracks without a cone model borrow another track's). 12-01's cut-out and sky conclusions re-checked in one boot (both
+stand). MapleValley's glare: the formula, constants, textures and Blend_Value UV all match the game's; our skid
+input (Blend_Value r x a ~0.5) adds ~1 of specular where the game's must be ~0.1: open, needs a per-pixel capture.
+All 21 scenes rebuilt (~16:40); 11-track sweep: LIVE.md "2026-12-02".
+
 **2026-11-30 late (23:25-00:55, "another 90 minutes"):** the Nordschleife's verges green (the five-texture shoulder
 blend, shldr_blnd_spec_uv2_5, blend mode 20); **cones** from each layout's CollObjs.xml with the track's co_*.bin
 model (tools/fm3_collobj.py; Nordschleife 54, Sebring 177, RoadAtlanta 31, Motegi 24, LeMans 12; CrownJewel's model
@@ -103,7 +117,7 @@ glare's lightmap gate clamped to 0..1** (Nordschleife glare 253 clipped -> 172, 
 the palettes are B G R A after all** (the evening's R G B A was wrong; Sebring's eight pit tents now match the game
 in order). Every track rebuilt after (build_all3.ps1). All in LIVE.md "2026-11-30 late".
 
-**Where we stopped (2026-12-01, ~23:30):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-02)".
+**Where we stopped (2026-12-02, ~18:00):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-03)".
 frame-ir's local `main` is **pushed to GitHub's `live-mirror`** (2026-12-01 night, the user: "update the repo"; push
 there with `git push origin main:live-mirror`, still only when the user says; GitHub `main` stays the 2026-11-22
 state). The FM3 repo has one local commit, 3226a82 (FM3N v2, the driver names; fm3.exe rebuilt with it), not pushed. The FM3 repo keeps two

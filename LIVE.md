@@ -2360,6 +2360,8 @@ perf_run8, cockpit3, ... .ps1 / .log).
   with `FM3_GLASS_PART=2` (the glass = its cube reflection only) left those regions as they were (26, 29, 31 on the
   band): so the band is either not a refl material or the live reflection cube path skips debug_part. Next: an ID
   render of the stand from a live camera (which materials), then their lightmap / cube.
+## 2026-12-02 (12:55-): glass recipes, A/B tooling (bg_run -Env, live_track -Variants), Fujimi, MapleValley's skid
+
 - **See-through windows (2026-12-02):** the ID render (live camera, unlit `--id`: with `--lit` the ID colours are
   tone-mapped and decode wrong) named the stand's bands: the banner `stripe` and `blackshort` (diff_spec_refl_3), the
   glass band and the DUNLOP band one mesh `windows` = **`diff_spec_opac_refl_3`, which had no recipe** (drawn as the
