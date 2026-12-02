@@ -2465,3 +2465,8 @@ perf_run8, cockpit3, ... .ps1 / .log).
   Its pixel shader (ps at 4112): no final c0.w / P[2].z multiply; alpha = (c1.z - c0.w) x diffuse.a + c0.w = lerp(P[0].w,
   P[1].z, diffuse.a). Now gain 1 and opacity floor P[0].w for that variant. The front is light reflective glass as in
   the game; one boot, blended 19.3 / 19.4 / 18.8 vs opaque 19.2 / 19.3 / 18.7.
+- **The cut-outs' alpha down the mips (alpha_mip_k 0.25) stays:** the GP's farther pit fence shows no mesh in the game
+  (only posts) where ours draws the panels; `FM3_ALPHA_MIP_K=0` in one boot each: the GP 15.9 / 17.1 / 15.8 vs 16.0 /
+  17.2 / 16.0, Sebring 18.4 vs 18.5, but Silverstone **14.2 / 14.8 / 15.1 vs 12.5 / 12.7 / 12.8**, the Nordschleife 15.6
+  vs 15.4, CrownJewel grid 13.9 vs 13.7. (Refl gains other than 1, 0.6-0.9 on 327 materials: 326 are
+  diff_spec_refl_3's P[0].w, the multiply its code has.)
