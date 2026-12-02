@@ -2402,3 +2402,6 @@ perf_run8, cockpit3, ... .ps1 / .log).
     added) more than the blend; the earlier "19.6 -> 19.2" was across two boots.
   - `fir_frame.read_png` returns alpha 255 always (an RGBA file's alpha dropped): the first alpha check of the glass
     textures read 255 everywhere through it. Their real alpha (decoded): the GP windows 100-255, mean 165.
+- **12-01's cut-out and sky A/Bs again, in one GP boot** (theirs were one boot per variant): current (coverage +
+  bias -1.1875) **18.2 / 21.0 / 16.5**, `FM3_A2C=0` 18.4 / 21.3 / 16.7, coverage off and bias 0 18.4 / 21.3 / 16.7,
+  `FM3_SKY_DY=340` 20.3 / 21.3 / 21.9. Both conclusions stand: alpha-to-coverage on, the sky dome at 0.
