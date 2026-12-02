@@ -22,6 +22,8 @@ uniform float alpha_cut = -1.0;  // >= 0: cut out below this alpha
 uniform float alpha_mip_k = 0.25;  // (the cut-out's alpha x (1 + mip level x this): 0 = as before)
 // The light baked per vertex instead of a lightmap (*_nolm track shaders: the vertex colour; world_view.gd fm3_vlit)
 uniform bool use_vlight = false;
+uniform bool clamp_v = false;  // *_clampv_* shaders (2026-12-02): the game samples V clamped (Fujimi's mountain cards: wrapped, they drew
+// translucent wedges of mountain into the sky)
 
 vec3 to_linear(vec3 c) {
 	c = clamp(c, 0.0, 1.0);
@@ -30,7 +32,12 @@ vec3 to_linear(vec3 c) {
 
 void fragment() {
 	fm3_wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec4 a = texture(albedo_tex, UV, tex_bias) * albedo_color;
+	vec2 uv = UV;
+	if (clamp_v) {
+		float hv = 0.5 / float(textureSize(albedo_tex, 0).y);
+		uv.y = clamp(uv.y, hv, 1.0 - hv);
+	}
+	vec4 a = texture(albedo_tex, uv, tex_bias) * albedo_color;
 	vec3 lm = use_vlight ? COLOR.rgb : texture(light_tex, UV2, lm_bias).rgb;
 	ALBEDO = to_linear(fm3_fog(a.rgb * mix(ambient, sun, lm) * gain, VERTEX));
 	if (alpha_cut >= 0.0) {
@@ -39,12 +46,12 @@ void fragment() {
 		// (Alpha-to-coverage, as the game's alpha to mask: only in fm3_baked_cut.gdshader (FM3_A2C), which the viewer gives
 		// the cut-out materials alone: Godot turns it on for the whole shader once ALPHA_ANTIALIASING_EDGE is written, and
 		// in the shared shader the pit wall and stands went see-through, 2026-11-30)
-		float lod = max(textureQueryLod(albedo_tex, UV).x, 0.0);
+		float lod = max(textureQueryLod(albedo_tex, uv).x, 0.0);
 		ALPHA = a.a * (1.0 + lod * alpha_mip_k);
 		ALPHA_SCISSOR_THRESHOLD = alpha_cut;
 #ifdef FM3_A2C
 		ALPHA_ANTIALIASING_EDGE = alpha_cut;
-		ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));
+		ALPHA_TEXTURE_COORDINATE = uv * vec2(textureSize(albedo_tex, 0));
 #endif
 	}
 }

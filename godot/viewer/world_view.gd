@@ -461,7 +461,9 @@ func _init() -> void:
 				# *_nolm track shaders (fm3_track_export.py): light baked per vertex (COLOR_0), texture x lerp(dark, light,
 				# vertex light) as for a lightmap (fm3_baked.gdshader use_vlight). FM3_NO_VLIGHT=1: Godot's lighting as before.
 				var sv := ShaderMaterial.new()
-				sv.shader = BAKED_CUT_SHADER if (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _a2c) else BAKED_SHADER
+				sv.shader = BAKED_CUT_SHADER if (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _a2c and _a2c_mat(m)) else BAKED_SHADER
+				if _clampv(m):
+					sv.set_shader_parameter("clamp_v", true)
 				sv.set_shader_parameter("albedo_tex", m.albedo_texture)
 				sv.set_shader_parameter("albedo_color", m.albedo_color)
 				sv.set_shader_parameter("gain", baked_gain)
@@ -479,7 +481,9 @@ func _init() -> void:
 				# FM3's static world: its baked colour lightmap (slot 7, UV2) carries the light; the sun only adds
 				# the shadows of dynamic objects (fm3_baked.gdshader). Its own shadows are in the lightmap: it casts none.
 				var sm := ShaderMaterial.new()
-				sm.shader = BAKED_BLEND_SHADER if _blended(m) else (BAKED_CUT_SHADER if (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _a2c) else BAKED_SHADER)
+				sm.shader = BAKED_BLEND_SHADER if _blended(m) else (BAKED_CUT_SHADER if (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _a2c and _a2c_mat(m)) else BAKED_SHADER)
+				if _clampv(m):
+					sm.set_shader_parameter("clamp_v", true)
 				sm.set_shader_parameter("albedo_tex", m.albedo_texture)
 				sm.set_shader_parameter("light_tex", m.ao_texture)
 				sm.set_shader_parameter("albedo_color", m.albedo_color)
@@ -1633,6 +1637,21 @@ func _crowd3d_update() -> void:
 		for i in xfs.size():
 			var x: Transform3D = xfs[i]
 			mm.set_instance_transform(i, x if x.origin.distance_squared_to(c) < sd2 else none)
+
+
+# *_clampv_* track shaders (fm3_track_export.py extras fm3_clampv): V sampled clamped (2026-12-02)
+static func _clampv(m: BaseMaterial3D) -> bool:
+	if OS.get_environment("FM3_CLAMPV") == "0":
+		return false
+	return m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_clampv", false))
+
+
+# Alpha-to-coverage only on the thin cut-outs (fm3_track_export.py extras fm3_a2c: chain / tree / bush / treecard
+# shaders); on every cut-out it drew Fujimi's mountain cards' mid alpha translucent (2026-12-02). FM3_A2C_ALL=1: all.
+static func _a2c_mat(m: BaseMaterial3D) -> bool:
+	if OS.get_environment("FM3_A2C_ALL") == "1":
+		return true
+	return m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_a2c", false))
 
 
 # The baked world's cut-outs (fm3_baked.gdshader, 2026-11-30): tests FM3_ALPHA_MIP_K=<k> (0 = alpha as before).

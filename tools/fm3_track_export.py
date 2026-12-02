@@ -1428,6 +1428,13 @@ def main():
                     # grass_* cards are soft decals (flat tuft shadows, upright tufts): alpha-blended; other opac: cut out
                     rec = {'factor': [1, 1, 1, 1], 'blend': 'BLEND' if sh.startswith('grass') else
                            ('MASK' if ('opac' in sh or 'tree' in sh) else False)}
+                    if 'clampv' in sh:
+                        rec['clampv'] = True
+                    if sh.startswith(('chain', 'tree', 'bush', 'treecard')):
+                        # thin cut-outs (wire, leaves): alpha-to-coverage in the viewer (fm3_baked_cut); not the other
+                        # opac cards, whose mid alpha it drew translucent (Fujimi's mountain cards: grey wedges in
+                        # the sky, 2026-12-02)
+                        rec['a2c'] = True
                     if sh.startswith('rdline_blnd_spec_opac'):
                         # Road lines (rdline_blnd_spec_opac_3 only, the shader analysed; captured ps 94e08de1): the game blends the line over the
                         # asphalt by a mask texture (material slot 2, the line's own picture: its red channel = the
@@ -1774,6 +1781,11 @@ def main():
                 mat['alphaMode'] = 'MASK' if blend == 'MASK' else 'BLEND'
                 if mat['alphaMode'] == 'MASK':
                     mat['alphaCutoff'] = 0.5
+            if rec.get('clampv'):
+                # *_clampv_* shaders sample V clamped (2026-12-02: Fujimi's mountain cards, diff_opac_clampv_2)
+                mat['extras'] = dict(mat.get('extras', {}), fm3_clampv=True)
+            if rec.get('a2c'):
+                mat['extras'] = dict(mat.get('extras', {}), fm3_a2c=True)
         if base is None and rec and rec.get('water') and rec.get('normal_png') and all(q[2] is not None for q in parts):
             # the sea's waves (2026-12-01): its normal map at the mesh's UV; the viewer scrolls it (extras fm3_water)
             U = np.ascontiguousarray(np.concatenate([q[2] for q in parts]).astype(np.float32))
