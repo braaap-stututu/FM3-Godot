@@ -2405,3 +2405,25 @@ perf_run8, cockpit3, ... .ps1 / .log).
 - **12-01's cut-out and sky A/Bs again, in one GP boot** (theirs were one boot per variant): current (coverage +
   bias -1.1875) **18.2 / 21.0 / 16.5**, `FM3_A2C=0` 18.4 / 21.3 / 16.7, coverage off and bias 0 18.4 / 21.3 / 16.7,
   `FM3_SKY_DY=340` 20.3 / 21.3 / 21.9. Both conclusions stand: alpha-to-coverage on, the sky dome at 0.
+- **MapleValley's glare, one more input ruled out:** the road draws' `t11` (s_grayscaleShadowMap) is the cars' shadow
+  map (a resolve dump from the AmalfiGP capture, `out\run\out\res\18708000_512x512_v0.png`: white except under the
+  cars), so it cannot scale the open road's specular 3x down. The diffuse matches the game everywhere there (road
+  centre 122 / 130, wall 227 / 206, shade 16 / 16): only the specular is off. Note MapleValley's RoadSkid2 = 2.01 (Sebring
+  1.0, Catalunya 0.8): m = lerp(RS, RS2, grain.a) + lerp(RoadSkid2, RoadSkid, skid) adds up to +2 where our skid
+  input (road_3clr: t1.r x t1.a) is near 0; the game's glare (m ~0.2-0.7) fits skid ~1. The skid input is the next
+  suspect (open).
+- **Fujimi (live 21-24, the third worst):** grey translucent wedges in the sky (top left, above the road) =
+  `TERR_FUJI_MT_008` (`diff_opac_clampv_2`, a mountain card cut out by its alpha): alpha-to-coverage drew its mid alpha
+  translucent; with `FM3_A2C=0` the mountain is solid as in the game. Alpha-to-coverage is now only on the thin
+  cut-outs (chain / tree / bush / treecard shaders, exporter extras `fm3_a2c`; `FM3_A2C_ALL=1` = every cut-out as
+  before), and `*_clampv_*` shaders sample V clamped (extras `fm3_clampv`; no visible effect here). Also seen: the
+  power lines (`OBJ_Fuji_PowerLines_001`: no texture, no UV, the 0.85 grey fallback) white where the game's are dark;
+  a cone beside the grid in the game, none in ours.
+  - Live, one boot each, coverage on chain / tree / bush only vs every cut-out vs off: Fujimi 17.5 / 21.1 / 17.4, the
+    GP 20.2 / 20.0 / 20.3, Sebring equal. The GP's fences are `diff_opac_*` (fence, meshfence, grate, barbed): so
+    **coverage on every cut-out but the `*_clampv_*` cards** (`FM3_A2C_THIN=1` at export = chain / tree / bush only).
+    Then Fujimi 17.5 / 16.0 / 15.2 (all 21.5, off 17.2), the GP 16.2 / 19.1 / 15.2 (= all; off 16.5 / 19.4 / 15.4).
+  - **The power lines:** shader `clr_0`, whose pixel shader outputs P[0].rgb unlit (+ fog; specular strength P[1].x
+    = 0): (0.196, 0.196, 0.196) on Fujimi's. The exporter's untextured meshes took a colour guessed from the name
+    ('line' -> 0.85 white); now `clr_*` materials take P[0] (gamma -> linear) and are unlit (`FM3_CLR_FLAT=0` at export:
+    the old guess). The wires dark as in the game. (The Nordschleife's 'dark' shell, clr_0, also takes its own P[0].)

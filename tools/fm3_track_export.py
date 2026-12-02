@@ -58,6 +58,12 @@ COLOURS = [  # (substring of the lower-case material name, base colour)
 ]
 
 
+# clr_* track shaders (a plain colour: CLR_0's pixel shader outputs P[0].rgb unlit, + fog; its specular strength P[1].x
+# is 0 on Fujimi's power lines): material name -> P[0].rgb, filled while reading the materials (2026-12-02: the power
+# lines took the name table's 'line' white 0.85 where the game draws them 0.196)
+CLR_FLAT = {}
+
+
 def colour_for(name):
     n = (name or '').lower()
     for key, c in COLOURS:
@@ -1304,6 +1310,8 @@ def main():
                 sl = mt_['slots']
                 shn = shaders[mt_['shader']] if mt_['shader'] < len(shaders) else ''
                 mesh_mat[me_['index_offset']] = (shn, mt_, texl)
+                if shn.startswith('clr_') and mt_.get('params') and me_.get('material'):
+                    CLR_FLAT[me_['material']] = [float(v) for v in mt_['params'][0][:3]]
                 if os.environ.get('FM3_DEBUG_MAT') and os.environ['FM3_DEBUG_MAT'].lower() in ((me_['material'] or '') + ' ' + shn).lower():
                     # (debugging aid: a material's shader, parameters and per-slot texture ids)
                     print('mat', os.path.basename(path), me_['material'], shn, 'stride', me_.get('stride'), [list(map(float, q)) for q in mt_['params']],
@@ -1430,10 +1438,12 @@ def main():
                            ('MASK' if ('opac' in sh or 'tree' in sh) else False)}
                     if 'clampv' in sh:
                         rec['clampv'] = True
-                    if sh.startswith(('chain', 'tree', 'bush', 'treecard')):
-                        # thin cut-outs (wire, leaves): alpha-to-coverage in the viewer (fm3_baked_cut); not the other
-                        # opac cards, whose mid alpha it drew translucent (Fujimi's mountain cards: grey wedges in
-                        # the sky, 2026-12-02)
+                    if 'clampv' not in sh and os.environ.get('FM3_A2C_THIN') != '1' or sh.startswith(('chain', 'tree', 'bush')):
+                        # alpha-to-coverage in the viewer (fm3_baked_cut) on the cut-outs but the *_clampv_* cards,
+                        # whose mid alpha it drew translucent (Fujimi's mountain cards: grey wedges in the sky,
+                        # 2026-12-02; live, one boot: coverage on every cut-out 21.1 / 19.1 / 18.4, on chain / tree /
+                        # bush only 17.5 / 15.9 / 14.8, while the GP's fences (diff_opac_*) want it: there every
+                        # cut-out 20.0 vs 20.2). FM3_A2C_THIN=1: chain / tree / bush only
                         rec['a2c'] = True
                     if sh.startswith('rdline_blnd_spec_opac'):
                         # Road lines (rdline_blnd_spec_opac_3 only, the shader analysed; captured ps 94e08de1): the game blends the line over the
@@ -1757,6 +1767,11 @@ def main():
         sky = name.endswith('#sky')
         name = name.replace('#sky', '')
         mat = {'name': name, 'pbrMetallicRoughness': pbr, 'doubleSided': True}
+        if base is None and name in CLR_FLAT and os.environ.get('FM3_CLR_FLAT') != '0':
+            # (the game's value is gamma space, glTF factors linear)
+            pbr['baseColorFactor'] = [round(((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92, 5)
+                                      for c in CLR_FLAT[name]] + [1.0]
+            mat['extensions'] = {'KHR_materials_unlit': {}}
         if rec and rec.get('water'):
             pbr.update(baseColorFactor=rec['factor'], roughnessFactor=rec['roughness'])
             mat['alphaMode'] = 'BLEND'
