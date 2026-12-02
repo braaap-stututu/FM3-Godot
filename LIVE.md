@@ -2470,3 +2470,7 @@ perf_run8, cockpit3, ... .ps1 / .log).
   17.2 / 16.0, Sebring 18.4 vs 18.5, but Silverstone **14.2 / 14.8 / 15.1 vs 12.5 / 12.7 / 12.8**, the Nordschleife 15.6
   vs 15.4, CrownJewel grid 13.9 vs 13.7. (Refl gains other than 1, 0.6-0.9 on 327 materials: 326 are
   diff_spec_refl_3's P[0].w, the multiply its code has.)
+- **The player's car glass x0.7** (fm3_carglass live_glass_scale): the RSX's rear window lighter than the game's on 10
+  of 11 tracks after the sky formula (the live cube sees the brighter sky): Catalunya 36 / 46 / 51 vs 20 / 30 / 35,
+  Silverstone 37 / 41 / 42 vs 16 / 22 / 28. One boot each, 1.0 / 0.7 / 0.5: Sebring 15.6 / 15.5 / 15.5, Silverstone g
+  15.4 / 15.3 / 15.3, Catalunya 11.0 / 10.9 / 10.8, CrownJewel grid 13.6 / 13.5: 0.7.
