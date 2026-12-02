@@ -15,9 +15,12 @@ Free Play track; two boots' pictures do not compare) and `bg_run.ps1 -Env 'A=1'`
 dropped). Done: see-through reflective glass (`diff_spec_opac_refl_3`), alpha-to-coverage on every cut-out but the
 clampv mountain cards (Fujimi -2), clr_* plain colours (Fujimi's wires), cones on tracks without a cone model. One-boot
 scores ~17:30: AmalfiGP 19.6, Fujimi 21.0, LeMans 13.0, Catalunya 10.2, MapleValley 26.6, GP 19.5, Nordschleife 15.5,
-RoadAtlanta 18.3, Sebring 17.1, Silverstone 16.4, Suzuka 13.1 (r channel; boots move them ~±2). Open: MapleValley's
-glare (the skid input: LIVE.md), the GP fences fainter than the game's, the GP glass / banner less blue, Fujimi's
-traffic-light lamps unlit.
+RoadAtlanta 18.3, Sebring 17.1, Silverstone 16.4, Suzuka 13.1 (r channel; boots move them ~±2). Evening: the sky's
+own formula (the GP -3.6), Sebring's pit glass, the car glass x0.7, the road grain grey as the game's runtime copy
+(CrownJewel grid 13.4 / 13.3 / 13.1). Scores ~21:00 (grain sweep): AmalfiGP 19.6, Fujimi 17.3, LeMans 13.9, Catalunya
+10.0, MapleValley 21.3, GP 14.3, Nordschleife 15.5, RoadAtlanta 16.8, Sebring 17.7, Silverstone 14.7, Suzuka 12.7.
+Open: MapleValley's glare (LIVE.md: the game's road grain is a runtime copy; its alpha, the specular mask, unknown:
+dump it from a .fir capture), the GP's farther fences (the game shows no mesh there), Fujimi's traffic-light lamps.
 
 State at the end of 2026-12-01 (HANDOFF top; LIVE.md "2026-12-01" has every measurement): **16x anisotropic
 filtering is the default again** (the recomp draws so; the far road now as sharp as the game's), with it CrownJewel
