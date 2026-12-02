@@ -2368,4 +2368,6 @@ perf_run8, cockpit3, ... .ps1 / .log).
   the refl recipe with `opacity` = P[1].z and fm3_glass_opac.gdshader (fm3_glass.gdshaderinc with FM3_GLASS_OPAC,
   blend_mix; `FM3_GLASS_OPAC=0` = the old opaque glass). The GP: 42 materials (the stand, shelters, gazebo, box
   trucks). Offline from the live camera the glass band 17 / 19 / 18 -> 24 / 30 / 29 and the stand's interior and
-  people show through as in the game; banner 16 / 19 / 21 -> 17 / 20 / 23. Live check pending (FM3 was in use).
+  people show through as in the game; banner 16 / 19 / 21 -> 17 / 20 / 23. **Live GP 19.6 / 22.5 / 17.0 -> 19.2 / 22.0 /
+  16.5**; game / ours: glass band (40, 53, 60) / (33, 40, 40) (was 23, 25, 25), DUNLOP band (27, 32, 31) / (25, 29, 26),
+  banner (30, 42, 54) / (22, 29, 36) (open: the game's glass and banner bluer, the cube's share).
