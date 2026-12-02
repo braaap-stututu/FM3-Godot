@@ -19,8 +19,13 @@ RoadAtlanta 18.3, Sebring 17.1, Silverstone 16.4, Suzuka 13.1 (r channel; boots 
 own formula (the GP -3.6), Sebring's pit glass, the car glass x0.7, the road grain grey as the game's runtime copy
 (CrownJewel grid 13.4 / 13.3 / 13.1). Scores ~21:00 (grain sweep): AmalfiGP 19.6, Fujimi 17.3, LeMans 13.9, Catalunya
 10.0, MapleValley 21.3, GP 14.3, Nordschleife 15.5, RoadAtlanta 16.8, Sebring 17.7, Silverstone 14.7, Suzuka 12.7.
-Open: MapleValley's glare (LIVE.md: the game's road grain is a runtime copy; its alpha, the specular mask, unknown:
-dump it from a .fir capture), the GP's farther fences (the game shows no mesh there), Fujimi's traffic-light lamps.
+Then the decoded recipes' grain bias -0.5 (sharpness = the game's). **Final, 22:50:** CrownJewel grid 13.3 / 13.2 /
+13.0, chase 13.8 / 13.6 / 13.2, in-car 10.4 / 10.1 / 9.8 (12-01: 13.8 / 14.2 / 10.5); AmalfiGP 18.6, Fujimi 16.0, LeMans
+13.9, Catalunya 9.9, MapleValley 21.5, GP 16.0, Nordschleife 15.5, RoadAtlanta 16.4, Sebring 17.9, Silverstone 14.2,
+Suzuka 13.6 (r; one boot each). Offline Ladera 16.3 / 18.2 / 20.0 (the sky formula vs the old screenshot; live better).
+Open: MapleValley's glare (LIVE.md: the game's road grain is a runtime copy; its alpha, the specular mask, unknown;
+the skid term is the bigger part), the GP's farther fences (the game shows no mesh there), Fujimi's traffic-light lamps
+(`diff_glow_1` decoded, a recipe came out darker: LIVE.md).
 
 State at the end of 2026-12-01 (HANDOFF top; LIVE.md "2026-12-01" has every measurement): **16x anisotropic
 filtering is the default again** (the recomp draws so; the far road now as sharp as the game's), with it CrownJewel

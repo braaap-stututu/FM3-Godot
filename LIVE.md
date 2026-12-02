@@ -2452,6 +2452,11 @@ perf_run8, cockpit3, ... .ps1 / .log).
   One boot each, -1 / -0.5 / 0: the Nordschleife 15.0 / 15.0 / 14.9, Suzuka 13.5 / 13.4 / 13.3, the GP 15.7 / 15.5 /
   15.4, CrownJewel grid 13.4 / 13.3 (chase 13.9 / 13.8, in-car 10.5 / 10.4); sharpness ours / game over the tiles 1.13 /
   1.11 / 1.07, 1.06 / 1.04 / 1.02, the GP 1.05 / **1.00** / 0.95: -0.5 (0 goes softer than the game).
+- **Final sweep of the day (22:10-22:52, every change in, one boot each):** AmalfiGP 18.6 / 18.9 / 18.4, Fujimi 16.0 /
+  14.8 / 14.3, LeMans 13.9 / 13.2 / 12.1, Catalunya 9.9 / 10.0 / 10.0, MapleValley 21.5 / 20.6 / 20.0, the GP 16.0 / 17.4 /
+  16.4, the Nordschleife 15.5 / 15.0 / 14.8, RoadAtlanta 16.4 / 15.3 / 13.4, Sebring 17.9 / 17.7 / 16.3, Silverstone 14.2 /
+  15.3 / 15.4, Suzuka 13.6 / 14.2 / 13.5; **CrownJewel (live_ab) grid 13.3 / 13.2 / 13.0, chase 13.8 / 13.6 / 13.2, in-car
+  10.4 / 10.1 / 9.8** (12-01: 13.8 / 14.2 / 10.5). Free Play scores move ~±2 with the grid slot between boots.
 - **Fujimi's traffic-light lamps (open):** the lit lamp is `Material__37` = `diff_glow_1` (P = (2.3, 1, 1, 0), (5.8,
   0, 0, 0)); its pixel shader: t0.rgb x (1 + t0.a x P[0].x) x the lightmap light (t0 at UV x P[0].yz). A recipe for it
   (tried, reverted): the lamp came out darker than the plain path draws it (the instance's .pvs lightmap is dark

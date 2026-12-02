@@ -1,4 +1,4 @@
-# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-02, ~21:30)
+# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-02, ~23:00)
 
 **2026-11-30 midday ("continue"):** the cockpit draw table re-checked (every in-car draw paired with the index line
 before it: the game's material constants match our decode, so the 2026-11-27 "reversed lists" were that off-by-one)
@@ -113,7 +113,9 @@ glass front** was black (`diff_spec_opac_refl_norm_4`'s gain taken from P[2].z =
 car glass x0.7 (lighter than the game's after the brighter sky). **The road grain** is a grey runtime copy in the game
 (a resolve dump: exactly the file grain's luminance): road modes 10 / 11 / 12 / 18 now grey, CrownJewel grid 13.7 ->
 13.4. Kept after one-boot tests: alpha_mip_k 0.25 (0 hurt Silverstone +1.7). MapleValley's glare still open (the
-game's road t0 alpha unknown). All 21 scenes rebuilt (~19:40).
+game's road t0 alpha unknown). All 21 scenes rebuilt (~19:40). Later: the decoded recipes' grain bias -0.5
+(sharpness ours / game 1.00 on the GP); Fujimi's lamps decoded (diff_glow_1), a recipe reverted. **Final (22:50):
+CrownJewel grid 13.3 / 13.2 / 13.0, chase 13.8, in-car 10.4** (12-01: 13.8 / 14.2 / 10.5); Free Play: LIVE.md.
 
 **2026-11-30 late (23:25-00:55, "another 90 minutes"):** the Nordschleife's verges green (the five-texture shoulder
 blend, shldr_blnd_spec_uv2_5, blend mode 20); **cones** from each layout's CollObjs.xml with the track's co_*.bin
@@ -125,7 +127,7 @@ glare's lightmap gate clamped to 0..1** (Nordschleife glare 253 clipped -> 172, 
 the palettes are B G R A after all** (the evening's R G B A was wrong; Sebring's eight pit tents now match the game
 in order). Every track rebuilt after (build_all3.ps1). All in LIVE.md "2026-11-30 late".
 
-**Where we stopped (2026-12-02, ~21:30):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-03)".
+**Where we stopped (2026-12-02, ~23:00):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-03)".
 frame-ir's local `main` is **pushed to GitHub's `live-mirror`** (2026-12-01 night, the user: "update the repo"; push
 there with `git push origin main:live-mirror`, still only when the user says; GitHub `main` stays the 2026-11-22
 state). The FM3 repo has one local commit, 3226a82 (FM3N v2, the driver names; fm3.exe rebuilt with it), not pushed. The FM3 repo keeps two
