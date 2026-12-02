@@ -2439,6 +2439,8 @@ perf_run8, cockpit3, ... .ps1 / .log).
   file's alpha, 1 zero, 2 the grain's luminance): 23.8 / 20.7 / 19.7, 23.6 / 20.5 / 19.4, 24.0 / 21.1 / 20.3; the
   glare region (20-300, 450-700) game 153 (neighbour difference 14.2) vs 163 / 160 / 167 (8.5 / 8.2 / 6.4). The mask is
   not the driver (the skid term is); the file's alpha stays.
+- **Viewer speed after the day's changes** (perf_ab, CrownJewel AI race, 30 s, the user gaming beside it): chase 93 /
+  97 / 102 fps (98 over the run), in-car 80 / 84 / 87 (87); before 100-106 / 91-97: within ~5%.
 - **Fujimi (live 21-24, the third worst):** grey translucent wedges in the sky (top left, above the road) =
   `TERR_FUJI_MT_008` (`diff_opac_clampv_2`, a mountain card cut out by its alpha): alpha-to-coverage drew its mid alpha
   translucent; with `FM3_A2C=0` the mountain is solid as in the game. Alpha-to-coverage is now only on the thin
