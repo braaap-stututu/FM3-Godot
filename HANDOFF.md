@@ -1,4 +1,4 @@
-# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-02, ~18:00)
+# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-02, ~21:30)
 
 **2026-11-30 midday ("continue"):** the cockpit draw table re-checked (every in-car draw paired with the index line
 before it: the game's material constants match our decode, so the 2026-11-27 "reversed lists" were that off-by-one)
@@ -106,6 +106,14 @@ keep it); its power lines (`clr_0`) now the game's dark grey (clr_* materials ta
 stand). MapleValley's glare: the formula, constants, textures and Blend_Value UV all match the game's; our skid
 input (Blend_Value r x a ~0.5) adds ~1 of specular where the game's must be ~0.1: open, needs a per-pixel capture.
 All 21 scenes rebuilt (~16:40); 11-track sweep: LIVE.md "2026-12-02".
+Evening: **the sky's formula** (SKY_DIFF_DESAT_1 disassembled: texture x (skyScale + skyGain x alpha), gamma space;
+we had skyScale on the linear colour, no skyGain): fm3_sky.gdshader, **the GP 19.6 / 22.5 / 17.3 -> 16.0 / 17.3 /
+16.3** in one boot, Suzuka -0.6, MapleValley -0.3, CrownJewel -0.1 (the "horizon band" of 12-01). **Sebring's pit
+glass front** was black (`diff_spec_opac_refl_norm_4`'s gain taken from P[2].z = 0; its code has none). The player's
+car glass x0.7 (lighter than the game's after the brighter sky). **The road grain** is a grey runtime copy in the game
+(a resolve dump: exactly the file grain's luminance): road modes 10 / 11 / 12 / 18 now grey, CrownJewel grid 13.7 ->
+13.4. Kept after one-boot tests: alpha_mip_k 0.25 (0 hurt Silverstone +1.7). MapleValley's glare still open (the
+game's road t0 alpha unknown). All 21 scenes rebuilt (~19:40).
 
 **2026-11-30 late (23:25-00:55, "another 90 minutes"):** the Nordschleife's verges green (the five-texture shoulder
 blend, shldr_blnd_spec_uv2_5, blend mode 20); **cones** from each layout's CollObjs.xml with the track's co_*.bin
@@ -117,7 +125,7 @@ glare's lightmap gate clamped to 0..1** (Nordschleife glare 253 clipped -> 172, 
 the palettes are B G R A after all** (the evening's R G B A was wrong; Sebring's eight pit tents now match the game
 in order). Every track rebuilt after (build_all3.ps1). All in LIVE.md "2026-11-30 late".
 
-**Where we stopped (2026-12-02, ~18:00):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-03)".
+**Where we stopped (2026-12-02, ~21:30):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-03)".
 frame-ir's local `main` is **pushed to GitHub's `live-mirror`** (2026-12-01 night, the user: "update the repo"; push
 there with `git push origin main:live-mirror`, still only when the user says; GitHub `main` stays the 2026-11-22
 state). The FM3 repo has one local commit, 3226a82 (FM3N v2, the driver names; fm3.exe rebuilt with it), not pushed. The FM3 repo keeps two

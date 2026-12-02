@@ -2432,6 +2432,9 @@ perf_run8, cockpit3, ... .ps1 / .log).
   kind (ARGB8 512 x 512 at 05CE3000, no data in the .fir: a render target). Our generic road mode already took the
   luminance (mode 2); modes 10 / 11 / 12 / 18 drew the brown rgb. Now `fm3_grain()` there (`FM3_GRAIN_LUM=0`: the rgb).
   The dump's alpha is 255 everywhere (the dump's, or the target's: whether the specular mask changes too is open).
+  One boot each, grey / rgb: **CrownJewel grid 13.4 / 13.3 / 13.1 vs 13.7 / 13.6 / 13.6**, chase 13.9 vs 14.1, in-car
+  equal; Sebring 17.7 / 17.6 / 16.0 vs 17.4 / 17.6 / 16.8; MapleValley b 19.4 vs 19.6; LeMans, the Nordschleife,
+  Suzuka r -0.1, Catalunya r +0.1; the rest equal. Kept.
 - **Fujimi (live 21-24, the third worst):** grey translucent wedges in the sky (top left, above the road) =
   `TERR_FUJI_MT_008` (`diff_opac_clampv_2`, a mountain card cut out by its alpha): alpha-to-coverage drew its mid alpha
   translucent; with `FM3_A2C=0` the mountain is solid as in the game. Alpha-to-coverage is now only on the thin
