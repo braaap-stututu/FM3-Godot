@@ -2411,7 +2411,11 @@ perf_run8, cockpit3, ... .ps1 / .log).
   centre 122 / 130, wall 227 / 206, shade 16 / 16): only the specular is off. Note MapleValley's RoadSkid2 = 2.01 (Sebring
   1.0, Catalunya 0.8): m = lerp(RS, RS2, grain.a) + lerp(RoadSkid2, RoadSkid, skid) adds up to +2 where our skid
   input (road_3clr: t1.r x t1.a) is near 0; the game's glare (m ~0.2-0.7) fits skid ~1. The skid input is the next
-  suspect (open).
+  suspect (open). Checked: the game's road_3clr_blnd_2 (shadowed variant, ps at 4032) takes skid = Blend_Value.r x .a
+  (r8.y after `mul r8.e = r8.xxyz, r8.wwww`) and lerp(RoadSkid2, RoadSkid, skid), as ours; our Blend_Value textures
+  (bix_00f3c 256 x 1024 = the capture's t1 size, 0034f, 0033d, 00f35) give r x a mean 0.45-0.56 (p10 0.22-0.40), a skid
+  term ~1.0 on its own: m > 1 -> white. For the game's m the skid there must be ~0.9: where it samples Blend_Value
+  (c121 Blend_Value_uvOS x P[1].yz, the UV set) is the remaining difference; needs a per-pixel capture.
 - **Fujimi (live 21-24, the third worst):** grey translucent wedges in the sky (top left, above the road) =
   `TERR_FUJI_MT_008` (`diff_opac_clampv_2`, a mountain card cut out by its alpha): alpha-to-coverage drew its mid alpha
   translucent; with `FM3_A2C=0` the mountain is solid as in the game. Alpha-to-coverage is now only on the thin
