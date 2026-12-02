@@ -2457,6 +2457,12 @@ perf_run8, cockpit3, ... .ps1 / .log).
   16.4, the Nordschleife 15.5 / 15.0 / 14.8, RoadAtlanta 16.4 / 15.3 / 13.4, Sebring 17.9 / 17.7 / 16.3, Silverstone 14.2 /
   15.3 / 15.4, Suzuka 13.6 / 14.2 / 13.5; **CrownJewel (live_ab) grid 13.3 / 13.2 / 13.0, chase 13.8 / 13.6 / 13.2, in-car
   10.4 / 10.1 / 9.8** (12-01: 13.8 / 14.2 / 10.5). Free Play scores move ~±2 with the grid slot between boots.
+- **The cockpit's sun on Free Play (the RSX), one boot each, in-car (live_track -Cameras 2), FM3_COCKPIT_SUN_K 1 /
+  1.5 / 2:** Sebring 16.4 / 19.1 / 23.0, the GP 18.1 / **15.5** / 16.7; the cabin's lower half game 77 / 68 vs ours
+  60 / 49 at x1 (darker), but on Sebring more sun lights the wrong faces (error 26 -> 30 -> 36). Track by track, not a
+  car constant (CrownJewel's CR-X x1, RoadAtlanta x2, the GP x1.5, Sebring x1): what shades / lights the game's cabin
+  per track stays open; x1 kept. Also: the GP's fences are all LOD 0 (every GP mesh is): the game's far fence
+  panels vanish by alpha test on their mips, not a LOD swap.
 - **Fujimi's traffic-light lamps (open):** the lit lamp is `Material__37` = `diff_glow_1` (P = (2.3, 1, 1, 0), (5.8,
   0, 0, 0)); its pixel shader: t0.rgb x (1 + t0.a x P[0].x) x the lightmap light (t0 at UV x P[0].yz). A recipe for it
   (tried, reverted): the lamp came out darker than the plain path draws it (the instance's .pvs lightmap is dark
