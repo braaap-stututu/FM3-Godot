@@ -2431,3 +2431,10 @@ perf_run8, cockpit3, ... .ps1 / .log).
     = 0): (0.196, 0.196, 0.196) on Fujimi's. The exporter's untextured meshes took a colour guessed from the name
     ('line' -> 0.85 white); now `clr_*` materials take P[0] (gamma -> linear) and are unlit (`FM3_CLR_FLAT=0` at export:
     the old guess). The wires dark as in the game. (The Nordschleife's 'dark' shell, clr_0, also takes its own P[0].)
+  - **All 11 tracks after the rebuild** (2026-12-02 ~17:30, live_track -Variants, the new coverage rule vs coverage on
+    every cut-out, one boot each): AmalfiGP 19.6 / 20.0 / 19.0 (all +0.1), **Fujimi 21.0 / 18.3 / 17.3 (all +2.0)**,
+    LeMans 13.0 / 12.4 / 11.9, Catalunya 10.2 / 10.3 / 10.5, MapleValley 26.6 / 23.6 / 23.0, the GP 19.5 / 22.3 / 17.1,
+    the Nordschleife 15.5 / 15.2 / 14.8, RoadAtlanta 18.3 / 18.2 / 18.9, Sebring 17.1 / 17.0 / 16.1, Silverstone 16.4 /
+    17.7 / 17.8 (all +0.1), Suzuka 13.1 / 13.2 / 12.8: never worse. (Scores across boots move with the grid slot.)
+  - MapleValley's road3 recipe samples Blend_Value at the lightmap UV x P[1].yz as the game's code (c121 x c1.yz): the
+    UV scale is not the skid difference either.
