@@ -50,6 +50,7 @@ uniform float grain_mean = 0.5;
 // colour is the file grain's luminance (MapleValley's resolve dump 0585A000 vs bix_0033c: correlation 1.000, mean 85.7
 // vs 86.6), not its brown rgb. Modes 10 / 11 / 12 / 18 (road3, road2u, road2, road1); FM3_GRAIN_LUM=0: the file's rgb.
 uniform bool grain_lum = true;
+uniform int spec_mask_mode = 0;  // tests (FM3_SPEC_MASK): 0 the grain file's alpha, 1 zero, 2 the grain's luminance
 vec3 fm3_grain(vec3 g) {
 	return grain_lum ? vec3(dot(g, vec3(0.299, 0.587, 0.114))) : g;
 }
@@ -263,6 +264,11 @@ void fragment() {
 		light *= max(1.0 + relief_k * (dot(Nm, Lv) - dot(N0, Lv)), 0.0);
 	}
 	vec3 c = a * light;
+	if (road_spec_on && spec_mask >= 0.0 && has_lightmap && spec_mask_mode == 1) {
+		spec_mask = 0.0;
+	} else if (road_spec_on && spec_mask >= 0.0 && has_lightmap && spec_mask_mode == 2) {
+		spec_mask = dot(texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb, vec3(0.299, 0.587, 0.114));
+	}
 	if (road_spec_on && spec_mask >= 0.0 && has_lightmap) {
 		float m = mix(road_spec.x, road_spec.y, spec_mask) + mix(road_spec.w, road_spec.z, spec_skid);
 		float gate = max(0.0, (texture(light_tex, UV2, lm_bias).r - road_gloss.z) / max(road_gloss.w - road_gloss.z, 1e-4));

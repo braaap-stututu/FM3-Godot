@@ -2435,6 +2435,10 @@ perf_run8, cockpit3, ... .ps1 / .log).
   One boot each, grey / rgb: **CrownJewel grid 13.4 / 13.3 / 13.1 vs 13.7 / 13.6 / 13.6**, chase 13.9 vs 14.1, in-car
   equal; Sebring 17.7 / 17.6 / 16.0 vs 17.4 / 17.6 / 16.8; MapleValley b 19.4 vs 19.6; LeMans, the Nordschleife,
   Suzuka r -0.1, Catalunya r +0.1; the rest equal. Kept.
+  The runtime copy's alpha (the specular mask) tried in one MapleValley boot (`FM3_SPEC_MASK`, test switch: 0 the
+  file's alpha, 1 zero, 2 the grain's luminance): 23.8 / 20.7 / 19.7, 23.6 / 20.5 / 19.4, 24.0 / 21.1 / 20.3; the
+  glare region (20-300, 450-700) game 153 (neighbour difference 14.2) vs 163 / 160 / 167 (8.5 / 8.2 / 6.4). The mask is
+  not the driver (the skid term is); the file's alpha stays.
 - **Fujimi (live 21-24, the third worst):** grey translucent wedges in the sky (top left, above the road) =
   `TERR_FUJI_MT_008` (`diff_opac_clampv_2`, a mountain card cut out by its alpha): alpha-to-coverage drew its mid alpha
   translucent; with `FM3_A2C=0` the mountain is solid as in the game. Alpha-to-coverage is now only on the thin
