@@ -2459,3 +2459,9 @@ perf_run8, cockpit3, ... .ps1 / .log).
   17.3**, the Nordschleife 13.8 / 13.9, RoadAtlanta 18.8 / 18.7, Sebring 17.4 / 17.2 (slightly worse), Silverstone
   14.5 / 14.0 / 14.2 vs 14.4 / 14.3 / 14.4, Suzuka **12.7 / 13.3 / 13.1 vs 13.3 / 13.8 / 13.2**; CrownJewel (live_ab)
   grid 13.5 / 13.3 / 13.1 vs 13.6 / 13.4 / 13.2, chase 14.1 vs 14.2, in-car 10.5 vs 10.6.
+- **Sebring's pit building glass front black** (tile survey: (92, 97, 99) vs the game's (121, 127, 125)): an ID render
+  named `BLDG_Sebr_Pit_Bldg_Window_Long` = `diff_spec_opac_refl_norm_4`, P = (0.8, 1, 1, 0.3), (1, 1, 1, 2), (40,
+  0.01, 0, 0), (1, 1, 1, 0); the recipe's gain was P[2].z = 0 (black; before 12-02 the viewer's tint1.z, the same 0).
+  Its pixel shader (ps at 4112): no final c0.w / P[2].z multiply; alpha = (c1.z - c0.w) x diffuse.a + c0.w = lerp(P[0].w,
+  P[1].z, diffuse.a). Now gain 1 and opacity floor P[0].w for that variant. The front is light reflective glass as in
+  the game; one boot, blended 19.3 / 19.4 / 18.8 vs opaque 19.2 / 19.3 / 18.7.

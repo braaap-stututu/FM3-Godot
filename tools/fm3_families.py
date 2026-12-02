@@ -97,11 +97,16 @@ def recipe(shader, params, stride, slots):
                 'tint1': list(params[2][:3]) if len(params) > 2 and '_opac_' not in shader else [1.0, 1.0, 1.0],
                 'slots': [slots[0], diff], 'has_diffuse': has_d,
                 # the final gain: P[0].w in diff_spec_refl_3 (its ps: (diffuse + spec.a x P[0].x x cube) x c0.w x light),
-                # P[2].z in _norm_4 (2026-12-01; the viewer used P[2].z for both)
-                'gain': float(params[0][3]) if shader.endswith('_3') else (float(params[2][2]) if len(params) > 2 else 1.0),
+                # P[2].z in diff_spec_refl_norm_4 (2026-12-01; the viewer used P[2].z for both); none in
+                # diff_spec_opac_refl_norm_4 (its ps, 2026-12-02: c0.w is the alpha floor there; with P[2].z, 0, Sebring's
+                # pit building's glass front drew black where the game's is light reflective glass)
+                'gain': (float(params[0][3]) if shader.endswith('_3') else
+                         1.0 if '_opac_' in shader else (float(params[2][2]) if len(params) > 2 else 1.0)),
                 # diff_spec_opac_refl_3 (2026-12-02, the GP stand's window band): the same colour, alpha = mix(P[1].z, 1,
-                # diffuse.a), blended (its ps disassembled)
-                'opacity': float(params[1][2]) if '_opac_' in shader and len(params) > 1 else None}
+                # diffuse.a), blended (its ps disassembled); diff_spec_opac_refl_norm_4: alpha = mix(P[0].w, P[1].z,
+                # diffuse.a) (ps: e0.w = (c1.z - c0.w) x diffuse.a + c0.w; P[1].z is 1 on Sebring's, so mix(P[0].w, 1, a))
+                'opacity': ((float(params[1][2]) if shader.endswith('_3') else float(params[0][3]))
+                            if '_opac_' in shader and len(params) > 1 else None)}
     if shader in ('shldr_blnd_3', 'terr_blnd_3', 'terr_blnduv2_spec_3') and len(slots) >= 3 and min(slots[:3]) >= 0             and len(params) >= 3 and stride >= 28:
         # Disassembled (tools/fm3_trackshader.py): albedo = lerp(A, B, value) with per-shader parameters; UV pairs: A 16,
         # B 20 (terr_blnduv2: 16), value 24 (terr_blnduv2: 20), lightmap 24
