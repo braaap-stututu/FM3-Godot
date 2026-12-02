@@ -2447,6 +2447,11 @@ perf_run8, cockpit3, ... .ps1 / .log).
   16.8 / 15.5 / 15.3); the grey grain is neutral there (16.5 / 18.2 / 19.8 without). Live against the running game the
   same scene scored better with it (grid 13.5 vs 13.6, chase 14.1 vs 14.2, in-car 10.5 vs 10.6): the live picture is the
   reference; the offline one predates today's exposure state.
+- **The decoded recipes' grain bias -1 -> -0.5** (GRAIN_BIAS_DECODED; every blend mode but the generic road, the
+  overlay and paint4): the tile survey had the Nordschleife's mid road and Suzuka's verges sharper than the game's.
+  One boot each, -1 / -0.5 / 0: the Nordschleife 15.0 / 15.0 / 14.9, Suzuka 13.5 / 13.4 / 13.3, the GP 15.7 / 15.5 /
+  15.4, CrownJewel grid 13.4 / 13.3 (chase 13.9 / 13.8, in-car 10.5 / 10.4); sharpness ours / game over the tiles 1.13 /
+  1.11 / 1.07, 1.06 / 1.04 / 1.02, the GP 1.05 / **1.00** / 0.95: -0.5 (0 goes softer than the game).
 - **Fujimi (live 21-24, the third worst):** grey translucent wedges in the sky (top left, above the road) =
   `TERR_FUJI_MT_008` (`diff_opac_clampv_2`, a mountain card cut out by its alpha): alpha-to-coverage drew its mid alpha
   translucent; with `FM3_A2C=0` the mountain is solid as in the game. Alpha-to-coverage is now only on the thin

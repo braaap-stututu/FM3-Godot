@@ -2387,6 +2387,13 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 		# FM3_GRAIN_BIAS_GENERIC=<b>: this bias (tests; -1 = the old)
 		var gbg := OS.get_environment("FM3_GRAIN_BIAS_GENERIC")
 		sm.set_shader_parameter("grain_bias", float(gbg) if gbg != "" else (GRAIN_BIAS_GENERIC if mode_name == "road" else GRAIN_BIAS_OVLY))
+	elif mode_name != "paint4":
+		# (2026-12-02) the decoded recipes' grain bias: -0.5 under 16x (the shader's -1 was set before it). One boot each,
+		# -1 / -0.5 / 0: the Nordschleife 15.0 / 15.0 / 14.9, Suzuka 13.5 / 13.4 / 13.3, the GP 15.7 / 15.5 / 15.4, CrownJewel
+		# grid 13.4 / 13.3; sharpness over the tiles ours / game 1.13 / 1.11 / 1.07, 1.06 / 1.04 / 1.02, 1.05 / 1.00 / 0.95
+		# (0 softer than the game on the GP: the score rewards blur). FM3_GRAIN_BIAS_DECODED=<b> tests
+		var gbd := OS.get_environment("FM3_GRAIN_BIAS_DECODED")
+		sm.set_shader_parameter("grain_bias", float(gbd) if gbd != "" else GRAIN_BIAS_DECODED)
 	if mode_name == "blend3" and _tex_bias == 0.0:
 		# (2026-12-01) the terrain's layers at the game's sharper mips: its fetches carry -1.1875 (AmalfiGP capture); with
 		# 16x, -1 there: the cliff's detail 22.3 / 27.2 / 24.8 -> 29.2 / 32.4 / 30.9 at -1.1875, the game's 26.9 / 30.4 / 29.5
@@ -4108,6 +4115,7 @@ const HDR_MAX := 64.0
 # live camera 0 / 1 / 2: 29.7 / 16.5 / 8.3 there, left road 20.6 / 15.1 / 11.5 vs 14.2). The ovly recipe (AmalfiGP's
 # cobbles) keeps 0
 const GRAIN_BIAS_GENERIC := 1.0
+const GRAIN_BIAS_DECODED := -0.5  # (2026-12-02: the decoded recipes; see _blend_material)
 # (AmalfiGP's cobbles, the ovly recipe: +1.5 tried 2026-12-01 from an offline region that held the game's car (no cars
 # offline): live the near cobbles went blurry (tile detail 28 vs ours 13); the game's own fetches are at -1.19 / -1.375.
 # Live A/B (agp_ovly_ab.ps1, one boot each) 0 / -1: mean |diff| 21.5 / 19.4, sharpness over the tiles 0.87 / 0.96 of the
