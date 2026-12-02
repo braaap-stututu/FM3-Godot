@@ -2462,7 +2462,16 @@ perf_run8, cockpit3, ... .ps1 / .log).
   60 / 49 at x1 (darker), but on Sebring more sun lights the wrong faces (error 26 -> 30 -> 36). Track by track, not a
   car constant (CrownJewel's CR-X x1, RoadAtlanta x2, the GP x1.5, Sebring x1): what shades / lights the game's cabin
   per track stays open; x1 kept. Also: the GP's fences are all LOD 0 (every GP mesh is): the game's far fence
-  panels vanish by alpha test on their mips, not a LOD swap.
+  panels vanish by alpha test on their mips, not a LOD swap. Raising the cockpit's ambient (FM3_COCKPIT_PRT_K 1 / 1.3 /
+  1.6) behaves the same (the GP 18.1 / 15.3 / 15.6, Sebring 16.9 / 18.8 / 22.0): the game's dash top is sunlit grey
+  where ours is dark; a global factor over-lights Sebring's other faces.
+- **The player's car top band** (roof + upper rear window, rows 400-430): darker than the game's on several tracks
+  (MapleValley 48 vs 89, RoadAtlanta 54 vs 89, the GP 42 vs 68; Silverstone, the Nordschleife, Sebring close); in the
+  game the window's top is bright (the sky at a grazing angle) and its lower part dark: a steeper Fresnel than ours.
+  Open (the per-car glass constants come from the game; an override would be a guess).
+- `shldr_blnd_diff_spec_vclr_rndm_3` (the GP's last no-recipe shader: Concrete_Concrete 26, Concrete_Skids 6,
+  Asphalt_002 1): a rotated-UV second layer, a blend map, a fourth layer and the vertex colour; not in the grid view
+  (0% of its pixels), left.
 - **Fujimi's traffic-light lamps (open):** the lit lamp is `Material__37` = `diff_glow_1` (P = (2.3, 1, 1, 0), (5.8,
   0, 0, 0)); its pixel shader: t0.rgb x (1 + t0.a x P[0].x) x the lightmap light (t0 at UV x P[0].yz). A recipe for it
   (tried, reverted): the lamp came out darker than the plain path draws it (the instance's .pvs lightmap is dark
