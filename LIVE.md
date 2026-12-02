@@ -2389,3 +2389,16 @@ perf_run8, cockpit3, ... .ps1 / .log).
   stays darker (24 vs 33). Also new: the sun-lit (no lightmap) cut-outs get the baked cut-outs' treatment
   (fm3_dynlit_cut.gdshader: alpha down the mips, the -1.1875 bias, alpha-to-coverage; `FM3_DYN_CUT=0` = the old
   discard); the GP fence is not one of them (no measured effect yet).
+- **The glass, checked per track in one boot each (live_track -Variants, 2026-12-02 afternoon):** after the full
+  rebuild, new vs old (`FM3_GLASS_OPAC=0;FM3_GLASS_CUBE_GAIN=1`) on 11 tracks: the new glass was worse on Sebring
+  (+1.8), Fujimi (+1.0), MapleValley (+0.5-1.0), Catalunya (+0.3), AmalfiGP (+0.2), equal elsewhere. Causes:
+  - **materials at opacity 1** (P[1].z = 1: Sebring's motorhomes, parked cars, fire trucks) have alpha 1 whatever the
+    texture, but sat in Godot's transparent pass: cars behind them showed through. Now blended only below 1.
+  - **whole buildings at opacity 0** (Fujimi's houses, Amalfi's buildings: textures almost all alpha 255) in a
+    transparent pass that wrote no depth (Fujimi +3 after the first fix). fm3_glass_opac now `depth_draw_always`:
+    Fujimi, AmalfiGP and the GP new = old to 0.1.
+  - **the static cube's x2 on the glass**: worse on MapleValley (+1.5), Catalunya (+0.4), Sebring (+0.3), the GP
+    -0.1 to -0.3: back to x1 (`FM3_GLASS_CUBE_GAIN` tests). So the GP stand's gain is the recipe (the reflection
+    added) more than the blend; the earlier "19.6 -> 19.2" was across two boots.
+  - `fir_frame.read_png` returns alpha 255 always (an RGBA file's alpha dropped): the first alpha check of the glass
+    textures read 255 everywhere through it. Their real alpha (decoded): the GP windows 100-255, mean 165.
