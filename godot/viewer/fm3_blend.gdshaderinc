@@ -46,6 +46,13 @@ uniform float paint_chan = 0.0;
 // detail is never pixel-aligned with the game's.
 uniform float grain_bias = -1.0;  // mode 19: the paint mask's channel (P[1].y: 0 = red, else green)
 uniform float grain_mean = 0.5;
+// The road grain as the game draws it (2026-12-02): the road shaders' t0 is a runtime ARGB8 copy of the grain whose
+// colour is the file grain's luminance (MapleValley's resolve dump 0585A000 vs bix_0033c: correlation 1.000, mean 85.7
+// vs 86.6), not its brown rgb. Modes 10 / 11 / 12 / 18 (road3, road2u, road2, road1); FM3_GRAIN_LUM=0: the file's rgb.
+uniform bool grain_lum = true;
+vec3 fm3_grain(vec3 g) {
+	return grain_lum ? vec3(dot(g, vec3(0.299, 0.587, 0.114))) : g;
+}
 // mode 3 (track paint): the game's stripes are brighter than tint1 (CrownJewel pit lane white 232 vs 210, orange 231 vs
 // 220); x1.1 fitted on the grid (stripe crop 24.0 -> 23.0; coverage below 1 or the asphalt grain through the paint
 // scored worse)
@@ -163,7 +170,8 @@ void fragment() {
 		// (2026-11-25: the 1.11-1.22x was the console's display table, now in fm3_exposure.gdshader; road1_gain is 1)
 		// x road1_gain: FITTED, not from the code: with the formula alone the road came out 1.11-1.22x the game's on both
 		// CrownJewel's grid and Motegi (cause open: the grain's sampling?)
-		a = (g.rgb * tint0 + v * (g.rgb + tint1 - g.rgb * tint0)) * road1_gain;
+		vec3 gg = fm3_grain(g.rgb);
+		a = (gg * tint0 + v * (gg + tint1 - gg * tint0)) * road1_gain;
 		spec_mask = g.a;
 		spec_skid = v.r;
 	} else if (mode == 19) {
@@ -189,12 +197,13 @@ void fragment() {
 		vec4 g = texture(albedo_tex, UV * scale0, grain_bias + tex_bias);
 		vec3 c = fm3_tb(tex1, uv23.xy * scale1).rgb;
 		float v = fm3_tb(tex2, uv23.zw * scale2).g;
-		a = mode == 11 ? mix(g.a * tint0, (g.rgb + tint1) * c, v) : g.rgb * tint0 + v * c * (g.rgb + tint1 - g.rgb * tint0);
+		vec3 gg = fm3_grain(g.rgb);
+		a = mode == 11 ? mix(g.a * tint0, (gg + tint1) * c, v) : gg * tint0 + v * c * (gg + tint1 - gg * tint0);
 		spec_mask = g.a;
 		spec_skid = mode == 11 ? c.g * v : v;
 	} else if (mode == 10) {
 		// road_3clr_blnd_2 (disassembled): grain * tint0 + v * (grain + tint1 - grain * tint0), v = t1.rgb * t1.a
-		vec3 g = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb;
+		vec3 g = fm3_grain(texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb);
 		vec4 t1 = fm3_tb(tex1, uv23.xy * scale1);
 		a = g * tint0 + t1.rgb * t1.a * (g + tint1 - g * tint0);
 		spec_mask = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).a;

@@ -2424,6 +2424,14 @@ perf_run8, cockpit3, ... .ps1 / .log).
   its mips at runtime. Where 0585A000 comes from is open (the next lead for the glare: dump it from a .fir capture,
   REGPU_FIR_CAPTURE, M1.md "How to capture"). `Media\Tracks\wfp.xds` (512 x 512 ARGB8, the same fetch word 84000002)
   is only a "Property of Turn 10 Studios" watermark, not it.
+- **The road grain is grey in the game:** the recomp's resolve dumps (`out\run\out\res`, written by a debug-server
+  capture) hold `0585A000_1024x1024_v0.png` from the MapleValley capture (12-01 19:53): the road's t0 is a render
+  target (512 x 512 at 2x), made once at load, and its colour is **exactly the file grain's luminance** (vs bix_0033c:
+  correlation 1.000 with 0.299 / 0.587 / 0.114, 0.996 with r / b alone; mean 85.7 vs 86.6; flipped or transposed ~0):
+  r = g = b. CrownJewel's road shaders (3596e8e6, c252f6ac, 9e50ba14, fd6b3d2a in grid-single-1f.fir) bind the same
+  kind (ARGB8 512 x 512 at 05CE3000, no data in the .fir: a render target). Our generic road mode already took the
+  luminance (mode 2); modes 10 / 11 / 12 / 18 drew the brown rgb. Now `fm3_grain()` there (`FM3_GRAIN_LUM=0`: the rgb).
+  The dump's alpha is 255 everywhere (the dump's, or the target's: whether the specular mask changes too is open).
 - **Fujimi (live 21-24, the third worst):** grey translucent wedges in the sky (top left, above the road) =
   `TERR_FUJI_MT_008` (`diff_opac_clampv_2`, a mountain card cut out by its alpha): alpha-to-coverage drew its mid alpha
   translucent; with `FM3_A2C=0` the mountain is solid as in the game. Alpha-to-coverage is now only on the thin
