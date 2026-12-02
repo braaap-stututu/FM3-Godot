@@ -2282,15 +2282,18 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	if String(f["mode"]) == "refl":
 		sm.set_shader_parameter("has_diffuse", bool(f.get("has_diffuse", false)))
 		sm.set_shader_parameter("gain", float(f.get("gain", f["tint1"][2])))
-		if f.get("opacity") != null and OS.get_environment("FM3_GLASS_OPAC") != "0":
+		# (blended only below opacity 1: at P[1].z = 1 the game's alpha is 1 whatever the texture's (Sebring's motorhomes,
+		# the parked cars: in Godot's transparent pass they let cars behind them show through, live +1.8, 2026-12-02)
+		if f.get("opacity") != null and float(f["opacity"]) < 0.999 and OS.get_environment("FM3_GLASS_OPAC") != "0":
 			sm.shader = GLASS_OPAC_SHADER
 			sm.set_shader_parameter("opacity", float(f["opacity"]))
 		var cube := _env_cube(gltf_path, String(tex[0]).get_base_dir())
 		sm.set_shader_parameter("has_env", cube != null)
 		if cube != null:
 			sm.set_shader_parameter("env_cube", cube)
-			# (2026-12-02: the game reads the static cube with its fetch constant's x2 here too; the glass had x1)
-			sm.set_shader_parameter("cube_gain", _env_cube_gain(gltf_path) if OS.get_environment("FM3_GLASS_CUBE_GAIN") == "" else float(OS.get_environment("FM3_GLASS_CUBE_GAIN")))
+			# (the static cube's x2 (envcube.json) tried on the glass, 2026-12-02: one boot per track, x2 against x1:
+			# the GP 19.9 / 20.0 but MapleValley +1.5, Catalunya +0.4, Sebring +0.3: x1 stays; FM3_GLASS_CUBE_GAIN tests)
+			sm.set_shader_parameter("cube_gain", float(OS.get_environment("FM3_GLASS_CUBE_GAIN")) if OS.get_environment("FM3_GLASS_CUBE_GAIN") != "" else 1.0)
 		if OS.get_environment("FM3_ENV_FLIP") != "":
 			var fl := OS.get_environment("FM3_ENV_FLIP").split_floats(",")
 			sm.set_shader_parameter("env_flip", Vector3(fl[0], fl[1], fl[2]))

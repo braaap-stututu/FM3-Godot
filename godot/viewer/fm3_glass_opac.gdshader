@@ -5,6 +5,6 @@
 // fm3_glass_opac: the same, alpha-blended, for diff_spec_opac_refl_3 (see-through glass: the GP main stand's window
 // band, 2026-12-02; its pixel shader: alpha = P[1].z + (1 - P[1].z) x diffuse.a)
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_disabled, ambient_light_disabled, specular_disabled, diffuse_lambert;
+render_mode blend_mix, depth_draw_always, cull_disabled, ambient_light_disabled, specular_disabled, diffuse_lambert;
 #define FM3_GLASS_OPAC
 #include "res://viewer/fm3_glass.gdshaderinc"

@@ -86,6 +86,9 @@ def load_vs_code(path, pixel=False):
 
 
 def read_png(path):
+    """(w, h, RGBA bytes) of an 8-bit RGB / RGBA PNG. The alpha is always 255: an RGBA file's own alpha is dropped
+    (fine for comparing pictures; for a texture's alpha decode it yourself, 2026-12-02: a check of the glass textures'
+    alpha read 255 everywhere through this)."""
     with open(path, 'rb') as f:
         data = f.read()
     pos, w, h, idat, ctype = 8, 0, 0, b'', 0
