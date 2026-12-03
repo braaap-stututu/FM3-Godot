@@ -2498,7 +2498,10 @@ perf_run8, cockpit3, ... .ps1 / .log).
   one Motegi boot: normal 13.5 / 13.6 / 13.5, HDR 13.5 / 13.7 / 13.5, + glow at threshold 1.0 equal, at 0.7 x2 14.0 /
   14.5 / 14.4 (worse). **This boot's slot did not face the sun: Motegi's 61.9 was one sun-facing slot**, and only such
   a view can test the bloom (still needs the sun disc drawn). The 12-01 "HDR gains nothing" measurements were made
-  with the dark saved pictures too.
+  with the dark saved pictures too. The sun disc: on the GP `SKY_Sun_001` (shader sun_contribution, stride 12, no
+  textures) is in the scene as an untextured lit mesh at the name table's 0.6 grey, not centred on the camera like the
+  dome (skydome_ nodes only); on Motegi none exported. Next: decode sun_contribution, place it with the dome, draw it
+  unlit and bright (above 1 under FM3_HDR), then the bloom on a sun-facing boot.
 - **`rdline_blnd_spec_opac_alph_3`** (road lines, LagunaSeca 188 / MapleValley 69 / Mugello 83 materials with the
   rdline2 mode now): disassembled, the same code as rdline_blnd_spec_opac_3: added to that recipe. Live (other boots):
   Mugello 16.2, LagunaSeca 18.6 (its earlier 14.2 froze at another moment: the cars elsewhere), MapleValley 21.6.
