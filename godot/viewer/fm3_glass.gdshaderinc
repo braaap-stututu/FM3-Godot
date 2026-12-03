@@ -1,5 +1,6 @@
 // The body of fm3_glass.gdshader / fm3_glass_opac.gdshader (2026-12-02: split for the see-through windows)
 #include "res://viewer/fm3_fog.gdshaderinc"
+#include "res://viewer/fm3_carshadow.gdshaderinc"
 
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D light_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
@@ -27,6 +28,8 @@ uniform vec3 tint1 = vec3(1.0);  // reflection tint (P[2].rgb: (0.5, 1, 1) on th
 uniform vec3 ambient = vec3(0.14, 0.14, 0.18);  // FM3 PS c247
 uniform vec3 sun = vec3(1.58, 1.57, 1.5);  // FM3 PS c248
 uniform float unlit_level = 0.6;
+uniform vec3 shadow_tint = vec3(-1.0);  // (the track's ShadowColor, as fm3_baked; _apply_track_light)
+uniform bool glass_shadow_raw = false;
 uniform float shadow_strength = 0.85;  // (linear: FM3 darkens shadowed ground to ~0.42 of its gamma-space value, 0.42^2.2 = 0.15)
 
 vec3 to_linear(vec3 c) {
@@ -35,6 +38,7 @@ vec3 to_linear(vec3 c) {
 }
 
 void fragment() {
+	fm3_wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec4 t = texture(albedo_tex, UV * scale0);
 	vec3 light = has_lightmap ? mix(ambient, sun, texture(light_tex, UV2).rgb) : vec3(unlit_level);
 	float k = clamp(t.a * max(tint0.x, 0.75), 0.0, 1.0);  // (glass panes opaque-ish even where P[0].x is low)
@@ -67,6 +71,11 @@ void fragment() {
 
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		DIFFUSE_LIGHT += vec3(1.0 - shadow_strength + shadow_strength * ATTENUATION);
+		// (2026-12-04) the sun's shadow only near the cars, as fm3_baked / fm3_blend (fm3_carshadow.gdshaderinc): the game
+		// shades its static world by the lightmaps alone. With the raw shadow map, New York's glass-fronted buildings sat
+		// in the other buildings' shadow at 0.15 on top of their lightmap: 16 where the game reads 56 (68 without).
+		// FM3_GLASS_SHADOW_RAW=1: as before (world_view.gd)
+		float att = glass_shadow_raw ? ATTENUATION : fm3_car_shadow(ATTENUATION);
+		DIFFUSE_LIGHT += shadow_tint.r >= 0.0 ? mix(shadow_tint, vec3(1.0), att) : vec3(1.0 - shadow_strength + shadow_strength * att);
 	}
 }

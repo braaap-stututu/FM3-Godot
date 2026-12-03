@@ -132,6 +132,11 @@ occlusion query on the sun sphere (sun_contribution, never visible). The sphere 
 now drawn (fm3_sunflare.gdshader: billboard, additive, dimmed by 25 depth samples over the sun's disc). The 12 scenes
 with a sun and Ladera rebuilt. Motegi has no sun meshes (its washed slot is exposure / bloom, open). Captures with
 vertex constants: `capconsts.ps1 -Vc [-LookBackAt s]`.
+**2026-12-04 (00:00-02:00, "another 2 hours"):** the game's sun glow is rare at a grid (sun behind roofs or out
+of frame; Sedona looked back: hidden by the stand); **New York's glass buildings near black: the glass shader took
+the raw sun shadow map** (now near the cars only, as the baked track: NY 20.7 -> 19.1, Sebring equal). Godot's bloom
+(FM3_BLOOM) is far off (32.7 vs 20.2). `live_track.ps1 -LookBackAt`; use `-FreezeAfter 12` (8 froze in camera cuts).
+New York's road 15% darker / yellower: open. LIVE.md "2026-12-04".
 
 **2026-11-30 late (23:25-00:55, "another 90 minutes"):** the Nordschleife's verges green (the five-texture shoulder
 blend, shldr_blnd_spec_uv2_5, blend mode 20); **cones** from each layout's CollObjs.xml with the track's co_*.bin
@@ -143,7 +148,7 @@ glare's lightmap gate clamped to 0..1** (Nordschleife glare 253 clipped -> 172, 
 the palettes are B G R A after all** (the evening's R G B A was wrong; Sebring's eight pit tents now match the game
 in order). Every track rebuilt after (build_all3.ps1). All in LIVE.md "2026-11-30 late".
 
-**Where we stopped (2026-12-03, ~23:50):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-03)" (+ HANDOFF top).
+**Where we stopped (2026-12-04, ~02:00):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-03)" (+ HANDOFF top).
 frame-ir's local `main` = GitHub's `live-mirror` (pushed 2026-12-03 23:00 and again after the sun work, the user: "push
 and fix the sun issues"; push with `git push origin main:live-mirror` only when the user says; GitHub `main` stays the
 2026-11-22 state). The FM3 repo has one local commit, 3226a82 (FM3N v2, the driver names; fm3.exe rebuilt with it), not pushed. The FM3 repo keeps two

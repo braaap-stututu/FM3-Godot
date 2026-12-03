@@ -2353,6 +2353,8 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 		sm.set_shader_parameter("debug_env_only", OS.get_environment("FM3_ENV_ONLY") != "")
 		if OS.get_environment("FM3_GLASS_PART") != "":
 			sm.set_shader_parameter("debug_part", int(OS.get_environment("FM3_GLASS_PART")))
+		# (2026-12-04: the glass takes the sun's shadow near the cars only, as the baked track; =1: the raw shadow map)
+		sm.set_shader_parameter("glass_shadow_raw", OS.get_environment("FM3_GLASS_SHADOW_RAW") == "1")
 	_apply_track_light(sm, gltf_path)
 	_blend_mats.append(sm)
 	sm.set_shader_parameter("sun_dir", _sun_to)

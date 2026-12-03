@@ -2620,3 +2620,27 @@ perf_run8, cockpit3, ... .ps1 / .log).
 - **Motegi has no sun meshes at all** (none of its 2637 model files holds flare_ / sun_contribution): its washed-out
   sun-facing slot (61.9) is not this glow. Its sky (sun elevation 38 degrees, above the top of the frame) and the
   game's exposure / bloom remain the suspects (open: needs that slot again; the grid slot is random per boot).
+
+## 2026-12-04 (00:00-02:00): a sun in view, New York's dark glass buildings
+
+- **The sun glow in the game, hunted:** the AI lines' start headings against each track's sun (sun elevation 16.5-52
+  degrees): Autopark (Sedona, Free Play 18) 16.5 degrees up but behind the grid; Silverstone 7 degrees off the heading
+  at 26.8 up (the top edge). Captures: Camino Viejo (index 2, Montserrat: no sun draw), Sedona (sun behind: the glow's
+  matrix with w < 0), Sedona looking back (`capconsts -LookBackAt 120`; new: `live_track.ps1 -LookBackAt`): the sun in
+  frame (ndc -0.66 / -0.40) but behind the stand's roof, the query 0 of 4363 samples passed: no glow. The game's glow
+  is rare at a grid; the white sky round the sun there is its sky texture (and bloom). One Sedona look-back boot (a
+  camera-cut freeze): glow / none 20.7 / 18.6 / 18.9 both, HDR 20.2 / 18.0 / 18.4, **FM3_BLOOM 32.7** (Godot's glow as
+  set up is far off: not usable as is).
+- **Freezes in camera cuts:** three of five boots froze in a pre-race close-up at `-FreezeAfter 8` (the game's
+  picture a cinematic shot, ours another): `-FreezeAfter 12` landed in the race (timer 1.1 s) on New York.
+- **New York's glass-fronted buildings near black (fixed):** in a live boot the upper-right buildings read (11, 14, 17)
+  where the game's are (56, 65, 74), the shop front left (13, 14, 13) vs (28, 33, 34). An ID render from the live
+  camera: Material__11507 (diff_spec_opac_refl_3, opacity 0.45) and Material__38061; their lightmap is lit (mean 59-78
+  at the vertices), offline opaque / x4 cube changed nothing, `FM3_NO_SHADOWS=1` gave 68 / 28 (the game 56 / 28): **the
+  glass shader took Godot's raw sun shadow map** (the other buildings' shadows, x0.15, on top of their lightmap), while
+  fm3_baked / fm3_blend take it only near the cars (fm3_carshadow.gdshaderinc: the game has no shadow map of the
+  track). fm3_glass now does the same, with the track's ShadowColor (`FM3_GLASS_SHADOW_RAW=1` = the old; offline
+  renders have no cars and keep the raw map). One New York boot: **19.1 / 19.1 / 20.0 vs 20.7 / 21.2 / 21.2**; Sebring
+  17.8 / 17.5 / 15.7 both.
+- **New York's road** is 1.15-1.2x darker and yellower than the game's in two boots (road (118, 120, 102) vs (139, 139,
+  123)); the road1 textures are neutral grey, fog is under 1% that near: open (the lightmap or the spec term).

@@ -13,7 +13,10 @@
 # -Index: the environment (tour.ps1's list: 0 Amalfi Coast, 3 Catalunya, 7 Le Mans, ... 24 Twin Ring Motegi).
 # Output: frame-ir\out\live\tracks\<Name>-{game,godot,cmp}.png and the compare line.
 param([Parameter(Mandatory = $true)][int]$Index, [Parameter(Mandatory = $true)][string]$Gltf, [string]$Name = '',
-    [double]$FreezeAfter = 8.0, [string]$ViewerArgs = '', [int]$Cameras = 0, [switch]$Liveries, [string]$Variants = '')
+    [double]$FreezeAfter = 8.0, [string]$ViewerArgs = '', [int]$Cameras = 0, [switch]$Liveries, [string]$Variants = '',
+    [int]$LookBackAt = 0)
+# (-LookBackAt s, 2026-12-04: FM3_LOOK_BACK_AT, the right stick held down from s seconds after the first pad read: the
+# grid camera looks back at the car's nose (a sun behind the start; 120 lands in the pre-race menu); the mirror follows)
 $ErrorActionPreference = 'Continue'
 # The game at the viewer's anti-aliasing (4x MSAA, 2026-11-26): the user's FSR 3 forces FM3's MSAA to 1x; set
 # FM3_UPSCALER / FM3_MSAA / FM3_AA beforehand to compare another setting.
@@ -33,7 +36,9 @@ $env:Path = "$env:LOCALAPPDATA\Programs\Python\Python312;$env:Path"
 Push-Location $r
 . "$r\tools\tour.ps1" -Run "live-$Name"
 Pop-Location
-if (-not (Start-TourBoot @{ FM3_LIVE = '1' })) { Get-Process fm3 -ErrorAction SilentlyContinue | % { $_.CloseMainWindow() | Out-Null }; throw 'boot route failed' }
+$bootEnv = @{ FM3_LIVE = '1' }
+if ($LookBackAt -gt 0) { $bootEnv['FM3_LOOK_BACK_AT'] = "$LookBackAt" }
+if (-not (Start-TourBoot $bootEnv)) { Get-Process fm3 -ErrorAction SilentlyContinue | % { $_.CloseMainWindow() | Out-Null }; throw 'boot route failed' }
 for ($i = 0; $i -lt $Index; $i++) { Tour-Press RIGHT 0.9 }
 if (-not (Tour-Expect trackselect { Tour-Press A 4 } 2 "$Index-trackselect")) { throw 'track select not reached' }
 Tour-Press A 2                                 # Go race: loading, then the pre-race menu over the fly-over

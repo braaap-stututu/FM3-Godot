@@ -15,7 +15,9 @@ Seca 14.9, Mugello 14.8, New York 20.6, Positano 23.0, Road America 16.4, Sunset
 61.9); fixed Positano's road and road decals' dark lightmaps. **Late (23:00-, LIVE.md "the sun"): the sun glow is
 drawn** (SKY_SunFlare_* quad, measured from a capture: 2807 units out, additive, dimmed by its occlusion; the
 sun_contribution sphere is only the game's occlusion probe: dropped, it was a grey ball); Motegi has no sun meshes, so
-its 61.9 slot is not the glow. Suggested next, in order of payoff: (1) **The sun-facing frame**: a live boot / capture
+its 61.9 slot is not the glow. **12-04 night:** New York's glass buildings fixed (shadow map); the game's glow is rare
+at grids (Sedona look-back: behind the stand); FM3_BLOOM as set up scores far worse (32.7 vs 20.2); New York's road
+15% dark / yellow (open, next to look at). Suggested next, in order of payoff: (1) **The sun-facing frame**: a live boot / capture
 with the sun in view (the grid cameras rarely see it: elevations 26-52 degrees; FM3_LOOK_BACK_AT looks back but not up)
 to check the glow's size, the occlusion shrink vs our dimming and c2.z; then the bloom (FM3_BLOOM with FM3_HDR,
 bloomCutoff / bloomScale per track; the HDR path works since 12-03 21:40) on such a frame, and Motegi's washed-out
