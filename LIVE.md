@@ -2477,6 +2477,20 @@ perf_run8, cockpit3, ... .ps1 / .log).
   c248 2.2): the formula below holds. The atlas's alpha (the glow mask) covers only the pedestrian signal's figure and
   green dot: the car traffic light's lamps have no alpha, so no glow in the game either (their green is painted lit).
   Nothing to add: the plain path draws them as the game does.
+## 2026-12-03 (19:00-): the unchecked tracks, Positano's road, Motegi's sun
+
+- **Eight tracks never checked live** (one boot each, live_track): Laguna Seca 14.2 / 13.9 / 13.7, Mugello 15.5 /
+  15.4 / 14.7, New York 20.6 / 20.7 / 22.0, Positano 23.7 / 24.2 / 23.0, Road America 16.4 / 17.0 / 17.1, Sunset
+  Peninsula 16.3 / 16.1 / 16.7, Tsukuba 15.1 / 14.9 / 19.6, **Motegi 61.9 / 59.3 / 59.4**.
+- **Positano's road streaked:** `road_asphalt` = `road_diff_spec_ovly_blur_detailscale_2` at stride 20 (one UV
+  pair, byte 16, the lightmap's too); the recipe required two UV pairs, so these meshes kept the overlay texture alone
+  at its own UV (stretched streaks where the game has smooth asphalt). The recipe now takes the one pair for both
+  (fm3_families.py); Amalfi and AmalfiGP rebuilt. The road is the game's smooth grey (live 23.0, another boot).
+- **Motegi faces the sun:** the game's frame is washed out (white sky, glow over the right half, a lens flare): its
+  bloom on the HDR scene plus the sun (`SKY_Sun_001`, shader sun_contribution, and `SKY_SunFlare_001`), neither drawn
+  by us. Tried in one boot: `FM3_HDR=1` renders the whole frame far darker (mean 71 vs 116: the HDR path is broken
+  as it stands), and an opt-in Godot glow (`FM3_BLOOM=1` with FM3_HDR; FM3_BLOOM_CUT / _K) adds nothing without an HDR
+  source. Needs: the HDR path fixed, the sun drawn, then the bloom (open).
 - **Fujimi's traffic-light lamps (open, see above: settled):** the lit lamp is `Material__37` = `diff_glow_1` (P = (2.3, 1, 1, 0), (5.8,
   0, 0, 0)); its pixel shader: t0.rgb x (1 + t0.a x P[0].x) x the lightmap light (t0 at UV x P[0].yz). A recipe for it
   (tried, reverted): the lamp came out darker than the plain path draws it (the instance's .pvs lightmap is dark

@@ -227,16 +227,19 @@ def recipe(shader, params, stride, slots):
                 'scale3': list(params[3][:2]), 'rot': [params[0][2], params[0][3], params[1][2], params[1][3]],
                 'tint0': [1.0, 1.0, 1.0], 'tint1': [1.0, 1.0, 1.0], 'slots': slots[:5]}
     if shader in ('road_diff_spec_ovly_blur_detailscale_2', 'shldr_diff_spec_ovly_vendor_2') and len(slots) >= 2 \
-            and min(slots[:2]) >= 0 and params and len(pairs) >= 2:
+            and min(slots[:2]) >= 0 and params and len(pairs) >= 1:
         # Amalfi's other overlay shaders (disassembled 2026-12-01: the same overlay code as road_diff_spec_ovly_2, other
         # coordinates): the road's blur_detailscale: t0 at world (x, z) x P[0].x, t1 at the lightmap's UV x P[0].yz;
         # the vendor shoulder: t0 at UV x P[0].xy, t1 at world (x, z) x P[0].z. No recipe before: t0 alone (286 + 340
         # meshes on AmalfiGP / Amalfi)
+        # (stride 20: one UV pair, byte 16, the lightmap's too; until 2026-12-03 those meshes got no recipe: Positano's
+        # road drawn as its overlay texture alone, stretched streaks where the game has smooth asphalt)
+        lmp = pairs[1] if len(pairs) > 1 else pairs[0]
         if shader.startswith('road_'):
-            return {'mode': 'ovly', 'src0': 'xz', 'src1': pairs[1], 'mask': None, 'lm': pairs[1], 'vclr': False,
+            return {'mode': 'ovly', 'src0': 'xz', 'src1': lmp, 'mask': None, 'lm': lmp, 'vclr': False,
                     'scale0': [params[0][0]] * 2, 'scale1': list(params[0][1:3]), 'tint0': [1.0, 1.0, 1.0],
                     'tint1': [1.0, 1.0, 1.0], 'slots': slots[:2]}
-        return {'mode': 'ovly', 'src0': pairs[0], 'src1': 'xz', 'mask': None, 'lm': pairs[1], 'vclr': False,
+        return {'mode': 'ovly', 'src0': pairs[0], 'src1': 'xz', 'mask': None, 'lm': lmp, 'vclr': False,
                 'scale0': list(params[0][:2]), 'scale1': [params[0][2]] * 2, 'tint0': [1.0, 1.0, 1.0],
                 'tint1': [1.0, 1.0, 1.0], 'slots': slots[:2]}
     if OVLY.match(shader) and len(slots) >= 2 and min(slots[:2]) >= 0 and len(params) >= 2 and len(pairs) >= 2:

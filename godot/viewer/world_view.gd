@@ -684,6 +684,21 @@ func _init() -> void:
 			# mapper passes it to the screen unchanged.
 			env.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 			env.environment.tonemap_exposure = 1.0
+	if lit and _hdr and OS.get_environment("FM3_BLOOM") == "1":
+		# (2026-12-03, tests) the game's bloom approximated by Godot's glow on the HDR picture: FM3's bright pass keeps the
+		# exposed scene above bloomCutoff (TrackSettings; Motegi 1.46), x bloomScale (1.64), blurred down to 32 x 32 and
+		# added before the final exposure (LIVE.md "auto-exposure and tone curve"). FM3_BLOOM_CUT / FM3_BLOOM_K /
+		# FM3_BLOOM_BLOOM (Godot's glow_bloom) tune it.
+		var e_ := env.environment
+		e_.glow_enabled = true
+		e_.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+		e_.glow_hdr_threshold = float(OS.get_environment("FM3_BLOOM_CUT")) if OS.get_environment("FM3_BLOOM_CUT") != "" else 1.46
+		e_.glow_hdr_scale = 1.0
+		e_.glow_intensity = float(OS.get_environment("FM3_BLOOM_K")) if OS.get_environment("FM3_BLOOM_K") != "" else 1.0
+		e_.glow_bloom = float(OS.get_environment("FM3_BLOOM_BLOOM")) if OS.get_environment("FM3_BLOOM_BLOOM") != "" else 0.0
+		for lv_ in 7:
+			e_.set_glow_level(lv_, 1.0 if lv_ >= 2 else 0.0)  # (the game blurs a 320 x 192 copy down to 32 x 32: the wide levels)
+		e_.glow_normalized = true
 	root.add_child(env)
 	_world_env = env
 	_base_exposure = env.environment.tonemap_exposure
