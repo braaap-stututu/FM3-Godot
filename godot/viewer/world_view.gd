@@ -4551,7 +4551,9 @@ func _expo_adapt(y_s: float, n: int) -> void:
 # The viewer's picture as shown (the exposure pass's alpha carries a measurement: dropped).
 func _root_picture() -> Image:
 	var img := root.get_texture().get_image()
-	if img.get_format() in [Image.FORMAT_RGBAH, Image.FORMAT_RGBAF]:
+	# (2026-12-03: with FM3_HDR the image can come back as 8-bit but still linear: encoded whenever _hdr is on; before,
+	# only float formats were, and every HDR picture saved / compared was the linear values, far too dark: road 20 vs 77)
+	if _hdr or img.get_format() in [Image.FORMAT_RGBAH, Image.FORMAT_RGBAF]:
 		# (FM3_HDR: the window's picture is linear: to sRGB as the screen shows it)
 		var out := Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGB8)
 		for y in img.get_height():

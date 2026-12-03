@@ -2491,6 +2491,14 @@ perf_run8, cockpit3, ... .ps1 / .log).
   by us. Tried in one boot: `FM3_HDR=1` renders the whole frame far darker (mean 71 vs 116: the HDR path is broken
   as it stands), and an opt-in Godot glow (`FM3_BLOOM=1` with FM3_HDR; FM3_BLOOM_CUT / _K) adds nothing without an HDR
   source. Needs: the HDR path fixed, the sun drawn, then the bloom (open).
+  **The HDR path was only saved wrong (fixed 21:40):** offline, the same view with and without FM3_HDR=1 had the same
+  exposure (L 0.366, W 0.696) but the HDR picture's road was 20 where the normal one is 77 = 77 left linear
+  (0.302 -> 0.074): _root_picture encoded to sRGB only float images, and the HDR window's image came back 8-bit but
+  linear. Now encoded whenever FM3_HDR is on: offline the two match exactly (road 77, sky 138 / 164 / 190). Live,
+  one Motegi boot: normal 13.5 / 13.6 / 13.5, HDR 13.5 / 13.7 / 13.5, + glow at threshold 1.0 equal, at 0.7 x2 14.0 /
+  14.5 / 14.4 (worse). **This boot's slot did not face the sun: Motegi's 61.9 was one sun-facing slot**, and only such
+  a view can test the bloom (still needs the sun disc drawn). The 12-01 "HDR gains nothing" measurements were made
+  with the dark saved pictures too.
 - **`rdline_blnd_spec_opac_alph_3`** (road lines, LagunaSeca 188 / MapleValley 69 / Mugello 83 materials with the
   rdline2 mode now): disassembled, the same code as rdline_blnd_spec_opac_3: added to that recipe. Live (other boots):
   Mugello 16.2, LagunaSeca 18.6 (its earlier 14.2 froze at another moment: the cars elsewhere), MapleValley 21.6.
