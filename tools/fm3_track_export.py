@@ -62,6 +62,7 @@ COLOURS = [  # (substring of the lower-case material name, base colour)
 # is 0 on Fujimi's power lines): material name -> P[0].rgb, filled while reading the materials (2026-12-02: the power
 # lines took the name table's 'line' white 0.85 where the game draws them 0.196)
 CLR_FLAT = {}
+LM_IMG_CACHE = {}  # (lightmap atlas PNGs read back for the one-texel decal check)
 
 
 def colour_for(name):
@@ -1577,6 +1578,24 @@ def main():
                     elif png:
                         sx, sy, ox, oy = lm_e['rect']
                         luv, lm_png = (src_uv * np.array([sx, sy]) + np.array([ox, oy])).astype(np.float32), png
+                        if sx <= 2.0 / 512 and sy <= 2.0 / 512 and os.environ.get('FM3_LM_TEXEL_CENTRE') != '0':
+                            # (2026-12-03) a one- or two-texel rect (road decals: Mugello's grid lines, c116 = (0.967,
+                            # 0.217, 1/512, 1/512) in a capture: one light value for the whole line): every vertex at the
+                            # rect's centre; spread over it, bilinear filtering and the mips pulled in the black
+                            # neighbours (the lines drawn black where the game's are white)
+                            luv = np.tile(np.array([ox + sx / 2, oy + sy / 2], np.float32), (len(src_uv), 1))
+                            # ... but that texel is often in the atlas's empty right column (x 480-511 on Mugello's
+                            # 512 x 512: black in the file's atlas; the game's runtime atlas has the decals' light there,
+                            # its source not found): then no lightmap, and the blend shader lights the decal at the
+                            # track's full light (modes 13 / 14 / 17 without one)
+                            if png not in LM_IMG_CACHE:
+                                LM_IMG_CACHE[png] = _read_rgba_png(os.path.join(tex_out, png))
+                            lmi = LM_IMG_CACHE[png]
+                            if lmi is not None:
+                                tx = min(int((ox + sx / 2) * lmi.shape[1]), lmi.shape[1] - 1)
+                                ty = min(int((oy + sy / 2) * lmi.shape[0]), lmi.shape[0] - 1)
+                                if int(lmi[ty, tx, :3].max()) == 0:
+                                    luv = lm_png = None
                 fam_k = fam
                 if fam is not None and fam['mode'] == 'palette':
                     # diff_clr_spec_2 / barr_shad_diff_clr_spec_2 (disassembled): the palette (material slot 2, 32 x 1) at

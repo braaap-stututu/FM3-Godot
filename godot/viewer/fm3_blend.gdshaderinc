@@ -246,6 +246,9 @@ void fragment() {
 		}
 	}
 	vec3 light = has_lightmap ? mix(ambient, sun, texture(light_tex, UV2, lm_bias).rgb) : vec3(unlit_level);
+	if (!has_lightmap && (mode == 13 || mode == 14 || mode == 17)) {
+		light = sun;  // (road decals whose one-texel lightmap is missing from the file's atlas: fm3_track_export.py, 2026-12-03)
+	}
 	if (mode == 9 && relief_k > 0.0) {
 		// (2026-12-01) the terrain's normal map (tex4, at UV x nrm_scale) lights it as the game's in-race shader does:
 		// light x (1 + k (N_map.L - N.L)); the tangent frame from screen derivatives (no tangents in the scene)
@@ -291,6 +294,8 @@ void fragment() {
 	ALBEDO = to_linear(fm3_fog(c, VERTEX));
 	if (debug_out == 1) { ALBEDO = to_linear(a); }  // (tests, FM3_BLEND_DEBUG=1: the unlit colour)
 	if (debug_out == 2) { ALBEDO = to_linear(light / 2.5); }  // (=2: the light alone)
+	if (debug_out == 3) { ALBEDO = vec3(UV2, has_lightmap ? 1.0 : 0.0); }  // (=3: UV2 as colour, blue = has_lightmap)
+	if (debug_out == 4) { ALBEDO = texture(light_tex, UV2, lm_bias).rgb; }  // (=4: the lightmap sample)
 #ifdef FM3_ALPHA
 	ALPHA = alpha_v;
 #endif
