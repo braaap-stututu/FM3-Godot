@@ -2472,7 +2472,12 @@ perf_run8, cockpit3, ... .ps1 / .log).
 - `shldr_blnd_diff_spec_vclr_rndm_3` (the GP's last no-recipe shader: Concrete_Concrete 26, Concrete_Skids 6,
   Asphalt_002 1): a rotated-UV second layer, a blend map, a fourth layer and the vertex colour; not in the grid view
   (0% of its pixels), left.
-- **Fujimi's traffic-light lamps (open):** the lit lamp is `Material__37` = `diff_glow_1` (P = (2.3, 1, 1, 0), (5.8,
+- **Fujimi's lamps, settled (2026-12-03):** a capture of Fujimi's grid (capconsts -Index 4, cap-fujimi.log): the 8
+  lamp draws (ps a0407595, pc0 = 2.3 1 1 0) bind t0 = the 256 x 512 atlas bix_00092 and t7 = a lightmap tile (c247 0.01,
+  c248 2.2): the formula below holds. The atlas's alpha (the glow mask) covers only the pedestrian signal's figure and
+  green dot: the car traffic light's lamps have no alpha, so no glow in the game either (their green is painted lit).
+  Nothing to add: the plain path draws them as the game does.
+- **Fujimi's traffic-light lamps (open, see above: settled):** the lit lamp is `Material__37` = `diff_glow_1` (P = (2.3, 1, 1, 0), (5.8,
   0, 0, 0)); its pixel shader: t0.rgb x (1 + t0.a x P[0].x) x the lightmap light (t0 at UV x P[0].yz). A recipe for it
   (tried, reverted): the lamp came out darker than the plain path draws it (the instance's .pvs lightmap is dark
   inside the housing, and the exporter attaches it even without the shader's slot 7). Before trying again: what
