@@ -152,10 +152,12 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'rdline3', 'src0': 16, 'src1': 20, 'mask': None, 'lm': 20, 'vclr': False,
                 'scale0': list(params[1][:2]), 'scale1': [1.0, 1.0], 'scale2': list(params[2][:2]),
                 'tint0': list(params[0][:3]), 'tint1': [params[1][2]] * 3, 'slots': slots[:3]}
-    if shader in ('rdline_blnd_diff_opac_2', 'rdline_blnd_spec_opac_3') and len(slots) >= 2 and min(slots[:2]) >= 0 and len(params) >= 3 and stride >= 24:
+    if shader in ('rdline_blnd_diff_opac_2', 'rdline_blnd_spec_opac_3', 'rdline_blnd_spec_opac_alph_3') and len(slots) >= 2 and min(slots[:2]) >= 0 and len(params) >= 3 and stride >= 24:
         # road lines (both disassembled, the same code): lerp(P[0].rgb, t0, t1) * P[1].z, t0 at UV 16 * P[1].xy (opacity
         # t0.a), t1 (material slot 1, the road alpha) at UV 20 * P[2].xy, the lightmap at 20. (rdline_blnd_spec_opac_3 was
         # fitted by eye before: alpha = the line's red, colour x 0.6 = what P[1].z is on Catalunya; CrownJewel's 0.8)
+        # (rdline_blnd_spec_opac_alph_3, LagunaSeca / MapleValley / Mugello, disassembled 2026-12-03: the same code; no
+        # recipe before: the line texture alone, opaque)
         return {'mode': 'rdline2', 'src0': 16, 'src1': 20, 'mask': None, 'lm': 20, 'vclr': False,
                 'scale0': list(params[1][:2]), 'scale1': list(params[2][:2]), 'tint0': list(params[0][:3]),
                 'tint1': [params[1][2]] * 3, 'slots': slots[:2]}

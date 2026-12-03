@@ -50,6 +50,7 @@ uniform float grain_mean = 0.5;
 // colour is the file grain's luminance (MapleValley's resolve dump 0585A000 vs bix_0033c: correlation 1.000, mean 85.7
 // vs 86.6), not its brown rgb. Modes 10 / 11 / 12 / 18 (road3, road2u, road2, road1); FM3_GRAIN_LUM=0: the file's rgb.
 uniform bool grain_lum = true;
+uniform int debug_out = 0;
 uniform int spec_mask_mode = 0;  // tests (FM3_SPEC_MASK): 0 the grain file's alpha, 1 zero, 2 the grain's luminance
 vec3 fm3_grain(vec3 g) {
 	return grain_lum ? vec3(dot(g, vec3(0.299, 0.587, 0.114))) : g;
@@ -288,6 +289,8 @@ void fragment() {
 		c = mix(c, env, k * fres);  // reflective glazing replaces the base where the mask says so
 	}
 	ALBEDO = to_linear(fm3_fog(c, VERTEX));
+	if (debug_out == 1) { ALBEDO = to_linear(a); }  // (tests, FM3_BLEND_DEBUG=1: the unlit colour)
+	if (debug_out == 2) { ALBEDO = to_linear(light / 2.5); }  // (=2: the light alone)
 #ifdef FM3_ALPHA
 	ALPHA = alpha_v;
 #endif

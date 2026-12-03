@@ -2491,6 +2491,16 @@ perf_run8, cockpit3, ... .ps1 / .log).
   by us. Tried in one boot: `FM3_HDR=1` renders the whole frame far darker (mean 71 vs 116: the HDR path is broken
   as it stands), and an opt-in Godot glow (`FM3_BLOOM=1` with FM3_HDR; FM3_BLOOM_CUT / _K) adds nothing without an HDR
   source. Needs: the HDR path fixed, the sun drawn, then the bloom (open).
+- **`rdline_blnd_spec_opac_alph_3`** (road lines, LagunaSeca 188 / MapleValley 69 / Mugello 83 materials with the
+  rdline2 mode now): disassembled, the same code as rdline_blnd_spec_opac_3: added to that recipe. Live (other boots):
+  Mugello 16.2, LagunaSeca 18.6 (its earlier 14.2 froze at another moment: the cars elsewhere), MapleValley 21.6.
+- **Mugello's grid boxes are black, open:** game white. Material__240151742 (`rdline_blnd_spec_opac_3`, the road-marking
+  atlas bix_0060f over the road alpha 5f5, P[0] black, x 0.8): with the new debug switch `FM3_BLEND_DEBUG` (1 = the
+  unlit colour, 2 = the light alone; fm3_blend) the colour is white as in the game, **the light is black**: the lines'
+  lightmap lookup (lmpage_01, the placed instance's atlas rect; slot 7 = 60d, an stx entry) lands on black. Ruled out:
+  preferring the material's own lightmap over the instance's (same), the lightmap UV without the mesh's UV tile (3 x 1,
+  offset -1: no change on the lines, and other meshes moved). Next: compare the decal instance's lightmap rect with the
+  road's under it (the lines' file Mugelloout.00249), or take the road's lightmap for road decals.
 - **Fujimi's traffic-light lamps (open, see above: settled):** the lit lamp is `Material__37` = `diff_glow_1` (P = (2.3, 1, 1, 0), (5.8,
   0, 0, 0)); its pixel shader: t0.rgb x (1 + t0.a x P[0].x) x the lightmap light (t0 at UV x P[0].yz). A recipe for it
   (tried, reverted): the lamp came out darker than the plain path draws it (the instance's .pvs lightmap is dark
