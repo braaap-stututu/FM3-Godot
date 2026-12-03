@@ -2506,6 +2506,13 @@ perf_run8, cockpit3, ... .ps1 / .log).
   black there (FM3_BLEND_DEBUG=2), and `FM3_SHADOW_K=0` changes nothing: the alpha shader (fm3_blend_alpha) is not
   sampling what the glTF holds. Next: read UV2 / light_tex inside fm3_blend_alpha for mode 14 (e.g. a debug output of
   UV2), and check the material gets ao_texture in _blend_material (has_lightmap / light_tex) for the BLEND_ALPHA path.
+  **Found and fixed:** FM3_BLEND_DEBUG=3 / 4 (UV2 as colour / the lightmap sample): the lines' own lightmap is the stx
+  atlas entry 60d, rect (1/512, 1/512, 0.9668, 0.2168) = the game's c116: one texel, at (495, 111) of the 512 x 512
+  atlas 1306, which is in the atlas's **empty right column (x 480-511, black in the file's atlas)**: the game's runtime
+  atlas has the decals' light there (its source not found). The exporter now (a) maps a rect of at most 2 texels to its
+  centre (no bilinear / mip bleed from neighbours), (b) when that texel is black in our atlas, drops the lightmap, and
+  the blend shader lights decals without one (modes 13 / 14 / 17) at the track's full light. Mugello's grid boxes and
+  the left edge line are white as in the game. All scenes rebuilt (~20:30).
 - **Fujimi's traffic-light lamps (open, see above: settled):** the lit lamp is `Material__37` = `diff_glow_1` (P = (2.3, 1, 1, 0), (5.8,
   0, 0, 0)); its pixel shader: t0.rgb x (1 + t0.a x P[0].x) x the lightmap light (t0 at UV x P[0].yz). A recipe for it
   (tried, reverted): the lamp came out darker than the plain path draws it (the instance's .pvs lightmap is dark
