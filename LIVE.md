@@ -2512,7 +2512,10 @@ perf_run8, cockpit3, ... .ps1 / .log).
   atlas has the decals' light there (its source not found). The exporter now (a) maps a rect of at most 2 texels to its
   centre (no bilinear / mip bleed from neighbours), (b) when that texel is black in our atlas, drops the lightmap, and
   the blend shader lights decals without one (modes 13 / 14 / 17) at the track's full light. Mugello's grid boxes and
-  the left edge line are white as in the game. All scenes rebuilt (~20:30).
+  the left edge line are white as in the game. All scenes rebuilt (~20:30). Live, one boot each (21:00-21:24): Mugello
+  14.8 / 14.8 / 14.5 (was 16.2 / 15.9 / 15.8), LagunaSeca 14.9 / 14.2 / 13.9 (18.6, another freeze moment), Catalunya
+  10.1, Sebring 18.0, the GP 15.4 / 16.7 / 15.4, Silverstone 14.2, Suzuka 12.3 / 12.5 / 12.3 (13.6), MapleValley 26.4
+  (a slot facing the glare: the known open glare, not the decals).
 - **Fujimi's traffic-light lamps (open, see above: settled):** the lit lamp is `Material__37` = `diff_glow_1` (P = (2.3, 1, 1, 0), (5.8,
   0, 0, 0)); its pixel shader: t0.rgb x (1 + t0.a x P[0].x) x the lightmap light (t0 at UV x P[0].yz). A recipe for it
   (tried, reverted): the lamp came out darker than the plain path draws it (the instance's .pvs lightmap is dark

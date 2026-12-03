@@ -10,6 +10,14 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 
 ## Start here (2026-12-03, first PC G:)
 
+**2026-12-03 evening (HANDOFF top, LIVE.md "2026-12-03"):** every Free Play environment now measured live (Laguna
+Seca 14.9, Mugello 14.8, New York 20.6, Positano 23.0, Road America 16.4, Sunset Peninsula 16.3, Tsukuba 15.1, Motegi
+61.9); fixed Positano's road and road decals' dark lightmaps. Suggested next, in order of payoff: (1) **Motegi's
+sun**: fix the HDR path (FM3_HDR=1 renders far too dark), draw the sun disc (SKY_Sun_001 / sun_contribution), then the
+bloom (bloomCutoff / bloomScale per track; a sun-facing view on any track needs it); (2) where the game gets the
+decals' one-texel light (the stx atlas's empty right column), instead of the full-light fallback; (3) MapleValley's
+glare; (4) the cockpit sun per track.
+
 **2026-12-02 (HANDOFF top, LIVE.md "2026-12-02"):** one-boot A/Bs now: `live_track.ps1 -Variants "a:,b:ENV=v"` (any
 Free Play track; two boots' pictures do not compare) and `bg_run.ps1 -Env 'A=1'` (never `cmd /c set X=v&&` in -Cmd:
 dropped). Done: see-through reflective glass (`diff_spec_opac_refl_3`), alpha-to-coverage on every cut-out but the

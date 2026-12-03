@@ -1,4 +1,4 @@
-# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-02, ~23:45)
+# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-03, ~21:30)
 
 **2026-11-30 midday ("continue"):** the cockpit draw table re-checked (every in-car draw paired with the index line
 before it: the game's material constants match our decode, so the 2026-11-27 "reversed lists" were that off-by-one)
@@ -117,6 +117,15 @@ game's road t0 alpha unknown). All 21 scenes rebuilt (~19:40). Later: the decode
 (sharpness ours / game 1.00 on the GP); Fujimi's lamps decoded (diff_glow_1), a recipe reverted. **Final (22:50):
 CrownJewel grid 13.3 / 13.2 / 13.0, chase 13.8, in-car 10.4** (12-01: 13.8 / 14.2 / 10.5); Free Play: LIVE.md.
 
+**2026-12-03 (19:00-21:30, "continue for three hours"):** the eight tracks never checked live measured (LIVE.md
+"2026-12-03"); **Positano's road** was streaked (stride-20 overlay meshes got no recipe: fixed); **Mugello's grid
+lines black** (their one-texel lightmap sits in the file atlas's empty right column: decals now take the rect's centre,
+and the full light where that texel is empty; Mugello 16.2 -> 14.8, Suzuka 13.6 -> 12.3, LagunaSeca 14.9); the
+`_alph_3` road-line shader joins the road-line recipe; Fujimi's lamps settled from a capture (nothing missing). Open:
+**Motegi faces the sun** (the game's bloom + sun disc wash its frame out; our HDR path renders far too dark, so no
+bloom yet), MapleValley's glare, the cockpit sun per track. New test switches: FM3_BLEND_DEBUG (1 unlit colour,
+2 light, 3 UV2, 4 lightmap sample), FM3_BLOOM (with FM3_HDR). Every scene rebuilt (~20:30).
+
 **2026-11-30 late (23:25-00:55, "another 90 minutes"):** the Nordschleife's verges green (the five-texture shoulder
 blend, shldr_blnd_spec_uv2_5, blend mode 20); **cones** from each layout's CollObjs.xml with the track's co_*.bin
 model (tools/fm3_collobj.py; Nordschleife 54, Sebring 177, RoadAtlanta 31, Motegi 24, LeMans 12; CrownJewel's model
@@ -127,8 +136,8 @@ glare's lightmap gate clamped to 0..1** (Nordschleife glare 253 clipped -> 172, 
 the palettes are B G R A after all** (the evening's R G B A was wrong; Sebring's eight pit tents now match the game
 in order). Every track rebuilt after (build_all3.ps1). All in LIVE.md "2026-11-30 late".
 
-**Where we stopped (2026-12-02, ~23:45):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-03)".
-frame-ir's local `main` = GitHub's `live-mirror` (pushed 2026-12-01 night, the user: "update the repo") **+ 2026-12-02's
+**Where we stopped (2026-12-03, ~21:30):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-03)" (+ HANDOFF top).
+frame-ir's local `main` = GitHub's `live-mirror` (pushed 2026-12-01 night, the user: "update the repo") **+ 2026-12-02 and 12-03
 commits, not pushed** (push with `git push origin main:live-mirror`, only when the user says; GitHub `main` stays the
 2026-11-22 state). The FM3 repo has one local commit, 3226a82 (FM3N v2, the driver names; fm3.exe rebuilt with it), not pushed. The FM3 repo keeps two
 uncommitted edits on purpose (the user's choice: play.cmd `start /b`, tools\fm3ctl.ps1 `-NoNewWindow`, both under
