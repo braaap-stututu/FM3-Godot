@@ -2499,8 +2499,13 @@ perf_run8, cockpit3, ... .ps1 / .log).
   unlit colour, 2 = the light alone; fm3_blend) the colour is white as in the game, **the light is black**: the lines'
   lightmap lookup (lmpage_01, the placed instance's atlas rect; slot 7 = 60d, an stx entry) lands on black. Ruled out:
   preferring the material's own lightmap over the instance's (same), the lightmap UV without the mesh's UV tile (3 x 1,
-  offset -1: no change on the lines, and other meshes moved). Next: compare the decal instance's lightmap rect with the
-  road's under it (the lines' file Mugelloout.00249), or take the road's lightmap for road decals.
+  offset -1: no change on the lines, and other meshes moved). Then (a Mugello capture, cap-mugello.log): the game's
+  line draws (ps 955ae0b2, 432 of them) bind t7 = a 512 x 512 lightmap with **c116 = (0.9668, 0.2168, 1/512, 1/512): one
+  texel**, uniform light over each line (the .pvs rect's scale passes our `< 0.9` test: it is (sx, sy, ox, oy)).
+  Our scene's TEXCOORD_1 on those meshes samples lmpage_00/01 at 198-228 (bright), yet the shader's light term is
+  black there (FM3_BLEND_DEBUG=2), and `FM3_SHADOW_K=0` changes nothing: the alpha shader (fm3_blend_alpha) is not
+  sampling what the glTF holds. Next: read UV2 / light_tex inside fm3_blend_alpha for mode 14 (e.g. a debug output of
+  UV2), and check the material gets ao_texture in _blend_material (has_lightmap / light_tex) for the BLEND_ALPHA path.
 - **Fujimi's traffic-light lamps (open, see above: settled):** the lit lamp is `Material__37` = `diff_glow_1` (P = (2.3, 1, 1, 0), (5.8,
   0, 0, 0)); its pixel shader: t0.rgb x (1 + t0.a x P[0].x) x the lightmap light (t0 at UV x P[0].yz). A recipe for it
   (tried, reverted): the lamp came out darker than the plain path draws it (the instance's .pvs lightmap is dark
