@@ -1,4 +1,7 @@
-param([int]$Index = 8, [string]$Name = 'maplevalley', [string]$Out = '')
+param([int]$Index = 8, [string]$Name = 'maplevalley', [string]$Out = '', [switch]$Vc, [int]$LookBackAt = 0)
+# (-LookBackAt s: FM3_LOOK_BACK_AT, the right stick held down from s seconds after the first pad read: the grid camera
+# looks back, e.g. at a sun behind the start; 120 lands in the pre-race menu)
+# (-Vc: the vertex constants too, REGPU_TRACE_VC: "vcN = ..." lines per draw; 2026-12-03, the sun sprite's placement)
 # (2026-12-01: paths relative to this script, both PCs; -Out = the folder for cap-<name>.log / .png, default the
 # Godot folder's work\. Read the log's draws: "draw #n vs <hash> ps <hash>" then its "pcN = x y z w" lines)
 $ErrorActionPreference = 'Continue'
@@ -9,7 +12,10 @@ $env:Path = "$env:LOCALAPPDATA\Programs\Python\Python312;$env:Path"
 Push-Location $r
 . "$r\tools\tour.ps1" -Run "cap-$Name"
 Pop-Location
-if (-not (Start-TourBoot @{ REGPU_NO_PACKED_CONSTANTS = '1' })) { throw 'boot route failed' }
+$bootEnv = @{ REGPU_NO_PACKED_CONSTANTS = '1' }
+if ($Vc) { $bootEnv['REGPU_TRACE_VC'] = '1' }
+if ($LookBackAt -gt 0) { $bootEnv['FM3_LOOK_BACK_AT'] = "$LookBackAt" }
+if (-not (Start-TourBoot $bootEnv)) { throw 'boot route failed' }
 for ($i = 0; $i -lt $Index; $i++) { Tour-Press RIGHT 0.9 }
 if (-not (Tour-Expect trackselect { Tour-Press A 4 } 2 "$Index-trackselect")) { throw 'track select not reached' }
 Tour-Press A 2

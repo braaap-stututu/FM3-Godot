@@ -10,6 +10,7 @@ var _cam_near_base := -1.0  # (the scene camera's own near plane; in-car views u
 var _wheel_log_ms := 0  # (FM3_WHEEL_LOG=1 debug)
 var _wheel_log_basis := Basis()
 var _sky_nodes := []  # the sky dome's meshes: kept on the camera (_process)
+var _flare_mats := []  # the sun glow's materials (fm3_sunflare.gdshader; _setup_sunflare)
 var _sky_dy := float(OS.get_environment("FM3_SKY_DY")) if OS.get_environment("FM3_SKY_DY") != "" else 0.0  # (tests: the dome moved up / down, m)
 var _triple_layout := ""  # --triple <layout.json>: three screens (core/triple_view layout), stitched side by side
 var _screens := []
@@ -392,6 +393,9 @@ func _init() -> void:
 			mi.visible = false  # (the in-car model: shown only in the game's first-person views, live)
 		if String(mi.name).begins_with("skydome_"):
 			_sky_nodes.append(mi)
+		if String(mi.name).begins_with("sunflare_"):
+			_setup_sunflare(mi)
+			continue
 		if _is_car_mesh(mi):
 			mi.layers = 2  # (left out of the live reflection cube)
 			car_centres.append(mi.global_transform * mi.get_aabb().get_center() if mi.is_inside_tree() else mi.transform * mi.get_aabb().get_center())
@@ -744,6 +748,8 @@ func _init() -> void:
 		(wm as ShaderMaterial).set_shader_parameter("sun_dir", _sun_to)
 	for bm in _blend_mats:
 		(bm as ShaderMaterial).set_shader_parameter("sun_dir", _sun_to)
+	for fm in _flare_mats:
+		(fm as ShaderMaterial).set_shader_parameter("sun_dir", _sun_to)
 	print("world_view: %d wheel rim surfaces dimmed, %d sky dome meshes (kept on the camera)" % [rim_set, _sky_nodes.size()])
 	if glass_set:
 		print("world_view: %d car glass surfaces with the game's own glass settings" % glass_set)
@@ -6226,6 +6232,35 @@ func _pf(part: String, t0: int) -> int:
 	return t
 
 
+const SUNFLARE_SHADER = preload("res://viewer/fm3_sunflare.gdshader")
+const SUNFLARE_SIZE := 1.0 / 2807.0  # (the sun 2807 units from the camera: a MapleValley capture, fm3_sunflare.gdshader)
+
+
+# The sun glow (fm3_track_export.py 'sunflare_' nodes, 2026-12-03): the quad's own texture on the additive billboard
+# shader, aimed at the sun every frame (_process). FM3_SUNFLARE=0 hides it; FM3_SUNFLARE_SIZE (the quad's tangent
+# scale per quad unit) and FM3_SUNFLARE_GAIN are tests.
+func _setup_sunflare(mi: MeshInstance3D) -> void:
+	var src := mi.mesh.surface_get_material(0) as BaseMaterial3D if mi.mesh.get_surface_count() > 0 else null
+	if OS.get_environment("FM3_SUNFLARE") == "0" or src == null or src.albedo_texture == null:
+		print("world_view: sun glow %s hidden (%s)" % [mi.name, "FM3_SUNFLARE=0" if OS.get_environment("FM3_SUNFLARE") == "0" else "no texture"])
+		mi.visible = false
+		return
+	print("world_view: sun glow %s, the sun towards %s" % [mi.name, _sun_to])
+	var sm := ShaderMaterial.new()
+	sm.shader = SUNFLARE_SHADER
+	sm.set_shader_parameter("albedo_tex", src.albedo_texture)
+	sm.set_shader_parameter("sun_dir", _sun_to)
+	sm.set_shader_parameter("size", float(OS.get_environment("FM3_SUNFLARE_SIZE")) if OS.get_environment("FM3_SUNFLARE_SIZE") != "" else SUNFLARE_SIZE)
+	sm.set_shader_parameter("gain", float(OS.get_environment("FM3_SUNFLARE_GAIN")) if OS.get_environment("FM3_SUNFLARE_GAIN") != "" else 1.0)
+	if OS.get_environment("FM3_SUNFLARE_OCCL") != "":
+		sm.set_shader_parameter("occlusion", float(OS.get_environment("FM3_SUNFLARE_OCCL")))
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 16384.0  # (the vertex shader moves it: never frustum-culled by the quad's own box)
+	mi.layers = 2  # (not in the live reflection cube)
+	_flare_mats.append(sm)
+
+
 func _process(_delta: float) -> bool:
 	_frames += 1
 	if _sun_layers_on and _frames % 120 == 2:
@@ -6294,6 +6329,8 @@ func _process(_delta: float) -> bool:
 	if _cam != null and _cam.is_inside_tree():
 		for sk in _sky_nodes:
 			(sk as Node3D).global_position = _cam.global_position + Vector3(0, _sky_dy, 0)
+		for fm in _flare_mats:
+			(fm as ShaderMaterial).set_shader_parameter("sun_dir", _sun_to)
 	if _live_port > 0 and _frames > 3:
 		tp_ = Time.get_ticks_usec()
 		_live_step()

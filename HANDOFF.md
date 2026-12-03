@@ -126,6 +126,12 @@ and the full light where that texel is empty; Mugello 16.2 -> 14.8, Suzuka 13.6 
 Later: the HDR path's darkness was its saved pictures (linear, not encoded): fixed, HDR = normal live; the sun disc
 and bloom are next, MapleValley's glare, the cockpit sun per track. New test switches: FM3_BLEND_DEBUG (1 unlit colour,
 2 light, 3 UV2, 4 lightmap sample), FM3_BLOOM (with FM3_HDR). Every scene rebuilt (~20:30).
+**23:00- ("push and fix the sun issues"): pushed** (41 commits to live-mirror), then **the sun** (LIVE.md "the sun"):
+the game's sun is a glow quad (SKY_SunFlare_*, flare_diff_opac_rgba) placed by the CPU 2807 units out and shrunk by an
+occlusion query on the sun sphere (sun_contribution, never visible). The sphere was our grey ball: dropped; the glow is
+now drawn (fm3_sunflare.gdshader: billboard, additive, dimmed by 25 depth samples over the sun's disc). The 12 scenes
+with a sun and Ladera rebuilt. Motegi has no sun meshes (its washed slot is exposure / bloom, open). Captures with
+vertex constants: `capconsts.ps1 -Vc [-LookBackAt s]`.
 
 **2026-11-30 late (23:25-00:55, "another 90 minutes"):** the Nordschleife's verges green (the five-texture shoulder
 blend, shldr_blnd_spec_uv2_5, blend mode 20); **cones** from each layout's CollObjs.xml with the track's co_*.bin
@@ -137,9 +143,9 @@ glare's lightmap gate clamped to 0..1** (Nordschleife glare 253 clipped -> 172, 
 the palettes are B G R A after all** (the evening's R G B A was wrong; Sebring's eight pit tents now match the game
 in order). Every track rebuilt after (build_all3.ps1). All in LIVE.md "2026-11-30 late".
 
-**Where we stopped (2026-12-03, ~22:00):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-03)" (+ HANDOFF top).
-frame-ir's local `main` = GitHub's `live-mirror` (pushed 2026-12-01 night, the user: "update the repo") **+ 2026-12-02 and 12-03
-commits, not pushed** (push with `git push origin main:live-mirror`, only when the user says; GitHub `main` stays the
+**Where we stopped (2026-12-03, ~23:50):** nothing is half done. Next session: PLAN-NEXT.md "Start here (2026-12-03)" (+ HANDOFF top).
+frame-ir's local `main` = GitHub's `live-mirror` (pushed 2026-12-03 23:00 and again after the sun work, the user: "push
+and fix the sun issues"; push with `git push origin main:live-mirror` only when the user says; GitHub `main` stays the
 2026-11-22 state). The FM3 repo has one local commit, 3226a82 (FM3N v2, the driver names; fm3.exe rebuilt with it), not pushed. The FM3 repo keeps two
 uncommitted edits on purpose (the user's choice: play.cmd `start /b`, tools\fm3ctl.ps1 `-NoNewWindow`, both under
 FM3_MINIMIZED): leave them, the background tests need them.

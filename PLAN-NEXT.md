@@ -12,10 +12,14 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 
 **2026-12-03 evening (HANDOFF top, LIVE.md "2026-12-03"):** every Free Play environment now measured live (Laguna
 Seca 14.9, Mugello 14.8, New York 20.6, Positano 23.0, Road America 16.4, Sunset Peninsula 16.3, Tsukuba 15.1, Motegi
-61.9); fixed Positano's road and road decals' dark lightmaps. Suggested next, in order of payoff: (1) **The
-sun**: the HDR path works (its saved pictures were linear: fixed 12-03 21:40; FM3_HDR=1 = the normal path live);
-draw the sun disc (SKY_Sun_001 / sun_contribution: decode, centre on the camera with the dome, bright), then the bloom
-(FM3_BLOOM, bloomCutoff / bloomScale per track) on a sun-facing boot (Motegi's 61.9 was one such slot); (2) where the game gets the
+61.9); fixed Positano's road and road decals' dark lightmaps. **Late (23:00-, LIVE.md "the sun"): the sun glow is
+drawn** (SKY_SunFlare_* quad, measured from a capture: 2807 units out, additive, dimmed by its occlusion; the
+sun_contribution sphere is only the game's occlusion probe: dropped, it was a grey ball); Motegi has no sun meshes, so
+its 61.9 slot is not the glow. Suggested next, in order of payoff: (1) **The sun-facing frame**: a live boot / capture
+with the sun in view (the grid cameras rarely see it: elevations 26-52 degrees; FM3_LOOK_BACK_AT looks back but not up)
+to check the glow's size, the occlusion shrink vs our dimming and c2.z; then the bloom (FM3_BLOOM with FM3_HDR,
+bloomCutoff / bloomScale per track; the HDR path works since 12-03 21:40) on such a frame, and Motegi's washed-out
+slot (exposure / bloom); (2) where the game gets the
 decals' one-texel light (the stx atlas's empty right column), instead of the full-light fallback; (3) MapleValley's
 glare; (4) the cockpit sun per track.
 

@@ -1373,8 +1373,21 @@ def main():
                 # the brown verge left of the start was this mesh, not the grass), so the game does not draw it there:
                 # left out (smaller clr_0 meshes stay)
                 continue
-            if shader_.startswith('flare_') or (me['name'] or '').startswith('LGHT_'):
-                continue  # sun flare (a camera-facing effect) and light volumes/cookies (no material): not drawn as is
+            if (me['name'] or '').startswith('LGHT_') or shader_.startswith('sun_contribution'):
+                # light volumes/cookies (no material); and the sun sphere (SKY_Sun_001, sun_contribution: 2026-12-03, a
+                # MapleValley capture: the game draws it only inside an occlusion query, with the sky's pixel shader, to
+                # measure how much of the sun shows: never seen; it was a grey 33 m ball at the world's origin here)
+                continue
+            is_flare = shader_.startswith('flare_')
+            if is_flare:
+                # the sun glow (SKY_SunFlare_*, flare_diff_opac_rgba, a 1847-unit quad round the origin, stride 16: its
+                # UV a u16 pair at byte 12 as the sky's): the game draws it additive, no depth test, with a matrix the CPU
+                # builds each frame (a billboard at the sun, sized by the occlusion answer); the viewer does that
+                # (world_view.gd, nodes 'sunflare_...'). FM3_SUNFLARE=0 leaves it out as before.
+                if os.environ.get('FM3_SUNFLARE') == '0' or me['stride'] != 16:
+                    continue
+                raw_ = np.frombuffer(me['raw'], np.uint8).reshape(-1, me['stride'])
+                me = dict(me, uv0=raw_[:, 12:16].copy().view('>u2').reshape(-1, 2) / 65535.0, normals=None)
             if shader_.startswith('tree_') and me['stride'] == 24:
                 # tree card shaders read UV0 at byte 12 (where other layouts keep the normal): 12 of 13 captured draws
                 me = dict(me, uv0=fm3_track.uv_pair(me, 12))
@@ -1603,7 +1616,11 @@ def main():
                     # walls 4, 5, 8, 16, 24; world-space pieces 0)
                     c_ = pal_[pal_idx] if pal_ else [1.0, 1.0, 1.0]
                     fam_k = dict(fam, tint1=[round(float(v), 4) for v in c_])
-                key = (name + ('#sky' if is_sky else ''), base_png, lm_png, json.dumps(fam_k, sort_keys=True) if fam_k else None)
+                if is_flare:
+                    luv = lm_png = None
+                    fam_k = None
+                key = (name + ('#sky' if is_sky else '#flare' if is_flare else ''), base_png, lm_png,
+                       json.dumps(fam_k, sort_keys=True) if fam_k else None)
                 textured += uv is not None
                 lit += luv is not None
                 ex = None
@@ -1788,8 +1805,14 @@ def main():
         pbr = {'baseColorFactor': (list(colour_for(name)) + [1.0]) if base is None else list(rec.get('factor', [1, 1, 1, 1])),
                'metallicFactor': 0.0, 'roughnessFactor': 1.0}
         sky = name.endswith('#sky')
-        name = name.replace('#sky', '')
+        flare = name.endswith('#flare')
+        name = name.replace('#sky', '').replace('#flare', '')
         mat = {'name': name, 'pbrMetallicRoughness': pbr, 'doubleSided': True}
+        if flare:
+            # (the viewer gives it its own additive material: world_view.gd _setup_sunflare)
+            mat['extensions'] = {'KHR_materials_unlit': {}}
+            mat['alphaMode'] = 'BLEND'
+            mat['extras'] = {'fm3_sunflare': True}
         if base is None and name in CLR_FLAT and os.environ.get('FM3_CLR_FLAT') != '0':
             # (the game's value is gamma space, glTF factors linear)
             pbr['baseColorFactor'] = [round(((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92, 5)
@@ -1869,6 +1892,8 @@ def main():
         meshes.append({'name': name, 'primitives': [prim]})
         if sky:
             nodes.append({'mesh': len(meshes) - 1, 'name': f'skydome_{name}__{len(meshes) - 1}', 'translation': sky_cam.tolist()})
+        elif flare:
+            nodes.append({'mesh': len(meshes) - 1, 'name': f'sunflare_{name}__{len(meshes) - 1}'})
         else:
             nodes.append({'mesh': len(meshes) - 1, 'name': f'{name}__{len(meshes) - 1}'})  # unique (Godot renames duplicates)
         nv += len(P)

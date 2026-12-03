@@ -2588,3 +2588,35 @@ perf_run8, cockpit3, ... .ps1 / .log).
   of 11 tracks after the sky formula (the live cube sees the brighter sky): Catalunya 36 / 46 / 51 vs 20 / 30 / 35,
   Silverstone 37 / 41 / 42 vs 16 / 22 / 28. One boot each, 1.0 / 0.7 / 0.5: Sebring 15.6 / 15.5 / 15.5, Silverstone g
   15.4 / 15.3 / 15.3, Catalunya 11.0 / 10.9 / 10.8, CrownJewel grid 13.6 / 13.5: 0.7.
+
+## 2026-12-03 (23:00-): the sun (the grey ball dropped, the sun glow drawn)
+
+- **How the game draws its sun** (two MapleValley captures with vertex constants, `capconsts.ps1 -Vc`, new switch;
+  `-LookBackAt s` = FM3_LOOK_BACK_AT, the camera looking back): two draws after the sky, only when the sun is near the
+  view (none in a look-back frame). (1) The sun sphere (SKY_Sun_001 / SKY_SunSphere_001, `sun_contribution`, radius 33,
+  stride 12) inside an occlusion query, with the sky's pixel shader: never seen, it only counts the sun's visible pixels.
+  We drew it as a grey 0.6 lit ball at the world's origin: **dropped** (exporter). (2) The sun glow: SKY_SunFlare_* (a
+  4-vertex quad, 1847 units across round its origin, `flare_diff_opac_rgba`, the sun's rays texture, 512 x 512, the
+  .pvs's first texture), additive (ONE, ONE), no depth test, through a matrix the CPU builds each frame (vs
+  c14664244ceb5e8b: pos x vc1 + vc2, then the matrix; ps 6d57c2b9113d56b4: colour = tex.rgb x tex.a x c2.z x c0.x,
+  c0 = P[0] = 1). The sphere's matrix (vc128-131): unscaled, the sun 2420 deep at the top edge of the view = **2807 units
+  from the camera** (0.67 degrees radius). The glow shares its translation; in that frame its rotation / scale part was
+  all zero: the query had passed 0 samples (the sun just above the frame) - the glow shrinks with what the query sees.
+  The exporter skipped flare_ meshes: now exported (nodes `sunflare_`, the sky's UV reading; `FM3_SUNFLARE=0` = the old).
+- **The viewer** (fm3_sunflare.gdshader, world_view.gd `_setup_sunflare`): the quad turned to the camera along the
+  sun's direction at the measured scale (1 / 2807 per quad unit: the rays reach ~18 degrees round the sun), additive,
+  no depth test; its brightness x the unoccluded share of the sun's disc (25 depth samples: on screen and nothing nearer
+  than 1500 units - not 2807: the sky dome, 1749 high, is nearer than that overhead and hid the sun from itself; the
+  first render added nothing). Tests: FM3_SUNFLARE_SIZE, _GAIN, _OCCL (0 = always visible). Open: c2.z (not set for the
+  draw in the capture; the last value written was 0.855, taken as 1); the game shrinks the quad with the occlusion,
+  ours dims it; colour space (added after the gamma -> linear of each, not in the game's space).
+- **Measured:** offline MapleValley looking at the sun from 40 m up: 37% of our frame is already pure white from the
+  sky texture alone; the glow changes 5062 pixels (max +42) on the hills and trees under the sun, the same with the
+  occlusion off (5060). Live, one MapleValley boot: glow / none **31.0 / 26.1 / 22.7 both** (the grid camera does not see
+  the sun; this boot froze in a camera cut, the game's close-up of the car's nose against ours a step behind: the 31).
+  Scenes with the sun rebuilt (Autopark, Catalunya, CrownJewel, LagunaSeca, MapleValley, Mugello, RoadAtlanta,
+  Silverstone, Suzuka, Tsukuba, NurburgringF1, FujimiKaido: one sunflare node each, no sphere) and Ladera
+  (rebuild_ladera -Compare 16.3 / 18.2 / 19.9, was 16.3 / 18.2 / 20.0: the grid view does not see the sun).
+- **Motegi has no sun meshes at all** (none of its 2637 model files holds flare_ / sun_contribution): its washed-out
+  sun-facing slot (61.9) is not this glow. Its sky (sun elevation 38 degrees, above the top of the frame) and the
+  game's exposure / bloom remain the suspects (open: needs that slot again; the grid slot is random per boot).
