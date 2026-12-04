@@ -2685,3 +2685,19 @@ perf_run8, cockpit3, ... .ps1 / .log).
   metrics, then 40-byte glyph records: code point, advance, offsets / counts into the mesh, x offset) and a `.gpu`
   section (the glyph meshes). shift-engine's FH1 notes describe the same kind (vertex = 4 half floats x, y, u, v;
   u16 indices; coverage from u^2 - v, the x sign marking the anti-aliasing skirt). A reader is still to write.
+- **(14:40-15:10) The HUD in the game's own fonts:** `tools/fm3_vfont.py` decodes every `*_vector_aa.dt` (the layout
+  above, settled): a glyph record = code, advance, vertex byte offset / count, first index / triangle count, x offset
+  (the mesh starts at x 0; drawn at pen + offset); vertices (|x|, y, u, v) in em with **the x sign = the triangle's
+  side s** (one sign per triangle), inside where **s (u^2 - v) < 0** (curves carry (-1, 1), (0, -1), (1, 1)); the
+  metrics block's totals check (A: 180,162 vertices, 259,650 indices = the .gpu size). The faces: a / b Helvetica
+  regular / bold, d / e condensed bold / regular, boing a script, dg1-dg5 digit faces (dg3 the wide heavy numerals,
+  dg2 / dg4 / dg5 LCD styles), sym 4 symbols. Atlases at 96 px/em in `out\hud_fonts` (game data, not in git);
+  fm3_hud.gd uses b (labels), d (lap times), dg3 (place / laps / gear / speed numerals), falling back to b;
+  `FM3_HUD_GAME_FONTS=0` = the Arial stand-ins. `godot/tests/hud_shot.gd` renders the HUD offline with sample values.
+- **Layout lightmaps elsewhere:** AmalfiGP has one .pvs for every layout (no mismatch; its layout-01 scene deleted).
+  Le Mans: lemans_01.pvs places 16,507 instances vs 7,520 (the full circuit), 73 of 1,808 shared models change their
+  lightmap; a live A/B did not switch to `lemans_01.gltf` (590 MB) in time (13.6 / 12.8 / 12.5 both): left for the
+  overlays (the scene stays in out\world).
+- **Shaders without a recipe (norecipe2.py, all tracks):** by meshes grass_diff_opac_2_2sd 16,777, treecard 3,623,
+  chain_diff_opac_2_2sd 1,606, diff_spec_opac_2 1,544, chain_diff_spec_opac_2_2sd 1,371, ...: cut-outs and plain
+  diffuse / specular the generic path draws; exact recipes need each shader's HLSL (hlsldump.ps1) and a check.
