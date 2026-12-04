@@ -2780,3 +2780,13 @@ perf_run8, cockpit3, ... .ps1 / .log).
   mix(ambient, sun, that) instead of the full light), `FM3_DECAL_SHADE=0` = full light. Mugello rebuilt (76 decal
   parts); live one boot: 15.0 / 14.9 / 14.2 vs 15.0 / 15.0 / 14.2 (its grid lines are in the sun: the same light;
   the change is for decals in shade). Other scenes take it at their next build.
+- **Every scene rebuilt (build_all6, 17:22-17:52 by its clock, 21 tracks, no errors)** with the day's exporter changes
+  (decal light from the shade map, marker textures at their real offset, Silverstone's corner boards); AmalfiGP again
+  after: **shldr_blnd_spec_norm_5** (Amalfi / AmalfiGP's shoulders, 59 meshes, the largest no-recipe shader there) is the
+  terrain's blend3 pixel shader without P[2] (SHLDR_BLND_SPEC_NORM_5.fxobj disassembled with fm3_trackshader.py:
+  lerp(lerp(A, B, v.g), C, v.b) x v.r x c0 x the lightmap light; the fetch swizzle 5c8 = (x, y, -, z)): fm3_families
+  BLEND3 takes both (blend3 meshes 119 on AmalfiGP). Live, one boot each: **AmalfiGP 18.1 / 18.4 / 17.7** (12-02 18.6 /
+  19.6), **Fujimi 16.8 / 15.3 / 14.4**. Fujimi's road (road_blnd_diff_spec_unlit_3, the generic road recipe) against
+  the game away from the HUD: right lane 1.00-1.01, near left 0.94-0.96: close enough, its full decode (162 words:
+  bump, specular, shadow map) not needed for now. (The game pictures of these boots show the HUD's tach at the lower
+  right: regions there are not comparable.)

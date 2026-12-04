@@ -40,7 +40,10 @@ MIX = re.compile(r'^(shldr|terr)_blnd_spec_vclr_mix')
 PAINT = re.compile(r'^shldr_4clr_blnd_mask')
 REFL = re.compile(r'^diff_spec_(opac_)?refl_(norm_4|3)$')
 OVLY = re.compile(r'^road_diff_spec_ovly_2$')
-BLEND3 = re.compile(r'^terr_blnd_spec_norm_5$')
+# (2026-12-04: shldr_blnd_spec_norm_5, Amalfi / AmalfiGP's shoulders, 59 meshes: the same pixel shader without P[2]
+# (SHLDR_BLND_SPEC_NORM_5.fxobj disassembled: lerp(lerp(A, B, v.g), C, v.b) * v.r * c0 * light; A at in4 * c1.x, B at
+# in5 * c1.y, C at in4 * c1.z, v at in5, the lightmap at in6): z = 1)
+BLEND3 = re.compile(r'^(terr|shldr)_blnd_spec_norm_5$')
 ROAD3 = re.compile(r'^road_3clr_blnd_2$')
 SHEEN = (0.1, 0.13, 0.17)
 
