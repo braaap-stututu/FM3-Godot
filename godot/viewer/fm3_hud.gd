@@ -66,6 +66,20 @@ func _ready() -> void:
 	_narrow = _scaled_font(_bold, 0.85, 0.0)
 	_wide = _scaled_font(_bold, 1.4, 0.5)
 	_wide_it = _scaled_font(_bold_it, 1.25, 0.3)
+	# (2026-12-04) the game's own faces when built (tools/fm3_vfont.py -> out/hud_fonts: b = Helvetica Bold, d = its
+	# condensed bold, dg3 = the wide heavy numerals); FM3_HUD_GAME_FONTS=0: the stand-ins above
+	if OS.get_environment("FM3_HUD_GAME_FONTS") != "0":
+		var gb := _game_font("b", [_bold])
+		if gb != null:
+			_bold = gb
+			var gd := _game_font("d", [gb])
+			if gd != null:
+				_narrow = gd
+			var dg := _game_font("dg3", [gb])
+			if dg != null:
+				_wide = dg
+				_wide_it = dg
+			print("fm3_hud: the game's HUD fonts (out/hud_fonts)")
 	cfg = _load("res://viewer/hud_default.json")
 	for p in ["user://fm3_hud.json", OS.get_environment("FM3_HUD_CONFIG")]:
 		if p != "" and FileAccess.file_exists(p):
@@ -100,6 +114,41 @@ func _draw_text(f: Font, pos: Vector2, text: String, size: int, col: Color, righ
 	for ch in text:
 		draw_char(f, Vector2(x, pos.y), ch, size, col)
 		x += base.get_char_size(ch.unicode_at(0), size).x * sx
+
+
+# One of the game's vector fonts as a Godot font, from its glyph atlas (tools/fm3_vfont.py: <name>.png, white with
+# the coverage as alpha, and <name>.json: px_per_em, ascent, descent, glyphs code -> [x, y, w, h, left, top,
+# advance] in pixels, top = the image's top above the baseline); null when not built.
+func _game_font(name: String, fallbacks: Array) -> Font:
+	var dir := ProjectSettings.globalize_path("res://").path_join("../out/hud_fonts")
+	var jp := dir.path_join(name + ".json")
+	var pp := dir.path_join(name + ".png")
+	if not FileAccess.file_exists(jp) or not FileAccess.file_exists(pp):
+		return null
+	var meta = JSON.parse_string(FileAccess.get_file_as_string(jp))
+	var img := Image.load_from_file(pp)
+	if not (meta is Dictionary) or img == null:
+		return null
+	var ppe := int(round(float(meta["px_per_em"])))
+	var size := Vector2i(ppe, 0)
+	var f := FontFile.new()
+	f.fixed_size = ppe
+	f.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
+	f.set_texture_image(0, size, 0, img)
+	f.set_cache_ascent(0, ppe, float(meta["ascent"]))
+	f.set_cache_descent(0, ppe, float(meta["descent"]))
+	for k in meta["glyphs"]:
+		var g: Array = meta["glyphs"][k]
+		var code := int(k)
+		f.set_glyph_advance(0, ppe, code, Vector2(float(g[6]), 0.0))
+		f.set_glyph_offset(0, size, code, Vector2(float(g[4]), -float(g[5])))
+		f.set_glyph_size(0, size, code, Vector2(float(g[2]), float(g[3])))
+		f.set_glyph_uv_rect(0, size, code, Rect2(float(g[0]), float(g[1]), float(g[2]), float(g[3])))
+		f.set_glyph_texture_idx(0, size, code, 0)
+	if not meta["glyphs"].has("32"):
+		f.set_glyph_advance(0, ppe, 32, Vector2(float(meta.get("space", ppe * 0.25)), 0.0))
+	f.fallbacks = fallbacks
+	return f
 
 
 func _sys_font(italic: bool) -> Font:
