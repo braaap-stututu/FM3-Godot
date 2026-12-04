@@ -2859,3 +2859,13 @@ perf_run8, cockpit3, ... .ps1 / .log).
   map holds less of the cabin than our cockpit model (which parts: open). Bias (0.3 / 4), body-only casters
   (`FM3_CABIN_SUN_CASTERS=2`), two cascades (`FM3_CABIN_SUN_SPLITS=2`): no better. All opt-in; the default cabin is as
   before. Next: which cockpit meshes cast in the game's shadow map (its shadow pass draws, in the capture).
+- **The game's shadow pass, traced (2026-12-05 ~00:40):** in the in-car capture the depth-only draws are a 256 x 256
+  target (scissor 0,0-256,256, pitch 320; 365 draws: vs 14fdb120 / fbfa00af / fab225d2 / 268c90e5 / 6738027f, ps
+  80cd4a0d / 8be0d463), and none has a cockpit draw's index count (12510, 5949, 1695, ... of vs fa88eae1): **the game's
+  car shadow map holds the cars' exterior bodies only, no cockpit meshes.** Ours now does the same with
+  `FM3_CABIN_SUN=1` (the player's shadow-only body on PLAYER_SHADOW_LAYER, the cabin sun's only casters; the
+  cockpit casts nothing): still worse (Sebring 14.2 -> 16.7, RoadAtlanta 16.2 -> 17.4), and per part exactly as with
+  cockpit casters or body casters via the caster mask (dash plastic 24 vs the game's 50, leather 12 vs 41): **three
+  caster sets, one result**: the cabin's darkening under this light does not come from its casters' geometry. Open:
+  what shades the cabin under a shadowed cockpit-only directional light in Godot (an empty-caster test, the shadow's
+  fade / range); until then the cabin keeps the gate-only sun (default).

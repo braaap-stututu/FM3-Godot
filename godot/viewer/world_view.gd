@@ -99,7 +99,8 @@ const DYNLIT_LAYER := 32  # (the track's sun-lit surfaces, fm3_dynlit: lit by th
 # (cube faces, mirror, exposure view; the cameras in the group "fm3_side_view"), _sun_layers.
 const SUN_MAIN_LAYER := 1 << 18
 const SUN_AUX_LAYER := 1 << 19
-const CUBE_SKIP_LAYER := 1 << 17  # (small track meshes left out of the live reflection cube, _cube_skip_small)
+const CUBE_SKIP_LAYER := 1 << 17
+const PLAYER_SHADOW_LAYER := 1 << 16  # (the player's body in-car with FM3_CABIN_SUN: the cabin sun's only shadow casters)  # (small track meshes left out of the live reflection cube, _cube_skip_small)
 var _sun_layers_on := false
 
 
@@ -809,8 +810,11 @@ func _init() -> void:
 		cs.transform = sun.transform
 		cs.light_color = sun.light_color
 		cs.light_energy = sun.light_energy
-		cs.light_cull_mask = COCKPIT_LAYER
-		cs.shadow_caster_mask = COCKPIT_LAYER  # (the cockpit model only: its roof lining and pillars; not the body's glass)
+		# (its shadow cast by the player's exterior body only, as the game's 256 x 256 car shadow pass draws the cars'
+		# bodies and no cockpit meshes (the in-car capture's depth-only draws, 2026-12-04): Godot takes a light's casters
+		# from the layers it lights, so the body (shadow-only in-car) sits on PLAYER_SHADOW_LAYER then)
+		cs.light_cull_mask = COCKPIT_LAYER | PLAYER_SHADOW_LAYER
+		cs.shadow_caster_mask = PLAYER_SHADOW_LAYER
 		cs.shadow_enabled = true
 		cs.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		cs.directional_shadow_max_distance = 30.0
@@ -837,7 +841,7 @@ func _init() -> void:
 			root.add_child(cs_aux)
 		sun.light_cull_mask &= ~COCKPIT_LAYER
 		for l_ in root.find_children("*", "DirectionalLight3D", true, false):
-			if (l_ as DirectionalLight3D).light_cull_mask != COCKPIT_LAYER:
+			if (l_ as DirectionalLight3D).light_cull_mask != COCKPIT_LAYER | PLAYER_SHADOW_LAYER:
 				(l_ as DirectionalLight3D).light_cull_mask &= ~COCKPIT_LAYER
 		print("world_view: the cabin's own sun (shadows from the cars only)")
 	if lit:
@@ -6178,7 +6182,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 			if COCKPIT_PRT and mine:
 				# (the cockpit's own roof edge and pillars shade it; its glass does not: the windscreen darkened the dash)
 				var nm_ := String(gi.name)
-				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if (nm_.contains("window") or nm_.contains("glass") or nm_.contains("mirror")) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if (nm_.contains("window") or nm_.contains("glass") or nm_.contains("mirror") or CABIN_SUN) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		else:
 			# (the body stays as a shadow caster only: its roof and doors still shade the cabin, as in the game)
 			var own: int = part[6]
@@ -6191,6 +6195,8 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 				own = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if own != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if mine else own
+				if CABIN_SUN:
+					gi.layers = (gi.layers | PLAYER_SHADOW_LAYER) if mine else (gi.layers & ~PLAYER_SHADOW_LAYER)
 			elif int(part[3]) < 0:
 				gi.visible = not mine
 	if COCKPIT_PRT and in_car and not _prt_logged:
