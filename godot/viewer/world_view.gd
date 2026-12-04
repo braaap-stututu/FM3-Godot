@@ -814,11 +814,30 @@ func _init() -> void:
 		cs.shadow_enabled = true
 		cs.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		cs.directional_shadow_max_distance = 30.0
+		if OS.get_environment("FM3_CABIN_SUN_BIAS") != "":  # (tests: "bias/normal_bias")
+			var b_ := OS.get_environment("FM3_CABIN_SUN_BIAS").split_floats("/")
+			cs.shadow_bias = b_[0]
+			if b_.size() > 1:
+				cs.shadow_normal_bias = b_[1]
+		if OS.get_environment("FM3_CABIN_SUN_SHADOW") == "0":  # (tests: the cabin sun without its shadow)
+			cs.shadow_enabled = false
+		if OS.get_environment("FM3_CABIN_SUN_SPLITS") == "2":  # (tests: two cascades instead of one orthogonal map)
+			cs.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		if OS.get_environment("FM3_CABIN_SUN_CASTERS") != "":  # (tests: the caster mask, e.g. 2 = the cars' bodies)
+			cs.shadow_caster_mask = int(OS.get_environment("FM3_CABIN_SUN_CASTERS"))
 		cs.layers = sun.layers
 		root.add_child(cs)
+		if _sun_layers_on:
+			# (its shadowless copy for the side views: the exposure meter's view lights the cabin too, else it metered a
+			# dark cabin and raised the whole picture's exposure: Sebring in-car 14.5 -> 18.1 with the cabin sun's
+			# shadow off)
+			var cs_aux := cs.duplicate() as DirectionalLight3D
+			cs_aux.layers = SUN_AUX_LAYER
+			cs_aux.shadow_enabled = false
+			root.add_child(cs_aux)
 		sun.light_cull_mask &= ~COCKPIT_LAYER
 		for l_ in root.find_children("*", "DirectionalLight3D", true, false):
-			if l_ != cs:
+			if (l_ as DirectionalLight3D).light_cull_mask != COCKPIT_LAYER:
 				(l_ as DirectionalLight3D).light_cull_mask &= ~COCKPIT_LAYER
 		print("world_view: the cabin's own sun (shadows from the cars only)")
 	if lit:
@@ -3866,6 +3885,12 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 					# (2026-12-04, a test: the plain cockpit plastics / leather / rubber read 0.45-0.6 of the game's in-car
 					# (Sebring, cockpit ID render) where the bump-mapped plastic matches: those without the vertex transfer)
 					cm_.set_shader_parameter("prt_on", false)
+				if String(bm_.resource_name).contains("bump") and OS.get_environment("FM3_BUMP_MINSHADOW") == "1" and not CABIN_SUN:
+					# (2026-12-04 late night) the bump-mapped cabin parts (their own pixel shaders, not 09716012) take the
+					# sun at least at MinShadowValue 0.25 in the track's shade; the plain parts (09716012) do not (RoadAtlanta
+					# in shade: plain plastic game 15, ours 16 without, 25 with). Opt-in, FM3_BUMP_MINSHADOW=1: the bump parts
+					# closer per part (weighted error 173 -> 135) but RoadAtlanta's whole in-car frame 16.1 -> 16.3
+					cm_.set_shader_parameter("min_shadow", 0.25)
 				m.set_surface_override_material(s_, cm_)
 				if OS.get_environment("FM3_COCKPIT_ID") == "1":
 					# (2026-12-04, a debug view: each cockpit surface one flat colour, logged "cockpit id <r g b>: <mesh>

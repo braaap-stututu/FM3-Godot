@@ -2844,3 +2844,18 @@ perf_run8, cockpit3, ... .ps1 / .log).
   slot: RoadAtlanta's leather 0.6-0.76 of the game's in three boots, Sebring's sunlit leather 1.7x the game's.
   Open: the game's cabin vertex light (vertex shader fa88eae1, its constants need `capconsts.ps1 -Vc`; new `-Rb 2`
   takes the in-car view).
+- **The cabin, continued (after midnight):** the cabin vertex shader (vs fa88eae1, ReGPU HLSL; in-car capture
+  `capconsts.ps1 -Index 16 -Rb 2 -Vc`) takes the sky light as vc131-133 = (1.0635, -0.6138, 0.0144, 0.0002) per
+  channel and the sun's transfer as vc130 = (1.18, 2.05): **exactly our vertex light** (0.5 x 5.3174 x 0.4, -1.535 x
+  0.4; the sun's 1.18 / 2.04). The cabin's other pixel shaders: 28bc0a23, 417907f8, c57d2035 (the bump parts; HLSL in
+  the recomp's out/run/out/hlsl). So the gap is in the pixel side's sun and shadow: (a) `FM3_BUMP_MINSHADOW=1` (the 0.25
+  floor on the bump parts only; the plain 09716012 parts match without it): per part closer, the frame not (RoadAtlanta
+  16.1 -> 16.3); opt-in. (b) The cabin sun (`FM3_CABIN_SUN=1`) had a second fault: the exposure meter's view (the side
+  views' SUN_AUX_LAYER) saw no cabin light, metered a dark cabin and brightened the whole picture; it now has an aux
+  copy (with its shadow off it matches the old picture exactly, Sebring 14.0). With its shadow: Sebring 14.0 -> 16.5,
+  per part (game / old / cabin sun): plastic 50 / 53 / 25, bump leather 41.5 / 71 / 12, bump plastic3 59 / 58 / 37.
+  So the car's own shadow is the leather's missing term in the sun (the game's 41.5 lies between our sunlit 71 and
+  shadowed 12), but our cockpit model shades the dash plastic that the game's shadow leaves sunlit: the game's shadow
+  map holds less of the cabin than our cockpit model (which parts: open). Bias (0.3 / 4), body-only casters
+  (`FM3_CABIN_SUN_CASTERS=2`), two cascades (`FM3_CABIN_SUN_SPLITS=2`): no better. All opt-in; the default cabin is as
+  before. Next: which cockpit meshes cast in the game's shadow map (its shadow pass draws, in the capture).
