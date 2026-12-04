@@ -373,3 +373,32 @@ was not found as three orthonormal rows between +2300 and +2800 (needed for the 
 Slip ratio / angle (FH1's per-wheel +496 / +520 in its 1024-byte blocks: look at FM3's 1040-byte blocks +496..+540),
 friction %, camber, tyre pressure (+188 of the wheel block, cold 30 psi) and wear, clutch / handbrake (+3420 / +3424
 candidates), race position and laps (for the HUD).
+
+## 9. FM3's own physics / handling (later; noted 2026-12-04)
+
+Not needed while the game runs the physics (stages A / B); worth it once Godot drives without the game, or for
+telemetry. The user's idea: trace / reverse engineer / decompile FM3's physics and handling ourselves, as is already
+being done for FM2 (the same family: much should carry over).
+
+**Prior art: shift-engine** (github.com/arcanite24/shift-engine, docs arcanite24.github.io/shift-engine; GPL-3.0:
+read for ideas, copy no code). A clean-room native engine for Forza Horizon 1 (Vulkan / Metal / DX12 / WebGPU), written
+only from specs that a separate session derives from a horizon1-recomp (docs/SPEC_QUESTIONS.md: 232 questions, 59
+open). Its physics (`libs/drive`, page site/pages/physics.md has the equations and constants): a 6-DOF body at 120 Hz
+x 3 substeps of 360 Hz, raycast suspension, tyres blending a light- and a heavy-load friction curve with combined slip
+s = hypot(slip / peak slip, angle / peak angle), the four wheel speeds solved together across the diffs (solve_4x4),
+ABS / TCS / STM from the settings, aero with pitch-dependent downforce, voxel damage, rewind; AI speed / steering
+planner from each car's physics; FM7 Dash / FH4 UDP telemetry out (section 8: a ready target format); the game's UI4
+scenes and vector fonts (maybe related to FM3's `*_vector_aa.dt`, section 5 / item 6: not checked).
+Every number comes from the disc: `libs/cars/physics.h` collects a car's rows by "<table>.<column>"
+(Data_Car / CarBody / Engine / Drivetrain, List_TorqueCurve, List_TireCompound, the friction multi-curves, springs,
+anti-roll bars, the fitted upgrade rows with their MassDiff / TorqueScale deltas), PhysicsSettings.ini for the global
+tunables, SurfaceTypes.xml for grip / bumpiness; `libs/drive/from_physics.h` maps them to its parameters.
+
+**FM3 has the same data** (an earlier schema): `FM3-files\game\Media\DB\gamedb.slt` is SQLite, 177 tables:
+Data_Car 510, Data_CarBody 510, Data_Engine 525, Data_Drivetrain 510, List_TorqueCurve 2898, List_TireCompound 8,
+List_TireFrictionCurve 32, List_TireFrictionMultiCurve, List_SpringDamperPhysics, List_AntiSwayPhysics,
+List_AeroPhysics, List_DamageModDef 10, the List_Upgrade* tables (patches: DB\patch\40xx_merge.slt, DLC the same);
+`Media\Physics\PhysicsSettings.ini` (StabilityManageSpeed 22, AirbornGravityScale 1.25, ...) and
+`Media\Physics\surfaceTypes.xml` (106 surfaces: FrictionScale, LateralCoeff / LongCoeff, SurfaceNoise*).
+Start, if we do it: read a car's rows the same way, then check a model against the live physics object (section 8's
+physdump / physdrive dumps: the game is the oracle), and lean on the FM2 work for the code side.
