@@ -2765,3 +2765,11 @@ perf_run8, cockpit3, ... .ps1 / .log).
   its layout (or the data offset) is still wrong. The 'a' models are a different board style (offset toward local +x
   and lower), not "the other side": 8 of RoadAtlanta's 11 markers have local +x toward the track (where the lean
   rule would take 'a'); the game picture's marker is the plain, centred one. Open.
+  **Fixed (later):** the marker texture's data sits at the second 4 KB boundary after the index buffer (0x2000), not
+  the first: decoded there it is a 3 x 3 grid of numerals ("1 2 3" over two rows of "0 0 0": the columns read 100 /
+  200 / 300 top to bottom, co_brakemarker0N's column N). fm3_collobj.load_texture now takes, of the first four 4 KB
+  candidates, the decode with the fewest black texels (markers 0x2000 with 10% black vs 49%; cones, Laguna Seca's and
+  Silverstone's markers keep 0x1000). And the props are drawn unlit (world_view.gd: `prop_` meshes with a texture,
+  `FM3_PROP_UNLIT=0` lit as before): lit by Godot's sun without a lightmap the board facing away from the sun was ~30,
+  the game's ~200. Live RoadAtlanta (one boot): the "300" board white with blue numerals as the game's (was black);
+  whole frame 16.5 / 15.4 / 13.5 vs 16.4 / 15.3 / 13.5 lit (a few pixels).

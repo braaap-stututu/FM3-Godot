@@ -90,8 +90,19 @@ def load_texture(path, n_vertices):
     off = (o + 0xFFF) & ~0xFFF
     if not (0 < w <= 1024 and 0 < h <= 1024) or off >= len(g):
         return None
-    img = fm3_tex.decode(g[off:off + max(w * h, 4096)], w, h, word & 63, (word >> 6) & 3)
-    return None if img is None else np.asarray(img, np.uint8)
+    # (2026-12-04) not always the first 4 KB boundary: RoadAtlanta's brake markers have it at the second (0x2000; the
+    # first holds other data, decoded as two shifted rows of numerals with black bands): of the first four candidates,
+    # the decode with the fewest black texels (cones / Laguna Seca's / Silverstone's markers keep 0x1000)
+    best = None
+    for cand in range(off, min(len(g), off + 0x4000), 0x1000):
+        img = fm3_tex.decode(g[cand:cand + max(w * h, 4096)], w, h, word & 63, (word >> 6) & 3)
+        if img is None:
+            continue
+        a = np.asarray(img, np.uint8)
+        black = float((a[:, :, :3].max(2) < 8).mean())
+        if best is None or black < best[0] - 0.02:
+            best = (black, a)
+    return None if best is None else best[1]
 
 
 def objects(xml_path):

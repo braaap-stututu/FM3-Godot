@@ -397,6 +397,16 @@ func _init() -> void:
 		if String(mi.name).begins_with("sunflare_"):
 			_setup_sunflare(mi)
 			continue
+		if String(mi.name).begins_with("prop_") and OS.get_environment("FM3_PROP_UNLIT") != "0":
+			# (2026-12-04) the track's CollObjs props (cones, markers) with their own texture, unlit: the game's brake
+			# marker is a white board facing away from the sun (RoadAtlanta's "300", ~200) where ours, lit by Godot's sun
+			# without a lightmap, came out ~30. FM3_PROP_UNLIT=0: lit as before
+			for s_ in mi.mesh.get_surface_count():
+				var pm_ := mi.mesh.surface_get_material(s_) as BaseMaterial3D
+				if pm_ != null and pm_.albedo_texture != null:
+					var um_ := pm_.duplicate() as BaseMaterial3D
+					um_.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+					mi.mesh.surface_set_material(s_, um_)
 		if _is_car_mesh(mi):
 			mi.layers = 2  # (left out of the live reflection cube)
 			car_centres.append(mi.global_transform * mi.get_aabb().get_center() if mi.is_inside_tree() else mi.transform * mi.get_aabb().get_center())
