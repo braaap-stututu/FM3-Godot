@@ -37,7 +37,8 @@ uniform vec3 sun_world = vec3(0.0, 1.0, 0.0);  // (towards the sun, world space)
 uniform vec3 dir_color = vec3(0.78, 0.76, 0.73);  // (the track's SHDir)
 uniform float dir_scale = 1.5;
 uniform float prt_k = 1.0;  // (the material's colour against ours: tests)
-uniform float sun_k = 1.0;  // (the n.l sun term's strength: tests)
+uniform float sun_k = 1.0;
+uniform float prt_sun_lin = -2.04;  // (the vertex transfer's sun lobe, linear term; FM3_PRT_SUN_LIN: tests of its sign)
 // mode 2 (FM3_COCKPIT_PRT=2, ~22:40): the dash / headliner pixel shader 1074f157fdbf9db8 as decoded (LIVE.md "The
 // cockpit's light"): colour = 2 tex (0.5 L + 0.5 max(SHDir h, 0.5)), L = the vertex SH light + 1.5 SHDir n.l vis,
 // h = (0.5 n.l + 0.5)^2, vis = max(shadow, 0.25) (its specular left out); tex_k = the texture's scale in the game's
@@ -77,7 +78,7 @@ void vertex() {
 		float vu = t1 * up.y - t2 * up.z + t3 * up.x;
 		float vs = t1 * sn.y - t2 * sn.z + t3 * sn.x;
 		vec3 amb = max(0.5 * SH_DC * (sh_top + sh_bottom) * t0 + SH_LIN * (sh_top - sh_bottom) * vu, vec3(0.0));
-		float dir = max(1.18 * t0 - 2.04 * vs, 0.0);
+		float dir = max(1.18 * t0 + prt_sun_lin * vs, 0.0);
 		prt_light = amb;
 		prt_sun = dir_scale * dir_color * dir;
 		prt_use = 1.0;

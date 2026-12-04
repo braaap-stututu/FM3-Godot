@@ -2729,3 +2729,15 @@ perf_run8, cockpit3, ... .ps1 / .log).
   Sidewinder, 16.5 deg up) has it behind a stand or rock from the grid; the others have it 25-52 deg up, above the
   views. An open-sky frame needs a lap with the camera turned toward the sun (the live stream's car heading -> the
   FM3_LOOK_STICK angle, then a capture): a tool of its own, not built.
+- **The cockpit, part by part (FM3_COCKPIT_ID=1, new: each cockpit surface a flat id colour, logged as
+  "cockpit id r g b: <mesh> surface <s> <material> <texture>"; the in-car view is fixed to the car, so its pixels line
+  up with any boot's in-car picture):** Sebring's RSX, game / ours: cockpit_plastic (14% of the frame, the dash's
+  silver trim and surrounds) **49 / 23**, cockpit_leather 58 / 36, rubber_trim 25 / 14, grille 14 / 4; the bump-mapped
+  plastic 74 / 80, arms and gloves 183 / 182, 241 / 242 (match). RoadAtlanta: plastic 54 / 46, leather 80 / 47. So the
+  gap is per material, not the sun. Tried: `FM3_COCKPIT_PLAIN_NOPRT=1` (the plain surfaces lit by the hemisphere, not
+  the vertex transfer): Sebring 18.0 -> 16.4 (plastic 23 -> 44), RoadAtlanta 17.4 -> 18.1 (the plastic's mean closer,
+  46 -> 49 of 54, its pixels worse: the transfer's occlusion pattern is right, its level per track is not); leather
+  unchanged (it has no transfer data). The transfer's sun lobe sign checked (`FM3_PRT_SUN_LIN`): the current -2.04 is
+  best (Sebring 18.1 vs +2.04 24.6, 0 21.0; RoadAtlanta 21.3 / 25.9 / 23.4). Both switches opt-in. Open: why
+  Sebring's transfer-lit plastic is half the game's with its grid slot sunlit (gate 1.00) and RoadAtlanta's 0.85;
+  the leather's (and rubber's) level.

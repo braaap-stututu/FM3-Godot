@@ -186,6 +186,7 @@ var _race_last_lap := -1.0
 var _race_best_lap := -1.0
 var _engine_redline := -1.0  # (FM3E: the player's redline, rpm; the HUD's red zone)
 var _hud: Control = null  # fm3_hud.gd (live only; FM3_HUD=0: off)
+var _cockpit_ids := 0  # (FM3_COCKPIT_ID: the next cockpit surface's id colour)
 var _engine_rpm := -1.0  # the player's engine speed ("FM3E"; -1 = none yet): the cockpit tach
 # The cockpit steering wheel (--steering-wheel game|input|off, F7 cycles them while running):
 #   game  = as FM3 turns it: player 1's steering input x the car's wheel angle (carattribs, STEER_GAME_DEG)
@@ -3798,7 +3799,23 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 						cm_.set_shader_parameter("flat_color", Vector3(hc, hc, hc))
 				if String(m.name).begins_with("cockpit_driver"):
 					cm_.set_shader_parameter("cull", int(OS.get_environment("FM3_DRIVER_CULL")) if OS.get_environment("FM3_DRIVER_CULL") != "" else 1)
+				if OS.get_environment("FM3_COCKPIT_PLAIN_NOPRT") == "1" and not String(bm_.resource_name).contains("bump"):
+					# (2026-12-04, a test: the plain cockpit plastics / leather / rubber read 0.45-0.6 of the game's in-car
+					# (Sebring, cockpit ID render) where the bump-mapped plastic matches: those without the vertex transfer)
+					cm_.set_shader_parameter("prt_on", false)
 				m.set_surface_override_material(s_, cm_)
+				if OS.get_environment("FM3_COCKPIT_ID") == "1":
+					# (2026-12-04, a debug view: each cockpit surface one flat colour, logged "cockpit id <r g b>: <mesh>
+					# surface <s> <material> <texture>", to find which part a pixel of the in-car picture is)
+					var idm := StandardMaterial3D.new()
+					idm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+					var n_ := _cockpit_ids
+					_cockpit_ids += 1
+					var col := Color8((n_ * 53 + 40) % 256, (n_ * 97 + 80) % 256, (n_ * 151 + 120) % 256)
+					idm.albedo_color = col
+					m.set_surface_override_material(s_, idm)
+					print("cockpit id %d %d %d: %s surface %d %s %s" % [col.r8, col.g8, col.b8, m.name, s_, bm_.resource_name,
+						bm_.albedo_texture.resource_path if bm_.albedo_texture != null else "-"])
 	_parts_gen += 1
 	_car_parts.append([m, car, offset, wk, _wheel_blur_kind(m) if wk >= 0 else -1,
 		String(m.name).begins_with("cockpit_"), m.cast_shadow, needle if needle != null else _needles.get(String(m.name))])
@@ -3879,6 +3896,8 @@ func _cockpit_material(bm: BaseMaterial3D) -> ShaderMaterial:
 		sm.set_shader_parameter("dir_scale", float(OS.get_environment("FM3_COCKPIT_PRT_DIR")))
 	if OS.get_environment("FM3_COCKPIT_SUN_K") != "" and COCKPIT_PRT:
 		sm.set_shader_parameter("sun_k", float(OS.get_environment("FM3_COCKPIT_SUN_K")))
+	if OS.get_environment("FM3_PRT_SUN_LIN") != "":
+		sm.set_shader_parameter("prt_sun_lin", float(OS.get_environment("FM3_PRT_SUN_LIN")))
 	if OS.get_environment("FM3_COCKPIT_PRT_K") != "":
 		sm.set_shader_parameter("prt_k", float(OS.get_environment("FM3_COCKPIT_PRT_K")))
 	sm.set_shader_parameter("gain", float(OS.get_environment("FM3_COCKPIT_GAIN")) if OS.get_environment("FM3_COCKPIT_GAIN") != "" else COCKPIT_GAIN)  # (FM3_COCKPIT_GAIN: tests)
