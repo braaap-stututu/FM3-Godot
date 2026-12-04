@@ -2757,3 +2757,11 @@ perf_run8, cockpit3, ... .ps1 / .log).
   visible. fm3_sunflare.gdshader now draws nothing below 5% visible (`vis_min`), as the game. The glow's own size and
   strength stay unmeasured (it only shows against a saturated sky). Also fixed: tour_state's cursor-box test (the box
   pulses: green 212-246; FM3 6f04853), which stuck boots at environment select.
+- **RoadAtlanta's brake markers (partly):** in the game a white board with blue numerals ("300" stacked), post under
+  the board's centre; ours a black board. Their UVs are not half floats (NaN: `7fd1 71f2`): read now as unsigned
+  16-bit normalised (fm3_collobj.load_uv falls back to it when the f16 are not finite) - the NaN gone, but the board
+  still samples the texture's dark band: the decoded 128 x 128 texture (two rows of numerals "2 3 1 2" / "0 0 0 0",
+  black bands, a few junk blocks in a corner) does not fit the game's vertical "3 0 0" at 128 / 64 / 32 / 256 widths:
+  its layout (or the data offset) is still wrong. The 'a' models are a different board style (offset toward local +x
+  and lower), not "the other side": 8 of RoadAtlanta's 11 markers have local +x toward the track (where the lean
+  rule would take 'a'); the game picture's marker is the plain, centred one. Open.

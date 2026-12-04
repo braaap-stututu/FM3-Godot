@@ -61,7 +61,13 @@ def load_uv(path, n):
     """The first n vertices' UV (bytes 16-19, two f16; the texture repeats: up to 2.4 x 1.8 on co_orgcone)."""
     d = open(path, 'rb').read()
     g = d[0x190:]
-    return np.array([np.frombuffer(g[i * 20 + 16:i * 20 + 20], '>f2') for i in range(n)]).astype(np.float32)
+    uv = np.array([np.frombuffer(g[i * 20 + 16:i * 20 + 20], '>f2') for i in range(n)]).astype(np.float32)
+    if not np.all(np.isfinite(uv)) or np.abs(uv).max() > 64:
+        # (2026-12-04) the brake markers' UVs are unsigned 16-bit normalised, not half floats (RoadAtlanta's
+        # co_brakemarker03: 7fd1 71f2 = NaN as f16, (0.499, 0.445) as u16: the '3' of the numeral strip): their boards
+        # sampled garbage and came out black where the game's are white with blue numerals
+        uv = np.array([np.frombuffer(g[i * 20 + 16:i * 20 + 20], '>u2') for i in range(n)]).astype(np.float32) / 65535.0
+    return uv
 
 
 def load_texture(path, n_vertices):
