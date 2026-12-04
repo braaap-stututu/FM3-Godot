@@ -27,6 +27,7 @@ uniform float tex_bias = 0.0;
 uniform float lm_bias = 0.0;
 uniform int mode = 1;
 uniform bool has_lightmap = true;
+uniform bool use_dlight = false;  // (decals: the light from COLOR_0, the shade map's value: fm3_track_export.py dlight)
 uniform bool vclr = false;
 uniform vec2 scale0 = vec2(1.0);
 uniform vec2 scale1 = vec2(1.0);
@@ -249,6 +250,11 @@ void fragment() {
 	vec3 light = has_lightmap ? mix(ambient, sun, texture(light_tex, UV2, lm_bias).rgb) : vec3(unlit_level);
 	if (!has_lightmap && (mode == 13 || mode == 14 || mode == 17)) {
 		light = sun;  // (road decals whose one-texel lightmap is missing from the file's atlas: fm3_track_export.py, 2026-12-03)
+		if (use_dlight) {
+			// (2026-12-04) their light from the shade map under them (the exporter's COLOR_0: the lightmap value of the
+			// surface below, as the game fills their texel at load), not the full light: dark lines in the shade
+			light = mix(ambient, sun, COLOR.rgb);
+		}
 	}
 	if (mode == 9 && relief_k > 0.0) {
 		// (2026-12-01) the terrain's normal map (tex4, at UV x nrm_scale) lights it as the game's in-race shader does:

@@ -2773,3 +2773,10 @@ perf_run8, cockpit3, ... .ps1 / .log).
   `FM3_PROP_UNLIT=0` lit as before): lit by Godot's sun without a lightmap the board facing away from the sun was ~30,
   the game's ~200. Live RoadAtlanta (one boot): the "300" board white with blue numerals as the game's (was black);
   whole frame 16.5 / 15.4 / 13.5 vs 16.4 / 15.3 / 13.5 lit (a few pixels).
+- **Road decals' light from the surface under them:** their one-texel lightmap (a .pvs atlas piece, flags 9) is black
+  in both candidate file atlases (Mugello's 60D: 51A and 62B both 0 at (495, 111)): the game fills that atlas column
+  at load (one read: ~0.9). The exporter now lights such decals from the shade map under each vertex
+  (fm3_shademap.sample: the top layer's lightmap value, the lower one below a bridge; COLOR_0, fm3_blend use_dlight:
+  mix(ambient, sun, that) instead of the full light), `FM3_DECAL_SHADE=0` = full light. Mugello rebuilt (76 decal
+  parts); live one boot: 15.0 / 14.9 / 14.2 vs 15.0 / 15.0 / 14.2 (its grid lines are in the sun: the same light;
+  the change is for decals in shade). Other scenes take it at their next build.

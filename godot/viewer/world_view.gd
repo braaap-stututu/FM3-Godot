@@ -2396,6 +2396,7 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	if f.has("scale2"):
 		sm.set_shader_parameter("scale2", Vector2(f["scale2"][0], f["scale2"][1]))
 	sm.set_shader_parameter("vclr", bool(f.get("vclr", false)))
+	sm.set_shader_parameter("use_dlight", bool(f.get("dlight", false)) and OS.get_environment("FM3_DECAL_SHADE") != "0")
 	sm.set_shader_parameter("scale0", Vector2(f["scale0"][0], f["scale0"][1]))
 	sm.set_shader_parameter("scale1", Vector2(f["scale1"][0], f["scale1"][1]))
 	sm.set_shader_parameter("tint0", Vector3(f["tint0"][0], f["tint0"][1], f["tint0"][2]))

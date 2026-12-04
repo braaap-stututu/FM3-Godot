@@ -178,3 +178,34 @@ def build(groups, tex_out, out_base, read_rgba, dark=0.3, light=0.5, cell=1.0, t
     print(f'shade map: {len(cells)} of {n_all} cells ({int(has.sum())} with a lower layer) in {nt} tiles of {tile} m, '
           f'{len(blob) // 1024} KB')
     return out_base + '_shade.json'
+
+
+def sample(json_path, P):
+    """The shade map's lightmap value (0..1) at points P (n, 3) in the scene's x / y / z (2026-12-04, the decals' light):
+    the cell's top layer, or its lower one when the point lies below the top by more than half LAYER_GAP; 1 where the
+    map has no tile (open ground: the map keeps only tiles with some shade)."""
+    meta = json.load(open(json_path))
+    cell, tile = float(meta['cell']), int(meta['tile'])
+    blob = np.fromfile(json_path[:-len('.json')] + '.bin', np.uint8)
+    T2 = tile * tile
+    per = T2 * 6  # (u8 top, u8 low, i16 top height, i16 low height)
+    index = {(int(a), int(b)): i for i, (a, b) in enumerate(meta['tiles'])}
+    P = np.asarray(P, np.float64)
+    out = np.ones(len(P), np.float32)
+    cx = np.floor(P[:, 0] / cell).astype(np.int64)
+    cz = np.floor(P[:, 2] / cell).astype(np.int64)
+    tx, tz = np.floor_divide(cx, tile), np.floor_divide(cz, tile)
+    for (a, b), i in index.items():
+        m = (tx == a) & (tz == b)
+        if not m.any():
+            continue
+        base = i * per
+        tv = blob[base:base + T2]
+        lv = blob[base + T2:base + 2 * T2]
+        th = blob[base + 2 * T2:base + 4 * T2].view('<i2')
+        li = (cz[m] - b * tile) * tile + (cx[m] - a * tile)
+        top_h = th[li].astype(np.float64) / 10.0
+        use_low = (th[li] != NONE_H) & (P[m, 1] < top_h - LAYER_GAP / 2)
+        v = np.where(use_low, lv[li], tv[li]).astype(np.float32)
+        out[m] = np.where(v >= 255, 1.0, v / 255.0)
+    return out

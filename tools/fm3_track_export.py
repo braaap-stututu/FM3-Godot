@@ -1571,6 +1571,7 @@ def main():
             for M3, t, inst_lm, pal_idx in places:
                 P = (P0 @ M3.T + t).astype(np.float32)
                 luv = lm_png = None
+                decal_drop = False  # (a decal whose one-texel lightmap is black in the file: lit from the shade map below)
                 if len(places) == 1 and inst_lm is None:  # captured lightmap fits are per file mesh (world-space)
                     lmr = lmmap.get(f"{os.path.basename(path)}@{me['index_offset']}")
                     luv = apply_uv(lmr['lm_chan'], lmr['lm_a'], lmr['lm_b'], me) if (lmr and uv is not None) else None
@@ -1609,6 +1610,7 @@ def main():
                                 ty = min(int((oy + sy / 2) * lmi.shape[0]), lmi.shape[0] - 1)
                                 if int(lmi[ty, tx, :3].max()) == 0:
                                     luv = lm_png = None
+                                    decal_drop = True
                 fam_k = fam
                 if fam is not None and fam['mode'] == 'palette':
                     # diff_clr_spec_2 / barr_shad_diff_clr_spec_2 (disassembled): the palette (material slot 2, 32 x 1) at
@@ -1630,6 +1632,8 @@ def main():
                         uv = P[:, [0, 2]].astype(np.float32)
                     if fam.get('src1') == 'xz':  # (the second layer at world x / z: LeMans' high road edges)
                         ex['uv2'] = P[:, [0, 2]].astype(np.float32)
+                    if decal_drop and os.environ.get('FM3_DECAL_SHADE') != '0':
+                        ex['decal_shade'] = True
                 elif 'nolm' in ft_sh.lower() and me['stride'] == 24 and uv is not None and not is_sky and luv is None:
                     # *_nolm shaders (e.g. barr_shad_diff_spec_nolm_1, CrownJewel's pit wall; disassembled 2026-11-26):
                     # no lightmap; the light is baked per vertex, an ARGB8 colour at byte 20 (A = 255), and the pixel
@@ -1787,7 +1791,19 @@ def main():
         if '--pvs' in sys.argv and os.path.exists(ail_s):
             tr_ = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[sys.argv.index('--pvs') + 1])))).lower()
             lines_ = [v_ for k_, v_ in json.load(open(ail_s)).items() if k_.rsplit('_', 2)[0] == tr_ or k_.split('_')[0] == tr_]
-        fm3_shademap.build(groups, tex_out, os.path.splitext(out)[0], _read_rgba_png, tlm_dl[0], tlm_dl[1], lines=lines_)
+        shade_json_ = fm3_shademap.build(groups, tex_out, os.path.splitext(out)[0], _read_rgba_png, tlm_dl[0], tlm_dl[1],
+                                         lines=lines_)
+        # (2026-12-04) the decals without a lightmap (their one texel black in the file: the game fills the atlas's empty
+        # column at load, from the surface under them): the shade map's value at each vertex, as their light
+        if shade_json_:
+            n_dec = 0
+            for parts_ in groups.values():
+                for q_ in parts_:
+                    if q_[5] is not None and q_[5].get('decal_shade'):
+                        q_[5]['dlight'] = fm3_shademap.sample(shade_json_, q_[0])
+                        n_dec += 1
+            if n_dec:
+                print(f'decals lit from the shade map: {n_dec} parts')
     if '--no-lm-atlas' not in sys.argv:
         groups = atlas_lightmaps(groups, tex_out)
     nv = nt = 0
@@ -1876,6 +1892,14 @@ def main():
                 accessors.append({'bufferView': add_view(A.tobytes(), 34962), 'componentType': 5126, 'count': len(A),
                                   'type': 'VEC2'})
                 prim['attributes'][attr] = len(accessors) - 1
+            if not fam['vclr'] and all(q[5] is not None and 'dlight' in q[5] for q in parts):
+                # (the decals' light from the shade map: COLOR_0, fm3_blend's use_dlight)
+                dl = np.concatenate([q[5]['dlight'] for q in parts]).astype(np.float32)
+                C = np.ascontiguousarray(np.stack([dl, dl, dl, np.ones_like(dl)], axis=1))
+                accessors.append({'bufferView': add_view(C.tobytes(), 34962), 'componentType': 5126, 'count': len(C),
+                                  'type': 'VEC4'})
+                prim['attributes']['COLOR_0'] = len(accessors) - 1
+                fam['dlight'] = True
             if fam['vclr']:
                 C = np.ascontiguousarray(np.concatenate([q[5]['col'] for q in parts]).astype(np.float32))
                 accessors.append({'bufferView': add_view(C.tobytes(), 34962), 'componentType': 5126, 'count': len(C),
