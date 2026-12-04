@@ -10,6 +10,8 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 
 ## Start here (2026-12-03, first PC G:)
 
+**2026-12-04 evening:** the open picture list is done as far as the game shows (HANDOFF top, LIVE.md 2026-12-04 entries); left: RoadAtlanta's cabin leather, the glow's size. New tools: captex.ps1 (any texture from the running game), sunlap.ps1 (a sun-facing AI lap), FM3_COCKPIT_ID=1 (cockpit part IDs), tests/hud_shot.gd.
+
 **Next session (the user, 2026-12-04): layouts as overlays, not scenes.** Replaces "the other layouts' scenes" below
 (`build_layouts.ps1` would re-export the whole track per layout: ~34 scenes, ~22 GB). The game keeps each track once
 (`Media\Tracks\<Track>\bin`) and each layout as a small `Ribbon_NN` folder (Amalfi: 37-136 KB each; Ribbon_00 13 MB):
