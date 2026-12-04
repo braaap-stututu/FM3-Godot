@@ -1768,6 +1768,10 @@ static func _a2c_mat(m: BaseMaterial3D) -> bool:
 
 # The baked world's cut-outs (fm3_baked.gdshader, 2026-11-30): tests FM3_ALPHA_MIP_K=<k> (0 = alpha as before).
 static func _cutout_tests(sm: ShaderMaterial) -> void:
+	if OS.get_environment("FM3_SHOW_ALPHA") == "1":
+		sm.set_shader_parameter("show_alpha", 1)
+	if OS.get_environment("FM3_ALPHA_CUT") != "":  # (tests: the cut-outs' alpha threshold; the game's alpha ref is 16 / 255)
+		sm.set_shader_parameter("alpha_cut", float(OS.get_environment("FM3_ALPHA_CUT")))
 	if OS.get_environment("FM3_ALPHA_MIP_K") != "":
 		sm.set_shader_parameter("alpha_mip_k", float(OS.get_environment("FM3_ALPHA_MIP_K")))
 	# the cut-outs at the game's track bias (-1.1875): with alpha-to-coverage the GP's chain-link fences read as the

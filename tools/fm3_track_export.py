@@ -1071,9 +1071,19 @@ def main():
             LAYOUTS, LAYOUT_DIRS = {DEFAULT_LAYOUT: pv}, {DEFAULT_LAYOUT: os.path.dirname(pvs_path_)}
         ALL_MASK = sum(1 << n_ for n_ in LAYOUTS)
         union_ = {}  # key -> [instance, mask] per occurrence
+        # (2026-12-05) The instance flags' bits 12-13 are its level of detail (0 nearest; the .pvs LOD distances, e.g. a
+        # tree's 300 / 450 / 600 m): a level-1 / -2 instance standing where a level-0 one does is that object's
+        # farther model (NewYork 444 of 480, Sebring 4,011 of 4,051), and the game draws one level by distance. All were
+        # drawn at once: New York's maple crowns were hidden behind their own billboard LODs. Those are left out (the
+        # near model everywhere); a level > 0 instance alone stays. FM3_LOD_ALL=1: every level as before.
+        lod_dropped = 0
         for n_, p_ in sorted(LAYOUTS.items(), key=lambda kv: (kv[0] != DEFAULT_LAYOUT, kv[0])):
             seen_ = {}
+            lod0_ = set(tuple(round(float(x), 1) for x in i['pos']) for i in p_['instances'] if (i['flags'] >> 12) & 3 == 0)
             for i in p_['instances']:
+                if (i['flags'] >> 12) & 3 and os.environ.get('FM3_LOD_ALL') != '1'                         and tuple(round(float(x), 1) for x in i['pos']) in lod0_:
+                    lod_dropped += 1
+                    continue
                 e_ = p_['textures'][i['lightmap']] if i['lightmap'] < len(p_['textures']) else None
                 k_ = (i['model'], tuple(round(float(x), 2) for x in i['pos']), tuple(np.round(i['rot'], 3).ravel()),
                       (e_['id'], e_['rect']) if e_ else None, round(float(i.get('data_x', 0.0)), 3), i['flags'] >> 9 & 31)
@@ -1087,6 +1097,8 @@ def main():
         for lst_ in union_.values():
             for i, m_ in lst_:
                 by_model.setdefault(i['model'], []).append(dict(i, layouts=m_))
+        if lod_dropped:
+            print(f'farther LOD instances left out (a level-0 one at the same place): {lod_dropped}')
         if len(LAYOUTS) > 1:
             n_part = sum(1 for lst_ in union_.values() for _, m_ in lst_ if m_ != ALL_MASK)
             print(f'layouts {sorted(LAYOUTS)} (default {DEFAULT_LAYOUT}): {sum(len(v) for v in union_.values())} instances, '
@@ -1459,6 +1471,12 @@ def main():
                     # (shrub, tree_diff_opac_2_2sd) near black where the game's are lit (2026-11-30; byte 20 is
                     # something else, -38 .. 14 on RoadAtlanta).
                     me = dict(me, uv1=fm3_track.uv_pair(me, 16))
+                    if os.environ.get('FM3_TREE_UV16') == '1':  # (test: the texture's UV at byte 16, the lightmap's at 12)
+                        me = dict(me, uv0=fm3_track.uv_pair(me, 16), uv1=fm3_track.uv_pair(me, 12))
+                    if os.environ.get('FM3_TREE_UFLIP') == '1':  # (test: u mirrored)
+                        me = dict(me, uv0=me['uv0'] * np.array([-1.0, 1.0]) + np.array([1.0, 0.0]))
+                    if os.environ.get('FM3_TREE_VFLIP') == '1':  # (test: v mirrored)
+                        me = dict(me, uv0=me['uv0'] * np.array([1.0, -1.0]) + np.array([0.0, 1.0]))
                     u12 = me['uv0']
                     if len(u12) and (float(np.ptp(u12[:, 0])) < 0.01 or float(u12.min()) < -0.1 or float(u12.max()) > 1.1):
                         # (byte 12 not a UV but the vclr layout's vertex colour: AmalfiGP's palm fronds (PalmLeaves_3,

@@ -19,7 +19,8 @@ uniform float shadow_strength = 0.85;  // (linear: FM3 darkens shadowed ground t
 // _apply_track_light); shadow_tint.r < 0 = the single shadow_strength above.
 uniform vec3 shadow_tint = vec3(-1.0);
 uniform float alpha_cut = -1.0;  // >= 0: cut out below this alpha
-uniform float alpha_mip_k = 0.25;  // (the cut-out's alpha x (1 + mip level x this): 0 = as before)
+uniform float alpha_mip_k = 0.25;
+uniform int show_alpha = 0;  // (debug, FM3_SHOW_ALPHA=1: the sampled alpha as grey, red = the UV's u, opaque)  // (the cut-out's alpha x (1 + mip level x this): 0 = as before)
 // The light baked per vertex instead of a lightmap (*_nolm track shaders: the vertex colour; world_view.gd fm3_vlit)
 uniform bool use_vlight = false;
 uniform bool clamp_v = false;  // *_clampv_* shaders (2026-12-02): the game samples V clamped (Fujimi's mountain cards: wrapped, they drew
@@ -48,6 +49,10 @@ void fragment() {
 		// in the shared shader the pit wall and stands went see-through, 2026-11-30)
 		float lod = max(textureQueryLod(albedo_tex, uv).x, 0.0);
 		ALPHA = a.a * (1.0 + lod * alpha_mip_k);
+		if (show_alpha == 1) {
+			ALBEDO = vec3(fract(uv.x), a.a, fract(uv.y));
+			ALPHA = 1.0;
+		}
 		ALPHA_SCISSOR_THRESHOLD = alpha_cut;
 #ifdef FM3_A2C
 		ALPHA_ANTIALIASING_EDGE = alpha_cut;
