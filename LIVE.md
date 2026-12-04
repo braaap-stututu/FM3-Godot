@@ -2809,5 +2809,10 @@ perf_run8, cockpit3, ... .ps1 / .log).
   on 00 and switched to 01 itself ("the game races layout 01"); 19.8 / 20.5 / 22.0 (another boot than the stopgap's
   19.7 / 21.1 / 20.7: boots do not compare). The stopgaps newyork_01 / lemans_01 deleted.
 - **Sizes** (build_all7): CrownJewel 387 -> 663 MB (10 layouts, 4,862 meshes), LeMans 490 -> 736, Catalunya 410 ->
-  421, NewYork 245 -> 266; single-layout tracks unchanged. Draw calls: more meshes per layout than before (a material
-  now split by mask): not measured yet.
+  421, NewYork 245 -> 266; single-layout tracks unchanged.
+- **Cost, measured** (CrownJewel grid, layout 04, live_smooth 30 s through perf_ab, FM3_FOLLOW_TRACK=0; against the
+  same track built for 04 alone, FM3_LAYOUTS=0): fps 92 / 90 (union) vs 88 / 89 (one layout), two boots each; one boot
+  each with FM3_FPS_LOG=1, three 5-s samples: main-view draw calls 1,402-1,930 vs 1,797-1,966, primitives 3.7-6.6 M
+  vs 7.0-10.9 M. **No cost; fewer triangles:** the one-layout export placed every model its .pvs does not instance
+  once at the origin as world geometry (models of the other layouts, drawn in model space: 1,988 meshes); the union
+  places them where their layouts do and hides them otherwise (1,666 meshes shown of 4,862).
