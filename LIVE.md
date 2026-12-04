@@ -2747,3 +2747,13 @@ perf_run8, cockpit3, ... .ps1 / .log).
   **Sebring 15.0 / 14.7 / 14.6 vs 17.7 / 17.3 / 17.0, RoadAtlanta 15.7 / 15.1 / 14.9 vs 17.8 / 17.2 / 16.8, CrownJewel
   17.8 / 18.1 / 18.2 vs 19.4 / 19.6 / 19.6.** `FM3_COCKPIT_NO_ATT=0` = as before. (Also fixed on the way: the tour's
   screen classifier read environment select as "other" when the cursor box's green was 212 (> 210): FM3 1ffee09.)
+- **The sun glow, from the game (sunlap.ps1 + sunlap.py, new):** an AI-driven Autopark (Sedona) race with the camera
+  turned toward the sun from the live stream (the camera packets `FM3C` v1; the view looks along +fwd of the stream's
+  view matrix; FM3_LOOK_STICK fed back), a capture whenever the sun is within 6 deg of the view's bearing and inside its
+  height. Every grid-like moment gave 0 samples passed; in open sky **48 of 2468 (1.9%)**: the glow's draw then had its
+  matrix zero and **c1 = (0.05, 0.0209)**: c1.y = the query's visible fraction, c1.x = a 5% threshold below which the
+  game draws no glow. A later frame passed 179 of 2361 (7.6%), but that capture missed the glow's draw (1540 draws,
+  a partial frame); there the sun sat at the picture's top edge in a sky saturated white, where a glow adds nothing
+  visible. fm3_sunflare.gdshader now draws nothing below 5% visible (`vis_min`), as the game. The glow's own size and
+  strength stay unmeasured (it only shows against a saturated sky). Also fixed: tour_state's cursor-box test (the box
+  pulses: green 212-246; FM3 6f04853), which stuck boots at environment select.
