@@ -2721,3 +2721,11 @@ perf_run8, cockpit3, ... .ps1 / .log).
   left is the **lower cabin** (61 vs 72, 47 vs 65): the silver trim panel around the vents and gauges is ~200 in the
   game, ~110 in ours (a reflective material: the in-car capture's cube-map draws are ps b117fbaf (121), f7841c0a (90),
   e41e183a (54) ...; which one draws the trim is the next step), not the sun.
+  A test gain on materials named *metal* (cockpit_metal_interior_lod0, 7 meshes of the RSX) changed nothing (the
+  name does not reach _cockpit_material's BaseMaterial3D, or the trim is another material): removed. One more boot
+  each, mode 3: Sebring 17.3 / 16.8 / 16.4 (trim band 35 vs the game's 76), RoadAtlanta 21.3 (52 vs 81). Next: an ID
+  render of the in-car view (which mesh is the trim), then that draw's shader in a capture.
+- **The sun glow: blocked at the grids.** Every grid where the sun can be in a level view (Sedona / Camino Viejo /
+  Sidewinder, 16.5 deg up) has it behind a stand or rock from the grid; the others have it 25-52 deg up, above the
+  views. An open-sky frame needs a lap with the camera turned toward the sun (the live stream's car heading -> the
+  FM3_LOOK_STICK angle, then a capture): a tool of its own, not built.
