@@ -2790,3 +2790,24 @@ perf_run8, cockpit3, ... .ps1 / .log).
   the game away from the HUD: right lane 1.00-1.01, near left 0.94-0.96: close enough, its full decode (162 words:
   bump, specular, shadow map) not needed for now. (The game pictures of these boots show the HUD's tach at the lower
   right: regions there are not comparable.)
+
+## 2026-12-04 night: layouts as overlays
+
+- **What the files say:** every Ribbon_NN of a track has the same model table and texture table (NewYork, LeMans,
+  CrownJewel checked: 0 texture entries differ; the models' texture lists identical; only their shader-index lists
+  differ, unused by the exporter) and its own instance list: LeMans 00 7,520 instances, 01 16,507 (4,140 shared);
+  CrownJewel 00 and 06 share 472; NewYork 00 / 01 share 1,823, 144 of them with another lightmap (the 01 bake).
+- **Built:** `fm3_track_export.py` takes the union: an instance = model, position, rotation, lightmap entry, palette
+  column; each with the mask of the layouts that place it; groups split by mask (material extras `fm3_layouts`, none =
+  all). Per layout too: CollObjs props, the crowd cards (layouts with byte-identical files share), the shade map
+  (`<scene>_L<NN>_shade.json`), the 3D crowd (`tools/crowd3d_layouts.ps1` -> `<scene>_L<NN>_crowd.json`).
+  `<scene>_layouts.json` = {default, layouts}; --pvs's layout is the default (CrownJewel 04). FM3_LAYOUTS=0: one layout.
+  Viewer: `--layout N` / FM3_LAYOUT; live, the stream's ribbon switches it in place (meshes, shade map, 3D crowd);
+  a scene that holds the ribbon wins over `<track>_NN.gltf`.
+- **Checked offline** (NewYork, road at the grid, 1280 x 720): union as 01 vs the old newyork_01 scene **0.1**, as 00
+  vs the old newyork scene 0.3; the two old scenes differ 0.9 there. **Live** (NewYork, index 11): the viewer started
+  on 00 and switched to 01 itself ("the game races layout 01"); 19.8 / 20.5 / 22.0 (another boot than the stopgap's
+  19.7 / 21.1 / 20.7: boots do not compare). The stopgaps newyork_01 / lemans_01 deleted.
+- **Sizes** (build_all7): CrownJewel 387 -> 663 MB (10 layouts, 4,862 meshes), LeMans 490 -> 736, Catalunya 410 ->
+  421, NewYork 245 -> 266; single-layout tracks unchanged. Draw calls: more meshes per layout than before (a material
+  now split by mask): not measured yet.
