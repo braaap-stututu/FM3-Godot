@@ -10,6 +10,17 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 
 ## Start here (2026-12-03, first PC G:)
 
+**Next session (the user, 2026-12-04): layouts as overlays, not scenes.** Replaces "the other layouts' scenes" below
+(`build_layouts.ps1` would re-export the whole track per layout: ~34 scenes, ~22 GB). The game keeps each track once
+(`Media\Tracks\<Track>\bin`) and each layout as a small `Ribbon_NN` folder (Amalfi: 37-136 KB each; Ribbon_00 13 MB):
+`CollObjs.xml` (cones / props), PreRaceCams / TrackSegCams, and on some a `.pvs`, `.col`, `.crowd`. Plan: keep one
+scene per track (as now, 14 GB for all); the exporter writes a small per-layout overlay (its CollObjs props, crowd,
+cameras, its PVS, the AI line from ailines.json); the viewer loads the base and applies the race's layout overlay,
+switching on a layout change without a rebuild. Check first whether a layout's `.pvs` / `.col` hides parts of the base
+(closed-off road): then the overlay also carries a hide list. Disk now (2026-12-04): Godot 98 GB = out\cars 41 (the
+car .bin meshes 37 GB, raw float32, ~70 MB a car: quantize / dedupe later, ~3-5x), out\world 14, out\live 11 (test
+pictures, deletable), work 28 (extracted inputs 23.5).
+
 **2026-12-03 evening (HANDOFF top, LIVE.md "2026-12-03"):** every Free Play environment now measured live (Laguna
 Seca 14.9, Mugello 14.8, New York 20.6, Positano 23.0, Road America 16.4, Sunset Peninsula 16.3, Tsukuba 15.1, Motegi
 61.9); fixed Positano's road and road decals' dark lightmaps. **Late (23:00-, LIVE.md "the sun"): the sun glow is
