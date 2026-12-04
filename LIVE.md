@@ -2644,3 +2644,44 @@ perf_run8, cockpit3, ... .ps1 / .log).
   17.8 / 17.5 / 15.7 both.
 - **New York's road** is 1.15-1.2x darker and yellower than the game's in two boots (road (118, 120, 102) vs (139, 139,
   123)); the road1 textures are neutral grey, fog is under 1% that near: open (the lightmap or the spec term).
+
+## 2026-12-04 (13:00-14:40): lightmaps per layout, textures read from the running game
+
+- **Input kept apart from the user's games:** every boot I start sets FM3_MINIMIZED=1, which turns on
+  FM3_VIRTUAL_PAD_ONLY (no XInput pad, wheel, keyboard or mouse read, the wheel system and its force feedback not
+  started; the virtual pad is the debug server's, in-process). FM3 commit 00a1dc4 closes the last gap: such boots no
+  longer start SDL's pad scan (it opened PlayStation / Nintendo pads: lightbar, rumble). FM3_PAD_TEST still works.
+- **New tools:** `FM3_LOOK_STICK=<rx>,<ry>` (FM3 1beade9: the right stick held anywhere, read on every poll, so the
+  debug server's `env` turns the camera while the game runs); `tools/research/sunsweep.ps1` (a boot that turns the
+  chase / bumper camera around the car and takes a picture each way, -Rb N camera presses, -Capture);
+  `tools/research/captex.ps1` (a draw's texture read from the game's memory with peek: -Ps shader, -Slot, -Pc a
+  constant's text, -All every matching draw), `captex_decode.py` (decode it), `lmcompare.py` (match a runtime
+  lightmap to the exported files, fit the difference).
+- **The sun glow, still not seen unoccluded:** the stick's angle maps to the camera's yaw around the car (stick
+  (sin a, cos a) looks a degrees from the heading). Sedona from the bumper view (2 RB presses), the sun's bearing:
+  the game issues the occlusion query and the glow draw, **query passed 0 of 4424 samples**, the glow's matrix zero:
+  the sun (16.5 deg up, the lowest of all grids) sits on the grandstand's roof line. Camino Viejo: a rock face. Every
+  other grid has the sun 25-52 deg up, above the level views (half height 22.5 deg). The glow's pixel constants
+  there: c0 = (1, 0, 0, 0), c1 = the sun direction; c2 not set in that frame. Next if wanted: an AI-driven lap with
+  the stick toward the sun (FM3_AI_PLAYER) to find an open-sky moment.
+- **New York's road: lightmaps are per layout (found):** the game's road draws bind whole-lightmap .bix files
+  59D, 5A1, 5A3 ... 5AD (all 8 road draws, read from memory, byte-identical to the files); our scene uses 59C, 5A0,
+  5A2 ... The layout files say why: `NewYork_00.pvs` places model 250 with lightmap 5A0, `newyork_01.pvs` with
+  5A1 (instances carry their own lightmap; layout 01's set is a separate bake, ~15-20% brighter on the road). The
+  tour races New York **layout 01**; our scene was built for 00 (build_track's default, the first .pvs). A layout-01
+  scene (`out\world\newyork_01.gltf`, build_track -Ribbon 01 -OutName newyork_01; the viewer takes it for that race
+  by itself), one boot, same game picture: **19.7 / 21.1 / 20.7 vs 20.3 / 21.3 / 21.4**; road near left ours/game
+  0.86 -> **0.97**, near right 0.97 -> 1.00, far 0.89 -> 0.97; the building tops 0.97 -> 0.88 (their lightmaps differ
+  per layout too: open). Kept as a stopgap until the layout overlays (PLAN-NEXT). Other runtime road lightmaps
+  matched our files exactly (Ladera, Suzuka, Laguna Seca, Mugello, Sunset Peninsula: all raced layout 00).
+  **AmalfiGP and Le Mans race layout 01 against layout-00 scenes too** (viewer logs): the same mismatch likely.
+- **Road decals' light:** the game's runtime lightmap atlas for the decals is assembled at load from the stx
+  entries (its layout matches none of the file atlases, so the file atlas's black right column is not where the
+  game reads); the decals' texel in one read: (230, 235, 235), ~0.9 of full where ours falls back to 1.0. Kept.
+- **MapleValley's glare, a lead ruled out:** the road draws' skid textures (t1, read from memory: 33F, 341, 343,
+  345, 359, 35B, 35D, 35F) are files our scene has too (each its own road piece); their r x a means 0.26-0.48. Open:
+  the per-pixel capture of the road draw.
+- **HUD fonts (`Media\UI\Fonts\*_vector_aa.dt`):** CAFF ('CAFF21.11.05.0034'), a `.data` section ('vfont.12.07.06.0035',
+  metrics, then 40-byte glyph records: code point, advance, offsets / counts into the mesh, x offset) and a `.gpu`
+  section (the glyph meshes). shift-engine's FH1 notes describe the same kind (vertex = 4 half floats x, y, u, v;
+  u16 indices; coverage from u^2 - v, the x sign marking the anti-aliasing skirt). A reader is still to write.
