@@ -286,6 +286,8 @@ func _init() -> void:
 					push_error("--steering-wheel: game, input or off"); _steer_mode = "game"
 			"--wheel-lock":  # degrees of real-wheel travel for full steering, for "input" without a wheel in the game
 				_wheel_lock_arg = float(args[i + 1]); i += 1
+			"--layout":  # the layout (Ribbon_NN) to show of a scene that holds several (<scene>_layouts.json)
+				_layout_arg = int(args[i + 1]); i += 1
 			"--live-cube":  # the live reflection cube's face size in pixels (0 = the layout's static cube)
 				_live_cube_size = int(args[i + 1]); i += 1
 			"--mirrors":  # 0 = the cockpit mirrors stay dark glass (no mirror viewports)
@@ -371,9 +373,14 @@ func _init() -> void:
 	grey_unshaded.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var id_lines := PackedStringArray()
 	var car_centres := []
+	_layout_nodes.clear()
 	for n in scene.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		meshes += 1
+		if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+			var lm0 := mi.mesh.surface_get_material(0)
+			if lm0 != null and lm0.has_meta("extras") and lm0.get_meta("extras") is Dictionary 					and (lm0.get_meta("extras") as Dictionary).has("fm3_layouts"):
+				_layout_nodes.append([mi, int(lm0.get_meta("extras")["fm3_layouts"])])
 		if id_mode and OS.get_environment("FM3_ID_HIDE") != "" and String(mi.name).contains(OS.get_environment("FM3_ID_HIDE")):
 			mi.visible = false  # (debug: FM3_ID_HIDE=<text> hides meshes whose name contains it, to see what is behind)
 			continue
@@ -626,6 +633,7 @@ func _init() -> void:
 				mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			elif mi2.has_meta("fm3_dyn"):
 				mi2.layers = DYNLIT_LAYER
+	_layouts_init(gltf_path)
 	if id_mode:
 		var fa := FileAccess.open(_out + ".ids.txt", FileAccess.WRITE)
 		fa.store_string("
@@ -1275,8 +1283,11 @@ func _shade_load(gltf_path: String) -> void:
 	_shade_val.clear()
 	if OS.get_environment("FM3_SHADEMAP") == "0" or gltf_path == "":
 		return
-	var jf := gltf_path.get_basename() + "_shade.json"
-	var bf := gltf_path.get_basename() + "_shade.bin"
+	var sb := gltf_path.get_basename()
+	if _layout >= 0 and _layout != _layout_default and FileAccess.file_exists(sb + "_L%02d_shade.json" % _layout):
+		sb += "_L%02d" % _layout  # (the shown layout's own map)
+	var jf := sb + "_shade.json"
+	var bf := sb + "_shade.bin"
 	if not FileAccess.file_exists(jf) or not FileAccess.file_exists(bf):
 		print("world_view: no shade map (%s)" % jf)
 		return
@@ -1437,6 +1448,10 @@ func _crowd3d() -> void:
 	if OS.get_environment("FM3_CROWD3D") == "0" or _gltf_path == "":
 		return
 	var jf := _gltf_path.get_basename() + "_crowd.json"
+	if _layout >= 0 and FileAccess.file_exists(_gltf_path.get_basename() + "_L%02d_crowd.json" % _layout):
+		jf = _gltf_path.get_basename() + "_L%02d_crowd.json" % _layout  # (the shown layout's people)
+	_crowd_json = jf
+	_crowd_built = true
 	var idx_path := _gltf_path.get_base_dir().get_base_dir() + "/spectators/spectators.json"
 	if not FileAccess.file_exists(jf) or not FileAccess.file_exists(idx_path):
 		print("world_view: no 3D crowd (%s / %s)" % [jf, idx_path])
@@ -1615,11 +1630,15 @@ func _crowd3d() -> void:
 				m1.albedo_color = Color(kk, kk, kk, 1.0)
 				mmi.material_override = m1
 		root.add_child(mmi)
+		_crowd_nodes.append(mmi)
 		sc.free()
 	print("world_view: 3D crowd: %d people in %d groups (%d card meshes hidden)" % [people.size(), groups.size(), hidden])
 
 
 var _crowd_sets := []  # [MultiMesh, [Transform3D per person]]
+var _crowd_nodes := []  # (the MultiMeshInstance3Ds: rebuilt on a layout change)
+var _crowd_json := ""
+var _crowd_built := false
 const CROWD_SHADER := preload("res://viewer/fm3_crowd.gdshader")
 const CROWD_CLASSES := ["Sitting", "Standing", "Drunk", "Photographer", "Marshall", "PitWorker"]  # (the record's second index)
 var _crowd_anim_tex: ImageTexture = null
@@ -4617,8 +4636,64 @@ static func _enc_srgb(x: float) -> float:
 # in, about once a second): when it is another track than this scene's and <track>.gltf is built beside this scene
 # (tools/build_track.ps1 names scenes by the track folder, lower case), the viewer starts again on that scene (the same
 # arguments, that --gltf) and quits. Seen twice in a row first (a stray file open does not move it). The layout
-# (Ribbon_NN) is not used yet: a scene is built for one layout. FM3_FOLLOW_TRACK=0: off.
+# (Ribbon_NN): switched in place when the scene holds it (_layout_apply), else <track>_NN.gltf. FM3_FOLLOW_TRACK=0: off.
 var _track_seen := ""
+
+# Layouts as overlays (2026-12-04 night, tools/fm3_track_export.py): a track scene holds every layout's instances, props
+# and crowd; a material's extras fm3_layouts = the mask of the layouts (bit NN = Ribbon_NN) that place its mesh (none:
+# all). <scene>_layouts.json {default, layouts}. Shown: --layout N, else FM3_LAYOUT, else the default; live, the race's
+# layout (the FM3T stream's ribbon) is switched in place. Each layout's shade map: <scene>_L<NN>_shade.json.
+var _layout_arg := -1
+var _layout := -1
+var _layout_default := -1
+var _layout_list := []
+var _layout_nodes := []  # [MeshInstance3D, mask]
+
+
+func _layouts_init(gltf_path: String) -> void:
+	_layout_list = []
+	_layout_default = -1
+	_layout = -1
+	var lj := gltf_path.get_basename() + "_layouts.json"
+	if not FileAccess.file_exists(lj):
+		return
+	var j = JSON.parse_string(FileAccess.get_file_as_string(lj))
+	if not j is Dictionary:
+		return
+	for v in j.get("layouts", []):
+		_layout_list.append(int(v))
+	_layout_default = int(j.get("default", _layout_list[0] if _layout_list.size() else 0))
+	var want := _layout_default
+	if OS.get_environment("FM3_LAYOUT").is_valid_int():
+		want = int(OS.get_environment("FM3_LAYOUT"))
+	if _layout_arg >= 0:
+		want = _layout_arg
+	_layout_apply(want)
+
+
+func _layout_apply(n: int) -> void:
+	_layout = n
+	var shown := 0
+	for e in _layout_nodes:
+		var mi := e[0] as MeshInstance3D
+		if is_instance_valid(mi):
+			mi.visible = (int(e[1]) >> n) & 1 == 1
+			shown += int(mi.visible)
+			if _crowd_built and not _crowd_nodes.is_empty() and _crowd_sd <= 0.0 and String(mi.name).begins_with("crowd_people"):
+				mi.visible = false  # (the 3D crowd stands in for the cards)
+	_shade_loaded = false  # (the layout's own shade map, at the next update)
+	if _crowd_built:  # (the layout's own people, when it has its own)
+		var jf := _gltf_path.get_basename() + "_L%02d_crowd.json" % n
+		if not FileAccess.file_exists(jf):
+			jf = _gltf_path.get_basename() + "_crowd.json"
+		if jf != _crowd_json:
+			for c in _crowd_nodes:
+				if is_instance_valid(c):
+					(c as Node).queue_free()
+			_crowd_nodes.clear()
+			_crowd_sets.clear()
+			_crowd3d()
+	print("world_view: layout %d of %s: %d of %d layout meshes shown" % [n, str(_layout_list), shown, _layout_nodes.size()])
 var _track_count := 0
 var _track_logged := {}
 
@@ -4674,13 +4749,20 @@ func _live_track(track: String, ribbon: String) -> void:
 		return
 	var want := _gltf_path.get_base_dir().path_join(track.to_lower() + ".gltf")
 	# (2026-11-30) the race's own layout when built as <track>_<NN>.gltf (tools/build_track.ps1 -Ribbon NN -OutName
-	# <track>_NN), else the track's one scene as before (built for one layout: CrownJewel's 04)
+	# <track>_NN), else the track's one scene as before (built for one layout: CrownJewel's 04). (2026-12-04 night) a
+	# track scene that holds the race's layout (<track>_layouts.json) wins: the layout is switched in place
 	if ribbon.is_valid_int():
 		var per := _gltf_path.get_base_dir().path_join("%s_%02d.gltf" % [track.to_lower(), int(ribbon)])
-		if FileAccess.file_exists(per):
+		var lj := want.get_basename() + "_layouts.json"
+		var lays = JSON.parse_string(FileAccess.get_file_as_string(lj)) if FileAccess.file_exists(lj) else null
+		var has_it: bool = lays is Dictionary and (lays.get("layouts", []) as Array).has(float(int(ribbon)))
+		if not has_it and FileAccess.file_exists(per):
 			want = per
 	if want.get_file() == _gltf_path.get_file():
 		_track_count = 0
+		if ribbon.is_valid_int() and int(ribbon) != _layout and _layout_list.has(int(ribbon)):
+			print("world_view: the game races layout %s of %s" % [ribbon, track])
+			_layout_apply(int(ribbon))
 		return
 	_track_count = _track_count + 1 if track == _track_seen else 1
 	_track_seen = track

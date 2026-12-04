@@ -4,7 +4,8 @@
 #
 # Unpacks Media\Tracks\<Track>\bin.zip to work\assets\tracks\<track> once (tools\fm3unzip), exports
 # frame-ir\out\world\<track>.gltf (+ .bin, _tex; game-derived, git-ignored) with the layout's .pvs (Ribbon_<Ribbon>, the
-# first one by default): track models, textures, lightmaps, props, sky, the static car cube; a camera above the middle of
+# first one by default) and, since 2026-12-04, every other layout of the track as an overlay (the viewer shows one;
+# FM3_LAYOUTS=0 the one layout only): track models, textures, lightmaps, props, sky, the static car cube; a camera above the middle of
 # the track (or -CameraAt 'x,y,z:tx,ty,tz', glTF space). -Render saves out\world\<track>.png from that camera.
 # Look around: Godot_v4.7.2-stable_win64.exe --path frame-ir\godot -s res://viewer/world_view.gd -- --gltf <abs gltf> --lit --fly
 # (Ladera with the grid capture, cars and the live mirror: rebuild_ladera.ps1.)

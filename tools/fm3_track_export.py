@@ -1049,9 +1049,66 @@ def main():
     pv, by_model = None, {}
     F = np.diag([1.0, 1.0, -1.0])
     if '--pvs' in sys.argv:
-        pv = fm3_pvs.parse(open(sys.argv[sys.argv.index('--pvs') + 1], 'rb').read())
-        for i in pv['instances']:
-            by_model.setdefault(i['model'], []).append(i)
+        pvs_path_ = os.path.abspath(sys.argv[sys.argv.index('--pvs') + 1])
+        pv = fm3_pvs.parse(open(pvs_path_, 'rb').read())
+        # Layouts as overlays (2026-12-04 night, PLAN-NEXT): every Ribbon_NN of the track places the same models (one
+        # model table, one texture table: checked on NewYork, LeMans, CrownJewel) with its own instance list (LeMans 00
+        # 7,520 instances, 01 16,507; CrownJewel 00 and 06 share 472) and its own lightmap per instance (NewYork 01: a
+        # separate bake). The scene holds the union: each instance once, with the mask of the layouts that place it
+        # (bit NN = Ribbon_NN; same model, position, rotation, lightmap entry and palette column = the same instance);
+        # the groups split by mask, the material's extras say it (fm3_layouts), and the viewer shows the race's layout
+        # only. --pvs names the default layout. FM3_LAYOUTS=0: that layout only, as before.
+        LAYOUTS, LAYOUT_DIRS = {}, {}
+        mr0_ = re.search(r'Ribbon_(\d+)', pvs_path_)
+        DEFAULT_LAYOUT = int(mr0_.group(1)) if mr0_ else 0
+        if mr0_ and os.environ.get('FM3_LAYOUTS') != '0':
+            for f_ in sorted(glob.glob(os.path.join(os.path.dirname(os.path.dirname(pvs_path_)), 'Ribbon_*', '*.pvs'))):
+                n_ = int(re.search(r'Ribbon_(\d+)', f_).group(1))
+                LAYOUT_DIRS[n_] = os.path.dirname(os.path.abspath(f_))
+                LAYOUTS[n_] = pv if os.path.normcase(os.path.abspath(f_)) == os.path.normcase(pvs_path_) \
+                    else fm3_pvs.parse(open(f_, 'rb').read())
+        if len(LAYOUTS) < 2:
+            LAYOUTS, LAYOUT_DIRS = {DEFAULT_LAYOUT: pv}, {DEFAULT_LAYOUT: os.path.dirname(pvs_path_)}
+        ALL_MASK = sum(1 << n_ for n_ in LAYOUTS)
+        union_ = {}  # key -> [instance, mask] per occurrence
+        for n_, p_ in sorted(LAYOUTS.items(), key=lambda kv: (kv[0] != DEFAULT_LAYOUT, kv[0])):
+            seen_ = {}
+            for i in p_['instances']:
+                e_ = p_['textures'][i['lightmap']] if i['lightmap'] < len(p_['textures']) else None
+                k_ = (i['model'], tuple(round(float(x), 2) for x in i['pos']), tuple(np.round(i['rot'], 3).ravel()),
+                      (e_['id'], e_['rect']) if e_ else None, round(float(i.get('data_x', 0.0)), 3), i['flags'] >> 9 & 31)
+                j_ = seen_.get(k_, 0)
+                seen_[k_] = j_ + 1
+                lst_ = union_.setdefault(k_, [])
+                if j_ < len(lst_):
+                    lst_[j_][1] |= 1 << n_
+                else:
+                    lst_.append([dict(i, lightmap_entry=e_), 1 << n_])
+        for lst_ in union_.values():
+            for i, m_ in lst_:
+                by_model.setdefault(i['model'], []).append(dict(i, layouts=m_))
+        if len(LAYOUTS) > 1:
+            n_part = sum(1 for lst_ in union_.values() for _, m_ in lst_ if m_ != ALL_MASK)
+            print(f'layouts {sorted(LAYOUTS)} (default {DEFAULT_LAYOUT}): {sum(len(v) for v in union_.values())} instances, '
+                  f'{n_part} in only some layouts')
+    else:
+        LAYOUTS, LAYOUT_DIRS, DEFAULT_LAYOUT, ALL_MASK = {}, {}, 0, 1
+
+    def lay_suffix(mask):
+        return f'#L{mask:x}' if mask != ALL_MASK else ''
+
+    def per_layout(pattern):
+        # A file of each layout's folder (CollObjs.xml, *.crowd): [(path, mask)], layouts with the same bytes together.
+        found = {}
+        for n_, d_ in sorted(LAYOUT_DIRS.items()):
+            f_ = next(iter(sorted(glob.glob(os.path.join(d_, pattern)))), None)
+            if f_:
+                b_ = open(f_, 'rb').read()
+                if b_ in found:
+                    found[b_][1] |= 1 << n_
+                else:
+                    found[b_] = [f_, 1 << n_]
+        return [tuple(v) for v in found.values()]
     bix_cache = {}
     # the track's own shader files (shaders/track/<NAME>.fxobj), by lower-case name
     shader_files = {os.path.basename(f_)[:-6].lower(): f_ for f_ in glob.glob(os.path.join(src, 'shaders', 'track', '*.fxobj'))}
@@ -1339,19 +1396,20 @@ def main():
                     if sl and 0 <= sl[0] < n_sky:
                         mesh_tex[me_['index_offset']] = (ones[len(ones) - n_sky + sl[0]], 'sky_diff_1')
         # Placements: (3x3, translation, lightmap entry or None); world-space files once, as they are.
-        places = [(np.eye(3), np.zeros(3), None, 0)]
+        places = [(np.eye(3), np.zeros(3), None, 0, ALL_MASK)]
         if is_sky:
-            places = [(np.eye(3), sky_height, None, 0)]
+            places = [(np.eye(3), sky_height, None, 0, ALL_MASK)]
         if pv is not None and mm and int(mm.group(1)) in by_model:
             places = []
             for ins in by_model[int(mm.group(1))]:
-                e = pv['textures'][ins['lightmap']] if ins['lightmap'] < len(pv['textures']) else None
+                e = ins['lightmap_entry'] if 'lightmap_entry' in ins else (
+                    pv['textures'][ins['lightmap']] if ins['lightmap'] < len(pv['textures']) else None)
                 # (the 4th: the instance's palette column, its data_x (ModelData.x, fm3_pvs; 2026-11-30 late: the flags'
                 # bits 9-13 before, FM3_PAL_FLAGS=1), diff_clr_spec_2's palette u, see below)
                 dx_ = ins.get('data_x', 0.0)
                 pal_i = (ins['flags'] >> 9) & 31 if (os.environ.get('FM3_PAL_FLAGS') == '1' or not (0 <= dx_ < 32))                     else int(dx_)
                 places.append((F @ ins['rot'].T, F @ np.array(ins['pos']), e if (e and e['rect'][0] < 0.9) else None,
-                               pal_i))
+                               pal_i, ins.get('layouts', ALL_MASK)))
             placed += len(places)
         for me in model['meshes']:
             if me['indices'] is None:
@@ -1568,7 +1626,7 @@ def main():
                                   'lmsrc': uv_src(r_['lm']) if r_['lm'] is not None else None}
                         rec = {'factor': [1, 1, 1, 1], 'blend': False}
                         families_used[r_['mode']] = families_used.get(r_['mode'], 0) + 1
-            for M3, t, inst_lm, pal_idx in places:
+            for M3, t, inst_lm, pal_idx, lay_mask in places:
                 P = (P0 @ M3.T + t).astype(np.float32)
                 luv = lm_png = None
                 decal_drop = False  # (a decal whose one-texel lightmap is black in the file: lit from the shade map below)
@@ -1621,7 +1679,8 @@ def main():
                 if is_flare:
                     luv = lm_png = None
                     fam_k = None
-                key = (name + ('#sky' if is_sky else '#flare' if is_flare else ''), base_png, lm_png,
+                key = (name + ('#sky' if is_sky else '#flare' if is_flare else '') + (f'#L{lay_mask:x}' if lay_mask != ALL_MASK else ''),
+                       base_png, lm_png,
                        json.dumps(fam_k, sort_keys=True) if fam_k else None)
                 textured += uv is not None
                 lit += luv is not None
@@ -1672,16 +1731,13 @@ def main():
     # middle as three half floats, the facing angle as a half float (radians). CrownJewel Ribbon_04: 95 cells, 2627
     # people, every one within a few metres of its cell's row. Drawn as upright cards from the 'crowds' sprite sheet
     # (seven seated figures; the game draws 3D people near the camera and sprites past SpriteDistance): crowd_people.
-    crowd_png = next((k[1] for k in groups if k[0] == 'crowds' and k[1]), None)
-    crowd_file = None
-    if '--pvs' in sys.argv:
-        crowd_file = next(iter(glob.glob(os.path.join(os.path.dirname(os.path.abspath(sys.argv[sys.argv.index('--pvs') + 1])),
-                                                       '*.crowd'))), None)
+    crowd_png = next((k[1] for k in groups if k[0].split('#')[0] == 'crowds' and k[1]), None)
+    crowd_files = per_layout('*.crowd') if '--pvs' in sys.argv else []  # (each layout's own crowd)
     # Tracks without a 'crowds' sheet of their own (LeMans, Suzuka, Motegi, ...): the game's shared spectator sprites,
     # Media\Spectators.zip sprites.xds (2048 x 1024: 32 people in a 4 x 8 grid, each 8 views of 64 x 128 px: four standing,
     # four seated; the eighth is seated, facing front)
     shared_sprites = False
-    if crowd_file and not crowd_png and '--pvs' in sys.argv:
+    if crowd_files and not crowd_png and '--pvs' in sys.argv:
         media_ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
             sys.argv[sys.argv.index('--pvs') + 1])))))
         spz = os.path.join(media_, 'Spectators.zip')
@@ -1698,7 +1754,7 @@ def main():
                 fr.write_png(os.path.join(tex_out, crowd_png), img.shape[1], img.shape[0], np.ascontiguousarray(img).tobytes())
                 shared_sprites = True
     # (not with --dynamic-from: a captured scene has the frame's own people)
-    if crowd_file and crowd_png and '--no-crowd' not in sys.argv and '--dynamic-from' not in sys.argv:
+    for crowd_file, cmask in (crowd_files if crowd_png and '--no-crowd' not in sys.argv and '--dynamic-from' not in sys.argv else []):
         cd = open(crowd_file, 'rb').read()
         _ver, ncell, npeople = struct.unpack('>3I', cd[:12])
         mids = np.zeros((npeople, 3))
@@ -1732,7 +1788,7 @@ def main():
                        np.stack([u1, vt], 1), np.stack([u0, vt], 1)], 1).reshape(-1, 2)
         b4 = np.arange(npeople) * 4
         Tq = np.concatenate([np.stack([b4, b4 + 1, b4 + 2], 1), np.stack([b4, b4 + 2, b4 + 3], 1)])
-        groups.setdefault(('crowd_people', crowd_png, None, None), []).append(
+        groups.setdefault(('crowd_people' + lay_suffix(cmask), crowd_png, None, None), []).append(
             (Pq.astype(np.float32), Tq.astype(np.int64), Uq.astype(np.float32), None,
              {'factor': crowd_shade + [1.0], 'blend': 'MASK'}, None))
         print(f'crowd: {npeople} people in {ncell} cells from {os.path.basename(crowd_file)}')
@@ -1741,10 +1797,9 @@ def main():
     # markers and the models' own textures 2026-12-01): where the game places them at the start (it moves them when hit;
     # not streamed). FM3_PROPS=0 leaves them out, FM3_PROP_TEX=0 draws the cones orange / white without their texture.
     if '--pvs' in sys.argv and os.environ.get('FM3_PROPS', '1') != '0':
-        pvs_dir = os.path.dirname(os.path.abspath(sys.argv[sys.argv.index('--pvs') + 1]))
-        co_xml = os.path.join(pvs_dir, 'CollObjs.xml')
         n_props, kinds = 0, {}
-        if os.path.exists(co_xml):
+        for co_xml, pmask in per_layout('CollObjs.xml'):  # (each layout's own props)
+            pvs_dir = os.path.dirname(co_xml)
             line_ = None
             ail_ = os.path.join(os.path.dirname(os.path.abspath(out)), 'ailines.json')
             mr_ = re.search(r'Ribbon_(\d+)', pvs_dir)
@@ -1774,13 +1829,13 @@ def main():
                 kinds[os.path.basename(file_)] = kinds.get(os.path.basename(file_), 0) + 1
                 n_props += 1
                 if png_ is not None:
-                    groups.setdefault(('prop_' + os.path.basename(file_)[:-4].lower(), png_, None, None), []).append(
+                    groups.setdefault(('prop_' + os.path.basename(file_)[:-4].lower() + lay_suffix(pmask), png_, None, None), []).append(
                         (Pw, Tm.astype(np.int64), mesh_[2], None, {'factor': [1, 1, 1, 1], 'blend': False}, None))
                     continue
                 if ptype in fm3_collobj.MODELS:
                     for nm_, Tp in zip(('prop_cone', 'prop_cone_white'), fm3_collobj.cone_parts(Pm, Tm)):
                         if len(Tp):
-                            groups.setdefault((nm_, None, None, None), []).append((Pw, Tp.astype(np.int64), None, None, None, None))
+                            groups.setdefault((nm_ + lay_suffix(pmask), None, None, None), []).append((Pw, Tp.astype(np.int64), None, None, None, None))
         print(f'props: {n_props} from CollObjs.xml {kinds}')
 
     # the shade map under the cars (fm3_shademap.py, 2026-12-01; FM3_SHADEMAP=0 none): before the atlas, each group
@@ -1791,16 +1846,33 @@ def main():
         if '--pvs' in sys.argv and os.path.exists(ail_s):
             tr_ = os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[sys.argv.index('--pvs') + 1])))).lower()
             lines_ = [v_ for k_, v_ in json.load(open(ail_s)).items() if k_.rsplit('_', 2)[0] == tr_ or k_.split('_')[0] == tr_]
-        shade_json_ = fm3_shademap.build(groups, tex_out, os.path.splitext(out)[0], _read_rgba_png, tlm_dl[0], tlm_dl[1],
-                                         lines=lines_)
+        # (layouts: one map per layout from its own groups, <scene>_shade.json the default's, <scene>_L<NN>_shade.json
+        # the others'; the viewer loads the race's. FM3_SHADE_LAYOUTS=default: the default's only)
+        def gmask(k_):
+            m_ = re.search(r'#L([0-9a-f]+)$', k_[0])
+            return int(m_.group(1), 16) if m_ else ALL_MASK
+        shade_maps_ = {}
+        for n_ in sorted(LAYOUT_DIRS or {DEFAULT_LAYOUT: None}, key=lambda v: (v != DEFAULT_LAYOUT, v)):
+            if n_ != DEFAULT_LAYOUT and os.environ.get('FM3_SHADE_LAYOUTS') == 'default':
+                continue
+            g_ = {k_: v_ for k_, v_ in groups.items() if gmask(k_) >> n_ & 1}
+            j_ = fm3_shademap.build(g_, tex_out, os.path.splitext(out)[0] + ('' if n_ == DEFAULT_LAYOUT else f'_L{n_:02d}'),
+                                    _read_rgba_png, tlm_dl[0], tlm_dl[1], lines=lines_)
+            if j_:
+                shade_maps_[n_] = j_
+        shade_json_ = shade_maps_.get(DEFAULT_LAYOUT)
         # (2026-12-04) the decals without a lightmap (their one texel black in the file: the game fills the atlas's empty
         # column at load, from the surface under them): the shade map's value at each vertex, as their light
         if shade_json_:
             n_dec = 0
-            for parts_ in groups.values():
+            for k_, parts_ in groups.items():
+                gm_ = gmask(k_)
+                # (the map of a layout that has this decal: the default's when it does)
+                sj_ = shade_json_ if gm_ >> DEFAULT_LAYOUT & 1 else next(
+                    (shade_maps_[n_] for n_ in sorted(shade_maps_) if gm_ >> n_ & 1), shade_json_)
                 for q_ in parts_:
                     if q_[5] is not None and q_[5].get('decal_shade'):
-                        q_[5]['dlight'] = fm3_shademap.sample(shade_json_, q_[0])
+                        q_[5]['dlight'] = fm3_shademap.sample(sj_, q_[0])
                         n_dec += 1
             if n_dec:
                 print(f'decals lit from the shade map: {n_dec} parts')
@@ -1820,6 +1892,9 @@ def main():
         rec = parts[0][4]
         pbr = {'baseColorFactor': (list(colour_for(name)) + [1.0]) if base is None else list(rec.get('factor', [1, 1, 1, 1])),
                'metallicFactor': 0.0, 'roughnessFactor': 1.0}
+        lay_m = re.search(r'#L([0-9a-f]+)$', name)  # (the layouts that place this group, when not all of them)
+        if lay_m:
+            name = name[:lay_m.start()]
         sky = name.endswith('#sky')
         flare = name.endswith('#flare')
         name = name.replace('#sky', '').replace('#flare', '')
@@ -1909,6 +1984,8 @@ def main():
                 image(png)
             fam['tex'] = [os.path.basename(tex_out) + '/' + png for png in fam['tex']]
             mat['extras'] = {'fm3': fam}
+        if lay_m:
+            mat['extras'] = dict(mat.get('extras', {}), fm3_layouts=int(lay_m.group(1), 16))
         materials.append(mat)
         accessors.append({'bufferView': add_view(T.tobytes(), 34963), 'componentType': 5125, 'count': int(T.size), 'type': 'SCALAR'})
         prim['indices'] = len(accessors) - 1
@@ -2023,6 +2100,13 @@ def main():
         f.write(blob)
     with open(out, 'w') as f:
         json.dump(gltf, f)
+    # the layouts this scene holds (the viewer shows one: the race's, else the default; materials' extras fm3_layouts)
+    lay_json_ = os.path.splitext(out)[0] + '_layouts.json'
+    if len(LAYOUTS) > 1:
+        with open(lay_json_, 'w', newline='\n') as f:
+            json.dump({'default': DEFAULT_LAYOUT, 'layouts': sorted(LAYOUTS)}, f)
+    elif os.path.exists(lay_json_):
+        os.remove(lay_json_)
     with open(os.path.splitext(out)[0] + '_needles.json', 'w', newline='\n') as f:
         json.dump(NEEDLES, f, indent=1)
     with open(os.path.splitext(out)[0] + '_carmaterials.json', 'w', newline='\n') as f:
