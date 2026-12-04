@@ -107,6 +107,11 @@ uniform int noprt_sun = 0;
 // ~1.5x ours with the gate alone). Opt-in, FM3_COCKPIT_MINSHADOW=0.25: without the car's own shadow (the game's shadow
 // map holds the car) it over-lights the plastic: in-car RoadAtlanta 15.1 -> 16.5 (LIVE.md 2026-12-04 night)
 uniform float min_shadow = 0.0;
+// (2026-12-05) the bump-mapped cabin parts' pixel shader (c57d2035, ReGPU HLSL): their sun also takes a facing term,
+// min(gate, max(F, MinShadowValue 0.25)), F = smoothstep(((n.l + 1) / 2)^2)^2 (the gate smoothstepped as well): faces
+// turned from the sun darken (Sebring's sunlit bump leather: game 41, ours 71). world_view sets it on *bump* materials;
+// FM3_BUMP_NL=0 off
+uniform bool bump_nl = false;
 uniform float noprt_ts = -1.0;  // (tests, FM3_NOPRT_SUN_TS: the track gate replaced by this value)
 varying vec3 alb_sun;
 
@@ -172,7 +177,13 @@ void light() {
 			// (2026-12-01) the vertices' SH-transferred sun (soft: lights faces turned well away from it, as the game's
 			// PRT does) through the shadow and the track's light under the car: RoadAtlanta's sunlit cabin is ~2-3x ours
 			// with mode 1's hard n.l, CrownJewel's (the roof shades it) matches either way
-			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * min(no_att ? 1.0 : ATTENUATION, max(v_ts, min_shadow))));
+			float sun_g = min(no_att ? 1.0 : ATTENUATION, max(v_ts, min_shadow));
+			if (bump_nl) {
+				float w_ = clamp((dot(NORMAL, LIGHT) + 1.0) * 0.5, 0.0, 1.0);
+				float f_ = smoothstep(0.0, 1.0, w_ * w_);
+				sun_g = min(v_ts, max(f_ * f_, 0.25));  // (v_ts: the gate, already smoothstepped)
+			}
+			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * sun_g));
 		} else if (prt_use > 0.5) {
 			float ndl = max(dot(NORMAL, LIGHT), 0.0);
 			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + dir_scale * dir_color * sun_k * ndl * min(ATTENUATION, v_ts)));

@@ -1542,7 +1542,9 @@ def main():
                         # bush only 17.5 / 15.9 / 14.8, while the GP's fences (diff_opac_*) want it: there every
                         # cut-out 20.0 vs 20.2). FM3_A2C_THIN=1: chain / tree / bush only
                         rec['a2c'] = True
-                    if sh.startswith('tree_') and 'vclr' not in sh and os.environ.get('FM3_TREEFADE') != '0':
+                    if sh in ('tree_diff_opac_2_2sd', 'tree_diff_opac_vclr_2_2sd') and os.environ.get('FM3_TREEFADE') != '0':
+                        # (only these two carry the fade (their vertex shaders' literals 0.4226 / 3.5151); not
+                        # tree_diff_opac_2 (one-sided) nor the *_nofade / *_notanfade ones)
                         # (2026-12-05) tree_diff_opac_2_2sd's vertex shader (fm3_trackshader.py --vs): alpha x a factor
                         # from how squarely the card faces the camera, k = 3.5151 (|n.v| - cos 65 deg), 1.2 k (1 + 0.0066 d):
                         # edge-on cards fade out, facing ones are boosted (New York's maple crowns: their leaves' alpha

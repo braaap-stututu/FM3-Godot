@@ -3899,6 +3899,8 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 					# (2026-12-04, a test: the plain cockpit plastics / leather / rubber read 0.45-0.6 of the game's in-car
 					# (Sebring, cockpit ID render) where the bump-mapped plastic matches: those without the vertex transfer)
 					cm_.set_shader_parameter("prt_on", false)
+				if String(bm_.resource_name).contains("bump") and OS.get_environment("FM3_BUMP_NL") != "0":
+					cm_.set_shader_parameter("bump_nl", true)  # (the bump parts' facing term, fm3_cockpit_prt)
 				if String(bm_.resource_name).contains("bump") and OS.get_environment("FM3_BUMP_MINSHADOW") == "1" and not CABIN_SUN:
 					# (2026-12-04 late night) the bump-mapped cabin parts (their own pixel shaders, not 09716012) take the
 					# sun at least at MinShadowValue 0.25 in the track's shade; the plain parts (09716012) do not (RoadAtlanta
