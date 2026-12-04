@@ -402,3 +402,5 @@ List_AeroPhysics, List_DamageModDef 10, the List_Upgrade* tables (patches: DB\pa
 `Media\Physics\surfaceTypes.xml` (106 surfaces: FrictionScale, LateralCoeff / LongCoeff, SurfaceNoise*).
 Start, if we do it: read a car's rows the same way, then check a model against the live physics object (section 8's
 physdump / physdrive dumps: the game is the oracle), and lean on the FM2 work for the code side.
+Also usable as comparison material (the user, 2026-12-04): shift-engine's model run on the same car's rows (FH1's
+schema is close to FM3's) gives a second set of numbers to compare our model and the game's dumps against.
