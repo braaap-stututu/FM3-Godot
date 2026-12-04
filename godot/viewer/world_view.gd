@@ -2360,6 +2360,7 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	sm.set_shader_parameter("sun_dir", _sun_to)
 	sm.set_shader_parameter("albedo_tex", _load_tex(gltf_path, tex[0]))
 	sm.set_shader_parameter("road_gate_clamp", OS.get_environment("FM3_ROAD_GATE_CLAMP") != "0")
+	sm.set_shader_parameter("road_skid_sat", OS.get_environment("FM3_SKID_SAT") != "0")
 	if OS.get_environment("FM3_BLEND_DEBUG") != "":
 		sm.set_shader_parameter("debug_out", int(OS.get_environment("FM3_BLEND_DEBUG")))
 	if OS.get_environment("FM3_SPEC_MASK") != "":

@@ -82,6 +82,7 @@ uniform bool road_spec_on = false;
 // Nordschleife (dark 0.20, light 0.40): its grid's road glare clipped white (253, 99% of the region) where the game's
 // is 184; clamped 172. CrownJewel live 13.4 / 13.8 / 10.9 -> 13.3 / 13.8 / 10.8. FM3_ROAD_GATE_CLAMP=0: unclamped.
 uniform bool road_gate_clamp = true;
+uniform bool road_skid_sat = true;  // (the game saturates the skid term: ps bd874dc8)
 uniform vec4 road_spec = vec4(0.4, 0.7, -2.0, -0.5);
 uniform vec4 road_gloss = vec4(10.0, 20.0, 0.5, 0.75);
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);  // towards the sun, world space
@@ -274,7 +275,11 @@ void fragment() {
 		spec_mask = dot(texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb, vec3(0.299, 0.587, 0.114));
 	}
 	if (road_spec_on && spec_mask >= 0.0 && has_lightmap) {
-		float m = mix(road_spec.x, road_spec.y, spec_mask) + mix(road_spec.w, road_spec.z, spec_skid);
+		// (2026-12-04, the road's ps bd874dc8 in ReGPU's HLSL: the skid term is saturated, lerp(RoadSkid2, RoadSkid,
+		// skid) in 0..1: MapleValley's RoadSkid2 2.01 put ours at 2 where the game's stops at 1, its glare; FM3_SKID_SAT=0
+		// = unclamped as before)
+		float skid_t = mix(road_spec.w, road_spec.z, spec_skid);
+		float m = mix(road_spec.x, road_spec.y, spec_mask) + (road_skid_sat ? clamp(skid_t, 0.0, 1.0) : skid_t);
 		float gate = max(0.0, (texture(light_tex, UV2, lm_bias).r - road_gloss.z) / max(road_gloss.w - road_gloss.z, 1e-4));
 		if (road_gate_clamp) {
 			gate = min(gate, 1.0);

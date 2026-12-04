@@ -2701,3 +2701,9 @@ perf_run8, cockpit3, ... .ps1 / .log).
 - **Shaders without a recipe (norecipe2.py, all tracks):** by meshes grass_diff_opac_2_2sd 16,777, treecard 3,623,
   chain_diff_opac_2_2sd 1,606, diff_spec_opac_2 1,544, chain_diff_spec_opac_2_2sd 1,371, ...: cut-outs and plain
   diffuse / specular the generic path draws; exact recipes need each shader's HLSL (hlsldump.ps1) and a check.
+- **MapleValley's glare (fixed):** the road's pixel shader (ps bd874dc89c3a303d, ReGPU's HLSL from hlsldump.ps1)
+  computes m = lerp(RoadSpecular, RoadSpecular2, grain.a) + **saturate(lerp(RoadSkid2, RoadSkid, t1.r x t1.a))**
+  (its c223 = TrackSettings' RoadSpecular line; t1 at in5.xy x c5.zw x P[1].yz + c5.xy); ours had no saturate, and
+  MapleValley's RoadSkid2 = 2.01 put the skid term at ~2. fm3_blend now clamps it (`FM3_SKID_SAT=0` = the old). One
+  boot: **19.0 / 17.7 / 16.6 vs 21.7 / 20.8 / 20.3**; the glare (lower left) ours/game 1.20 -> **1.02**, road centre
+  1.08 -> 1.03. Only tracks with RoadSkid / RoadSkid2 > 1 change (MapleValley 2.01, New York 1.1).
