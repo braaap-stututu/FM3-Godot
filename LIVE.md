@@ -2707,3 +2707,17 @@ perf_run8, cockpit3, ... .ps1 / .log).
   MapleValley's RoadSkid2 = 2.01 put the skid term at ~2. fm3_blend now clamps it (`FM3_SKID_SAT=0` = the old). One
   boot: **19.0 / 17.7 / 16.6 vs 21.7 / 20.8 / 20.3**; the glare (lower left) ours/game 1.20 -> **1.02**, road centre
   1.08 -> 1.03. Only tracks with RoadSkid / RoadSkid2 > 1 change (MapleValley 2.01, New York 1.1).
+- **Silverstone's corner boards (placed, a heuristic):** fm3_collobj.py SIGNS: SilvBM1 / SilvBM2 take
+  co_marker<shape><side>.bin by the corner after the board on the AI line (50 points ~200 m: total turn < 45 deg easy,
+  < 120 plain / turn, more hook; two direction changes of >= 20 deg a jog, three a wobble); nearest available model
+  otherwise. Silverstone 00: 3 right, 1 left, 2 easy right, 1 easy left, 1 jog left (were not drawn). Not checked
+  against the game's pictures (small, off the grid view); FM3_CORNER_SIGNS=0 = none.
+- **The cockpit's sun, per track (narrowed):** the cabin shader 09716012 (ReGPU's HLSL) takes the sun as c179 (the
+  track's SHDir) x c209 (CockpitDirectionalScalar, 1.5 on CrownJewel and RoadAtlanta alike) x a wrapped n.l x min(its
+  shadow map, the track lightmap's gate saturate((lm - c207.x) / (c207.y - c207.x)), TrackLightMapParams): what ours
+  already uses. Its form tried as `FM3_COCKPIT_PRT=5` (half-Lambert squared): worse in-car on all three (RoadAtlanta
+  21.8 vs 17.6 for mode 3, Sebring 18.7 vs 16.9, the GP 18.3 vs 18.1); kept opt-in. With mode 3 the sunlit parts
+  match: dash top 94 vs the game's 92 (RoadAtlanta), 150 vs 152 (Sebring); roof / pillars 68 / 67, 56 / 56. The gap
+  left is the **lower cabin** (61 vs 72, 47 vs 65): the silver trim panel around the vents and gauges is ~200 in the
+  game, ~110 in ours (a reflective material: the in-car capture's cube-map draws are ps b117fbaf (121), f7841c0a (90),
+  e41e183a (54) ...; which one draws the trim is the next step), not the sun.

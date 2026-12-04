@@ -141,6 +141,12 @@ void light() {
 			float vis = min(v_ts, max(ATTENUATION, 0.25));
 			vec3 l1 = prt_light + dir_scale * dir_color * max(nl, 0.0) * vis;
 			DIFFUSE_LIGHT += to_linear(2.0 * tex_k * alb_g * (0.5 * l1 + 0.5 * max(dir_color * h, vec3(0.5))));
+		} else if (prt_use > 0.5 && mode == 5) {
+			// (2026-12-04) the game's cabin pixel shader 09716012 (ReGPU's HLSL): the sun = c179 (SHDir) x c209
+			// (CockpitDirectionalScalar) x saturate((n.l + 1) x k)^2 x min(shadow, the track lightmap's gate); k taken as
+			// 0.5 (a half-Lambert squared: lights faces turned partly away, as the game's dash top / pillars)
+			float w = clamp((dot(NORMAL, LIGHT) + 1.0) * 0.5, 0.0, 1.0);
+			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + dir_scale * dir_color * sun_k * w * w * min(ATTENUATION, v_ts)));
 		} else if (prt_use > 0.5 && mode == 4) {
 			// (2026-12-01) as 3, the soft sun faded out on faces turned away from it (CrownJewel's inner A-pillar and door,
 			// lit by 3 where the game's stay dark)

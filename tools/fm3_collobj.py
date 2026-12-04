@@ -113,6 +113,53 @@ MARKERS = {'BrakeMarker': 'co_brakemarker', 'RoadAtlBM': 'co_brakemarker', 'Muge
            'NurbBM': 'co_brakemarker', 'SunsetBM': 'co_largeflatbm', 'NurbCylinder': 'co_brakecylinder',
            'SilvPole': 'co_pole'}
 GROUP_GAP = 45  # AI line points (~4 m apart): markers closer than this along the line are one group
+# Corner-warning boards (2026-12-04): Silverstone's SilvBM1 / SilvBM2 and its co_marker<shape>.bin models (easyleft,
+# easyright, left, right, turnleft, hookright, jogleft, wobble; pit, fifty). No rule found in the files: each board
+# shows the corner after it, read from the AI line over CORNER_AHEAD points (a heuristic; FM3_CORNER_SIGNS=0: none).
+SIGNS = {'SilvBM1': 'co_marker', 'SilvBM2': 'co_marker'}
+CORNER_AHEAD = 50  # AI line points (~200 m)
+
+
+def corner_shape(L, k, n=CORNER_AHEAD):
+    """The corner after AI line point k: ('easy' | '' | 'turn' | 'hook' | 'jog' | 'wobble', 'left' | 'right'), from the
+    line's heading changes (the scene's x / z: a positive cross product turns right, as plan()'s side)."""
+    m = len(L)
+    pts = np.array([L[(k + j) % m] for j in range(n + 2)])
+    t = np.diff(pts, axis=0)
+    a = np.arctan2(t[:, 1], t[:, 0])
+    d = (np.diff(a) + np.pi) % (2 * np.pi) - np.pi  # per step; sign: + = the cross product's sign
+    cross_sign = np.sign(t[:-1, 0] * t[1:, 1] - t[:-1, 1] * t[1:, 0])
+    d = np.abs(d) * cross_sign  # (+ right, - left)
+    total = float(np.degrees(d.sum()))
+    # direction changes: runs of the turn's sign with at least 20 degrees each
+    runs, cur, acc = [], 0.0, 0.0
+    for x in np.degrees(d):
+        s = np.sign(x)
+        if s != 0 and s != cur and abs(acc) >= 20:
+            runs.append(acc)
+            acc = 0.0
+        if s != 0:
+            cur = s
+        acc += x
+    if abs(acc) >= 20:
+        runs.append(acc)
+    side = 'right' if (runs[0] if runs else total) > 0 else 'left'
+    if len(runs) >= 3:
+        return 'wobble', side
+    if len(runs) == 2:
+        return 'jog', side
+    a_ = abs(total)
+    return ('easy' if a_ < 45 else '' if a_ < 120 else 'hook'), side
+
+
+def sign_file(files, pre, shape, side):
+    """The best co_marker<shape><side>.bin among files for a corner, else the nearest (same side first)."""
+    names = {f.lower()[len(pre):-4]: f for f in files if f.lower().startswith(pre)}
+    for want in ([shape + side, ('turn' + side) if shape == '' else None, side, 'easy' + side, 'turn' + side,
+                  'hook' + side, 'jog' + side, shape] + list(names)):
+        if want and want in names and want not in ('pit', 'fifty'):
+            return names[want]
+    return None
 
 
 def plan(xml_path, track_dir, line=None):
@@ -139,6 +186,12 @@ def plan(xml_path, track_dir, line=None):
         elif ptype in MARKERS:
             marks.setdefault(ptype, []).append(len(out))
             out.append((None, pos, R, ptype))
+        elif ptype in SIGNS and line is not None and len(line) > 2 and os.environ.get('FM3_CORNER_SIGNS') != '0':
+            L = np.asarray(line, np.float64)
+            k = int(np.argmin(np.linalg.norm(L - np.array([pos[0], -pos[2]]), axis=1)))
+            shape, side = corner_shape(L, k)
+            f = sign_file(files, SIGNS[ptype], shape, side)
+            out.append((os.path.join(track_dir, f) if f else None, pos, R, ptype))
         else:
             out.append((None, pos, R, ptype))
     for ptype, idx in marks.items():
