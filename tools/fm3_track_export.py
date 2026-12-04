@@ -1473,6 +1473,9 @@ def main():
                     me = dict(me, uv1=fm3_track.uv_pair(me, 16))
                     if os.environ.get('FM3_TREE_UV16') == '1':  # (test: the texture's UV at byte 16, the lightmap's at 12)
                         me = dict(me, uv0=fm3_track.uv_pair(me, 16), uv1=fm3_track.uv_pair(me, 12))
+                    if os.environ.get('FM3_TREE_RAWUV') == '1':  # (test: byte 12 without the mesh's UV tile / offset)
+                        raw_t = np.frombuffer(me['raw'], np.uint8).reshape(-1, me['stride'])
+                        me = dict(me, uv0=raw_t[:, 12:16].copy().view('>u2').reshape(-1, 2).astype(np.float64) / 65535.0)
                     if os.environ.get('FM3_TREE_UFLIP') == '1':  # (test: u mirrored)
                         me = dict(me, uv0=me['uv0'] * np.array([-1.0, 1.0]) + np.array([1.0, 0.0]))
                     if os.environ.get('FM3_TREE_VFLIP') == '1':  # (test: v mirrored)
@@ -1539,6 +1542,13 @@ def main():
                         # bush only 17.5 / 15.9 / 14.8, while the GP's fences (diff_opac_*) want it: there every
                         # cut-out 20.0 vs 20.2). FM3_A2C_THIN=1: chain / tree / bush only
                         rec['a2c'] = True
+                    if sh.startswith('tree_') and 'vclr' not in sh and os.environ.get('FM3_TREEFADE') != '0':
+                        # (2026-12-05) tree_diff_opac_2_2sd's vertex shader (fm3_trackshader.py --vs): alpha x a factor
+                        # from how squarely the card faces the camera, k = 3.5151 (|n.v| - cos 65 deg), 1.2 k (1 + 0.0066 d):
+                        # edge-on cards fade out, facing ones are boosted (New York's maple crowns: their leaves' alpha
+                        # averages 0.125 where sampled, so ours showed bare branches). The viewer applies it
+                        # (extras fm3_treefade); FM3_TREEFADE=0 off
+                        rec['treefade'] = True
                     if sh.startswith('rdline_blnd_spec_opac'):
                         # Road lines (rdline_blnd_spec_opac_3 only, the shader analysed; captured ps 94e08de1): the game blends the line over the
                         # asphalt by a mask texture (material slot 2, the line's own picture: its red channel = the
@@ -1959,6 +1969,8 @@ def main():
                 mat['extras'] = dict(mat.get('extras', {}), fm3_clampv=True)
             if rec.get('a2c'):
                 mat['extras'] = dict(mat.get('extras', {}), fm3_a2c=True)
+            if rec.get('treefade'):
+                mat['extras'] = dict(mat.get('extras', {}), fm3_treefade=True)
         if base is None and rec and rec.get('water') and rec.get('normal_png') and all(q[2] is not None for q in parts):
             # the sea's waves (2026-12-01): its normal map at the mesh's UV; the viewer scrolls it (extras fm3_water)
             U = np.ascontiguousarray(np.concatenate([q[2] for q in parts]).astype(np.float32))

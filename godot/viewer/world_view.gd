@@ -521,6 +521,12 @@ func _init() -> void:
 				sm.shader = BAKED_BLEND_SHADER if _blended(m) else (BAKED_CUT_SHADER if (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _a2c and _a2c_mat(m)) else BAKED_SHADER)
 				if _clampv(m):
 					sm.set_shader_parameter("clamp_v", true)
+				if m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_treefade", false)) 						and OS.get_environment("FM3_TREEFADE_VIEW") != "0":
+					sm.set_shader_parameter("tree_fade", true)  # (tree_* cards: the game's alpha by the card's angle)
+					if OS.get_environment("FM3_TREEFADE_MAX") != "":
+						sm.set_shader_parameter("tree_fade_max", float(OS.get_environment("FM3_TREEFADE_MAX")))
+					if OS.get_environment("FM3_TREE_CUT") != "":
+						sm.set_shader_parameter("tree_cut", float(OS.get_environment("FM3_TREE_CUT")))
 				sm.set_shader_parameter("albedo_tex", m.albedo_texture)
 				sm.set_shader_parameter("light_tex", m.ao_texture)
 				sm.set_shader_parameter("albedo_color", m.albedo_color)
@@ -1768,8 +1774,8 @@ static func _a2c_mat(m: BaseMaterial3D) -> bool:
 
 # The baked world's cut-outs (fm3_baked.gdshader, 2026-11-30): tests FM3_ALPHA_MIP_K=<k> (0 = alpha as before).
 static func _cutout_tests(sm: ShaderMaterial) -> void:
-	if OS.get_environment("FM3_SHOW_ALPHA") == "1":
-		sm.set_shader_parameter("show_alpha", 1)
+	if OS.get_environment("FM3_SHOW_ALPHA") in ["1", "2"]:
+		sm.set_shader_parameter("show_alpha", int(OS.get_environment("FM3_SHOW_ALPHA")))
 	if OS.get_environment("FM3_ALPHA_CUT") != "":  # (tests: the cut-outs' alpha threshold; the game's alpha ref is 16 / 255)
 		sm.set_shader_parameter("alpha_cut", float(OS.get_environment("FM3_ALPHA_CUT")))
 	if OS.get_environment("FM3_ALPHA_MIP_K") != "":

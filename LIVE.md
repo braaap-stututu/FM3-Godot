@@ -2869,3 +2869,33 @@ perf_run8, cockpit3, ... .ps1 / .log).
   caster sets, one result**: the cabin's darkening under this light does not come from its casters' geometry. Open:
   what shades the cabin under a shadowed cockpit-only directional light in Godot (an empty-caster test, the shadow's
   fade / range); until then the cabin keeps the gate-only sun (default).
+
+## 2026-12-05 (00:22-): picture gaps
+
+- **The cabin, settled part:** in the in-car capture the game's car shadow map (256 x 256, the projection vc20-22:
+  ~18 x 12 m) holds the nearby AI cars; the player's car (the cockpit draws' world matrix) projects to (1.83, 0.68),
+  **outside it**: in-car the game shades the cabin by the track lightmap's gate only, as our default. The leather's
+  gap (Sebring sunlit: game 41, ours 71) lies in the bump shader's sun term (ps c57d2035: sun colour x scalar x the
+  vertex sun transfer x min(shadow, max(gate, floor)) with a per-pixel bumped n.l and a specular lobe): open.
+- **Level of detail (new, default):** the .pvs instance flags' bits 12-13 are the LOD level; levels 1 / 2 standing
+  where a level-0 instance does are that object's farther models (NewYork 444 of 480, CrownJewel 269 of 410, Sebring
+  4,011 of 4,051), and all were drawn at once. fm3_track_export.py leaves them out (FM3_LOD_ALL=1 keeps them): New York
+  976 instances, Sebring 8,373 (544 -> 426 MB, 4.76 -> 3.64 M triangles), the grid view 0.7 apart. build_all8 rebuilds
+  every track with it.
+- **Cut-outs, the game's alpha test:** the captures' draws say `alpha ref 0.0627451` (16 / 255, alpha greater) with
+  alpha to mask; ours cuts at 0.5. Live, one boot each, FM3_ALPHA_CUT (new test switch) 0.0627: New York 19.5 -> 19.8,
+  Catalunya 10.2 -> 10.3; 0.25: equal. Kept at 0.5.
+- **New York's bare maple (right of the start gantry; the game's is a full crown):** its leaf cards are drawn (ID
+  render) but show 7-17% of their area. Ruled out: the layout masks (bare in both layouts and in a one-layout build),
+  the UV channel (byte 16, raw / untiled, u / v mirrored: none better; raw took the rooftop trees' leaves away), the
+  material's uvOS (P = (1, 1, 0, 0): identity), the LOD overlap, the texture's decode (soft leaves, 67% empty). Found:
+  **tree_diff_opac_2_2sd's vertex shader multiplies the alpha by 1.2 k (1 + 0.0066 d), k = 3.5151 (|n.v| - cos 65)**
+  (edge-on cards fade, facing ones up to ~3x; n = the stored normal, bytes 20-23 DEC3N = the card's face normal):
+  now in the cut-out shader for tree_* (non-vclr) materials (exporter extras fm3_treefade, viewer FM3_TREEFADE_VIEW=0
+  off): the rooftop trees fill out; the street maple's crown cards still sample mostly empty atlas (crown pixels:
+  texture alpha 0.076, factor 0.51). Open: a capture of that tree's draw. Debug views: FM3_SHOW_ALPHA=1 (UV / alpha),
+  =2 (the tree factor).
+- **Motegi's washed-out slot:** the game's sky white and the pit building blown out by a sun just off frame: bloom /
+  exposure, not geometry (no sun meshes there); not doable offline.
+- **Lens flares:** the game's three 64 x 64 sprites (ps d44a5b5a) have no loose files in Media (Effects holds particles
+  only): their textures need a live read (captex).
