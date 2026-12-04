@@ -17,8 +17,7 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 scene per track (as now, 14 GB for all); the exporter writes a small per-layout overlay (its CollObjs props, crowd,
 cameras, its PVS, the AI line from ailines.json); the viewer loads the base and applies the race's layout overlay,
 switching on a layout change without a rebuild. Check first whether a layout's `.pvs` / `.col` hides parts of the base
-(closed-off road): then the overlay also carries a hide list. **Layouts also change lightmaps** (2026-12-04, LIVE.md): each layout file places instances with their own lightmap (New York 00: 5A0, 01: 5A1, a separate bake): the overlay must carry the per-instance lightmap swaps (or a second lightmap page). The tour races layout 01 on New York, AmalfiGP and Le Mans; `out\world
-ewyork_01.gltf` is a stopgap scene until then. Disk now (2026-12-04): Godot 98 GB = out\cars 41 (the
+(closed-off road): then the overlay also carries a hide list. **Layouts also change lightmaps** (2026-12-04, LIVE.md): each layout file places instances with their own lightmap (New York 00: 5A0, 01: 5A1, a separate bake): the overlay must carry the per-instance lightmap swaps (or a second lightmap page). The tour races layout 01 on New York, AmalfiGP and Le Mans; `out\world\newyork_01.gltf` is a stopgap scene until then. Disk now (2026-12-04): Godot 98 GB = out\cars 41 (the
 car .bin meshes 37 GB, raw float32, ~70 MB a car: quantize / dedupe later, ~3-5x), out\world 14, out\live 11 (test
 pictures, deletable), work 28 (extracted inputs 23.5).
 
