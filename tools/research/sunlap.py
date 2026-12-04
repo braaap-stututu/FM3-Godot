@@ -103,6 +103,11 @@ def main():
             next_status = now + 5
         if abs(err) < a.tol and abs(el_sun - el_cam) < half_v - 2 and now > cooldown:
             caps += 1
+            # (2026-12-04 night) the stream's camera at the capture (game space, the view looks along +fwd), to render
+            # ours from it: sunlap-<k>.cam.json
+            import json
+            json.dump({'pos': c.tolist(), 'right': right.tolist(), 'up': up.tolist(), 'fwd': fwd.tolist(), 'fov': fov,
+                       'view': list(view)}, open(os.path.join(a.out, 'sunlap-%d.cam.json' % caps), 'w'))
             before = sum(1 for _ in open(a.log, errors='replace'))
             dbg.cmd('env FM3_FREEZE_TIME 1')
             time.sleep(1.5)
@@ -117,12 +122,23 @@ def main():
                    for m in [re.search(r'answer passed (\d+) covered (\d+)', l)] if m]
             print('t %.0f s: capture %d, sun %.1f deg off the view, %.1f deg above its centre; queries %s' % (
                 now, caps, err, el_sun - el_cam, res), flush=True)
-            dbg.cmd('env FM3_FREEZE_TIME 0')
-            cooldown = time.time() - t0 + 8
             # (the game draws its glow only above 5% of the sun visible: the glow's c1.x; stop above --min_frac)
             if any(c_ > 0 and p_ / c_ >= a.min_frac for p_, c_ in res):
                 print('the sun glow is drawn in capture %d' % caps, flush=True)
+                # (2026-12-04 night) still frozen: two more captures of the same moment with longer waits (the glow's
+                # draw follows the previous frame's query; the first such capture ended mid-frame, 1,540 draws)
+                for extra in ('b', 'c'):
+                    before = sum(1 for _ in open(a.log, errors='replace'))
+                    dbg.cmd('capture')
+                    dbg.cmd('wait 8')
+                    time.sleep(10)
+                    lines = open(a.log, errors='replace').read().splitlines()[before:]
+                    open(os.path.join(a.out, 'sunlap-%d%s.log' % (caps, extra)), 'w').write('\n'.join(lines))
+                    print('  capture %d%s: %d lines' % (caps, extra, len(lines)), flush=True)
+                dbg.cmd('env FM3_FREEZE_TIME 0')
                 break
+            dbg.cmd('env FM3_FREEZE_TIME 0')
+            cooldown = time.time() - t0 + 8
             continue
         if now >= next_turn:
             # (feedback: move the stick by the error; learn the sign if the error grows)

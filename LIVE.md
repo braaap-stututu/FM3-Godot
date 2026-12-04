@@ -2816,3 +2816,31 @@ perf_run8, cockpit3, ... .ps1 / .log).
   vs 7.0-10.9 M. **No cost; fewer triangles:** the one-layout export placed every model its .pvs does not instance
   once at the origin as world geometry (models of the other layouts, drawn in model space: 1,988 meshes); the union
   places them where their layouts do and hides them otherwise (1,666 meshes shown of 4,862).
+
+## 2026-12-04 late night: the sun glow's size fixed; RoadAtlanta's cabin leather still open
+
+- **The glow, measured against the game:** `sunlap.ps1` now saves the stream's camera at each capture
+  (`sunlap-<k>.cam.json`, game space, look along +fwd) and takes two more captures of the frozen moment once the sun
+  passes the 5% gate. Autopark, 7.4% of the sun visible (176 of 2379): the game drew its glow (ps 6d57c2b9; c0.x 1,
+  c2.z = pc120.z 1: no extra gain in the shader). Ours rendered from that camera (`--look-from/--look-at`, new
+  `FM3_FOV` for the offline camera's field of view): the sky is saturated around the sun in both; on the buildings
+  below it (non-sky pixels) the glow added, by distance from the sun at 2560 x 1440: **game 22 / 17 / 12 / 2**
+  (200-300 / 300-450 / 450-650 / 650-900 px), ours 1.3 / 0.6 / 0 / 0. Fitted: quad 2 / 2807 per unit (twice the sun
+  distance's scale), gain 2.5 -> **18 / 23 / 7 / 0.5** (1.75x / gain 3: 16 / 19 / 4 / 0.2; 2x / 2.7: 20 / 26 / 8 / 0.6;
+  the game's halo falls off flatter than the rays texture: its three 64 x 64 lens-flare sprites, ps d44a5b5a, draws
+  #1626-1628, are not drawn by us). And the glow is a gate, not a factor: the game drew it at full strength at 7.4%
+  visible; ours no longer scales by the visible share (`FM3_SUNFLARE_FRAC=1` as before). The glow's vertex matrix in the
+  trace (vc3-6) is not usable (not marked read: stale values).
+- **The cabin (RoadAtlanta's leather), tried, none kept:** (1) the parts without transfer data given the sun
+  (`FM3_NOPRT_SUN=1`): pictures identical, no visible part takes that path (the leather is the bump-mapped
+  `cockpit_bump_leather`, transfer-lit). (2) The cabin shader's sun factor is min(shadow, max(track gate,
+  MinShadowValue)) (ReGPU's HLSL of ps 09716012: light = max(vertex light + sun x that, floor) x texture + specular;
+  MinShadowValue 0.25 = Media/Cars/ShaderSettings/Normal.xml, the in-car capture's pc180): `FM3_COCKPIT_MINSHADOW=0.25`
+  helps the bump parts in shade but over-lights the plain plastic (14% of the frame: game 15, ours 16 -> 25), in-car
+  RoadAtlanta 15.1 -> 16.5. (3) With it the cabin's own shadow (`FM3_CABIN_SUN=1`: a second sun lighting the cockpit
+  layer only, its shadow cast by the cockpit model, glass excluded): worse, RoadAtlanta 16.1 -> 18.6 / 20.8, Sebring
+  14.1 -> 18.6 (the dash in shadow where the game's is sunlit). All opt-in. The per-part picture (new
+  `tools/research/cockpit_parts.py` with `FM3_COCKPIT_ID=1;FM3_NO_EXPOSURE=1`, now unique ID colours) varies per grid
+  slot: RoadAtlanta's leather 0.6-0.76 of the game's in three boots, Sebring's sunlit leather 1.7x the game's.
+  Open: the game's cabin vertex light (vertex shader fa88eae1, its constants need `capconsts.ps1 -Vc`; new `-Rb 2`
+  takes the in-car view).

@@ -23,7 +23,8 @@ uniform float disc = 0.01176;  // the sun sphere's angular radius (33 / 2807)
 uniform float sun_dist = 1500.0;
 uniform float gain = 1.0;
 uniform float occlusion = 1.0;  // (0: always fully visible, a test)
-uniform float vis_min = 0.05;  // (the game's c1.x: below this visible fraction no glow)
+uniform float vis_min = 0.05;
+uniform bool vis_frac = false;  // (the game's c1.x: below this visible fraction no glow)
 
 varying flat vec3 v_d;
 varying flat vec3 v_r;
@@ -66,6 +67,11 @@ void fragment() {
 	// (2026-12-04, a sun-facing capture on Autopark: the glow's c1 = (0.05, the query's visible fraction 0.0209 = 48 of
 	// 2468 samples) and its matrix zero: the game draws no glow below 5% of the sun visible)
 	vis = vis < vis_min ? 0.0 : vis;
+	// (2026-12-04 night, a sun-facing Autopark capture with the camera saved: the game drew its glow at full strength with
+	// 7.4% of the sun visible: a gate, not a factor. FM3_SUNFLARE_FRAC=1: x the visible share as before)
+	if (!vis_frac) {
+		vis = vis > 0.0 ? 1.0 : 0.0;
+	}
 	vec4 t = texture(albedo_tex, UV);  // (the game's gamma-space numbers, as the sky's)
 	ALBEDO = to_linear(t.rgb * t.a * gain) * vis;
 }

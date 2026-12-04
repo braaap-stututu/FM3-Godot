@@ -96,6 +96,19 @@ uniform sampler2D shade_tex : filter_linear, repeat_disable, hint_default_white;
 uniform vec4 shade_win = vec4(0.0);  // window origin x / z (scene metres), 1 / size, 0 = off
 uniform vec2 shade_dl = vec2(0.3, 0.5);  // TrackLightMapParams DarkPoint / LightPoint
 varying float v_ts;
+// (2026-12-04 night) the cabin parts without the vertex light (leather, rubber: no transfer data in our decode) take the
+// sun as the game's cabin shader 09716012 gives it: SHDir x CockpitDirectionalScalar x n.l x the track lightmap's gate
+// (RoadAtlanta's sunlit leather 80 in the game, ours 57 with the sky light alone). 0 off, 1 n.l, 2 wrapped (half-Lambert
+// squared). world_view sets it on the cabin's parts, not the driver's arms
+uniform int noprt_sun = 0;
+// (2026-12-04 night) the cabin shader's sun factor is min(shadow, max(the track lightmap's gate, MinShadowValue)): the
+// game's car shader settings (Media/Cars/ShaderSettings/Normal.xml MinShadowValue 0.25; the in-car capture's pc180):
+// in full track shade the cabin still takes a quarter of the sun (RoadAtlanta under its start bridge: the game's cabin
+// ~1.5x ours with the gate alone). Opt-in, FM3_COCKPIT_MINSHADOW=0.25: without the car's own shadow (the game's shadow
+// map holds the car) it over-lights the plastic: in-car RoadAtlanta 15.1 -> 16.5 (LIVE.md 2026-12-04 night)
+uniform float min_shadow = 0.0;
+uniform float noprt_ts = -1.0;  // (tests, FM3_NOPRT_SUN_TS: the track gate replaced by this value)
+varying vec3 alb_sun;
 
 float fm3_shade_px(vec3 wp) {
 	if (shade_win.z <= 0.0) {
@@ -126,6 +139,7 @@ void fragment() {
 		}
 		float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y * 0.5 + 0.5;
 		alb_g = to_gamma(a * mix(sky_bottom, sky_top, up) * gain);  // (cars built before: the old light, unlit by the sun)
+		alb_sun = to_gamma(a) * prt_k;
 		// (2026-12-01) these parts without the vertex light (the first-person arms): the track's shade under the car;
 		// the CR-X's gloves under RoadAtlanta's start bridge 17 in the game (0.35 of CrownJewel's sunlit grid, 48), ours 55
 		alb_g *= mix(shade_floor, 1.0, v_ts);
@@ -158,10 +172,14 @@ void light() {
 			// (2026-12-01) the vertices' SH-transferred sun (soft: lights faces turned well away from it, as the game's
 			// PRT does) through the shadow and the track's light under the car: RoadAtlanta's sunlit cabin is ~2-3x ours
 			// with mode 1's hard n.l, CrownJewel's (the roof shades it) matches either way
-			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * min(no_att ? 1.0 : ATTENUATION, v_ts)));
+			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * min(no_att ? 1.0 : ATTENUATION, max(v_ts, min_shadow))));
 		} else if (prt_use > 0.5) {
 			float ndl = max(dot(NORMAL, LIGHT), 0.0);
 			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + dir_scale * dir_color * sun_k * ndl * min(ATTENUATION, v_ts)));
+		} else if (noprt_sun > 0) {
+			float nl_ = dot(NORMAL, LIGHT);
+			float w_ = noprt_sun == 2 ? pow(clamp((nl_ + 1.0) * 0.5, 0.0, 1.0), 2.0) : max(nl_, 0.0);
+			DIFFUSE_LIGHT += to_linear(alb_g + alb_sun * dir_scale * dir_color * sun_k * w_ * (noprt_ts >= 0.0 ? noprt_ts : max(v_ts, min_shadow)));
 		} else {
 			DIFFUSE_LIGHT += to_linear(alb_g);
 		}

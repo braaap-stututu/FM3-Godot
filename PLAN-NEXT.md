@@ -10,7 +10,7 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 
 ## Start here (2026-12-03, first PC G:)
 
-**2026-12-04 evening:** the open picture list is done as far as the game shows (HANDOFF top, LIVE.md 2026-12-04 entries); left: RoadAtlanta's cabin leather, the glow's size. New tools: captex.ps1 (any texture from the running game), sunlap.ps1 (a sun-facing AI lap), FM3_COCKPIT_ID=1 (cockpit part IDs), tests/hud_shot.gd.
+**2026-12-04 evening:** the open picture list is done as far as the game shows (HANDOFF top, LIVE.md 2026-12-04 entries); left: RoadAtlanta's cabin leather (late night: three tries, none better; next the cabin vertex shader's constants, LIVE.md), the glow's size (done late night). New tools: captex.ps1 (any texture from the running game), sunlap.ps1 (a sun-facing AI lap), FM3_COCKPIT_ID=1 (cockpit part IDs), tests/hud_shot.gd.
 
 **Done 2026-12-04 night (LIVE.md): layouts as overlays** (the plan below, as built: the hide list is the per-instance layout mask; lightmap swaps ride on it). Left: per-layout PreRaceCams / TrackSegCams (not used yet), (the draw-call cost: measured, none; LIVE.md). The plan as written: **layouts as overlays, not scenes.** Replaces "the other layouts' scenes" below
 (`build_layouts.ps1` would re-export the whole track per layout: ~34 scenes, ~22 GB). The game keeps each track once

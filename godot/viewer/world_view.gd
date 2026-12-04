@@ -83,6 +83,7 @@ var _library_queue := []  # cars waiting for their library model
 # its cockpit has no directional light (TrackSettings SHCockpitDir 0) and the view a higher exposure. Cockpit meshes
 # sit on their own render layer the sun leaves out, and the exposure rises in-car by IN_CAR_EXPOSURE.
 const COCKPIT_LAYER := 8
+var CABIN_SUN := OS.get_environment("FM3_CABIN_SUN") == "1"  # (opt-in: the cabin's own sun, shadows from the cockpit only; worse in-car, LIVE.md 2026-12-04 night)
 # (the game's cockpit light, fm3_cockpit_prt.gdshader: default since 2026-11-28 (with the flat headliner, in-car 16.4 ->
 # 14.2); FM3_COCKPIT_PRT=0 the old fitted light, =2 the decoded dash shader for all)
 var COCKPIT_PRT := OS.get_environment("FM3_COCKPIT_PRT") != "0"
@@ -669,6 +670,8 @@ func _init() -> void:
 			cam.global_transform = xf
 		else:
 			cam.transform = xf
+	if OS.get_environment("FM3_FOV") != "":
+		cam.fov = float(OS.get_environment("FM3_FOV"))  # (tests: a game camera's vertical field of view, degrees)
 	cam.current = true
 	_cam = cam
 	var env := WorldEnvironment.new()
@@ -796,6 +799,28 @@ func _init() -> void:
 		root.add_child(aux)
 		_sun_layers_on = true
 		_sun_layers()
+	if CABIN_SUN and COCKPIT_PRT and sun.shadow_enabled:
+		# (2026-12-04 night) the cabin's own sun: lights the cockpits only, its shadow cast by the cars and cockpits only.
+		# The game's cabin shader takes min(its shadow map, max(the track lightmap's gate, MinShadowValue 0.25)), its
+		# shadow map holding the car (the roof shades most of the interior) but not the track's buildings (their shade is
+		# the gate's); ours had no shadow at all in the cabin since Godot's held the buildings (Sebring's sunlit leather 70
+		# vs the game's 41). FM3_CABIN_SUN=0: the main sun lights the cabin, without its shadow
+		var cs := DirectionalLight3D.new()
+		cs.transform = sun.transform
+		cs.light_color = sun.light_color
+		cs.light_energy = sun.light_energy
+		cs.light_cull_mask = COCKPIT_LAYER
+		cs.shadow_caster_mask = COCKPIT_LAYER  # (the cockpit model only: its roof lining and pillars; not the body's glass)
+		cs.shadow_enabled = true
+		cs.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		cs.directional_shadow_max_distance = 30.0
+		cs.layers = sun.layers
+		root.add_child(cs)
+		sun.light_cull_mask &= ~COCKPIT_LAYER
+		for l_ in root.find_children("*", "DirectionalLight3D", true, false):
+			if l_ != cs:
+				(l_ as DirectionalLight3D).light_cull_mask &= ~COCKPIT_LAYER
+		print("world_view: the cabin's own sun (shadows from the cars only)")
 	if lit:
 		_setup_exposure(gltf_path)
 		_setup_fog(gltf_path)
@@ -3818,6 +3843,8 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 		m.layers = COCKPIT_LAYER  # (not lit by the sun: FM3's cockpit has no directional light, SHCockpitDir 0)
 		for s_ in m.get_surface_override_material_count():
 			var bm_ := m.get_surface_override_material(s_) as BaseMaterial3D
+			if bm_ != null and bm_.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and CABIN_SUN:
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # (the cockpit's glass: no shadow on the cabin)
 			if bm_ != null and bm_.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA:
 				var cm_ := _cockpit_material(bm_)
 				if String(m.name).contains("_cockpit_headliner") and OS.get_environment("FM3_HEADLINER_FLAT") != "0":
@@ -3827,6 +3854,12 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 					if OS.get_environment("FM3_HEADLINER_COLOR") != "":
 						var hc := float(OS.get_environment("FM3_HEADLINER_COLOR"))
 						cm_.set_shader_parameter("flat_color", Vector3(hc, hc, hc))
+				if not String(m.name).begins_with("cockpit_driver") and OS.get_environment("FM3_NOPRT_SUN") in ["1", "2"]:
+					# (2026-12-04 night, opt-in: no visible part takes this path, the pictures were identical) the cabin's
+					# parts without vertex light take the sun (fm3_cockpit_prt noprt_sun; FM3_NOPRT_SUN=1, =2 the wrapped n.l)
+					cm_.set_shader_parameter("noprt_sun", 2 if OS.get_environment("FM3_NOPRT_SUN") == "2" else 1)
+					if OS.get_environment("FM3_NOPRT_SUN_TS") != "":
+						cm_.set_shader_parameter("noprt_ts", float(OS.get_environment("FM3_NOPRT_SUN_TS")))
 				if String(m.name).begins_with("cockpit_driver"):
 					cm_.set_shader_parameter("cull", int(OS.get_environment("FM3_DRIVER_CULL")) if OS.get_environment("FM3_DRIVER_CULL") != "" else 1)
 				if OS.get_environment("FM3_COCKPIT_PLAIN_NOPRT") == "1" and not String(bm_.resource_name).contains("bump"):
@@ -3841,7 +3874,7 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 					idm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 					var n_ := _cockpit_ids
 					_cockpit_ids += 1
-					var col := Color8((n_ * 53 + 40) % 256, (n_ * 97 + 80) % 256, (n_ * 151 + 120) % 256)
+					var col := Color8(n_ & 255, 40 + ((n_ >> 8) & 3) * 60, 200)  # (unique per part: run with FM3_NO_EXPOSURE=1 for exact colours)
 					idm.albedo_color = col
 					m.set_surface_override_material(s_, idm)
 					print("cockpit id %d %d %d: %s surface %d %s %s" % [col.r8, col.g8, col.b8, m.name, s_, bm_.resource_name,
@@ -3929,7 +3962,11 @@ func _cockpit_material(bm: BaseMaterial3D) -> ShaderMaterial:
 	# (2026-12-04) the cabin's sun through the track lightmap's gate only, not Godot's shadow map (in it the track's
 	# buildings shade our cabin where the game's, gated by its track lightmap, is sunlit): in-car Sebring 17.7 -> 15.0,
 	# RoadAtlanta 17.8 -> 15.7, CrownJewel 19.4 -> 17.8. FM3_COCKPIT_NO_ATT=0: the shadow map as before
-	sm.set_shader_parameter("no_att", OS.get_environment("FM3_COCKPIT_NO_ATT") != "0")
+	sm.set_shader_parameter("no_att", OS.get_environment("FM3_COCKPIT_NO_ATT") != "0" and not CABIN_SUN)
+	if CABIN_SUN:
+		sm.set_shader_parameter("min_shadow", 0.25)  # (with the shadow map: the game's min(shadow, max(gate, 0.25)))
+	if OS.get_environment("FM3_COCKPIT_MINSHADOW") != "":
+		sm.set_shader_parameter("min_shadow", float(OS.get_environment("FM3_COCKPIT_MINSHADOW")))  # (0 = the gate alone)
 	if OS.get_environment("FM3_PRT_SUN_LIN") != "":
 		sm.set_shader_parameter("prt_sun_lin", float(OS.get_environment("FM3_PRT_SUN_LIN")))
 	if OS.get_environment("FM3_COCKPIT_PRT_K") != "":
@@ -6352,7 +6389,12 @@ func _pf(part: String, t0: int) -> int:
 
 
 const SUNFLARE_SHADER = preload("res://viewer/fm3_sunflare.gdshader")
-const SUNFLARE_SIZE := 1.0 / 2807.0  # (the sun 2807 units from the camera: a MapleValley capture, fm3_sunflare.gdshader)
+# (2026-12-04 night) 2 / 2807 and gain 2.5: fitted to the game's halo around the sun in a sun-facing Autopark frame
+# (sunlap.ps1 with its camera saved, ours rendered from it): the brightness the glow adds on the buildings below the sun,
+# by distance (200-300 / 300-450 / 450-650 / 650-900 px at 2560 x 1440) game 22 / 17 / 12 / 2, this 18 / 23 / 7 / 0.5;
+# the sun's own size (1 / 2807, gain 1) gave 1.3 / 0.6 / 0 / 0. FM3_SUNFLARE_SIZE / _GAIN for tests
+const SUNFLARE_SIZE := 2.0 / 2807.0
+const SUNFLARE_GAIN := 2.5
 
 
 # The sun glow (fm3_track_export.py 'sunflare_' nodes, 2026-12-03): the quad's own texture on the additive billboard
@@ -6370,7 +6412,8 @@ func _setup_sunflare(mi: MeshInstance3D) -> void:
 	sm.set_shader_parameter("albedo_tex", src.albedo_texture)
 	sm.set_shader_parameter("sun_dir", _sun_to)
 	sm.set_shader_parameter("size", float(OS.get_environment("FM3_SUNFLARE_SIZE")) if OS.get_environment("FM3_SUNFLARE_SIZE") != "" else SUNFLARE_SIZE)
-	sm.set_shader_parameter("gain", float(OS.get_environment("FM3_SUNFLARE_GAIN")) if OS.get_environment("FM3_SUNFLARE_GAIN") != "" else 1.0)
+	sm.set_shader_parameter("gain", float(OS.get_environment("FM3_SUNFLARE_GAIN")) if OS.get_environment("FM3_SUNFLARE_GAIN") != "" else SUNFLARE_GAIN)
+	sm.set_shader_parameter("vis_frac", OS.get_environment("FM3_SUNFLARE_FRAC") == "1")
 	if OS.get_environment("FM3_SUNFLARE_OCCL") != "":
 		sm.set_shader_parameter("occlusion", float(OS.get_environment("FM3_SUNFLARE_OCCL")))
 	mi.material_override = sm
