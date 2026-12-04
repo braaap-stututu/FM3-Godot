@@ -38,6 +38,7 @@ uniform vec3 dir_color = vec3(0.78, 0.76, 0.73);  // (the track's SHDir)
 uniform float dir_scale = 1.5;
 uniform float prt_k = 1.0;  // (the material's colour against ours: tests)
 uniform float sun_k = 1.0;
+uniform bool no_att = false;  // (mode 3's sun without Godot's shadow map, the track gate alone: world_view sets it, FM3_COCKPIT_NO_ATT=0 off)
 uniform float prt_sun_lin = -2.04;  // (the vertex transfer's sun lobe, linear term; FM3_PRT_SUN_LIN: tests of its sign)
 // mode 2 (FM3_COCKPIT_PRT=2, ~22:40): the dash / headliner pixel shader 1074f157fdbf9db8 as decoded (LIVE.md "The
 // cockpit's light"): colour = 2 tex (0.5 L + 0.5 max(SHDir h, 0.5)), L = the vertex SH light + 1.5 SHDir n.l vis,
@@ -157,7 +158,7 @@ void light() {
 			// (2026-12-01) the vertices' SH-transferred sun (soft: lights faces turned well away from it, as the game's
 			// PRT does) through the shadow and the track's light under the car: RoadAtlanta's sunlit cabin is ~2-3x ours
 			// with mode 1's hard n.l, CrownJewel's (the roof shades it) matches either way
-			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * min(ATTENUATION, v_ts)));
+			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * min(no_att ? 1.0 : ATTENUATION, v_ts)));
 		} else if (prt_use > 0.5) {
 			float ndl = max(dot(NORMAL, LIGHT), 0.0);
 			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + dir_scale * dir_color * sun_k * ndl * min(ATTENUATION, v_ts)));

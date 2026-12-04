@@ -3896,6 +3896,10 @@ func _cockpit_material(bm: BaseMaterial3D) -> ShaderMaterial:
 		sm.set_shader_parameter("dir_scale", float(OS.get_environment("FM3_COCKPIT_PRT_DIR")))
 	if OS.get_environment("FM3_COCKPIT_SUN_K") != "" and COCKPIT_PRT:
 		sm.set_shader_parameter("sun_k", float(OS.get_environment("FM3_COCKPIT_SUN_K")))
+	# (2026-12-04) the cabin's sun through the track lightmap's gate only, not Godot's shadow map (in it the track's
+	# buildings shade our cabin where the game's, gated by its track lightmap, is sunlit): in-car Sebring 17.7 -> 15.0,
+	# RoadAtlanta 17.8 -> 15.7, CrownJewel 19.4 -> 17.8. FM3_COCKPIT_NO_ATT=0: the shadow map as before
+	sm.set_shader_parameter("no_att", OS.get_environment("FM3_COCKPIT_NO_ATT") != "0")
 	if OS.get_environment("FM3_PRT_SUN_LIN") != "":
 		sm.set_shader_parameter("prt_sun_lin", float(OS.get_environment("FM3_PRT_SUN_LIN")))
 	if OS.get_environment("FM3_COCKPIT_PRT_K") != "":

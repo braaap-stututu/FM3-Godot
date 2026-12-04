@@ -2741,3 +2741,9 @@ perf_run8, cockpit3, ... .ps1 / .log).
   best (Sebring 18.1 vs +2.04 24.6, 0 21.0; RoadAtlanta 21.3 / 25.9 / 23.4). Both switches opt-in. Open: why
   Sebring's transfer-lit plastic is half the game's with its grid slot sunlit (gate 1.00) and RoadAtlanta's 0.85;
   the leather's (and rubber's) level.
+- **The cockpit's sun without Godot's shadow map (now the default):** mode 3's sun was min(Godot's ATTENUATION, the
+  track gate); in Godot's shadow map the track's buildings shade our cabin where the game's (its own shadow map holds
+  the car; the world's shade comes from the track lightmap's gate) is sunlit. The gate alone, one boot each, in-car:
+  **Sebring 15.0 / 14.7 / 14.6 vs 17.7 / 17.3 / 17.0, RoadAtlanta 15.7 / 15.1 / 14.9 vs 17.8 / 17.2 / 16.8, CrownJewel
+  17.8 / 18.1 / 18.2 vs 19.4 / 19.6 / 19.6.** `FM3_COCKPIT_NO_ATT=0` = as before. (Also fixed on the way: the tour's
+  screen classifier read environment select as "other" when the cursor box's green was 212 (> 210): FM3 1ffee09.)
