@@ -3139,3 +3139,9 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   0.65 -> **0.13 ms**, live_step 1.27 -> 0.85, 153 -> 162 fps. (2) **Stream sampling** (`sample()`, _sample step for
   step with the engine's math; `_sample_gd` the GDScript): `FM3_NATIVE_CHECK=1` runs both every frame: 109,443 live
   samples, largest difference **0**.
+- **Tracy with FM3Live** (godot_tracy.dll rebuilt with the module; out\live\tracy_triple6), the same triple race:
+  script (process self) **2.29 -> 1.68 ms a frame** (-27 %); viewports 1.63 -> 1.72 and the render graph 1.81 -> 2.11
+  (these follow what the race shows: each boot's race differs); 161 -> 166 fps. Left in GDScript: packet decoding
+  (0.21 ms; a dozen packet types updating viewer state: a larger port), effects / state / shading (~0.25), the HUD.
+  The engine side is now the larger share: culling and draw lists for the views (~1.7) and the render graph's command
+  recording (~2.0), single-threaded.
