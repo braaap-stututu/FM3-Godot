@@ -3097,11 +3097,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   picture's alpha is 255 over the whole mountain (52,000 pixels sampled), so those pixels are the background colour:
   **pieces of the mountain are not drawn in the SubViewports** (culled or depth-failed), polygon-shaped like its
   chunks. Visibility ranges are off (FM3_VIS_K unset). **In --id mode (flat colour per mesh) the same triple view
-  shows the mountain whole**: the geometry is drawn; the holes come from its material. The track's blend-layer shader
-  (fm3_blend.gdshaderinc: `ALPHA = alpha_v`, from a layer texture's alpha; writing ALPHA puts the whole material in
-  Godot's transparent pass: no depth write, sorted back to front) mixes those polygons with what is behind instead of
-  covering it, only in the SubViewports (the window's view of the same spot is whole). Next: what
+  shows the mountain whole**: the geometry is drawn; the holes come from its material. Correction (checked after): the plain blend shader is
+  opaque; only the decal modes (opac2, rdline2, rdline3, road1o) use fm3_blend_alpha.gdshader (`#define FM3_ALPHA`,
+  `ALPHA = alpha_v` from a layer texture's alpha, depth_draw_never). So the lead is **decal polygons lying on the
+  mountain** that show the background instead of the rock under them, only in the SubViewports (the window's view of the same spot is whole). Next: what
   differs for blended materials between the window and a SubViewport (draw order of the base layer under the blend
   layer; the window's use_hdr_2d; transparent sorting with the SubViewport cameras), e.g. force the blend layer opaque
-  where alpha_v is 1 and compare. Likely fix direction: the base blend layers opaque (no ALPHA write, or alpha
-  scissor), only real decal layers transparent.
+  where alpha_v is 1 and compare (find the decal meshes there: --id with the decal modes only).
