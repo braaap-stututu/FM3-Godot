@@ -82,3 +82,32 @@ measure with the depth prepass on for the merged meshes only, or sort merged cel
 So the merge saves CPU and costs ~4 % GPU at 7680x1440. Next idea (not built): a hybrid by render layers: the merged
 meshes only where the GPU cost is negligible and the draws are many (the reflection cube's 128-px faces, the exposure
 view, possibly the side screens), the originals in the full-resolution main / triple views.
+
+## The hybrid and occlusion culling (2026-12-05 ~22:00)
+
+- **Hybrid (`FM3_MERGE_BAKED=2`):** the merged meshes only in the live reflection cube (render layer `MERGE_CUBE_LAYER`
+  1<<15, masked out of the main, triple and mirror cameras), the originals everywhere else (they get `CUBE_SKIP_LAYER`).
+  Offline the main picture is identical (diff 0.0). Live triple (one boot each): cube CPU 2.89 -> 0.92 ms a frame, cube
+  GPU 0.89 -> 0.59, draws 4,087 -> 3,814, 163.5 -> 165 fps (within the boot-to-boot spread).
+- **Occlusion culling (`FM3_OCCLUDERS=1`):** Godot's raycast occlusion culling with occluders built at load from the
+  track itself: the opaque fm3_baked / fm3_blend meshes (no cut-outs) whose box is >= 30 m (`FM3_OCC_MIN`), one
+  ArrayOccluder3D per 256 m cell in world space; on for the window, the triple screens and the cube. Pictures identical
+  (diff 0.0) in both views below. Offline, CrownJewel:
+
+  | view | variant | single 2560x1440 | triple 7680x1440 |
+  |---|---|---|---|
+  | road level (eye 303.4, 2.3, 128.6) | off | 848 fps, 2,925 draws | 298 fps, 2,497 draws |
+  | | occlusion | **916 (+8 %)**, 2,172 draws | **316 (+6 %)**, 1,179 draws |
+  | | merge | ~898 | 282 |
+  | | occlusion + merge | 902 | 287 |
+  | high start view | occlusion | -14 % (little hidden, the raster costs) | same |
+
+  **Live (same boot, `FM3_OCC_TOGGLE=1` cycles off / screens / screens + cube every 5 s; triple race, CrownJewel):**
+  off 151.5 fps median (mean 145.5), screens 133 (137.9), screens + cube 138 (137.5); screen draws 2,110 -> 1,828,
+  the cube ~1,150 a frame either way. Separate boots had said 149 -> 154 (within the 15 % boot spread). So live it
+  costs more than it saves: the occluders (438k triangles in 34 cells) are rasterized per view per frame. **Off by
+  default**; to try later: far fewer occluder triangles (simplified hulls), or occlusion only for the main screen.
+  So offline occlusion pays where the track hides itself (the driver's view: hills, walls, buildings) and costs where it
+  does not (overhead views); merge and occlusion do not add up (the merged cells are too large to hide).
+- **FM3's own PVS** (FM3-FORMATS.md, "Visibility cells"): decoded; each of the layout's 58 cells lists the 10-26 % of
+  instances visible from it. Not usable yet: how the game picks the camera's cell is not in the file.

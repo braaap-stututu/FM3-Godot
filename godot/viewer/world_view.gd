@@ -2073,7 +2073,7 @@ func _make_live_cube(at: Vector3) -> void:
 		_live_cube_cams.append(c)
 		texs.append(vp.get_texture())
 	_live_cube_texs = texs
-	if _ev("FM3_OCCLUDERS") == "1":
+	if _ev("FM3_OCCLUDERS") == "1" and _ev("FM3_OCC_CUBE") != "0":
 		for vp_ in _live_cube_vps:
 			(vp_ as Viewport).use_occlusion_culling = true
 	_place_live_cube(at)
@@ -4484,6 +4484,7 @@ const MERGE_CLASSES := 16
 # 256 m cell; the views (window, triple screens, the live cube's faces) cull what they hide. Cut-outs and blended
 # surfaces never occlude (fences, trees, glass).
 var _occluders_made := 0
+var _occ_mode := 2  # (FM3_OCC_TOGGLE: the occlusion mode now; starts as _build_occluders leaves it)
 
 
 func _build_occluders() -> void:
@@ -4541,7 +4542,8 @@ func _build_occluders() -> void:
 	root.use_occlusion_culling = true
 	for scr in _screens:
 		(scr["viewport"] as Viewport).use_occlusion_culling = true
-	for vp_ in _live_cube_vps:
+	# (FM3_OCC_CUBE=0: not in the cube's faces; live, occlusion raised the cube's CPU 1.04 -> 1.81 ms a frame)
+	for vp_ in (_live_cube_vps if _ev("FM3_OCC_CUBE") != "0" else []):
 		(vp_ as Viewport).use_occlusion_culling = true
 	print("world_view: occluders: %d meshes (>= %.0f m), %d triangles in %d cells, %d ms" % [used, min_size, tris, _occluders_made, Time.get_ticks_msec() - t0])
 
@@ -7167,6 +7169,16 @@ func _process(_delta: float) -> bool:
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		if Time.get_ticks_msec() - _fps_log_ms > 5000:
 			_fps_log_ms = Time.get_ticks_msec()
+			if _occluders_made > 0 and _ev("FM3_OCC_TOGGLE") == "1":
+				# (A/B within one boot, 2026-12-05: boots differ by up to 15 %): the occlusion mode of the 5 s just logged,
+				# then the next: 0 off, 1 the window and screens, 2 those and the cube's faces
+				print("world_view: fps log: occ mode %d" % _occ_mode)
+				_occ_mode = (_occ_mode + 1) % 3
+				root.use_occlusion_culling = _occ_mode >= 1
+				for scr in _screens:
+					(scr["viewport"] as Viewport).use_occlusion_culling = _occ_mode >= 1
+				for vp_ in _live_cube_vps:
+					(vp_ as Viewport).use_occlusion_culling = _occ_mode == 2
 			print("world_view: fps log: %.1f fps, %d draw calls, %.2f M primitives, process %.2f ms" % [Engine.get_frames_per_second(),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6,
@@ -7180,9 +7192,21 @@ func _process(_delta: float) -> bool:
 				if cvp != null and cvp != vpm:
 					cube_v += cvp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
 					cube_s += cvp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
-			print("world_view: fps log: draw calls: main %d + shadows %d, cube %d + shadows %d; objects in view %d" % [
+			# (2026-12-05: the faces not drawn this frame report their last count, so the six summed are the whole cube;
+			# a frame draws _live_cube_faces of them: "a frame" scales by that. The triple screens are viewports of
+			# their own (the root draws no 3D then): counted apart.)
+			var scr_v := 0
+			var scr_s := 0
+			for scr in _screens:
+				var svp := (scr["camera"] as Node).get_viewport()
+				if svp != null and svp != vpm:
+					scr_v += svp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+					scr_s += svp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+			var cube_f := float(mini(_live_cube_faces, 6)) / 6.0
+			print("world_view: fps log: draw calls: main %d + shadows %d, screens %d + shadows %d, cube (6 faces) %d + shadows %d, a frame ~%d; objects in view %d" % [
 				vpm.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
-				vpm.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME), cube_v, cube_s,
+				vpm.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME), scr_v, scr_s,
+				cube_v, cube_s, int(cube_v * cube_f),
 				vpm.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_OBJECTS_IN_FRAME)])
 			var parts := []
 			for k in _pf_sum:
