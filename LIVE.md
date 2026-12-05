@@ -3058,3 +3058,11 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   rendering server plus every GDScript call). Tracy 0.14.1 is cloned beside the Godot source; building its capture /
   csv-export tools was not allowed by the session's permission check (third-party code built and possibly fetching
   dependencies): the user decides.
+- **Offline benchmark** (new `tools\live\bench_offline.ps1`: world_view --bench 600 on CrownJewel's start view, no
+  game; repeats within 0.5 %): single 2560x1440 4x MSAA: official exe 634 fps, DLL **806** (+27 %, the release build);
+  triple 7680x1440 4x MSAA: 304 / 306 (the same: **GPU-bound**). Triple with the DLL by MSAA, with / without sun
+  shadows: 4x 307 / 324, **2x 364 / 390**, none 461 / 502. So on the GPU side 360 Hz triple needs 2x MSAA (or a
+  cheaper AA); the live gap (~138) is the CPU side: scripts, the reflection cube, the game beside it.
+- **The reflection cube A/B** (perf_ab, one boot each, CrownJewel grid, AI): base 102 fps, far plane 800 m 103, one
+  face a frame (FM3_LIVE_CUBE=128,1) 107, both 109. Small and near the boots' noise; the 800 m far plane would drop the
+  sky from the paint's reflection. Defaults unchanged; one face a frame is the candidate, after a picture check.
