@@ -180,6 +180,9 @@ var _live_raw := false  # --live-raw: the newest frame, no interpolation
 var _live_last_now := 0.0
 var _race_started := false  # (the race clock has restarted at the race's start, or the car moves)
 var _race_clock := -1.0  # (FM3E v9: the race clock, s; place 1-based; segment; laps counted here)
+var _race_hud_time := -1.0  # (FM3E v10: the HUD's race time, s; -1 = not sent)
+var _race_hud_ms := 0  # (when it last moved)
+var _race_clock_ms := 0  # (when the race clock last moved: it stands still while the game pauses or after the finish)
 var _race_place := 0
 var _race_segment := -1
 var _race_laps := 0
@@ -1835,7 +1838,7 @@ func _hud_feed(player: int, moves: Dictionary) -> void:
 	_hud.call("feed", {"speed": _player_speed, "rpm": _engine_rpm, "redline": _engine_redline, "gear": _player_gear,
 		"throttle": maxf(_player_throttle, 0.0), "brake": maxf(_player_brake, 0.0), "cars": pos, "player": player,
 		"info": "game frames every %.1f ms" % (_frame_dt * 1000.0),
-		"place": _race_place, "lap": _race_laps if _race_clock >= 0.0 else -1, "total_laps": _lap_total, "race_time": (_race_clock if _race_started else 0.0) if _race_clock >= 0.0 else -1.0,
+		"place": _race_place, "lap": _race_laps if _race_clock >= 0.0 else -1, "total_laps": _lap_total, "race_time": _race_hud_time if _race_hud_time >= 0.0 else ((_race_clock if _race_started else 0.0) if _race_clock >= 0.0 else -1.0),
 		"lap_time": _race_clock - _race_lap_start if _race_clock >= 0.0 and _race_laps >= 1 else -1.0,
 		"last_lap": _race_last_lap, "best_lap": _race_best_lap, "track": _gltf_path.get_file().get_basename(), "tags": tags, "outline": _ai_outline})
 
@@ -4921,6 +4924,15 @@ var _feed_us_n := 0
 var _feed_us_ms := 0
 
 
+# The race runs (the viewer's HUD in a stage B race): started, its clock moved in the last half second (it stands still
+# while the game pauses or loads, and after the finish) and not all laps done.
+func _race_running() -> bool:
+	# (v10: the HUD's race time moving, which stops at the finish; the physics clock runs on from the race's load)
+	var moved_ms := _race_hud_ms if _race_hud_time >= 0.0 else _race_clock_ms
+	return _race_started and Time.get_ticks_msec() - moved_ms < 500 \
+		and not (_lap_total > 0 and _race_laps > _lap_total)
+
+
 func _game_feed_read() -> void:
 	var f := FileAccess.open(_feed_path, FileAccess.READ)
 	# (a read that catches the game mid-write, or no file, keeps what is shown: the menus' frames flickered to the
@@ -4969,10 +4981,13 @@ func _game_feed_read() -> void:
 			# viewer's own scene behind them means nothing; only a stage B race hides it)
 			show = _feed_tex != null and (_feed_tag & 0x80000000) != 0 and (_feed_tag & 0x100) == 0
 			# In a stage B race the game's frame is its HUD and menus (pre-race, pause, results) over a flat grey (its
-			# undrawn scene): laid over the viewer's race with that grey keyed out, and the viewer's own HUD set aside
-			# (FM3_GAME_HUD=0: the viewer's HUD, no game overlay).
+			# undrawn scene): laid over the viewer's race with that grey keyed out, and the viewer's own HUD set aside.
+			# (2026-12-05, the user: Godot's HUD) While the race runs (_race_running) the viewer's HUD instead, the game's
+			# frame left out; paused, before the start and after the finish the game's frame (its menus) as before.
+			# FM3_GAME_HUD=1: the game's frame always (as before), =0: never.
+			var gh_ := OS.get_environment("FM3_GAME_HUD")
 			overlay = _feed_tex != null and (_feed_tag & 0x80000000) != 0 and (_feed_tag & 0x100) != 0 \
-				and OS.get_environment("FM3_GAME_HUD") != "0" and Time.get_ticks_msec() - _feed_ms < 1000
+				and gh_ != "0" and (gh_ == "1" or not _race_running()) and Time.get_ticks_msec() - _feed_ms < 1000
 	if (show or overlay) and _feed_layer == null:
 		_feed_layer = CanvasLayer.new()
 		_feed_layer.layer = 200  # (over the exposure pass and the HUD)
@@ -5699,8 +5714,20 @@ func _live_step() -> void:
 				# (the clock runs through the countdown on the grid and starts again from 0 at the start, while the game's
 				# HUD shows 00:00.000 until then: the HUD's race time is held at 0 until the clock resets or the car moves,
 				# 2026-11-27; a viewer started mid-race sees the car moving at once)
-				if not _race_started and ((_race_clock >= 0.0 and clk + 0.5 < _race_clock) or _player_speed > 1.0):
-					_race_started = true
+				# (2026-12-05) On the full route (the pre-race menu, then the race) the clock does not restart: it ran on
+				# through the pre-race menu (a stage B race: ours 01:31.4 against the game's HUD 00:08.8). FM3E v10 sends the
+				# HUD's own race time (physics +2776, tools/research/racestart.ps1): used when present; v9 keeps the restart.
+				if b.decode_u32(4) >= 10 and b.size() >= 136:
+					var ht_ := b.decode_float(132)
+					if absf(ht_ - _race_hud_time) > 1e-4:
+						_race_hud_ms = Time.get_ticks_msec()
+					_race_hud_time = ht_
+					if _race_hud_time > 0.0:
+						_race_started = true
+				elif _race_clock >= 0.0 and clk + 0.5 < _race_clock:
+					_race_started = true  # (the clock restarted: the start, as on the grid test)
+				if absf(clk - _race_clock) > 1e-4:
+					_race_clock_ms = Time.get_ticks_msec()
 				_race_clock = clk
 				_race_place = int(b.decode_u32(124))
 				var seg := int(b.decode_u32(128))

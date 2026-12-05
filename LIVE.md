@@ -2912,3 +2912,24 @@ perf_run8, cockpit3, ... .ps1 / .log).
   Autopark 4,529, Catalunya 5,003, New York 976, Sebring 8,373; tree-fade materials: AmalfiGP 15, Autopark 38,
   Catalunya 66, New York 27); out\world 13.8 GB (was ~16 after the layouts). Live sanity check, Catalunya grid, another
   boot than the evening's: 10.5 / 10.7 / 10.6 (the old scene 10.2 / 10.1 / 10.2 that boot; boots differ by slot).
+
+## 2026-12-05 (11:30-): stage B, one window with Godot's HUD
+
+- **Stage B re-checked with today's scenes** (`tools\live\stageb_exit.ps1 -RaceSeconds 40`, RoadAtlanta): all seven
+  steps pass; in the race the game at its 120 cap, **296 draws, GPU 1.2 ms** a frame (372 / 1.6 ms on 11-27); the
+  viewer ~240 fps.
+- **One window (user request)**: `FM3_GODOT_WINDOW=1` (FM3-ReGPU `src/godot_window.cpp`; `play-godot.cmd` sets it):
+  the game's window is made in the background and hidden; keyboard input counts while the game's or a Godot window is
+  in front (`GameWindowHasFocus`), pads / wheels as before; the game closes itself (WM_CLOSE: it saves) 3 s after the
+  last Godot process is gone. Checked by the round trip (hidden from 1.2 s; "the Godot viewer closed: closing the
+  game", closed by itself in 3-4 s). Not testable automatically: the keyboard through the Godot window (test boots
+  use the virtual pad): for the user to try. The game's mouse pointer in its menus does not work with the window
+  hidden.
+- **Godot's HUD in stage B races**: while the race runs (`_race_running`: started, the HUD's race time moved in the
+  last 0.5 s, not all laps done) the viewer's HUD and no game overlay; paused, before the start and after the finish
+  the game's frame (its menus) as before. `FM3_GAME_HUD=1` = the game's overlay always (the old), `=0` never.
+- **The race time**: on the full route the streamed clock (physics +2772) runs on from the race's load (ours
+  01:31.4 against the game's 00:08.8). `tools\research\racestart.ps1` (new: two frozen samples, HUD shots, 4 KB dumps
+  of the physics object and participant): **physics +2776 = the HUD's race time** (4.2167 / 11.9843 vs 00:04.217 /
+  00:11.984; +2772 - HUD = 81.419 both times). FM3E v10 streams it; the viewer uses it (and its stopping for
+  `_race_running`). Round trip: game 00:09.005, ours 00:09.014.

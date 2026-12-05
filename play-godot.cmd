@@ -19,5 +19,7 @@ if not exist "%FM3%\play.cmd" (
 )
 set "FM3_LIVE=1"
 set "FM3_STAGE_B=1"
+rem (2026-12-05) one window: the game's is hidden, the Godot window takes the keyboard; closing it closes the game
+set "FM3_GODOT_WINDOW=1"
 call "%FM3%\play.cmd"
 start "FM3 Godot viewer" cmd /c ""%ROOT%live.cmd" %*"

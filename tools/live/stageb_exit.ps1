@@ -59,6 +59,12 @@ Start-Sleep 5
 Snap '6-envselect'
 Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
 Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'Godot*' -and $_.CommandLine -like '*world_view.gd*' -and $_.CommandLine -like '*--live*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+if ($env:FM3_GODOT_WINDOW -eq '1') {
+    # (2026-12-05, one window: the game closes itself ~3 s after the Godot viewer is gone)
+    $t_ = Get-Date
+    while ((Get-Process fm3 -ErrorAction SilentlyContinue) -and ((Get-Date) - $t_).TotalSeconds -lt 12) { Start-Sleep 1 }
+    "game after the viewer closed: $(if (Get-Process fm3 -ErrorAction SilentlyContinue) { 'still running' } else { "closed by itself in $([int]((Get-Date) - $t_).TotalSeconds) s" })"
+}
 Get-Process fm3 -ErrorAction SilentlyContinue | % { $_.CloseMainWindow() | Out-Null }
 Start-Sleep 8
 Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
