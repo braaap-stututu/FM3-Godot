@@ -6834,11 +6834,14 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 	_fx_update(moves, wmoves)
 	tuc0_ = _pf("cars_fx", tuc0_)
 	_crowd_cheer_update()
+	var tcp_ := _pf("cp_cheer", tuc0_)
 	if _ev("FM3_WHEEL_PIN") != "0":
 		_pin_wheels(moves, wmoves)
+	tcp_ = _pf("cp_pin", tcp_)
 	_spun.clear()
 	if (_feed_tag & 0x100) != 0 and _ev("FM3_WHEEL_SPIN") != "0":
 		_spin_wheels(moves, wmoves)
+	tcp_ = _pf("cp_spin", tcp_)
 	if _ev("FM3_WHEEL_REL") == "1" and wmoves.has(player) and moves.has(player) and Time.get_ticks_msec() - _wheel_rel_ms > 500:
 		# (debug, 2026-12-05 "the wheels move further than the cars": each wheel's centre in the body's frame now, against
 		# at attach time (body axes, m), and the car's speed)
@@ -6884,12 +6887,14 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 				ws_.append(int(part[3]))
 				bs_.append(int(part[4]) if int(part[4]) >= 0 and int(part[4]) < 2 else -1)
 			native_.call("set_parts", ns_, cs_, os_, ws_, bs_)
+		tcp_ = _pf("cp_setparts", tcp_)
 		var wm_eff := wmoves
 		if not _spun.is_empty():
 			wm_eff = wmoves.duplicate()
 			for c_ in _spun:
 				wm_eff[c_] = _spun[c_]
 		native_.call("place", moves, wm_eff, _car_speed)
+		tcp_ = _pf("cp_place", tcp_)
 		for part in _native_single:
 			if not (part[0] as Node3D).visible or not moves.has(part[1]):
 				continue

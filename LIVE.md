@@ -3179,4 +3179,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   a child item every frame (behind the panels, as before), the map's outline (two wide lines over the whole AI line) on
   its own item drawn when the map changes: **0.63 -> 0.25 ms** a frame, and with the tach's face (segments, numbers, backing) on its own item drawn when its size or redline changes **0.16 ms**; the race pictures' HUD unchanged by eye (laps
   panel, map).
-
+- **Open: a slow car-parts mode in some boots.** In 4 of 10 boots tonight the fps log's cars_parts was 1.1-1.3 ms a frame
+  for the whole race instead of 0.13 (tracy_triple7 / triple9, live_mergetoggle, live_occ_toggle; Tracy process 2.3-2.8
+  ms instead of 1.66), so A/Bs across boots and even the slow merge boot are confounded by it. Not the Tracy DLL (it
+  happens with both). Sub-timers now split the step (cp_cheer, cp_pin, cp_spin, cp_setparts, cp_place); three boots
+  with them were all fast (cp_spin 0.05, cp_place 0.05). Next: more boots until a slow one shows which sub-step.
