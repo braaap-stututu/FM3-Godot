@@ -62,6 +62,25 @@ var _wide_it: Font
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# (2026-12-05, the HUD's draw cost 0.63 ms a frame in the triple race: redrawn every frame though its numbers change
+	# only with the game's packets) What moves with the interpolated view every frame, the name tags and the map's cars,
+	# is drawn by a child item behind this one (the same layering as before: tags under the panels); the rest is drawn
+	# again only when what it shows changes (_static_sig). FM3_HUD_SPLIT=0: everything every frame as before.
+	if OS.get_environment("FM3_HUD_SPLIT") != "0":
+		_dyn = Control.new()
+		_dyn.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_dyn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_dyn.show_behind_parent = true
+		_dyn.draw.connect(_draw_dyn)
+		# (the map's outline, thousands of points drawn as two wide lines: its own item, drawn again only when the map's
+		# key changes; under the dots and the arrow)
+		_map_bg = Control.new()
+		_map_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_map_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_map_bg.show_behind_parent = true
+		_map_bg.draw.connect(_draw_map_bg)
+		add_child(_map_bg)
+		add_child(_dyn)
 	_font = ThemeDB.fallback_font
 	_bold = _sys_font(false)
 	_bold_it = _sys_font(true)
@@ -226,7 +245,15 @@ func feed(d: Dictionary) -> void:
 				_trail.remove_at(0)
 				_lap_from = maxi(_lap_from - 1, 0)
 			_bounds = Rect2(p, Vector2.ZERO) if _trail.size() == 1 else _bounds.expand(p)
-	queue_redraw()
+	if _dyn == null or String(cfg.get("style", "game")) != "game":
+		queue_redraw()
+		return
+	_dyn.queue_redraw()
+	var sig := [get_viewport_rect().size, place, cars.size(), lap, total_laps, race_time, lap_time, last_lap, best_lap,
+		rpm, redline, gear, speed_ms, throttle, brake, info, visible]
+	if sig != _static_sig:
+		_static_sig = sig
+		queue_redraw()
 
 
 func _el(name: String) -> Dictionary:
@@ -264,7 +291,20 @@ func _speed_text(e: Dictionary) -> String:
 	return "%d" % roundi(speed_ms * (2.23694 if mph else 3.6))
 
 
+var _map_bg: Control = null
+var _map_w := 1.0
+var _dyn: Control = null  # (the per-frame part: tags and the map; see _ready)
+var _static_sig := []
+var draw_us := 0  # (the viewer's fps log: microseconds spent in _draw since it last read this)
+
+
 func _draw() -> void:
+	var t0_ := Time.get_ticks_usec()
+	_draw_any()
+	draw_us += Time.get_ticks_usec() - t0_
+
+
+func _draw_any() -> void:
 	if String(cfg.get("style", "game")) == "game":
 		_draw_game()
 		return
@@ -338,18 +378,28 @@ func _draw() -> void:
 # clockwise from straight down, red from the redline, the gear in the middle, km/h at its lower left), the track map
 # bottom left with a green arrow for the player. Drawn in 1280 x 720 units scaled to the window. Race position, laps
 # and lap time are not in the stream yet: shown as "-".
-func _draw_tags() -> void:
+func _draw_dyn() -> void:
+	var t0_ := Time.get_ticks_usec()
+	if String(cfg.get("style", "game")) == "game":
+		_draw_tags(_dyn)
+		_draw_map(_dyn)
+	draw_us += Time.get_ticks_usec() - t0_
+
+
+func _draw_tags(ci: CanvasItem) -> void:
 	if not bool(cfg.get("name_tags", true)):
 		return
 	for t in tags:
 		var h := float(t[2])
 		var fs := int(round(h / 0.716))  # (Arial Bold's capital height: 0.716 of its size)
 		var tw := _bold.get_string_size(String(t[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(_bold, (t[0] as Vector2) - Vector2(tw * 0.5, 0.0), String(t[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TAG_COLOR)
+		ci.draw_string(_bold, (t[0] as Vector2) - Vector2(tw * 0.5, 0.0), String(t[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TAG_COLOR)
 
 
 func _draw_game() -> void:
-	_draw_tags()
+	if _dyn == null:
+		_draw_tags(self)
+		_draw_map(self)
 	var vs := get_viewport_rect().size
 	var u := minf(vs.x / 1280.0, vs.y / 720.0)
 	var off := Vector2((vs.x - 1280.0 * u) * 0.5, (vs.y - 720.0 * u) * 0.5)
@@ -447,7 +497,14 @@ func _draw_game() -> void:
 		var mph := String(cfg.get("units", "kmh")) == "mph"
 		draw_string(_bold, P.call(1008, 650), "MPH" if mph else "KM/H", HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u), grey)
 		_draw_text(_wide, P.call(1019, 681), _speed_text(e), int(24 * u), white)
-	e = _el("map")
+
+
+func _draw_map(ci: CanvasItem) -> void:
+	var vs := get_viewport_rect().size
+	var u := minf(vs.x / 1280.0, vs.y / 720.0)
+	var off := Vector2((vs.x - 1280.0 * u) * 0.5, (vs.y - 720.0 * u) * 0.5)
+	var P := func(x: float, y: float) -> Vector2: return off + Vector2(x, y) * u
+	var e := _el("map")
 	var from_outline := _outline.size() > 1
 	var line: Array = _outline if from_outline else _trail
 	if not e.is_empty() and line.size() > 1:
@@ -466,17 +523,21 @@ func _draw_game() -> void:
 		var key_ := [line.size(), from_outline, f, mid, bc, null if from_outline else line[line.size() - 1]]
 		if key_ != _map_key:
 			_map_key = key_
+			_map_w = u
+			if _map_bg != null and ci != self:
+				_map_bg.queue_redraw()
 			_map_pts = PackedVector2Array()
 			for p in line:
 				_map_pts.append(to.call(p))
 			if from_outline:
 				_map_pts.append(_map_pts[0])
 		var pts := _map_pts
-		draw_polyline(pts, Color(0.8, 0.8, 0.8, 0.45), 7.0 * u)
-		draw_polyline(pts, Color(0.88, 0.88, 0.88, 0.3), 3.0 * u)
+		if _map_bg == null or ci == self:
+			ci.draw_polyline(pts, Color(0.8, 0.8, 0.8, 0.45), 7.0 * u)
+			ci.draw_polyline(pts, Color(0.88, 0.88, 0.88, 0.3), 3.0 * u)
 		for car in cars:
 			if car != player:
-				draw_circle(to.call(cars[car]), 3.0 * u, Color(0.9, 0.9, 0.9))
+				ci.draw_circle(to.call(cars[car]), 3.0 * u, Color(0.9, 0.9, 0.9))
 		if cars.has(player):
 			var pp: Vector2 = to.call(cars[player])
 			var dir := Vector2(0, -1)
@@ -485,6 +546,14 @@ func _draw_game() -> void:
 				dir = -dir  # (the map's turn)
 			var n := Vector2(-dir.y, dir.x)
 			var tri := PackedVector2Array([pp + dir * 16.0 * u, pp - dir * 9.0 * u + n * 8.0 * u, pp - dir * 9.0 * u - n * 8.0 * u])
-			draw_colored_polygon(tri, Color(0.1, 0.85, 0.15))
+			ci.draw_colored_polygon(tri, Color(0.1, 0.85, 0.15))
 			tri.append(tri[0])
-			draw_polyline(tri, Color(0, 0, 0, 0.5), 1.5 * u)
+			ci.draw_polyline(tri, Color(0, 0, 0, 0.5), 1.5 * u)
+
+
+func _draw_map_bg() -> void:
+	var t0_ := Time.get_ticks_usec()
+	if _map_pts.size() > 1 and String(cfg.get("style", "game")) == "game":
+		_map_bg.draw_polyline(_map_pts, Color(0.8, 0.8, 0.8, 0.45), 7.0 * _map_w)
+		_map_bg.draw_polyline(_map_pts, Color(0.88, 0.88, 0.88, 0.3), 3.0 * _map_w)
+	draw_us += Time.get_ticks_usec() - t0_

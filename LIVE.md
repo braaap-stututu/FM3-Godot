@@ -3171,3 +3171,12 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   everything); it would need the exporter to split groups by cell.
 - **Tracy, current build:** the capture with the 20:20 `godot_tracy.dll` showed `process` 2.82 ms (cars_parts 1.24 ms:
   that DLL's FM3Live predates tonight's changes), so the Tracy DLL is being rebuilt with the current module.
+- **Tracy with the rebuilt `godot_tracy.dll`** (out\live	racy_triple8, 167 fps): views' culling / draw lists 1.76 ms,
+  process 1.66, render graph 1.24 + 0.90, scene update 0.32: as at 21:00. New timers in the fps log: `process_all` (the
+  viewer's whole _process: ~0.9 ms, of it live_step ~0.7) and `hud_draw` (fm3_hud.gd's drawing): **the HUD took 0.63 ms
+  a frame**, redrawn every frame though its numbers change with the game's packets. Now split (`FM3_HUD_SPLIT=0` the
+  old way): the panels / tach / texts drawn again only when what they show changes, the name tags and the map's cars on
+  a child item every frame (behind the panels, as before), the map's outline (two wide lines over the whole AI line) on
+  its own item drawn when the map changes: **0.63 -> 0.25 ms** a frame; the race pictures' HUD unchanged by eye (laps
+  panel, map).
+

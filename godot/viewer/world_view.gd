@@ -7158,6 +7158,13 @@ func _setup_sunflare(mi: MeshInstance3D) -> void:
 
 
 func _process(_delta: float) -> bool:
+	var tw0_ := Time.get_ticks_usec()
+	var r_ := _process_frame(_delta)
+	_pf("process_all", tw0_)
+	return r_
+
+
+func _process_frame(_delta: float) -> bool:
 	_frames += 1
 	# (2026-12-05) the game's time for the crowd's animations (fm3_crowd.gdshader fm3_game_time): stops while the game is
 	# paused (its race clock standing for 0.3 s), runs otherwise
@@ -7229,6 +7236,9 @@ func _process(_delta: float) -> bool:
 				vpm.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME), scr_v, scr_s,
 				cube_v, cube_s, int(cube_v * cube_f),
 				vpm.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_OBJECTS_IN_FRAME)])
+			if _hud != null and "draw_us" in _hud:
+				_pf_sum["hud_draw"] = int(_hud.draw_us)
+				_hud.draw_us = 0
 			var parts := []
 			for k in _pf_sum:
 				parts.append("%s %.2f" % [k, float(_pf_sum[k]) / 1000.0 / maxi(_pf_frames, 1)])
