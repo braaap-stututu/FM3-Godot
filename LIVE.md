@@ -3177,6 +3177,6 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   a frame**, redrawn every frame though its numbers change with the game's packets. Now split (`FM3_HUD_SPLIT=0` the
   old way): the panels / tach / texts drawn again only when what they show changes, the name tags and the map's cars on
   a child item every frame (behind the panels, as before), the map's outline (two wide lines over the whole AI line) on
-  its own item drawn when the map changes: **0.63 -> 0.25 ms** a frame; the race pictures' HUD unchanged by eye (laps
+  its own item drawn when the map changes: **0.63 -> 0.25 ms** a frame, and with the tach's face (segments, numbers, backing) on its own item drawn when its size or redline changes **0.16 ms**; the race pictures' HUD unchanged by eye (laps
   panel, map).
 

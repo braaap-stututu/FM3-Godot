@@ -81,6 +81,16 @@ func _ready() -> void:
 		_map_bg.draw.connect(_draw_map_bg)
 		add_child(_map_bg)
 		add_child(_dyn)
+		_face = Control.new()
+		_face.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_face.show_behind_parent = true
+		_face.draw.connect(func() -> void:
+			var t0_ := Time.get_ticks_usec()
+			if _face_args.size() == 6 and String(cfg.get("style", "game")) == "game" and not _el("tach").is_empty():
+				_draw_tach_face(_face, _face_args[0], _face_args[1], _face_args[2], _face_args[3], _face_args[4], _face_args[5])
+			draw_us += Time.get_ticks_usec() - t0_)
+		add_child(_face)
 	_font = ThemeDB.fallback_font
 	_bold = _sys_font(false)
 	_bold_it = _sys_font(true)
@@ -293,7 +303,10 @@ func _speed_text(e: Dictionary) -> String:
 
 var _map_bg: Control = null
 var _map_w := 1.0
-var _dyn: Control = null  # (the per-frame part: tags and the map; see _ready)
+var _dyn: Control = null
+var _face: Control = null
+var _face_key := []
+var _face_args := []  # (the per-frame part: tags and the map; see _ready)
 var _static_sig := []
 var draw_us := 0  # (the viewer's fps log: microseconds spent in _draw since it last read this)
 
@@ -462,31 +475,14 @@ func _draw_game() -> void:
 		# (the game's backing, measured 2026-11-28 on its HUD-on shots as darkening of the scene: black 0.38 out to
 		# radius ~94, ~0.5 at radius 58-73 inside the band, a dark line at ~84; a shelf at the lower left, fading in
 		# from x ~985 to ~0.2 at the dial, its bottom edge level at y 688)
-		draw_circle(c, 94.0 * u, Color(0, 0, 0, 0.38))
-		draw_arc(c, 65.5 * u, 0.0, TAU, 64, Color(0, 0, 0, 0.2), 15.0 * u)
-		draw_arc(c, 84.0 * u, 0.0, TAU, 64, Color(0, 0, 0, 0.4), 3.0 * u)
-		var shelf := PackedVector2Array([P.call(985, 630), P.call(1121, 630), P.call(1121, 688), P.call(985, 688)])
-		draw_polygon(shelf, PackedColorArray([Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.2), Color(0, 0, 0, 0.2), Color(0, 0, 0, 0.0)]))
-		var n_seg := 25  # (the game's: five between 8 and 10)
-		var gap := deg_to_rad(1.8)
-		for i in n_seg:
-			var f0 := float(i) / n_seg
-			var f1 := float(i + 1) / n_seg
-			var col := Color(0.85, 0.12, 0.12, 0.95) if f1 * top > redline + 1.0 else Color.from_hsv(0.0, 0.0, lerpf(0.45, 0.92, f0), 0.95)
-			draw_arc(c, 76.0 * u, a0 + sweep * f0 + gap * 0.5, a0 + sweep * f1 - gap * 0.5, 4, col, 5.5 * u)
-		var fa0 := a0 + sweep + deg_to_rad(4.0)
-		draw_arc(c, 79.0 * u, fa0, fa0 + deg_to_rad(58.0), 24, Color(0.85, 0.85, 0.88, 0.85), 3.0 * u)
-		var pump: Vector2 = c + Vector2(cos(fa0 + deg_to_rad(66.0)), sin(fa0 + deg_to_rad(66.0))) * 80.0 * u
-		draw_rect(Rect2(pump - Vector2(4, 5) * u, Vector2(8, 11) * u), Color(0.85, 0.85, 0.88, 0.85))
-		draw_rect(Rect2(pump - Vector2(2.5, 3.5) * u, Vector2(5, 3) * u), Color(0.15, 0.15, 0.17, 0.9))
-		for k in 6:
-			var f := float(k) / 5.0
-			var a := a0 + sweep * f
-			var d := Vector2(cos(a), sin(a))
-			draw_string(_bold, c + d * 60.0 * u - Vector2(5, -5) * u, str(int(f * top / 1000.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u), Color(0.75, 0.75, 0.78, 0.9))
-		# (the game's centre: a lighter grey ring to radius ~48 round a dark disc of ~37)
-		draw_circle(c, 48.0 * u, Color(0.16, 0.16, 0.17, 0.55))
-		draw_circle(c, 37.0 * u, Color(0.05, 0.05, 0.06, 0.92))
+		if _face == null:
+			_draw_tach_face(self, c, u, P, a0, sweep, top)
+		else:
+			var fk_ := [c, u, top, redline]
+			if fk_ != _face_key:
+				_face_key = fk_
+				_face_args = [c, u, P, a0, sweep, top]
+				_face.queue_redraw()
 		if rpm >= 0.0:
 			var a := a0 + sweep * clampf(rpm / top, 0.0, 1.0)
 			var d := Vector2(cos(a), sin(a))
@@ -557,3 +553,33 @@ func _draw_map_bg() -> void:
 		_map_bg.draw_polyline(_map_pts, Color(0.8, 0.8, 0.8, 0.45), 7.0 * _map_w)
 		_map_bg.draw_polyline(_map_pts, Color(0.88, 0.88, 0.88, 0.3), 3.0 * _map_w)
 	draw_us += Time.get_ticks_usec() - t0_
+
+
+# The tach's face (2026-12-05: everything of the dial but the needle, the gear and the speed; on its own item behind
+# the HUD, drawn again only when its place, size or redline changes)
+func _draw_tach_face(ci: CanvasItem, c: Vector2, u: float, P: Callable, a0: float, sweep: float, top: float) -> void:
+	ci.draw_circle(c, 94.0 * u, Color(0, 0, 0, 0.38))
+	ci.draw_arc(c, 65.5 * u, 0.0, TAU, 64, Color(0, 0, 0, 0.2), 15.0 * u)
+	ci.draw_arc(c, 84.0 * u, 0.0, TAU, 64, Color(0, 0, 0, 0.4), 3.0 * u)
+	var shelf := PackedVector2Array([P.call(985, 630), P.call(1121, 630), P.call(1121, 688), P.call(985, 688)])
+	ci.draw_polygon(shelf, PackedColorArray([Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.2), Color(0, 0, 0, 0.2), Color(0, 0, 0, 0.0)]))
+	var n_seg := 25  # (the game's: five between 8 and 10)
+	var gap := deg_to_rad(1.8)
+	for i in n_seg:
+		var f0 := float(i) / n_seg
+		var f1 := float(i + 1) / n_seg
+		var col := Color(0.85, 0.12, 0.12, 0.95) if f1 * top > redline + 1.0 else Color.from_hsv(0.0, 0.0, lerpf(0.45, 0.92, f0), 0.95)
+		ci.draw_arc(c, 76.0 * u, a0 + sweep * f0 + gap * 0.5, a0 + sweep * f1 - gap * 0.5, 4, col, 5.5 * u)
+	var fa0 := a0 + sweep + deg_to_rad(4.0)
+	ci.draw_arc(c, 79.0 * u, fa0, fa0 + deg_to_rad(58.0), 24, Color(0.85, 0.85, 0.88, 0.85), 3.0 * u)
+	var pump: Vector2 = c + Vector2(cos(fa0 + deg_to_rad(66.0)), sin(fa0 + deg_to_rad(66.0))) * 80.0 * u
+	ci.draw_rect(Rect2(pump - Vector2(4, 5) * u, Vector2(8, 11) * u), Color(0.85, 0.85, 0.88, 0.85))
+	ci.draw_rect(Rect2(pump - Vector2(2.5, 3.5) * u, Vector2(5, 3) * u), Color(0.15, 0.15, 0.17, 0.9))
+	for k in 6:
+		var f := float(k) / 5.0
+		var a := a0 + sweep * f
+		var d := Vector2(cos(a), sin(a))
+		ci.draw_string(_bold, c + d * 60.0 * u - Vector2(5, -5) * u, str(int(f * top / 1000.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * u), Color(0.75, 0.75, 0.78, 0.9))
+	# (the game's centre: a lighter grey ring to radius ~48 round a dark disc of ~37)
+	ci.draw_circle(c, 48.0 * u, Color(0.16, 0.16, 0.17, 0.55))
+	ci.draw_circle(c, 37.0 * u, Color(0.05, 0.05, 0.06, 0.92))
