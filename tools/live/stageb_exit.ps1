@@ -43,6 +43,7 @@ if ($RaceSeconds -gt 0) {
     # (-RaceSeconds: the race runs that long first; the game's perf lines and the viewer's fps log cover it)
     $logp = "$r\out\run\fm3.log"; $b0 = (Get-Content $logp).Count
     Start-Sleep $RaceSeconds
+    Snap '2b-racing'  # (2026-12-05: the cars moving: the wheels' spin, the HUD in motion)
     @(Get-Content $logp | Select-Object -Skip $b0 | Select-String 'perf lite') | ForEach-Object { $_.Line } | Set-Content "$Out\race-perf.txt"
 }
 if (-not (Tour-Expect menu { Tour-Press START 2 } 3 "$Index-pause")) { 'pause not reached' }

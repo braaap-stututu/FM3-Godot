@@ -2945,3 +2945,12 @@ perf_run8, cockpit3, ... .ps1 / .log).
   the game's exit watch never fires on that swap (the new one starts first). Checked: CrownJewel -> RoadAtlanta in a
   one-window round trip, the race drawn by the new viewer (its race time 00:09.022). The window is titled "Forza
   Motorsport 3" when live. Open: switching scenes in place (no new window at all).
+- **The user's first one-window race (Ladera):** the wheels were "sideways as if they had an absurd camber" and
+  rotated with that tilt. Cause: `_spin_wheels` (stage B's own wheel spin) turned each wheel in world space after its
+  streamed pose (steering, camber, suspension), about the car's straight axle: a steered / cambered wheel tumbled.
+  Now the spin is applied first, in the wheel's attach-time pose about its axle there, then the pose. Check: a driven
+  stage B race (`FM3_AI_PLAYER=1`, stageb_exit.ps1's new mid-race shot `2b-racing`), the post-race replay's cars side
+  on: upright wheels. In that race Godot's HUD matched the game's: place 3/8, laps 1/2, race 22.394 vs 22.411, lap
+  19.188 vs 19.205, 134 km/h, 3rd. Also: the viewer's log is lost when it restarts on another track (two copies wrote
+  Godot's one log file): live.cmd now passes `--log-file out\live\viewer.log`, a restart its own viewer-<time>.log.
+  Open: "the HUD did weird things when I backed into a wall" (asked).

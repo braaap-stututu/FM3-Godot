@@ -3778,12 +3778,16 @@ func _spin_wheels(moves: Dictionary, wmoves: Dictionary) -> void:
 				continue
 			axis = _spin_prev[car + 0x100000000]
 		var ws: Array = wmoves[car]
+		# (2026-12-05, the user: "wheels sideways as if they had an absurd camber, the camber angle rotating with them"):
+		# the spin was applied in world space after the wheel's pose (steering, camber, suspension), about the car's
+		# straight axle: a steered / cambered wheel tumbled about the wrong axis. Now the spin comes first, in the wheel's
+		# pose at attach time, about its own axle there (the travel axle taken back into that frame), then its pose now.
+		var axle0 := (body.basis.inverse() * axis).normalized()
+		var r := Transform3D(Basis(axle0, angle), Vector3.ZERO)
 		for k in ws.size():
 			var w := ws[k] as Transform3D
-			var c := w * ((_wheel_inv[car][k] as Transform3D).affine_inverse().origin)  # (the wheel's centre now)
-			var r := Transform3D(Basis(axis, angle), Vector3.ZERO)
-			# (about the axle through the wheel's centre: move it to the origin, turn, move it back)
-			ws[k] = Transform3D(Basis.IDENTITY, c) * r * Transform3D(Basis.IDENTITY, -c) * w
+			var c0 := (_wheel_inv[car][k] as Transform3D).affine_inverse().origin  # (the wheel's centre at attach time)
+			ws[k] = w * Transform3D(Basis.IDENTITY, c0) * r * Transform3D(Basis.IDENTITY, -c0)
 
 
 # The glTF's textures, compressed (see the loader): each material's base colour, metallic-roughness, occlusion (FM3's
@@ -4879,6 +4883,9 @@ func _live_track(track: String, ribbon: String) -> void:
 			oi = eng.find(opt)
 	for flag in ["--fullscreen", "--maximized", "-f", "-m"]:
 		eng.erase(flag)
+	var li_ := eng.find("--log-file")  # (its own log: two viewers writing one file lost the user's session log)
+	if li_ >= 0 and li_ + 1 < eng.size():
+		eng[li_ + 1] = String(eng[li_ + 1]).get_basename().split("-20")[0] + "-" + Time.get_datetime_string_from_system().replace(":", "") + ".log"
 	var mode_ := DisplayServer.window_get_mode()
 	if mode_ == DisplayServer.WINDOW_MODE_FULLSCREEN or mode_ == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
 		eng.append("--fullscreen")
