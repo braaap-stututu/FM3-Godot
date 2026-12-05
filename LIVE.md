@@ -3022,3 +3022,39 @@ animation time); load time 21 vs 22 s.
 The DLL is ~20 % faster (the first run, before the compressor fix: 110 vs 103) at the same memory; the gain is the
 release build (no editor / debug code), not the library form. Not yet tried: the host inside fm3.exe's process, the
 one-window stage B mode (FM3_GODOT_WINDOW) with the host, and a packed project (.pck) instead of `--path`.
+
+## 2026-12-05 (16:00-): Godot inside fm3.exe, triple screens live
+
+The user: "go on" (after the LibGodot measurements); end goal true triple-screen 7680x1440 at 360 Hz.
+
+- **One process works** (FM3 351f8db, frame-ir ea4d0ca): `FM3_GODOT_INPROC=1` (play-godot.cmd sets FM3_LIBGODOT and
+  FM3_GODOT_ARGS; `stageb_exit.ps1 -InProc` for tests). FM3's godot_window.cpp loads the DLL on its own thread once the
+  game's window is hidden, creates the instance with the viewer's arguments and runs `iteration()` until Godot quits,
+  then posts WM_CLOSE to the game. Data still over the loopback stream and the feed file. Checked through the whole
+  tour route on Montserrat: menus, pre-race, race, pause, photo mode, quit, track select, environment select.
+- **Issues found:** (1) Godot's `--path` makes the project folder the process's working directory: in one process the
+  game's relative paths followed (the feed went to frame-ir\godot\frame_feed.bin, the viewer saw no menus): the game
+  puts its directory back after Godot's setup and start, and the feed path is absolute. (2) The viewer's restart on
+  another track would start fm3.exe again: in one process it stays on its scene (logged; in-place scene switching is
+  open). (3) LibGodot 4.7 makes one instance per process (no re-creation).
+- **Photo mode, again:** in photo mode the game shows a still of its own world (drawn once) with ~320 draws a frame,
+  like the HUD, so ReGPU's new per-frame draw count in the feed header (+40, logged as "game draws") does not tell it
+  apart. The earlier grey-share test flipped the pause menu and pre-race screens (vignettes darken the grey) to the
+  bare frame. Now: front-end setup (tag scenario 0) after the race started, and under 8 % undrawn grey. Pause and
+  pre-race stay keyed (checked over a whole run), photo mode is shown whole.
+- **Measured, the same Montserrat race (stageb_exit -RaceSeconds 40, AI driving, 1280x720 unless said), viewer fps
+  in the race (median, from the 5 s log lines):** official exe separate 139; DLL separate 177; DLL in fm3.exe 182 and
+  151 (two boots). Boot-to-boot spread is ~+-15 %, so one process is neither measurably faster nor slower than two;
+  the gain over the official exe is the release build. The game runs the same either way (120 fps stage B cap,
+  ~1.7 ms GPU).
+- **Triple screens live** (`--triple res://bench/g1/layout_auto.json --size 2560x1440`, 3 x 2560 x 1440 =
+  7680 x 1440, in one process): fixed for live use (no save-and-quit at frame 8, the window's own camera off, 4x MSAA
+  default, the main camera's far plane instead of the layout's 4 km, which cut the sky dome and far mountains).
+  **137-139 fps median** (48-177), 3,938 draw calls, 5.1 M triangles; single 1280x720 in one process 152 fps,
+  2,836 draws. The GPU absorbs the 12x pixels; the frame is CPU-bound. Where the ~7.2 ms goes (fps log): the
+  reflection cube's two faces 2.0 ms CPU, live_step 1.3, cars 0.95, feed 0.55, packets 0.25, the rest (~2.2) the
+  three screens and engine. 360 Hz needs ~2.6x.
+- **Profiling:** Godot 4.7.2 builds with Tracy zones (`profiler=tracy profiler_path=<tracy>`: 91 zones in the
+  rendering server plus every GDScript call). Tracy 0.14.1 is cloned beside the Godot source; building its capture /
+  csv-export tools was not allowed by the session's permission check (third-party code built and possibly fetching
+  dependencies): the user decides.
