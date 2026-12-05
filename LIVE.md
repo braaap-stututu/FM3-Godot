@@ -3078,3 +3078,9 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
 - **Seen, open:** in the triple pause picture a translucent band through the rocks behind the pause table, reaching
   into the right screen (Godot's own picture: out\live\triple_light\3-pause-godot.png; faintly in the race picture of
   triple_inproc2 too).
+- **Triple-view artefacts, narrowed down:** (1) the sky dome followed the window's camera, which stood at the start in
+  triple mode: fixed (b8b2b4b). (2) What remains: sky-coloured **triangle shards on Montserrat's big mountain** (and a
+  blurred quad in the right screen when paused there). Not the near plane: 0.3 m (frustum scaled) shows the same
+  (out\live\triple_near2). Whole triangles, so likely missing / wrongly culled triangles in the far mountain model
+  (the track export), visible from these angles; probably also behind the user's first "see-through mountain" photo
+  shot. Next: fly to it offline (fly-track / --look-from) and check that model's faces and culling.
