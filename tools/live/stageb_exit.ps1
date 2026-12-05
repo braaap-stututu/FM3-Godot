@@ -3,7 +3,7 @@
 # -Gltf, races Free Play environment -Index, then pauses, quits the race and goes on to the track select; at each step a
 # picture of the game and of the viewer (<Out>\<step>-game.png / -godot.png) and the viewer's log. Run through
 # tools\bg_run.ps1.  powershell -ExecutionPolicy Bypass -File frame-ir\tools\live\stageb_exit.ps1 -Index 16 -Gltf <abs>
-param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1')
+param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1', [switch]$Reverse)
 $ErrorActionPreference = 'Continue'
 $g = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 $r = (Resolve-Path "$g\..\FM3-ReGPU recomp").Path
@@ -39,6 +39,14 @@ Snap '1-prerace'
 if (-not (Tour-Expect menu { Tour-Press LB 1 } 3 "$Index-prerace")) { 'pre-race menu not reached' }
 Tour-Press A 20
 Snap '2-race'
+if ($Reverse) {
+    # (2026-12-05, the user: "the HUD's rpm gauge went crunchy looking" backing into a wall: reverse from the grid into
+    # what is behind, a picture each second)
+    # (held from the start the car only stands: let go once it stands, then hold again: FM3 engages reverse)
+    Fm3 'trigger l 255 1500' | Out-Null; Start-Sleep 2
+    Fm3 'trigger l 255 9000' | Out-Null
+    for ($k = 1; $k -le 8; $k++) { Start-Sleep 1; Snap "2r-reverse$k" }
+}
 if ($RaceSeconds -gt 0) {
     # (-RaceSeconds: the race runs that long first; the game's perf lines and the viewer's fps log cover it)
     $logp = "$r\out\run\fm3.log"; $b0 = (Get-Content $logp).Count
