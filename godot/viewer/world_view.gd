@@ -331,7 +331,8 @@ func _init() -> void:
 			"--sun":
 				var q := args[i + 1].split(","); sun_elev = float(q[0]); sun_azim = float(q[1]); i += 1
 		i += 1
-	DisplayServer.window_set_size(size)
+	if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
+		DisplayServer.window_set_size(size)  # (not when started maximized / fullscreen: a restart on another track)
 	root.size = size
 	if fullscreen:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -770,6 +771,8 @@ func _init() -> void:
 	sun.shadow_enabled = (lit or grey_shadow) and not no_shadows and OS.get_environment("FM3_NO_SHADOWS") == ""  # (FM3_NO_SHADOWS=1: tests)
 	# Edges: FM3 renders with MSAA (its 720p 2x, the recomp up to 4x); live, the main view does too (--msaa N, default 4,
 	# --msaa 1 = off)
+	if _live_port > 0:
+		DisplayServer.window_set_title("Forza Motorsport 3")  # (2026-12-05, one window: the game's own is hidden)
 	if _live_port > 0 and _triple_layout == "":
 		root.msaa_3d = {1: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X, 8: Viewport.MSAA_8X}.get(int(OS.get_environment("FM3_VIEW_MSAA")) if OS.get_environment("FM3_VIEW_MSAA") != "" else (_msaa if _msaa > 0 else 4), Viewport.MSAA_4X)
 	print("world_view: sun forward ", -sun.global_transform.basis.z if sun.is_inside_tree() else -sun.transform.basis.z, " shadows ", sun.shadow_enabled)
@@ -4864,7 +4867,33 @@ func _live_track(track: String, ribbon: String) -> void:
 		user.remove_at(gi)
 		gi = user.find("--gltf")
 	user = ["--gltf", want] + user
-	var args := Array(OS.get_cmdline_args()) + ["--"] + user
+	# (2026-12-05, one window: the new viewer opens where this one is, at its size and mode: Godot's own --position /
+	# --fullscreen / --maximized (the old ones dropped) and the viewer's --size)
+	var eng := Array(OS.get_cmdline_args())
+	for opt in ["--position", "--resolution"]:
+		var oi := eng.find(opt)
+		while oi >= 0:
+			eng.remove_at(oi)
+			if oi < eng.size():
+				eng.remove_at(oi)
+			oi = eng.find(opt)
+	for flag in ["--fullscreen", "--maximized", "-f", "-m"]:
+		eng.erase(flag)
+	var mode_ := DisplayServer.window_get_mode()
+	if mode_ == DisplayServer.WINDOW_MODE_FULLSCREEN or mode_ == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+		eng.append("--fullscreen")
+	elif mode_ == DisplayServer.WINDOW_MODE_MAXIMIZED:
+		eng.append("--maximized")
+	else:
+		var wp := DisplayServer.window_get_position()
+		var ws := DisplayServer.window_get_size()
+		eng.append_array(["--position", "%d,%d" % [wp.x, wp.y]])
+		var si := user.find("--size")  # (the viewer's own --size sets the window: the current one)
+		if si >= 0 and si + 1 < user.size():
+			user[si + 1] = "%dx%d" % [ws.x, ws.y]
+		else:
+			user.append_array(["--size", "%dx%d" % [ws.x, ws.y]])
+	var args := eng + ["--"] + user
 	print("world_view: the game loads %s (ribbon %s): starting again on %s" % [track, ribbon, want])
 	OS.create_process(OS.get_executable_path(), PackedStringArray(args))
 	quit(0)

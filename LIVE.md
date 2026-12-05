@@ -2939,3 +2939,9 @@ perf_run8, cockpit3, ... .ps1 / .log).
   No console windows: play.cmd starts fm3.exe with a hidden console under FM3_GODOT_WINDOW (its log in
   out\run\fm3.log), and play-godot.cmd starts Godot detached (live.cmd `FM3_LIVE_DETACH=1`). Round trip passes through
   that start. For the user to check on the desktop: no console window, the keyboard and mouse through the Godot window.
+- **The window across track changes:** the viewer still starts again on another track's scene (in-place switching
+  would mean resetting ~60 globals set up in `_init`); the new viewer now opens where the old one was, at its size, or
+  maximized / fullscreen as it was (Godot's `--position` / `--maximized` / `--fullscreen` and the viewer's `--size`);
+  the game's exit watch never fires on that swap (the new one starts first). Checked: CrownJewel -> RoadAtlanta in a
+  one-window round trip, the race drawn by the new viewer (its race time 00:09.022). The window is titled "Forza
+  Motorsport 3" when live. Open: switching scenes in place (no new window at all).
