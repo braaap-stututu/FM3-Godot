@@ -2974,3 +2974,18 @@ perf_run8, cockpit3, ... .ps1 / .log).
   on the car. Against the newest frame it measured 5-6 m (the report comes later than its frame); against the
   history 0.04 m (Scion tC, Citroen DS3; `FM3_PARTS_LOG=1` prints it; `FM3_PARTS_ONCAR=0` off). Open: the "crunchy"
   rpm gauge (not reproduced).
+- **The user's next round (2026-12-05 ~14:30, photo-mode shots on Montserrat):** (1) "The mountain is see-through":
+  in photo mode (renderer scenario 0 with the track loaded, stage B "active") the game draws its own world, and keyed
+  on the grey its pale rock let the viewer's picture through in shards. A game frame with under 8 % of the undrawn
+  grey (16 x 10 grid, `_feed_grey`, in the 5 s race line) is shown whole: photo mode grey 0.03 -> mode 1; pause 0.53,
+  race HUD 0.91 -> keyed as before (`FM3_FEED_WORLD=0` keyed always). Checked on Montserrat (`stageb_exit.ps1 -Index
+  2 -Gltf <abs>\crownjewel.gltf -Photo`): both photo pictures clean. (2) "The wheels move further than the cars and
+  clip through them": `FM3_WHEEL_REL=1` showed the streamed wheels slide along the body by ~2.9 ms x speed (6 cm at
+  21 m/s, 9.6 cm at 33 m/s; the wheel matrices are from another moment than the body's). `_pin_wheels`: each wheel
+  keeps its attach-time place along and across the car, height / steering / camber as streamed (0.000 along the car
+  at 25 m/s after; `FM3_WHEEL_PIN=0` off). The spin pivot (wheel meshes' centre) was already the matrix origin
+  (<= 2 mm). (3) The drivers' hands turned with the player's stick on every car, paused and in photo mode too: the
+  outside driver's hands copied the cockpit steering wheel's needle; now only the cockpit's hands turn, and another
+  car without its own steering stands. (4) Flat grey brake discs: the exporter gave rotors / calipers flat colours;
+  their UVs point at the disc drawn in the car's own nodamage texture (CR-X uv 0.83-0.99 / 0.01-0.17, alpha 255; the
+  Scion's and NSX's likewise): `fm3_car_library.py` uses it (library rebuilt 2026-12-05 ~15:00).
