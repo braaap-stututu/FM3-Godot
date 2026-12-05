@@ -3092,4 +3092,5 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   are **holes in the mountain** (partly transparent pixels of it), not a layer drawn over it, and only in the triple
   SubViewports, never in the window's own view of the same spot. Next: compare the window's and the SubViewports'
   settings that touch alpha (alpha-to-coverage / scissor with MSAA, use_hdr_2d, the mountain's blend mask in alpha)
-  and render the triple with one SubViewport set like the window.
+  and render the triple with one SubViewport set like the window. Ruled out so far: the projection, the near plane,
+  the LOD threshold, the sky dome, the fog (FM3_NO_FOG=1: identical patches).
