@@ -3184,3 +3184,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   ms instead of 1.66), so A/Bs across boots and even the slow merge boot are confounded by it. Not the Tracy DLL (it
   happens with both). Sub-timers now split the step (cp_cheer, cp_pin, cp_spin, cp_setparts, cp_place); three boots
   with them were all fast (cp_spin 0.05, cp_place 0.05). Next: more boots until a slow one shows which sub-step.
+- **Found: the slow car-parts mode** (2026-12-06 ~00:40). Every slow boot had a car without a library model in the
+  race (the DLC Volvo 242 Turbo 83; none of the fast boots did). FM3_LIB_SKIP_NTH=<n> (test) treats the n-th queued car
+  so: cp_spin 0.05 -> **1.14 ms**: _wheel_hub found no wheel parts for it, cached nothing, and scanned all ~2,000 car
+  parts 16 times a frame. Fixed (_hub_miss: the miss remembered until _parts_gen changes). **Not verified live yet**: the
+  two verify boots died of low virtual memory (Windows' resource-exhaustion log: another program, GCC.exe, held ~24 GB,
+  fm3.exe 15-17 GB; fm3 then failed with 0xc0000409). Live runs stopped for the night because of it.
+

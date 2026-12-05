@@ -90,6 +90,7 @@ const BRAKE_DECEL := 2.5
 const BRAKE_ENERGY := 2.0  # emission at full brake (gamma-space look fitted by eye; the game's BrakeColor is HDR 7)
 var _gltf_path := ""
 var _car_names := {}  # car -> {name, color, metallic} ("FM3N")
+var _lib_queued_n := 0
 var _library_tried := {}  # cars a library model was tried for
 var _library_queue := []  # cars waiting for their library model
 # The in-car view (2026-11-24, capture-free CrownJewel, RB twice): the game shows the outside brighter from the cockpit
@@ -3869,11 +3870,14 @@ func _pin_wheels(moves: Dictionary, wmoves: Dictionary) -> void:
 
 
 var _hub := {}  # car -> [the 4 wheels' centres at attach time]
+var _hub_miss := {}  # car -> _parts_gen when it had no wheel parts
 var _wheel_rel_ms := 0
 var _spun := {}  # car -> its 4 wheels' moves with the spin (stage B; the brake calipers stay on wmoves)
 
 
 func _wheel_hub(car, k: int, fallback: Vector3) -> Vector3:
+	if not _hub.has(car) and int(_hub_miss.get(car, -1)) == _parts_gen:
+		return fallback  # (no wheel parts at the last look and the parts unchanged since: see below)
 	if not _hub.has(car):
 		var hs := []
 		for kk in 4:
@@ -3890,7 +3894,11 @@ func _wheel_hub(car, k: int, fallback: Vector3) -> Vector3:
 				hi = hi.max(bb.end)
 			hs.append((lo + hi) * 0.5 if lo.x < INF else null)
 		if hs.count(null) == 4:
-			return fallback  # (its wheel parts not attached yet)
+			# (its wheel parts not attached yet, or none at all: a car with no library model, e.g. the DLC Volvo 242. Not
+			# remembered before 2026-12-06: such a car scanned every part 16 times a frame, 1.1 ms of the live triple
+			# frame in the races it was in; now looked at again only when the parts change)
+			_hub_miss[car] = _parts_gen
+			return fallback
 		_hub[car] = hs
 		var o0 := (_wheel_inv[car][0] as Transform3D).affine_inverse().origin
 		if hs[0] != null:
@@ -5665,6 +5673,13 @@ func _library_step() -> void:
 		var car = _library_queue.pop_front()
 		var info: Dictionary = _car_names.get(car, {})
 		var path := _gltf_path.get_base_dir().path_join("../cars/%s.gltf" % String(info.get("name", "")).to_lower()).simplify_path()
+		_lib_queued_n += 1
+		if _ev("FM3_LIB_SKIP_NTH") != "" and _lib_queued_n == int(_ev("FM3_LIB_SKIP_NTH")):
+			# (test, 2026-12-06: the n-th car as if it had no library model, as the DLC Volvo 242 in some races: those
+			# boots ran the car-parts step at 1.1-1.3 ms a frame instead of 0.13)
+			print("world_view: test: car %08X (%s) treated as having no library model" % [car, info.get("name", "")])
+			_library_tried[car] = true
+			continue
 		if info.is_empty() or not FileAccess.file_exists(path):
 			_attach_library_car(car)  # (it reports why not)
 			continue
