@@ -2899,3 +2899,12 @@ perf_run8, cockpit3, ... .ps1 / .log).
   exposure, not geometry (no sun meshes there); not doable offline.
 - **Lens flares:** the game's three 64 x 64 sprites (ps d44a5b5a) have no loose files in Media (Effects holds particles
   only): their textures need a live read (captex).
+- **Later (01:00-01:30):** the bump shader's facing term read off the in-car capture (pc253 = (3, 0.001, **0.65**, 0.5):
+  F = (0.65 smoothstep(((n.l + 1) / 2)^2))^2, at most 0.42; the plain 09716012 has the same constants in pc254 /
+  pc255). Live, one boot each (in-car): **worse**, Sebring 15.6 -> 16.9, RoadAtlanta 20.5 -> 22.1 (bump plastic 80 ->
+  34, the game's 74; leather 70 -> 29, the game's 40); on the plain parts too (FM3_PLAIN_NL=1) 20.3 / 23.0. Opt-in
+  (FM3_BUMP_NL=1): it multiplies the game's own vertex sun transfer, which ours is not. The tree fade, New York one
+  boot: 19.9 / 20.6 / 22.1 vs 19.9 / 20.7 / 22.1 (neutral; the street maple stays bare in both, also at cut-out bias
+  0 / +1). Kept (the game's formula; the rooftop trees fill out offline). The user's `fm3 --wheel-probe` held the game
+  00:44-01:13 (left alone). build_all8 (LOD) rebuilt every track; build_all8b redoes AmalfiGP / Autopark / Catalunya
+  (built before the tree flag) and the per-layout 3D crowds.
