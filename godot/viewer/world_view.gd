@@ -6458,6 +6458,20 @@ var _parts_key := []  # (player, in car, steering mode, _parts_gen when the part
 var _parts_gen := 0  # (+1 whenever _car_parts changes)
 
 
+var _native = null  # FM3Live (our Godot build's module), false when absent
+var _native_gen := -1
+var _native_single := []  # the parts with a turning gauge, placed in GDScript
+
+
+func _fm3_live():
+	if _native == null:
+		_native = false
+		if ClassDB.class_exists("FM3Live") and _ev("FM3_NATIVE") != "0":
+			_native = ClassDB.instantiate("FM3Live")
+			print("world_view: FM3Live (C++) places the cars' parts")
+	return _native if _native else null
+
+
 func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, now: float) -> void:
 	# The cockpit (PLAN-CARS phase 4): in the game's in-car views (CCamDriver 0x8200206C, CCamCockpit 0x82034FC4) the
 	# player car (the one nearest the camera) shows its cockpit model instead of its body and wheels.
@@ -6582,27 +6596,61 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 			var rel := _wheel_log_basis.inverse() * wb
 			print("world_view: wheel log: player %08X wheel 0 turned %.2f deg in one viewer frame, speed %.1f m/s, wheel parts %d" % [player, rad_to_deg(rel.get_rotation_quaternion().get_angle()), float(_car_speed.get(player, 0.0)), _car_parts.filter(func(p): return int(p[1]) == player and int(p[3]) >= 0).size()])
 		_wheel_log_basis = wb
-	for part in _car_parts:
-		if not (part[0] as Node3D).visible:
-			continue  # (hidden: the cockpits outside the in-car view, ~half the parts; placed again once shown, the state above
-			# is set first)
-		var wk: int = part[3]
-		if int(part[4]) >= 0:
-			# Wheel motion blur: the game's blurred wheel meshes fade in between 4 and 14 m/s (fully blurred at the 67 km/h
-			# of the captured race), the sharp rim and spokes out.
-			var blur := smoothstep(4.0, 14.0, float(_car_speed.get(part[1], 0.0)))
-			if int(part[4]) < 2:
-				(part[0] as GeometryInstance3D).transparency = (1.0 - blur) if int(part[4]) == 1 else blur
-		if wk >= 0 and wmoves.has(part[1]):
-			var wm_: Array = wmoves[part[1]]
-			if _spun.has(part[1]):
-				wm_ = _spun[part[1]]  # (spun in stage B; the calipers are body parts, wk -1, at attach)
-			(part[0] as Node3D).global_transform = (wm_[wk] as Transform3D) * (part[2] as Transform3D)
-		elif moves.has(part[1]):
-			var turn := Transform3D.IDENTITY
-			if part[7] != null and (part[0] as Node3D).visible:
-				turn = needle_turn(part[7], part[1])
-			(part[0] as Node3D).global_transform = (moves[part[1]] as Transform3D) * turn * (part[2] as Transform3D)
+	# (2026-12-05, script cost) With our Godot build's FM3Live module (frame-ir engine/modules/fm3live) the parts are
+	# placed in C++: handed over when they change, one place() a frame; the turning gauges (needles, the cockpit's
+	# steering) stay here. The official exe (no module) or FM3_NATIVE=0: the GDScript loop below.
+	var native_ = _fm3_live()
+	if native_ != null:
+		if _native_gen != _parts_gen:
+			_native_gen = _parts_gen
+			var ns_ := []
+			var cs_ := PackedInt64Array()
+			var os_ := []
+			var ws_ := PackedInt32Array()
+			var bs_ := PackedInt32Array()
+			_native_single = []
+			for part in _car_parts:
+				if part[7] != null:
+					_native_single.append(part)
+					continue
+				ns_.append(part[0])
+				cs_.append(int(part[1]))
+				os_.append(part[2])
+				ws_.append(int(part[3]))
+				bs_.append(int(part[4]) if int(part[4]) >= 0 and int(part[4]) < 2 else -1)
+			native_.call("set_parts", ns_, cs_, os_, ws_, bs_)
+		var wm_eff := wmoves
+		if not _spun.is_empty():
+			wm_eff = wmoves.duplicate()
+			for c_ in _spun:
+				wm_eff[c_] = _spun[c_]
+		native_.call("place", moves, wm_eff, _car_speed)
+		for part in _native_single:
+			if not (part[0] as Node3D).visible or not moves.has(part[1]):
+				continue
+			(part[0] as Node3D).global_transform = (moves[part[1]] as Transform3D) * needle_turn(part[7], part[1]) * (part[2] as Transform3D)
+	else:
+		for part in _car_parts:
+			if not (part[0] as Node3D).visible:
+				continue  # (hidden: the cockpits outside the in-car view, ~half the parts; placed again once shown, the state above
+				# is set first)
+			var wk: int = part[3]
+			if int(part[4]) >= 0:
+				# Wheel motion blur: the game's blurred wheel meshes fade in between 4 and 14 m/s (fully blurred at the 67 km/h
+				# of the captured race), the sharp rim and spokes out.
+				var blur := smoothstep(4.0, 14.0, float(_car_speed.get(part[1], 0.0)))
+				if int(part[4]) < 2:
+					(part[0] as GeometryInstance3D).transparency = (1.0 - blur) if int(part[4]) == 1 else blur
+			if wk >= 0 and wmoves.has(part[1]):
+				var wm_: Array = wmoves[part[1]]
+				if _spun.has(part[1]):
+					wm_ = _spun[part[1]]  # (spun in stage B; the calipers are body parts, wk -1, at attach)
+				(part[0] as Node3D).global_transform = (wm_[wk] as Transform3D) * (part[2] as Transform3D)
+			elif moves.has(part[1]):
+				var turn := Transform3D.IDENTITY
+				if part[7] != null and (part[0] as Node3D).visible:
+					turn = needle_turn(part[7], part[1])
+				(part[0] as Node3D).global_transform = (moves[part[1]] as Transform3D) * turn * (part[2] as Transform3D)
 	tuc0_ = _pf("cars_parts", tuc0_)
 	_shade_update(moves, player)
 	_shade_px_update(moves, player)

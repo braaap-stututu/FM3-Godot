@@ -14,7 +14,7 @@
 # Output: frame-ir\out\live\tracks\<Name>-{game,godot,cmp}.png and the compare line.
 param([Parameter(Mandatory = $true)][int]$Index, [Parameter(Mandatory = $true)][string]$Gltf, [string]$Name = '',
     [double]$FreezeAfter = 8.0, [string]$ViewerArgs = '', [int]$Cameras = 0, [switch]$Liveries, [string]$Variants = '',
-    [int]$LookBackAt = 0)
+    [int]$LookBackAt = 0, [string]$GodotExe = '')
 # (-LookBackAt s, 2026-12-04: FM3_LOOK_BACK_AT, the right stick held down from s seconds after the first pad read: the
 # grid camera looks back at the car's nose (a sun behind the start; 120 lands in the pre-race menu); the mirror follows)
 $ErrorActionPreference = 'Continue'
@@ -49,7 +49,8 @@ Fm3 'env FM3_FREEZE_TIME 1' | Out-Null          # the world stops (frame_time.cp
 Start-Sleep 2
 for ($k = 0; $k -lt $Cameras; $k++) { Fm3 'press RB 500' | Out-Null; Start-Sleep 2 }
 # the viewer beside it (once per variant; the game's picture once)
-$godot = "$g\Godot_v4.7.2-stable_win64_console.exe"
+# (-GodotExe, 2026-12-05: another viewer program, e.g. Godot_libhost.exe with our Godot build and its FM3Live module)
+$godot = if ($GodotExe) { $GodotExe } else { "$g\Godot_v4.7.2-stable_win64_console.exe" }
 $gameShot = "$out\$Name-game.png"
 Remove-Item $gameShot -ErrorAction SilentlyContinue
 $vlist = if ($Variants) { $Variants -split ',(?=[A-Za-z0-9_-]+:)' } else { @('') }

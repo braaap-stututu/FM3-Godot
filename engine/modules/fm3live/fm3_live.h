@@ -1,0 +1,35 @@
+// FM3Live (2026-12-05, the user: "cutting script cost"; "bigger engine reworks are fine"): the live viewer's per-frame
+// hot paths in C++, compiled into our Godot build (custom_modules, frame-ir tools\libhost\build_libgodot.cmd). The
+// viewer (world_view.gd) uses it when ClassDB has it and falls back to its GDScript otherwise (the official exe).
+//
+// First: placing the library cars' parts each frame (world_view.gd _update_live_cars; 0.65 ms of a 6.2 ms triple
+// frame in GDScript): the parts are handed over once (set_parts, again when they change), then place() puts every
+// visible one at move x offset (body) or wheel move x offset (wheel parts), with the wheel motion blur fade, exactly
+// as the GDScript loop did.
+#pragma once
+
+#include "core/object/ref_counted.h"
+#include "core/templates/local_vector.h"
+#include "core/variant/dictionary.h"
+
+class FM3Live : public RefCounted {
+	GDCLASS(FM3Live, RefCounted);
+
+	struct Part {
+		ObjectID node;
+		int64_t car = 0;
+		Transform3D offset;
+		int wk = -1; // wheel index, -1 = the body
+		int blur = -1; // wheel blur kind: 0 = fades in with speed, 1 = fades out, else none
+	};
+	LocalVector<Part> parts;
+
+protected:
+	static void _bind_methods();
+
+public:
+	void set_parts(const Array &p_nodes, const PackedInt64Array &p_cars, const Array &p_offsets, const PackedInt32Array &p_wk,
+			const PackedInt32Array &p_blur);
+	int place(const Dictionary &p_moves, const Dictionary &p_wmoves, const Dictionary &p_speeds);
+	int get_part_count() const { return (int)parts.size(); }
+};
