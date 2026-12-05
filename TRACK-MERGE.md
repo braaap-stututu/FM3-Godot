@@ -1,0 +1,62 @@
+# Track merge: fewer draws for the static world (design, 2026-12-05)
+
+The user's goal: triple 7680x1440 at 360 Hz. Tracy on the live triple race (LIVE.md, 2026-12-05) puts the frame at
+~6 ms: our script ~1.7 ms (partly moved to C++ already, engine/modules/fm3live), culling and draw lists for the views
+~1.7 ms, the render graph's bookkeeping and submission ~2.0 ms, all on one thread. Recording the draw lists on worker
+threads (a local Godot patch, FM3_RD_THREADS) split two thirds of the draws but saved nothing measurable: the cost is
+per command in Godot's graph and per object in culling, not the Vulkan recording. So the lever is the number of draws.
+
+## What the draws are (CrownJewel, out/world/crownjewel.gltf)
+
+- 5,062 mesh nodes, each with its own material; 1,035 textures in ~12 sizes (512x512: 409, 256x256: 144, 1024x512:
+  118, 128x128: 76, 1024x1024: 64, ...).
+- Materials: 2,466 with an FM3 recipe (`extras.fm3`: mode blend 699, rdline2 457, palette 406, mix 225, edge 191, paint4
+  177, road1 176, road 99, refl 81, curb 45, opac2 4) and 2,596 standard ones drawn with fm3_baked (albedo x
+  lerp(ambient, sun, lightmap); opaque, cut-out with alpha-to-coverage, or blended).
+- Merging only identical materials gains little: 4,959 distinct materials; 2,088 without the per-mesh layout lists;
+  per 256 m cell 3,327 groups. Every mesh carries `fm3_layouts`, the mask of the layouts (Ribbon_NN) that show it.
+- Merged by shader kind and blend mode per cell, with the per-material differences moved into vertex data: 288
+  groups at 256 m cells (124 at 512 m) for the whole complex; the main view would draw ~100-150 instead of ~1,800-2,200,
+  and the shadow / cube / triple views shrink the same way.
+
+## The plan
+
+Merge at load time in the viewer (C++, FM3Live: fast, every track, no exporter rewrite), per shader family:
+
+1. **fm3_baked, opaque and cut-out** (the ~2,600 standard materials; blended ones stay as they are, they need sorting):
+   - textures in one `Texture2DArray` per (size, format, mip count) class, the lightmap pages likewise;
+   - per vertex: CUSTOM0 = albedo class / layer, lightmap class / layer; CUSTOM1 = albedo_color; CUSTOM2 = alpha_cut,
+     layout mask, flags (clamp_v, tree_fade);
+   - a shader variant (fm3_baked_arrays) that picks the class's sampler in a switch and samples with textureGrad
+     (derivatives taken before the branch, so mip selection and anisotropy stay exactly as before);
+   - layouts: the vertex shader moves a vertex outside the view when its mask misses the current layout's bit (the
+     viewer sets one uniform when the layout changes) instead of hiding nodes;
+   - merged per 256 m cell (frustum culling stays useful), opaque and cut-out apart (alpha-to-coverage is per shader).
+2. **The FM3 recipe family (fm3_blend: blend, palette, mix, edge, road, ...)**: the same with each mode's textures and
+   constants; one variant per mode or a mode switch per vertex.
+3. **Shadow casters, the reflection cube, the triple views** use the same merged meshes.
+
+Check at each step: offline pictures before / after identical or within filtering noise (compare.gd), draw counts
+(fps log), the offline benchmark, the live triple race (Tracy), and the layout switch on a reversed / short layout.
+
+## Step 1, first results (2026-12-05 evening)
+
+Built: `FM3Live.merge` (C++: meshes to world space, two half-float vectors a vertex), `world_view.gd _merge_baked()`
+(`FM3_MERGE_BAKED=1`; redone after each layout change), `fm3_baked_array1[_cut].gdshader` (one albedo and one lightmap
+array per merged mesh, sampled exactly as fm3_baked). CrownJewel's start view: 725 baked meshes -> 312 merged (16 of 30
+albedo classes; the rest stay as they are), ~0.45 s at load; picture against unmerged mean |diff| 0.35 (opaque surfaces
+identical; the remaining difference sits on cut-outs and a few objects, not yet explained).
+
+Offline bench (static view, no game), main-view draws and fps:
+
+| | single 2560x1440 (CPU-bound) | triple 7680x1440 (GPU-bound) |
+|---|---|---|
+| unmerged | 3,615 draws, 803-809 fps | 2,665 draws, 307 fps |
+| merged, 256 m cells | 2,637, **870-876 fps (+9 %)** | 1,941, 294-296 fps (-4 %) |
+| merged, 64 m cells | 3,107, 835 | 2,284, 293 |
+
+Tried: a first form with all classes in one mesh and a 16-way class switch per pixel (1,999 draws, single +12 %, but
+triple -9 % and the picture 0.8 off): removed. Compressed vertex attributes (FM3_MERGE_COMPRESS=1) and 32-512 m cells
+change the triple's GPU cost by nothing: it is not vertex size or culling; likely the coarser front-to-back order (no
+depth prepass). Next: the live triple race (CPU-bound, where the saving should show), the cut-out difference, then step 2
+(the fm3_blend recipe family, the other half of the draws).

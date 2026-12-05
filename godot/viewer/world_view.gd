@@ -4462,6 +4462,154 @@ var _lm_bias := float(_ev("FM3_LM_BIAS")) if _ev("FM3_LM_BIAS") != "" else 0.0
 
 # The static world's ambient / sun (c247 / c248) from the track's TrackSettings DarkColor / LightColor, written by
 # fm3_track_export.py beside the glTF (<name>_track.json); without it the shaders keep CrownJewel's.
+const BAKED_ARRAY1_SHADER = preload("res://viewer/fm3_baked_array1.gdshader")
+const BAKED_ARRAY1_CUT_SHADER = preload("res://viewer/fm3_baked_array1_cut.gdshader")
+const MERGE_CELL := 256.0
+var _merge_nodes := []  # the merged MeshInstance3Ds (TRACK-MERGE.md)
+var _merge_sources := []  # the meshes they replace (hidden)
+var _merge_done := false
+const MERGE_CLASSES := 16
+
+
+# TRACK-MERGE.md step 1 (2026-12-05; FM3_MERGE_BAKED=1, with our Godot build's FM3Live): the visible fm3_baked meshes
+# (opaque and cut-out, lightmapped) merged per 256 m cell and render layer, their albedo textures and lightmaps in
+# texture arrays per size class (fm3_baked_arrays.gdshader); the originals hidden. For the layout shown now (a layout
+# change does not redo it yet).
+func _merge_baked() -> void:
+	var nat_ = _fm3_live()
+	if nat_ == null or _scene == null:
+		print("world_view: merge: needs our Godot build (FM3Live)")
+		return
+	var t0 := Time.get_ticks_msec()
+	# (again after a layout change: the previous merge undone first, its sources shown again; the layout's own
+	# visibility, set just before, decides what is merged now)
+	for m_ in _merge_nodes:
+		if is_instance_valid(m_):
+			(m_ as Node).queue_free()
+	_merge_nodes.clear()
+	var layout_ctl_ := {}  # (the layout meshes: _layout_apply has just set their visibility for the new layout)
+	for e_ in _layout_nodes:
+		layout_ctl_[(e_[0] as Object).get_instance_id()] = true
+	for src_ in _merge_sources:
+		if is_instance_valid(src_) and not layout_ctl_.has((src_ as Object).get_instance_id()):
+			(src_ as MeshInstance3D).visible = true
+	_merge_sources.clear()
+	_merge_done = true
+	var cands := []
+	for n in _scene.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if not mi.is_visible_in_tree() or mi.mesh == null or mi.mesh.get_surface_count() != 1:
+			continue
+		var sm = mi.get_surface_override_material(0)
+		if not (sm is ShaderMaterial):
+			continue
+		var sh = (sm as ShaderMaterial).shader
+		if sh != BAKED_SHADER and sh != BAKED_CUT_SHADER:
+			continue
+		if bool(sm.get_shader_parameter("use_vlight")):
+			continue
+		var at = sm.get_shader_parameter("albedo_tex")
+		var lt = sm.get_shader_parameter("light_tex")
+		if not (at is Texture2D) or not (lt is Texture2D):
+			continue
+		cands.append([mi, sm, sh == BAKED_CUT_SHADER, at, lt])
+	# the texture classes: (size, format, mips) -> its images and each texture's layer
+	var classes := [{}, {}]  # albedo, lightmap: key -> {"imgs": [], "layer": {texture id: layer}, "n": meshes}
+	var tex_cls := {}  # texture id -> [class key]
+	for c in cands:
+		for j in 2:
+			var tx := c[3 + j] as Texture2D
+			var id_ := tx.get_instance_id()
+			var cl_: Dictionary = classes[j]
+			if not tex_cls.has(id_):
+				var im := tx.get_image()
+				if im == null:
+					continue
+				var key := "%dx%d f%d m%d" % [im.get_width(), im.get_height(), im.get_format(), int(im.has_mipmaps())]
+				tex_cls[id_] = key
+				if not cl_.has(key):
+					cl_[key] = {"imgs": [], "layer": {}, "n": 0}
+				if not (cl_[key]["layer"] as Dictionary).has(id_):
+					(cl_[key]["layer"] as Dictionary)[id_] = (cl_[key]["imgs"] as Array).size()
+					(cl_[key]["imgs"] as Array).append(im)
+			if tex_cls.has(id_) and cl_.has(tex_cls[id_]):
+				cl_[tex_cls[id_]]["n"] = int(cl_[tex_cls[id_]]["n"]) + 1
+	# at most MERGE_CLASSES classes each (the most used); meshes in the others stay as they are
+	var arrays := [[], []]
+	var cls_index := [{}, {}]
+	for j in 2:
+		var keys := (classes[j] as Dictionary).keys()
+		keys.sort_custom(func(a, b): return int(classes[j][a]["n"]) > int(classes[j][b]["n"]))
+		for k in mini(keys.size(), MERGE_CLASSES):
+			var ta := Texture2DArray.new()
+			if ta.create_from_images(classes[j][keys[k]]["imgs"]) != OK:
+				print("world_view: merge: texture array %s failed" % keys[k])
+				continue
+			cls_index[j][keys[k]] = (arrays[j] as Array).size()
+			(arrays[j] as Array).append(ta)
+	# groups: (cut, render layers, cell)
+	var groups := {}
+	for c in cands:
+		var mi := c[0] as MeshInstance3D
+		var ka = tex_cls.get((c[3] as Texture2D).get_instance_id())
+		var kl = tex_cls.get((c[4] as Texture2D).get_instance_id())
+		if ka == null or kl == null or not cls_index[0].has(ka) or not cls_index[1].has(kl):
+			continue
+		var bb := mi.global_transform * mi.mesh.get_aabb()
+		var ctr := bb.get_center()
+		var cell_ := float(_ev("FM3_MERGE_CELL")) if _ev("FM3_MERGE_CELL") != "" else MERGE_CELL  # (tests: the cell size, m)
+		# (one albedo and one lightmap class per merged mesh, sampled as fm3_baked does)
+		var gk := [bool(c[2]), mi.layers, int(floor(ctr.x / cell_)), int(floor(ctr.z / cell_)), ka, kl]
+		if not groups.has(gk):
+			groups[gk] = [[], [], PackedFloat32Array(), [], c[1]]  # (+ a source material: the group's shared parameters)
+		var sm := c[1] as ShaderMaterial
+		var col = sm.get_shader_parameter("albedo_color")
+		var cc := col as Color if col is Color else Color(1, 1, 1, 1)
+		var flags := (1 if bool(sm.get_shader_parameter("clamp_v")) else 0) + (2 if bool(sm.get_shader_parameter("tree_fade")) else 0)
+		var acut = sm.get_shader_parameter("alpha_cut")
+		var g: Array = groups[gk]
+		(g[0] as Array).append(mi.mesh)
+		(g[1] as Array).append(mi.global_transform)
+		var pf_: PackedFloat32Array = g[2]  # (packed arrays are values: appended here, stored back below)
+		pf_.append_array(PackedFloat32Array([
+			classes[0][ka]["layer"][(c[3] as Texture2D).get_instance_id()], classes[1][kl]["layer"][(c[4] as Texture2D).get_instance_id()],
+			float(acut) if acut != null else -1.0, flags,
+			cc.r, cc.g, cc.b, cc.a]))
+		g[2] = pf_
+		(g[3] as Array).append(mi)
+	# the merged meshes, one material each (the shared parameters from one of its sources)
+	var made := 0
+	var merged_src := 0
+	for gk in groups:
+		var g: Array = groups[gk]
+		var mesh_ = nat_.call("merge", g[0], g[1], g[2])
+		if mesh_ == null or (mesh_ as ArrayMesh).get_surface_count() == 0:
+			continue
+		var sm2 := ShaderMaterial.new()
+		sm2.shader = BAKED_ARRAY1_CUT_SHADER if bool(gk[0]) else BAKED_ARRAY1_SHADER
+		for p_ in ["tex_bias", "lm_bias", "ambient", "sun", "gain", "shadow_strength", "shadow_tint", "alpha_mip_k", "tree_fade_max", "tree_cut"]:
+			var v_ = (g[4] as ShaderMaterial).get_shader_parameter(p_)  # (the cut-outs' own tex_bias, _cutout_tests)
+			if v_ != null:
+				sm2.set_shader_parameter(p_, v_)
+		sm2.set_shader_parameter("albedo_arr", arrays[0][cls_index[0][gk[4]]])
+		sm2.set_shader_parameter("light_arr", arrays[1][cls_index[1][gk[5]]])
+		var mi2 := MeshInstance3D.new()
+		mi2.name = "merged_baked_%d" % made
+		mi2.mesh = mesh_
+		mi2.material_override = sm2
+		mi2.layers = int(gk[1])
+		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_scene.add_child(mi2)
+		_merge_nodes.append(mi2)
+		made += 1
+		merged_src += (g[0] as Array).size()
+		for src_ in g[3]:
+			(src_ as MeshInstance3D).visible = false  # (only once its group's mesh exists)
+			_merge_sources.append(src_)
+	print("world_view: merge: %d baked meshes -> %d merged (%d candidates; albedo classes %d of %d, lightmap classes %d of %d) in %d ms" % [
+		merged_src, made, cands.size(), (arrays[0] as Array).size(), (classes[0] as Dictionary).size(), (arrays[1] as Array).size(), (classes[1] as Dictionary).size(), Time.get_ticks_msec() - t0])
+
+
 func _apply_track_light(sm: ShaderMaterial, gltf_path: String) -> void:
 	if not _track_light_cache.has(gltf_path):
 		var f := gltf_path.get_basename() + "_track.json"
@@ -4947,6 +5095,8 @@ func _layout_apply(n: int) -> void:
 			_crowd_sets.clear()
 			_crowd3d()
 	print("world_view: layout %d of %s: %d of %d layout meshes shown" % [n, str(_layout_list), shown, _layout_nodes.size()])
+	if _ev("FM3_MERGE_BAKED") == "1" and _merge_done:
+		_merge_baked()  # (TRACK-MERGE.md: the merged meshes made again for the layout now shown)
 var _track_count := 0
 var _track_logged := {}
 
@@ -6983,6 +7133,8 @@ func _process(_delta: float) -> bool:
 			print("world_view: free-fly mode (WASD, Q/E, right mouse to look, Shift/Ctrl speed, Esc quits)")
 		_fly_step(_delta)
 		return false
+	if _frames == 3 and _ev("FM3_MERGE_BAKED") == "1":
+		_merge_baked()
 	if _frames == 2 and _triple_layout != "":
 		var layout = JSON.parse_string(FileAccess.get_file_as_string(_triple_layout))
 		_screen_size = root.size

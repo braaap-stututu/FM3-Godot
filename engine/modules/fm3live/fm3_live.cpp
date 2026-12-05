@@ -3,6 +3,7 @@
 
 #include "core/math/math_funcs.h"
 #include "core/object/class_db.h"
+#include "core/os/os.h"
 #include "scene/3d/node_3d.h"
 #include "scene/3d/visual_instance_3d.h"
 
@@ -11,6 +12,85 @@ void FM3Live::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("place", "moves", "wheel_moves", "speeds"), &FM3Live::place);
 	ClassDB::bind_method(D_METHOD("get_part_count"), &FM3Live::get_part_count);
 	ClassDB::bind_method(D_METHOD("sample", "frames", "t", "car_lead", "car_inv", "wheel_inv", "attached"), &FM3Live::sample);
+	ClassDB::bind_method(D_METHOD("merge", "meshes", "xforms", "params"), &FM3Live::merge);
+}
+
+Ref<ArrayMesh> FM3Live::merge(const Array &p_meshes, const Array &p_xforms, const PackedFloat32Array &p_params) {
+	ERR_FAIL_COND_V(p_meshes.size() != p_xforms.size() || p_params.size() != p_meshes.size() * 8, Ref<ArrayMesh>());
+	PackedVector3Array verts, norms;
+	PackedVector2Array uv1, uv2;
+	PackedInt32Array idx;
+	PackedFloat32Array c0, c1;
+	for (int m = 0; m < p_meshes.size(); m++) {
+		Ref<Mesh> mesh = p_meshes[m];
+		if (mesh.is_null() || mesh->get_surface_count() < 1) {
+			continue;
+		}
+		const Array a = mesh->surface_get_arrays(0);
+		const PackedVector3Array v = a[Mesh::ARRAY_VERTEX];
+		const PackedVector3Array n = a[Mesh::ARRAY_NORMAL];
+		const PackedVector2Array t1 = a[Mesh::ARRAY_TEX_UV];
+		const PackedVector2Array t2 = a[Mesh::ARRAY_TEX_UV2];
+		const PackedInt32Array ix = a[Mesh::ARRAY_INDEX];
+		const int vc = v.size();
+		if (vc == 0 || t1.size() != vc || t2.size() != vc) {
+			continue;
+		}
+		const Transform3D xf = p_xforms[m];
+		const Basis nb = xf.basis.inverse().transposed();
+		const int base = verts.size();
+		for (int i = 0; i < vc; i++) {
+			verts.push_back(xf.xform(v[i]));
+			norms.push_back(n.size() == vc ? nb.xform(n[i]).normalized() : Vector3(0, 1, 0));
+			uv1.push_back(t1[i]);
+			uv2.push_back(t2[i]);
+			for (int k = 0; k < 4; k++) {
+				c0.push_back(p_params[m * 8 + k]);
+				c1.push_back(p_params[m * 8 + 4 + k]);
+			}
+		}
+		if (ix.is_empty()) {
+			for (int i = 0; i < vc; i++) {
+				idx.push_back(base + i);
+			}
+		} else {
+			for (int i = 0; i < ix.size(); i++) {
+				idx.push_back(base + ix[i]);
+			}
+		}
+	}
+	Ref<ArrayMesh> out;
+	out.instantiate();
+	if (verts.is_empty()) {
+		return out;
+	}
+	Array arrays;
+	arrays.resize(Mesh::ARRAY_MAX);
+	arrays[Mesh::ARRAY_VERTEX] = verts;
+	arrays[Mesh::ARRAY_NORMAL] = norms;
+	arrays[Mesh::ARRAY_TEX_UV] = uv1;
+	arrays[Mesh::ARRAY_TEX_UV2] = uv2;
+	// (CUSTOM0 / CUSTOM1 as half floats: 16 bytes a vertex instead of 48; the layers are integers below 2048, exact)
+	auto halves = [](const PackedFloat32Array &p_f) {
+		PackedByteArray b;
+		b.resize(p_f.size() * 2);
+		uint16_t *w = reinterpret_cast<uint16_t *>(b.ptrw());
+		for (int i = 0; i < p_f.size(); i++) {
+			w[i] = Math::make_half_float(p_f[i]);
+		}
+		return b;
+	};
+	arrays[Mesh::ARRAY_CUSTOM0] = halves(c0);
+	arrays[Mesh::ARRAY_CUSTOM1] = halves(c1);
+	arrays[Mesh::ARRAY_INDEX] = idx;
+	// (FM3_MERGE_COMPRESS=1: Godot's compressed vertex attributes, as imported meshes have: positions 16-bit within the
+	// mesh's box (a 64 m cell: ~1 mm), octahedral normals, half UVs)
+	static const bool compress = OS::get_singleton()->get_environment("FM3_MERGE_COMPRESS") == "1";
+	const uint64_t flags = (uint64_t(Mesh::ARRAY_CUSTOM_RGBA_HALF) << Mesh::ARRAY_FORMAT_CUSTOM0_SHIFT) |
+			(uint64_t(Mesh::ARRAY_CUSTOM_RGBA_HALF) << Mesh::ARRAY_FORMAT_CUSTOM1_SHIFT) |
+			(compress ? uint64_t(Mesh::ARRAY_FLAG_COMPRESS_ATTRIBUTES) : 0);
+	out->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays, Array(), Dictionary(), flags);
+	return out;
 }
 
 namespace {

@@ -11,6 +11,7 @@
 #include "core/object/ref_counted.h"
 #include "core/templates/local_vector.h"
 #include "core/variant/dictionary.h"
+#include "scene/resources/mesh.h"
 
 class FM3Live : public RefCounted {
 	GDCLASS(FM3Live, RefCounted);
@@ -36,4 +37,7 @@ public:
 	Dictionary sample(const Array &p_frames, double p_t, double p_car_lead, const Dictionary &p_car_inv, const Dictionary &p_wheel_inv,
 			bool p_attached);
 	int get_part_count() const { return (int)parts.size(); }
+	// TRACK-MERGE.md step 1: the meshes' first surfaces in world space (their transforms) as one mesh: VERTEX, NORMAL, UV,
+	// UV2, INDEX, and per mesh 8 floats of p_params as CUSTOM0 / CUSTOM1 (RGBA half) on all its vertices.
+	Ref<ArrayMesh> merge(const Array &p_meshes, const Array &p_xforms, const PackedFloat32Array &p_params);
 };
