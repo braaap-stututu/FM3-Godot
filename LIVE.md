@@ -3152,3 +3152,22 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   not the Vulkan recording. (2) **Track merge step 1** (`FM3_MERGE_BAKED=1`, default off): CrownJewel's baked meshes
   725 -> 312 in texture arrays; offline single +9 %, triple -4 % (GPU), live triple 166 -> 146 fps across two boots.
   Neither is on by default; the merge needs its GPU cost understood before step 2.
+- **Late evening (2026-12-05 ~22:00-23:30; the user: "build the hybrid, research further optimization and test all of
+  it"; TRACK-MERGE.md has the tables).** Same-boot A/B switches now exist because two boots differ by up to 15 %:
+  `FM3_OCC_TOGGLE=1`, `FM3_MERGE_TOGGLE=1`, `FM3_WHEEL_SHADOW_AB=1` (each flips its variant every 5 s with the fps log;
+  parse by mode). Results in the live triple race (CrownJewel, AI driving), all **off by default**:
+  - occlusion culling (`FM3_OCCLUDERS=1`, the track's large opaque meshes as occluders): offline road view +6-8 %,
+    live **off 151.5 / on 133-138 fps** (the occluder raster per view per frame costs more than the 13 % draws saved);
+  - the full track merge (`FM3_MERGE_BAKED=1`): draws -20 to -28 % both boots, fps +7 % in a slow boot (142), -2 % in a
+    fast one (175); the hybrid (`=2`, cube only) with occlusion 139;
+  - wheel / brake shadows trimmed to tyre + rims (`FM3_WHEEL_SHADOW=lite`): screen shadow draws 400 -> 266, fps 166 ->
+    167, picture 0.008.
+  So with the PC otherwise idle, draw count no longer bounds the live triple frame. The fps log now counts the triple
+  screens and the cube's real draws a frame (2 of 6 faces: ~1,150); `FM3_DRAW_CENSUS=1` lists each screen's surfaces by
+  kind (the track ~1,500 of ~2,300; each car 60-90, 44 of them wheel / brake parts).
+- **FM3's PVS decoded** (FM3-FORMATS.md "Visibility cells"): 58 cells per layout, each 10-26 % of the instances; the
+  cells are equal lap-fraction sections (cell k at lap fraction ~k/58, z mirrored), so the cell can come from lap
+  progress. Not used yet: the viewer's meshes are material groups spanning the lap (a node's cell union is nearly
+  everything); it would need the exporter to split groups by cell.
+- **Tracy, current build:** the capture with the 20:20 `godot_tracy.dll` showed `process` 2.82 ms (cars_parts 1.24 ms:
+  that DLL's FM3Live predates tonight's changes), so the Tracy DLL is being rebuilt with the current module.

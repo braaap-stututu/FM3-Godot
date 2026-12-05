@@ -1,5 +1,12 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-05 late (where we stopped, ~23:30):** performance work for the triple 7680x1440 goal, all measured with
+same-boot A/B switches (LIVE.md last bullets, TRACK-MERGE.md): occlusion culling, the full / hybrid track merge and a
+wheel-shadow trim all cut draws but none raises the live triple fps reliably (all off by default): draw count is no
+longer the bound. FM3's PVS decoded (58 lap-fraction cells; FM3-FORMATS.md). C++ hot paths (FM3Live module), parallel
+draw-list recording (local Godot patch, FM3_RD_THREADS) built earlier today. Next: a Tracy profile with the rebuilt
+`..\godot_tracy.dll` to find the live bound; the triple mountain shards (SubViewports only) still open.
+
 **2026-12-05 (where we stopped):** stage B in one window (FM3_GODOT_WINDOW), the user's race fixes (wheels pinned and
 spun about their own axle, HUD race time FM3E v10, dust, crowd pause, photo mode shown whole, drivers' hands, textured
 brakes: library rebuilt, the floating steering wheel). Then **Godot built as a library** (LibGodot 4.7.2 from source,
