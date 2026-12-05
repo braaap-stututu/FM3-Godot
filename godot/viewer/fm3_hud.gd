@@ -42,6 +42,8 @@ var _bounds := Rect2()
 var _outline := []
 var _outline_bounds := Rect2()
 var _ai_n := 0  # (points of the AI line in _outline; 0 = none given)
+var _map_key := []  # (the map polyline's inputs when _map_pts was made)
+var _map_pts := PackedVector2Array()
 var _track := ""
 var _lap_seen := -1
 var _lap_from := 0  # (the trail's index where the current lap began)
@@ -459,11 +461,17 @@ func _draw_game() -> void:
 		# (2026-11-30, with the whole track's AI line: the game's map has the CrownJewel grid at the bottom left and the
 		# track going up and right, i.e. both axes turned against our world x / z, not only x as fitted on a few metres)
 		var to := func(p: Vector2) -> Vector2: return mid + Vector2(bc.x - p.x, bc.y - p.y) * f
-		var pts := PackedVector2Array()
-		for p in line:
-			pts.append(to.call(p))
-		if from_outline:
-			pts.append(pts[0])
+		# (2026-12-05, script cost: the outline (thousands of points of the AI line) was transformed through a lambda
+		# every frame; it changes only with the line, its bounds, the scale or the map's place: kept until one does)
+		var key_ := [line.size(), from_outline, f, mid, bc, null if from_outline else line[line.size() - 1]]
+		if key_ != _map_key:
+			_map_key = key_
+			_map_pts = PackedVector2Array()
+			for p in line:
+				_map_pts.append(to.call(p))
+			if from_outline:
+				_map_pts.append(_map_pts[0])
+		var pts := _map_pts
 		draw_polyline(pts, Color(0.8, 0.8, 0.8, 0.45), 7.0 * u)
 		draw_polyline(pts, Color(0.88, 0.88, 0.88, 0.3), 3.0 * u)
 		for car in cars:

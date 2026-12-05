@@ -11,7 +11,7 @@ var _wheel_log_ms := 0  # (FM3_WHEEL_LOG=1 debug)
 var _wheel_log_basis := Basis()
 var _sky_nodes := []  # the sky dome's meshes: kept on the camera (_process)
 var _flare_mats := []  # the sun glow's materials (fm3_sunflare.gdshader; _setup_sunflare)
-var _sky_dy := float(OS.get_environment("FM3_SKY_DY")) if OS.get_environment("FM3_SKY_DY") != "" else 0.0  # (tests: the dome moved up / down, m)
+var _sky_dy := float(_ev("FM3_SKY_DY")) if _ev("FM3_SKY_DY") != "" else 0.0  # (tests: the dome moved up / down, m)
 var _triple_layout := ""  # --triple <layout.json>: three screens (core/triple_view layout), stitched side by side
 var _screens := []
 var _msaa := 0  # --msaa 2|4|8 on the screens
@@ -46,6 +46,20 @@ var _car_seen := {}  # car -> msec of its last "FM3K"
 var _car_scene := {}  # car -> its library model's root (hidden while the car is gone, _cars_gone_update)
 var _car_first_ms := 0
 var _car_attached := false
+# (2026-12-05, script cost) The environment read once per name: ~340 reads in the code, many per frame and inside
+# per-part loops; the viewer's switches are set before it starts (in one process the game changes only its own
+# FM3_FREEZE_TIME / REGPU_* at run time, which the viewer does not read).
+static var _ev_cache := {}
+
+
+static func _ev(k: String) -> String:
+	var v = _ev_cache.get(k)
+	if v == null:
+		v = OS.get_environment(k)
+		_ev_cache[k] = v
+	return v
+
+
 var _car_parts := []  # [node, car, offset]
 var _live_has_drawn := false  # "FM3V" (the drawn camera) seen: the main view follows only those
 var _live_frames := []  # the game's last drawn frames: {t (game clock, s), cam, fov, cars: {car: matrix}}
@@ -83,14 +97,14 @@ var _library_queue := []  # cars waiting for their library model
 # its cockpit has no directional light (TrackSettings SHCockpitDir 0) and the view a higher exposure. Cockpit meshes
 # sit on their own render layer the sun leaves out, and the exposure rises in-car by IN_CAR_EXPOSURE.
 const COCKPIT_LAYER := 8
-var CABIN_SUN := OS.get_environment("FM3_CABIN_SUN") == "1"  # (opt-in: the cabin's own sun, shadows from the cockpit only; worse in-car, LIVE.md 2026-12-04 night)
+var CABIN_SUN := _ev("FM3_CABIN_SUN") == "1"  # (opt-in: the cabin's own sun, shadows from the cockpit only; worse in-car, LIVE.md 2026-12-04 night)
 # (the game's cockpit light, fm3_cockpit_prt.gdshader: default since 2026-11-28 (with the flat headliner, in-car 16.4 ->
 # 14.2); FM3_COCKPIT_PRT=0 the old fitted light, =2 the decoded dash shader for all)
-var COCKPIT_PRT := OS.get_environment("FM3_COCKPIT_PRT") != "0"
+var COCKPIT_PRT := _ev("FM3_COCKPIT_PRT") != "0"
 # (2026-12-01) mode 3 by default: the soft PRT-transferred sun x min(shadow, the track's shade under the car); one boot
 # each, RoadAtlanta's in-car cabin (crop) 38.5 -> ~29, CrownJewel in-car 10.8 -> 10.4; FM3_COCKPIT_PRT=1 the hard n.l
 # sun (mode 1), 2 the decoded dash shader, 4 mode 3 faded on faces turned away (worse)
-var COCKPIT_MODE := int(OS.get_environment("FM3_COCKPIT_PRT")) if OS.get_environment("FM3_COCKPIT_PRT") in ["1", "2", "3", "4", "5"] else 3
+var COCKPIT_MODE := int(_ev("FM3_COCKPIT_PRT")) if _ev("FM3_COCKPIT_PRT") in ["1", "2", "3", "4", "5"] else 3
 var _prt_logged := false
 const CROWD_LAYER := 64  # (the 3D crowd: left out of the live reflection cube)
 const STATIC_LAYER := 16  # (the lightmapped track: casts shadows only for the DYNLIT sun)
@@ -118,12 +132,12 @@ func _sun_layers() -> void:
 # 2026-11-24: offline grid 19.5/18.6/17.6 -> 18.7/18.4/18.2, live 19.9/18.4/18.1 -> 19.1/18.2/18.7 (sunlit walls right,
 # blue up), but the viewer 29 -> 23 fps (the static track in the second shadow map); the shader alone without the second
 # sun scored the same average as Godot's lighting.
-var DYNLIT := OS.get_environment("FM3_DYNLIT") != ""
-var DYNLIT_SHADOWS := OS.get_environment("FM3_DYNLIT") == "1"  # (2 = the shader on the main sun, no static shadows)
+var DYNLIT := _ev("FM3_DYNLIT") != ""
+var DYNLIT_SHADOWS := _ev("FM3_DYNLIT") == "1"  # (2 = the shader on the main sun, no static shadows)
 # The exterior model's own cabin seen through the windows (library cars): 1.0 -> 0.5 on 2026-11-25 (the game's rear
 # windows read as one dark tint with the seats barely visible; ours showed grey seats framed by the black trim):
 # Sebring RSX rear window 14 -> 10.5, CrownJewel CR-X 10.8 -> 11.5, Mazda 19.9 -> 19.7.
-var CABIN_K := float(OS.get_environment("FM3_CABIN_K")) if OS.get_environment("FM3_CABIN_K") != "" else 0.5
+var CABIN_K := float(_ev("FM3_CABIN_K")) if _ev("FM3_CABIN_K") != "" else 0.5
 # (fm3_cockpit.gdshader's light scale; 2026-11-27 evening 1.0 -> 2.5: the cabin had gone ~2.5x darker than the game's
 # since its fit (the roof liner 7.8 against 20.0, the dash 8.4 / 26.9); at 2.5 the roof 17.8, the dash 19.0, the CR-X
 # in-car view against the game 18.0 -> 16.4 (5: 19.9). Vertical faces stay too dark (A-pillar 2.1 / 14.7).)
@@ -158,7 +172,7 @@ const IN_CAR_EXPOSURE := 1.0  # (was 1.5, fitted before the exposure pass; with 
 
 
 static func _in_car_exposure() -> float:
-	var e := OS.get_environment("FM3_IN_CAR_EXPOSURE")  # (tests: the in-car scale)
+	var e := _ev("FM3_IN_CAR_EXPOSURE")  # (tests: the in-car scale)
 	return float(e) if e != "" else IN_CAR_EXPOSURE
 # The gauges (unshaded, seen in-car only): the game's daylight dials are grey markings (~150) on black; at gain 1 / 1.5
 # (the exposure undone) Godot's were white (~250) on grey, cluster p95 165 vs the game's 58. 0.25 fitted on the markings.
@@ -219,7 +233,7 @@ const BAKED_SHADER = preload("res://viewer/fm3_baked.gdshader")
 # (2026-12-01) the cut-outs (fences, nets, foliage cards) with alpha-to-coverage under MSAA, as the game's alpha to
 # mask; FM3_A2C=0: the plain shader (alpha scissor only) as before
 const BAKED_CUT_SHADER = preload("res://viewer/fm3_baked_cut.gdshader")
-var _a2c := OS.get_environment("FM3_A2C") != "0"
+var _a2c := _ev("FM3_A2C") != "0"
 # (FM3_CUT_BIAS=<b>: the cut-outs' texture bias, tests; _cutout_tests)
 const BAKED_BLEND_SHADER = preload("res://viewer/fm3_baked_blend.gdshader")
 const GLASS_SHADER = preload("res://viewer/fm3_glass.gdshader")
@@ -236,8 +250,8 @@ func _init() -> void:
 	# (2026-11-30, RENDERER-OPTIMIZATION.md 1.1: the opaque depth prepass draws every opaque mesh a second time on a frame
 	# bound by draw submission; our shaders are cheap and nothing needs the prepass (no SSAO / SSR / SDFGI). Off in
 	# project.godot; FM3_DEPTH_PREPASS=1 / 0 sets it at run time for A/Bs)
-	if OS.get_environment("FM3_DEPTH_PREPASS") != "":
-		ProjectSettings.set_setting("rendering/driver/depth_prepass/enable", OS.get_environment("FM3_DEPTH_PREPASS") == "1")
+	if _ev("FM3_DEPTH_PREPASS") != "":
+		ProjectSettings.set_setting("rendering/driver/depth_prepass/enable", _ev("FM3_DEPTH_PREPASS") == "1")
 	var args := OS.get_cmdline_user_args()
 	var gltf_path := ""
 	var size := Vector2i(1280, 720)
@@ -340,11 +354,11 @@ func _init() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	root.mesh_lod_threshold = 0.0  # full detail: merged meshes span the whole track, their LOD pick would drop parts
 	# (tests: FM3_MIPBIAS=<bias>: finer (negative) or coarser texture mips in the main view)
-	if OS.get_environment("FM3_MIPBIAS") != "":
-		root.texture_mipmap_bias = float(OS.get_environment("FM3_MIPBIAS"))
+	if _ev("FM3_MIPBIAS") != "":
+		root.texture_mipmap_bias = float(_ev("FM3_MIPBIAS"))
 	# (tests: FM3_ANISO=2 / 4 / 8 / 16: the main view's anisotropic filtering; the project default is 16x since 2026-12-01, as ReGPU draws)
-	if OS.get_environment("FM3_ANISO") != "":
-		root.anisotropic_filtering_level = {0: Viewport.ANISOTROPY_DISABLED, 2: Viewport.ANISOTROPY_2X, 4: Viewport.ANISOTROPY_4X, 8: Viewport.ANISOTROPY_8X, 16: Viewport.ANISOTROPY_16X}.get(int(OS.get_environment("FM3_ANISO")), Viewport.ANISOTROPY_4X)
+	if _ev("FM3_ANISO") != "":
+		root.anisotropic_filtering_level = {0: Viewport.ANISOTROPY_DISABLED, 2: Viewport.ANISOTROPY_2X, 4: Viewport.ANISOTROPY_4X, 8: Viewport.ANISOTROPY_8X, 16: Viewport.ANISOTROPY_16X}.get(int(_ev("FM3_ANISO")), Viewport.ANISOTROPY_4X)
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	# Textures GPU-compressed (2026-11-24): uncompressed, Ladera's 2,072 textures took ~2.8 GB of video memory (RGBA8 +
@@ -390,7 +404,7 @@ func _init() -> void:
 			var lm0 := mi.mesh.surface_get_material(0)
 			if lm0 != null and lm0.has_meta("extras") and lm0.get_meta("extras") is Dictionary 					and (lm0.get_meta("extras") as Dictionary).has("fm3_layouts"):
 				_layout_nodes.append([mi, int(lm0.get_meta("extras")["fm3_layouts"])])
-		if id_mode and OS.get_environment("FM3_ID_HIDE") != "" and String(mi.name).contains(OS.get_environment("FM3_ID_HIDE")):
+		if id_mode and _ev("FM3_ID_HIDE") != "" and String(mi.name).contains(_ev("FM3_ID_HIDE")):
 			mi.visible = false  # (debug: FM3_ID_HIDE=<text> hides meshes whose name contains it, to see what is behind)
 			continue
 		if id_mode:
@@ -413,7 +427,7 @@ func _init() -> void:
 		if String(mi.name).begins_with("sunflare_"):
 			_setup_sunflare(mi)
 			continue
-		if String(mi.name).begins_with("prop_") and OS.get_environment("FM3_PROP_UNLIT") != "0":
+		if String(mi.name).begins_with("prop_") and _ev("FM3_PROP_UNLIT") != "0":
 			# (2026-12-04) the track's CollObjs props (cones, markers) with their own texture, unlit: the game's brake
 			# marker is a white board facing away from the sun (RoadAtlanta's "300", ~200) where ours, lit by Godot's sun
 			# without a lightmap, came out ~30. FM3_PROP_UNLIT=0: lit as before
@@ -450,7 +464,7 @@ func _init() -> void:
 			m = m.duplicate()
 			if m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_water", false)):
 				# the sea's waves (fm3_track_export.py, 2026-12-01): its normal map scrolled in _process (FM3_SEA_WAVES=0: still)
-				if lit and OS.get_environment("FM3_SEA_SHADER") != "0" and m.normal_texture != null:
+				if lit and _ev("FM3_SEA_SHADER") != "0" and m.normal_texture != null:
 					# (its own shader: the waves as reflection, fm3_water.gdshader; FM3_SEA_BASE / FM3_SEA_REFL "r,g,b",
 					# FM3_SEA_WAVE, FM3_SEA_SPEC: tests)
 					var sw := ShaderMaterial.new()
@@ -458,50 +472,50 @@ func _init() -> void:
 					sw.set_shader_parameter("normal_tex", m.normal_texture)
 					sw.set_shader_parameter("sun_dir", _sun_to)
 					for kv in [["FM3_SEA_BASE", "base_col"], ["FM3_SEA_REFL", "refl_col"]]:
-						if OS.get_environment(kv[0]) != "":
-							var cv := OS.get_environment(kv[0]).split_floats(",")
+						if _ev(kv[0]) != "":
+							var cv := _ev(kv[0]).split_floats(",")
 							sw.set_shader_parameter(kv[1], Vector3(cv[0], cv[1], cv[2]))
-					if OS.get_environment("FM3_SEA_DEBUG") != "":
-						sw.set_shader_parameter("debug_out", int(OS.get_environment("FM3_SEA_DEBUG")))
+					if _ev("FM3_SEA_DEBUG") != "":
+						sw.set_shader_parameter("debug_out", int(_ev("FM3_SEA_DEBUG")))
 					for kv in [["FM3_SEA_WAVE", "wave"], ["FM3_SEA_SPEC", "spec_k"], ["FM3_SEA_REFL_K", "refl_k"], ["FM3_SEA_TILE_M", "tile"]]:
-						if OS.get_environment(kv[0]) != "":
-							sw.set_shader_parameter(kv[1], float(OS.get_environment(kv[0])))
+						if _ev(kv[0]) != "":
+							sw.set_shader_parameter(kv[1], float(_ev(kv[0])))
 					_water_shader_mats.append(sw)
 					mi.set_surface_override_material(s, sw)
 					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					continue
 				_water_mats.append(m)
-				if OS.get_environment("FM3_SEA_NORMAL") != "":
-					m.normal_scale = float(OS.get_environment("FM3_SEA_NORMAL"))
-				if OS.get_environment("FM3_SEA_ROUGH") != "":
-					m.roughness = float(OS.get_environment("FM3_SEA_ROUGH"))
+				if _ev("FM3_SEA_NORMAL") != "":
+					m.normal_scale = float(_ev("FM3_SEA_NORMAL"))
+				if _ev("FM3_SEA_ROUGH") != "":
+					m.roughness = float(_ev("FM3_SEA_ROUGH"))
 			if m.resource_name == "fm3_shadow_blob":
 				# a car's soft contact shadow (fir_world.py): lie just above the road it would otherwise z-fight
 				mi.position += Vector3(0, 0.03, 0)  # (before entering the tree: local = world, glTF nodes sit at the root)
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if lit and m.has_meta("extras") and m.get_meta("extras") is Dictionary and m.get_meta("extras").has("fm3_sky_alpha") \
-					and m.albedo_texture != null and OS.get_environment("FM3_SKY_SHADER") != "0":
+					and m.albedo_texture != null and _ev("FM3_SKY_SHADER") != "0":
 				# the game's sky formula (fm3_sky.gdshader, 2026-12-02): texture x (skyScale + skyGain x alpha), gamma space
 				var sk := ShaderMaterial.new()
 				sk.shader = SKY_SHADER
 				sk.set_shader_parameter("albedo_tex", m.albedo_texture)
 				sk.set_shader_parameter("sky_scale", float(m.get_meta("extras")["fm3_sky_scale"]))
 				sk.set_shader_parameter("sky_gain", float(m.get_meta("extras")["fm3_sky_alpha"]))
-				if OS.get_environment("FM3_SKY_K") != "":
-					sk.set_shader_parameter("test_k", float(OS.get_environment("FM3_SKY_K")))
+				if _ev("FM3_SKY_K") != "":
+					sk.set_shader_parameter("test_k", float(_ev("FM3_SKY_K")))
 				mi.set_surface_override_material(s, sk)
 				continue
 			if m.has_meta("extras") and m.get_meta("extras") is Dictionary and m.get_meta("extras").has("fm3_sky_gain"):
 				# the sky dome's brightness against CrownJewel's (TrackSettings skyScale / tone white point; fm3_track_export)
 				var sg := float(m.get_meta("extras")["fm3_sky_gain"])
-				if OS.get_environment("FM3_SKY_K") != "":
-					sg *= float(OS.get_environment("FM3_SKY_K"))  # (a test scale on top)
+				if _ev("FM3_SKY_K") != "":
+					sg *= float(_ev("FM3_SKY_K"))  # (a test scale on top)
 				m.albedo_color = Color(m.albedo_color.r * sg, m.albedo_color.g * sg, m.albedo_color.b * sg, m.albedo_color.a)
 			if m.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:  # (the glTF's unlit materials stay unlit)
 				m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL if lit else BaseMaterial3D.SHADING_MODE_UNSHADED
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			var vlit_ := m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_vlit", false))
-			if lit and vlit_ and m.albedo_texture != null and not _blended(m) and OS.get_environment("FM3_NO_VLIGHT") == "":
+			if lit and vlit_ and m.albedo_texture != null and not _blended(m) and _ev("FM3_NO_VLIGHT") == "":
 				# *_nolm track shaders (fm3_track_export.py): light baked per vertex (COLOR_0), texture x lerp(dark, light,
 				# vertex light) as for a lightmap (fm3_baked.gdshader use_vlight). FM3_NO_VLIGHT=1: Godot's lighting as before.
 				var sv := ShaderMaterial.new()
@@ -528,12 +542,12 @@ func _init() -> void:
 				sm.shader = BAKED_BLEND_SHADER if _blended(m) else (BAKED_CUT_SHADER if (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _a2c and _a2c_mat(m)) else BAKED_SHADER)
 				if _clampv(m):
 					sm.set_shader_parameter("clamp_v", true)
-				if m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_treefade", false)) 						and OS.get_environment("FM3_TREEFADE_VIEW") != "0":
+				if m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_treefade", false)) 						and _ev("FM3_TREEFADE_VIEW") != "0":
 					sm.set_shader_parameter("tree_fade", true)  # (tree_* cards: the game's alpha by the card's angle)
-					if OS.get_environment("FM3_TREEFADE_MAX") != "":
-						sm.set_shader_parameter("tree_fade_max", float(OS.get_environment("FM3_TREEFADE_MAX")))
-					if OS.get_environment("FM3_TREE_CUT") != "":
-						sm.set_shader_parameter("tree_cut", float(OS.get_environment("FM3_TREE_CUT")))
+					if _ev("FM3_TREEFADE_MAX") != "":
+						sm.set_shader_parameter("tree_fade_max", float(_ev("FM3_TREEFADE_MAX")))
+					if _ev("FM3_TREE_CUT") != "":
+						sm.set_shader_parameter("tree_cut", float(_ev("FM3_TREE_CUT")))
 				sm.set_shader_parameter("albedo_tex", m.albedo_texture)
 				sm.set_shader_parameter("light_tex", m.ao_texture)
 				sm.set_shader_parameter("albedo_color", m.albedo_color)
@@ -559,8 +573,8 @@ func _init() -> void:
 				if lens_ and gm_.shader == CARGLASS_SHADER:
 					gm_.set_shader_parameter("lens", true)
 					gm_.set_shader_parameter("lens_filter", _lens_filter())
-					gm_.set_shader_parameter("lens_light", float(OS.get_environment("FM3_LENS_LIGHT")) if OS.get_environment("FM3_LENS_LIGHT") != "" else LENS_LIGHT)
-					gm_.set_shader_parameter("amber_light", float(OS.get_environment("FM3_AMBER_LIGHT")) if OS.get_environment("FM3_AMBER_LIGHT") != "" else AMBER_LIGHT)
+					gm_.set_shader_parameter("lens_light", float(_ev("FM3_LENS_LIGHT")) if _ev("FM3_LENS_LIGHT") != "" else LENS_LIGHT)
+					gm_.set_shader_parameter("amber_light", float(_ev("FM3_AMBER_LIGHT")) if _ev("FM3_AMBER_LIGHT") != "" else AMBER_LIGHT)
 				# this mesh's own glass (the game's Media\Cars\ShaderSettings + the car's overrides: lenses red / amber /
 				# clear, windows, mirrors); without an entry the shader's defaults = the window
 				var gp_: Dictionary = _carmats.get(String(mi.name), {})
@@ -574,7 +588,7 @@ func _init() -> void:
 					glass_set += 1
 				_lens_sync(gm_)
 				# (offline: FM3_PLAYER_CAR=<car> marks that car's glass as the player's, fm3_carglass player_glass)
-				if OS.get_environment("FM3_PLAYER_CAR") != "" and String(mi.name).contains(OS.get_environment("FM3_PLAYER_CAR")):
+				if _ev("FM3_PLAYER_CAR") != "" and String(mi.name).contains(_ev("FM3_PLAYER_CAR")):
 					gm_.set_shader_parameter("player_glass", true)
 				mi.set_surface_override_material(s, gm_)
 				continue
@@ -624,7 +638,7 @@ func _init() -> void:
 					and m.resource_name != "fm3_shadow_blob":
 				# the track's sun-lit surfaces without a lightmap: the game's formula (fm3_dynlit.gdshader)
 				var dm := ShaderMaterial.new()
-				var cut_ := m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and OS.get_environment("FM3_DYN_CUT") != "0"
+				var cut_ := m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _ev("FM3_DYN_CUT") != "0"
 				dm.shader = load("res://viewer/fm3_dynlit_cut.gdshader" if cut_ else "res://viewer/fm3_dynlit.gdshader")
 				if cut_:
 					_cutout_tests(dm)
@@ -654,10 +668,10 @@ func _init() -> void:
 		fa.store_string("
 ".join(id_lines))
 		fa.close()
-	if OS.get_environment("FM3_HIDE_PARTS") != "":
+	if _ev("FM3_HIDE_PARTS") != "":
 		# (tests: also on a plain scene load, e.g. a car library model rendered alone)
 		for mh in scene.find_children("*", "MeshInstance3D", true, false):
-			for h in OS.get_environment("FM3_HIDE_PARTS").split(",", false):
+			for h in _ev("FM3_HIDE_PARTS").split(",", false):
 				if String(mh.name).contains(h):
 					(mh as MeshInstance3D).visible = false
 	_visibility_ranges(scene)
@@ -684,17 +698,17 @@ func _init() -> void:
 			cam.global_transform = xf
 		else:
 			cam.transform = xf
-	if OS.get_environment("FM3_FOV") != "":
-		cam.fov = float(OS.get_environment("FM3_FOV"))  # (tests: a game camera's vertical field of view, degrees)
+	if _ev("FM3_FOV") != "":
+		cam.fov = float(_ev("FM3_FOV"))  # (tests: a game camera's vertical field of view, degrees)
 	cam.current = true
 	_cam = cam
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
 	env.environment.background_color = Color(0.45, 0.6, 0.8)
-	if OS.get_environment("FM3_BG_COLOR") != "":
+	if _ev("FM3_BG_COLOR") != "":
 		# (tests: a loud background shows holes in a model, e.g. FM3_BG_COLOR=1,0,1)
-		var bc := OS.get_environment("FM3_BG_COLOR").split_floats(",")
+		var bc := _ev("FM3_BG_COLOR").split_floats(",")
 		env.environment.background_color = Color(bc[0], bc[1], bc[2])
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color(0.5, 0.5, 0.5)
@@ -724,7 +738,7 @@ func _init() -> void:
 			# mapper passes it to the screen unchanged.
 			env.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 			env.environment.tonemap_exposure = 1.0
-	if lit and _hdr and OS.get_environment("FM3_BLOOM") == "1":
+	if lit and _hdr and _ev("FM3_BLOOM") == "1":
 		# (2026-12-03, tests) the game's bloom approximated by Godot's glow on the HDR picture: FM3's bright pass keeps the
 		# exposed scene above bloomCutoff (TrackSettings; Motegi 1.46), x bloomScale (1.64), blurred down to 32 x 32 and
 		# added before the final exposure (LIVE.md "auto-exposure and tone curve"). FM3_BLOOM_CUT / FM3_BLOOM_K /
@@ -732,10 +746,10 @@ func _init() -> void:
 		var e_ := env.environment
 		e_.glow_enabled = true
 		e_.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-		e_.glow_hdr_threshold = float(OS.get_environment("FM3_BLOOM_CUT")) if OS.get_environment("FM3_BLOOM_CUT") != "" else 1.46
+		e_.glow_hdr_threshold = float(_ev("FM3_BLOOM_CUT")) if _ev("FM3_BLOOM_CUT") != "" else 1.46
 		e_.glow_hdr_scale = 1.0
-		e_.glow_intensity = float(OS.get_environment("FM3_BLOOM_K")) if OS.get_environment("FM3_BLOOM_K") != "" else 1.0
-		e_.glow_bloom = float(OS.get_environment("FM3_BLOOM_BLOOM")) if OS.get_environment("FM3_BLOOM_BLOOM") != "" else 0.0
+		e_.glow_intensity = float(_ev("FM3_BLOOM_K")) if _ev("FM3_BLOOM_K") != "" else 1.0
+		e_.glow_bloom = float(_ev("FM3_BLOOM_BLOOM")) if _ev("FM3_BLOOM_BLOOM") != "" else 0.0
 		for lv_ in 7:
 			e_.set_glow_level(lv_, 1.0 if lv_ >= 2 else 0.0)  # (the game blurs a 320 x 192 copy down to 32 x 32: the wide levels)
 		e_.glow_normalized = true
@@ -770,13 +784,13 @@ func _init() -> void:
 		print("world_view: sun from the glTF")
 	sun.light_energy = (1.45 if filmic else 1.3) if lit else 1.0  # (linear tone mapping: calibrated on the grid's cars)
 	sun.light_color = Color(1.0, 0.97, 0.92)
-	sun.shadow_enabled = (lit or grey_shadow) and not no_shadows and OS.get_environment("FM3_NO_SHADOWS") == ""  # (FM3_NO_SHADOWS=1: tests)
+	sun.shadow_enabled = (lit or grey_shadow) and not no_shadows and _ev("FM3_NO_SHADOWS") == ""  # (FM3_NO_SHADOWS=1: tests)
 	# Edges: FM3 renders with MSAA (its 720p 2x, the recomp up to 4x); live, the main view does too (--msaa N, default 4,
 	# --msaa 1 = off)
 	if _live_port > 0:
 		DisplayServer.window_set_title("Forza Motorsport 3")  # (2026-12-05, one window: the game's own is hidden)
 	if _live_port > 0 and _triple_layout == "":
-		root.msaa_3d = {1: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X, 8: Viewport.MSAA_8X}.get(int(OS.get_environment("FM3_VIEW_MSAA")) if OS.get_environment("FM3_VIEW_MSAA") != "" else (_msaa if _msaa > 0 else 4), Viewport.MSAA_4X)
+		root.msaa_3d = {1: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X, 8: Viewport.MSAA_8X}.get(int(_ev("FM3_VIEW_MSAA")) if _ev("FM3_VIEW_MSAA") != "" else (_msaa if _msaa > 0 else 4), Viewport.MSAA_4X)
 	print("world_view: sun forward ", -sun.global_transform.basis.z if sun.is_inside_tree() else -sun.transform.basis.z, " shadows ", sun.shadow_enabled)
 	var sun_fwd := -sun.global_transform.basis.z if sun.is_inside_tree() else -sun.transform.basis.z
 	for cm in _car_mats:
@@ -791,18 +805,18 @@ func _init() -> void:
 	print("world_view: %d wheel rim surfaces dimmed, %d sky dome meshes (kept on the camera)" % [rim_set, _sky_nodes.size()])
 	if glass_set:
 		print("world_view: %d car glass surfaces with the game's own glass settings" % glass_set)
-	sun.directional_shadow_max_distance = float(OS.get_environment("FM3_SHADOW_DIST")) if OS.get_environment("FM3_SHADOW_DIST") != "" else 250.0
+	sun.directional_shadow_max_distance = float(_ev("FM3_SHADOW_DIST")) if _ev("FM3_SHADOW_DIST") != "" else 250.0
 	# (tests, optimizing: FM3_SUN_SPLITS=1|2|4 cascades for both suns; each cascade draws its casters again)
-	var splits_ := int(OS.get_environment("FM3_SUN_SPLITS")) if OS.get_environment("FM3_SUN_SPLITS") != "" else 4
+	var splits_ := int(_ev("FM3_SUN_SPLITS")) if _ev("FM3_SUN_SPLITS") != "" else 4
 	sun.directional_shadow_mode = {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS}.get(splits_, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS)
-	if OS.get_environment("FM3_SHADOW_HQ") == "1":
+	if _ev("FM3_SHADOW_HQ") == "1":
 		# (FM3_SHADOW_HQ=1, opt-in: sharper sun shadows than Godot's defaults (a 4096 atlas for the four cascades over 250 m,
 		# the "soft low" filter): an 8192 atlas, the "soft high" filter and blended cascades; not measured for cost)
 		RenderingServer.directional_shadow_atlas_set_size(8192, true)
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 		sun.directional_shadow_blend_splits = true
 	root.add_child(sun)
-	if sun.shadow_enabled and OS.get_environment("FM3_SUN_LAYERS") != "0":
+	if sun.shadow_enabled and _ev("FM3_SUN_LAYERS") != "0":
 		# (2026-11-30, RENDERER-OPTIMIZATION.md 2: the side views (the live cube's faces, the mirror, the exposure view)
 		# drew the sun's four shadow cascades each time. The shadowed sun now sits on SUN_MAIN_LAYER, seen by the main
 		# views only; a shadowless copy on SUN_AUX_LAYER lights the side views (the baked world needs a directional light
@@ -833,17 +847,17 @@ func _init() -> void:
 		cs.shadow_enabled = true
 		cs.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		cs.directional_shadow_max_distance = 30.0
-		if OS.get_environment("FM3_CABIN_SUN_BIAS") != "":  # (tests: "bias/normal_bias")
-			var b_ := OS.get_environment("FM3_CABIN_SUN_BIAS").split_floats("/")
+		if _ev("FM3_CABIN_SUN_BIAS") != "":  # (tests: "bias/normal_bias")
+			var b_ := _ev("FM3_CABIN_SUN_BIAS").split_floats("/")
 			cs.shadow_bias = b_[0]
 			if b_.size() > 1:
 				cs.shadow_normal_bias = b_[1]
-		if OS.get_environment("FM3_CABIN_SUN_SHADOW") == "0":  # (tests: the cabin sun without its shadow)
+		if _ev("FM3_CABIN_SUN_SHADOW") == "0":  # (tests: the cabin sun without its shadow)
 			cs.shadow_enabled = false
-		if OS.get_environment("FM3_CABIN_SUN_SPLITS") == "2":  # (tests: two cascades instead of one orthogonal map)
+		if _ev("FM3_CABIN_SUN_SPLITS") == "2":  # (tests: two cascades instead of one orthogonal map)
 			cs.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		if OS.get_environment("FM3_CABIN_SUN_CASTERS") != "":  # (tests: the caster mask, e.g. 2 = the cars' bodies)
-			cs.shadow_caster_mask = int(OS.get_environment("FM3_CABIN_SUN_CASTERS"))
+		if _ev("FM3_CABIN_SUN_CASTERS") != "":  # (tests: the caster mask, e.g. 2 = the cars' bodies)
+			cs.shadow_caster_mask = int(_ev("FM3_CABIN_SUN_CASTERS"))
 		cs.layers = sun.layers
 		root.add_child(cs)
 		if _sun_layers_on:
@@ -874,7 +888,7 @@ func _init() -> void:
 	print("world_view: %d mesh instances, camera fov %.2f near %.3f" % [meshes, cam.fov, cam.near])
 	if args.has("--library-swap"):
 		_library_swap_test(args[args.find("--library-swap") + 1])
-	if lit and _live_cube_size > 0 and OS.get_environment("FM3_LIVE_CUBE") != "0" and (not _car_mats.is_empty() or _live_port > 0):
+	if lit and _live_cube_size > 0 and _ev("FM3_LIVE_CUBE") != "0" and (not _car_mats.is_empty() or _live_port > 0):
 		# at the player car: the car meshes' centre nearest the camera, 0.8 m up (live: it follows that car)
 		# (2026-11-25: also live without cars in the scene, the capture-free tracks whose cars all come from the
 		# library: there the player had reflected the static cube, its roof Motegi 35 against the game's 100)
@@ -951,7 +965,7 @@ static func _lens_sync(m: ShaderMaterial) -> void:
 # and the lamp's mirror-like reflectors show through it (fm3_reflector.gdshader). FM3_LENS=filter: the older fitted
 # chain (fm3_carlens multiply filter + fm3_lenscloud + fm3_lensrefl).
 static func _lens_shader() -> Shader:
-	return CARLENS_SHADER if OS.get_environment("FM3_LENS") == "filter" else CARGLASS_SHADER
+	return CARLENS_SHADER if _ev("FM3_LENS") == "filter" else CARGLASS_SHADER
 
 
 # How far a lens tints what is behind it (fm3_carglass.gdshader lens_filter); FM3_LENS_FILTER=<k>. First fitted at 0.8
@@ -987,7 +1001,7 @@ const REFLECTOR_TINT := 0.5
 const LENS_LIGHT := 0.35
 const AMBER_LIGHT := -1.0  # (amber lenses: as LENS_LIGHT unless set)
 static func _lens_filter() -> float:
-	return float(OS.get_environment("FM3_LENS_FILTER")) if OS.get_environment("FM3_LENS_FILTER") != "" else LENS_FILTER
+	return float(_ev("FM3_LENS_FILTER")) if _ev("FM3_LENS_FILTER") != "" else LENS_FILTER
 
 
 # A lamp reflector's mirror reflection (fm3_reflector.gdshader) as the next pass of its lit textured material; the
@@ -1003,7 +1017,7 @@ const LAMP_NAMES := ["textured_reflector", "reverse_light", "tail_light_2", "tai
 # reverse colour over the default's red}. Node names are carbin_<car>_<material>_<n>. FM3_LAMP_DEFAULTS=1: none (as
 # before, every car on the defaults). {} for other parts.
 func _lamp_settings(nm: String, gltf_path := "") -> Dictionary:
-	if OS.get_environment("FM3_LAMP_DEFAULTS") == "1":
+	if _ev("FM3_LAMP_DEFAULTS") == "1":
 		return {}
 	if gltf_path != "":
 		var stem_ := gltf_path.get_file().get_basename()
@@ -1026,7 +1040,7 @@ func _lamp_settings(nm: String, gltf_path := "") -> Dictionary:
 
 
 func _lamp_material(m: BaseMaterial3D, nm: String, gltf_path: String) -> ShaderMaterial:
-	if OS.get_environment("FM3_LAMP_PASS") == "1" or nm.begins_with("cockpit_") or m.albedo_texture == null:
+	if _ev("FM3_LAMP_PASS") == "1" or nm.begins_with("cockpit_") or m.albedo_texture == null:
 		return null
 	var bulb := nm.contains("_tail_light")
 	var game := _game_lamps()
@@ -1034,11 +1048,11 @@ func _lamp_material(m: BaseMaterial3D, nm: String, gltf_path: String) -> ShaderM
 		return null
 	var k := 1.0
 	if bulb:
-		k = float(OS.get_environment("FM3_BULB")) if OS.get_environment("FM3_BULB") != "" else BULB_REFL
-	elif OS.get_environment("FM3_REFLECTOR") != "":
-		k = float(OS.get_environment("FM3_REFLECTOR"))
+		k = float(_ev("FM3_BULB")) if _ev("FM3_BULB") != "" else BULB_REFL
+	elif _ev("FM3_REFLECTOR") != "":
+		k = float(_ev("FM3_REFLECTOR"))
 	elif nm.contains("textured_reflector") and not _lamp_settings(nm, gltf_path).is_empty():
-		k = float(OS.get_environment("FM3_TEXTURED_REFL")) if OS.get_environment("FM3_TEXTURED_REFL") != "" else TEXTURED_REFL
+		k = float(_ev("FM3_TEXTURED_REFL")) if _ev("FM3_TEXTURED_REFL") != "" else TEXTURED_REFL
 	var sm := ShaderMaterial.new()
 	sm.shader = LAMP_SHADER
 	sm.set_shader_parameter("albedo_tex", m.albedo_texture)
@@ -1059,12 +1073,12 @@ func _lamp_material(m: BaseMaterial3D, nm: String, gltf_path: String) -> ShaderM
 	sm.set_shader_parameter("refl", k)
 	# (the bulbs' own texture is a dark dimpled red: tinted by it, their reflection all but vanished; the game's domes
 	# read as pink chrome through the lens)
-	var tint := float(OS.get_environment("FM3_REFLECTOR_TINT")) if OS.get_environment("FM3_REFLECTOR_TINT") != "" else REFLECTOR_TINT
+	var tint := float(_ev("FM3_REFLECTOR_TINT")) if _ev("FM3_REFLECTOR_TINT") != "" else REFLECTOR_TINT
 	sm.set_shader_parameter("tint_amount", 0.0 if bulb else tint)
 	if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
 		sm.set_shader_parameter("alpha_cut", m.alpha_scissor_threshold)
 	if bulb:
-		sm.set_shader_parameter("self_lit", float(OS.get_environment("FM3_LAMP_SELF")) if OS.get_environment("FM3_LAMP_SELF") != "" else LAMP_SELF)
+		sm.set_shader_parameter("self_lit", float(_ev("FM3_LAMP_SELF")) if _ev("FM3_LAMP_SELF") != "" else LAMP_SELF)
 	if game:
 		# the game's formula (fm3_lamp_game.gdshader): the car's own CubeScale / Fresnel / highlight, no fitted gains
 		var gs := ShaderMaterial.new()
@@ -1076,15 +1090,15 @@ func _lamp_material(m: BaseMaterial3D, nm: String, gltf_path: String) -> ShaderM
 		sm.set_shader_parameter("sun_dir", _sun_to)
 		# (the game's lamps read the per-frame cube: the player's from t2, the AI cars' "static" slot t3 holds a dynamic
 		# cube as their paint's t7 does; FM3_LIVE_LAMP=0: the static cube)
-		if OS.get_environment("FM3_LIVE_LAMP") != "0" and _live_cube_texs.size() == 6:  # (CrownJewel lamps 15.53 -> 10.87)
+		if _ev("FM3_LIVE_LAMP") != "0" and _live_cube_texs.size() == 6:  # (CrownJewel lamps 15.53 -> 10.87)
 			for k_ in 6:
 				sm.set_shader_parameter("live%d" % k_, _live_cube_texs[k_])
 			sm.set_shader_parameter("live_hdr", _live_cube_hdr())
 			sm.set_shader_parameter("has_live", true)
-		if OS.get_environment("FM3_HDR_CLAMP") != "":
-			sm.set_shader_parameter("hdr_clamp", float(OS.get_environment("FM3_HDR_CLAMP")))
-		sm.set_shader_parameter("lm_shade", float(OS.get_environment("FM3_LAMP_SHADE")) if OS.get_environment("FM3_LAMP_SHADE") != "" else LAMP_SHADE)
-		sm.set_shader_parameter("lamp_gain", float(OS.get_environment("FM3_LAMP_GAIN")) if OS.get_environment("FM3_LAMP_GAIN") != "" else 1.0)
+		if _ev("FM3_HDR_CLAMP") != "":
+			sm.set_shader_parameter("hdr_clamp", float(_ev("FM3_HDR_CLAMP")))
+		sm.set_shader_parameter("lm_shade", float(_ev("FM3_LAMP_SHADE")) if _ev("FM3_LAMP_SHADE") != "" else LAMP_SHADE)
+		sm.set_shader_parameter("lamp_gain", float(_ev("FM3_LAMP_GAIN")) if _ev("FM3_LAMP_GAIN") != "" else 1.0)
 		sm.set_shader_parameter("cube_scale", 0.2 if bulb else (1.5 if nm.contains("_reflector") and not nm.contains("textured_reflector") else 1.0))
 		for p_ in ["fresnel_min", "fresnel_max", "fresnel_scale", "fresnel_power", "spec_amount", "spec_power", "cube_scale"]:
 			if ls.has(p_):
@@ -1108,7 +1122,7 @@ static func _lamp_cover(nm: String) -> bool:
 # The game's car shadows (fm3_dropshadow.gdshader): a soft quad under each car instead of its sun shadow.
 # Opt-in (FM3_DROP_SHADOW=1): without their sun shadows the cars lost their self-shadowing too (RoadAtlanta 21.1 -> 23.9).
 static func _drop_shadows() -> bool:
-	return OS.get_environment("FM3_DROP_SHADOW") == "1"
+	return _ev("FM3_DROP_SHADOW") == "1"
 
 
 # The body's drop shadow quad (GlobalCarAttribs.xml DropShadowSettings), in car space: the body's footprint (the union of
@@ -1133,14 +1147,14 @@ func _add_drop_shadow(scene_: Node, car, a_att: Transform3D, w_att: Array) -> vo
 	for k in 4:
 		ground += (inv * (w_att[k] as Transform3D).origin).y / 4.0
 	ground -= radius
-	var ks := float(OS.get_environment("FM3_DROP_SCALE")) if OS.get_environment("FM3_DROP_SCALE") != "" else 1.075
+	var ks := float(_ev("FM3_DROP_SCALE")) if _ev("FM3_DROP_SCALE") != "" else 1.075
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(box.size.x * ks, box.size.z * ks)
 	var mat := ShaderMaterial.new()
 	mat.shader = DROPSHADOW_SHADER
 	mat.set_shader_parameter("shadow_color", Vector3(_track_shadow_color.r, _track_shadow_color.g, _track_shadow_color.b))
-	if OS.get_environment("FM3_DROP_OPACITY") != "":
-		mat.set_shader_parameter("opacity", float(OS.get_environment("FM3_DROP_OPACITY")))
+	if _ev("FM3_DROP_OPACITY") != "":
+		mat.set_shader_parameter("opacity", float(_ev("FM3_DROP_OPACITY")))
 	pm.material = mat
 	var mi := MeshInstance3D.new()
 	mi.name = "dropshadow_body"
@@ -1154,7 +1168,7 @@ func _add_drop_shadow(scene_: Node, car, a_att: Transform3D, w_att: Array) -> vo
 
 
 static func _game_lamps() -> bool:
-	return OS.get_environment("FM3_GAME_LAMP") != "0"
+	return _ev("FM3_GAME_LAMP") != "0"
 
 
 var _car_paths := {}  # library car stem -> its glTF (_lamp_settings)
@@ -1196,12 +1210,12 @@ func _add_reflector_pass(m: BaseMaterial3D, nm: String, gltf_path: String) -> vo
 	if frit:
 		# (off by default since 00:05 on 2026-11-26: on the Sebring RSX the pass brightened the window's top border to
 		# 59 / 67 / 78, game 18 / 27 / 39; that region's difference 41.0 at 1, 20.1 at 0.5, 11.3 off, the car 17.7 -> 16.7)
-		k = float(OS.get_environment("FM3_BLACK_GLASS")) if OS.get_environment("FM3_BLACK_GLASS") != "" else 0.0
+		k = float(_ev("FM3_BLACK_GLASS")) if _ev("FM3_BLACK_GLASS") != "" else 0.0
 	elif bulb:
 		# the tail-lamp bulbs (<tail_light>: CubeScale 0.2, spec 1.7 at 50): FM3_BULB=<scale>, 0 = off
-		k = float(OS.get_environment("FM3_BULB")) if OS.get_environment("FM3_BULB") != "" else 1.0
-	elif OS.get_environment("FM3_REFLECTOR") != "":
-		k = float(OS.get_environment("FM3_REFLECTOR"))
+		k = float(_ev("FM3_BULB")) if _ev("FM3_BULB") != "" else 1.0
+	elif _ev("FM3_REFLECTOR") != "":
+		k = float(_ev("FM3_REFLECTOR"))
 	if k <= 0.0:
 		return
 	var rp := ShaderMaterial.new()
@@ -1225,15 +1239,15 @@ func _add_reflector_pass(m: BaseMaterial3D, nm: String, gltf_path: String) -> vo
 		rp.set_shader_parameter("spec_amount", 0.0)
 		rp.set_shader_parameter("spec_power", 50.0)
 	rp.set_shader_parameter("refl", k)
-	if OS.get_environment("FM3_REFLECTOR_SPEC") != "":
-		rp.set_shader_parameter("spec_gain", float(OS.get_environment("FM3_REFLECTOR_SPEC")))
+	if _ev("FM3_REFLECTOR_SPEC") != "":
+		rp.set_shader_parameter("spec_gain", float(_ev("FM3_REFLECTOR_SPEC")))
 	rp.set_shader_parameter("sun_dir", _sun_to)
 	if m.albedo_texture != null:
 		rp.set_shader_parameter("albedo_tex", m.albedo_texture)
 		rp.set_shader_parameter("has_tex", true)
 	# the reflection in the reflector's own colour (its texture): untinted, the CR-X's red VTEC panel between its tail
 	# lamps (a "reflector") turned grey-pink on the CrownJewel grid (G / B +16 over the game's); FM3_REFLECTOR_TINT=<amount>, 0 = off
-	var tint := float(OS.get_environment("FM3_REFLECTOR_TINT")) if OS.get_environment("FM3_REFLECTOR_TINT") != "" else REFLECTOR_TINT
+	var tint := float(_ev("FM3_REFLECTOR_TINT")) if _ev("FM3_REFLECTOR_TINT") != "" else REFLECTOR_TINT
 	rp.set_shader_parameter("tint_by_tex", tint > 0.0)
 	rp.set_shader_parameter("tint_amount", tint)
 	m.next_pass = rp
@@ -1246,7 +1260,7 @@ var _car_light_cache := {}
 
 # [sun ratio, sky ratio] of this track's car light against CrownJewel's, or [] (no 'SH' in its _track.json, or off)
 func _car_light_ratio(gltf_path: String) -> Array:
-	if OS.get_environment("FM3_NO_TRACK_CAR_LIGHT") != "":
+	if _ev("FM3_NO_TRACK_CAR_LIGHT") != "":
 		return []
 	if not _car_light_cache.has(gltf_path):
 		var f := gltf_path.get_basename() + "_track.json"
@@ -1267,11 +1281,11 @@ const CARSOLID_SHADER := preload("res://viewer/fm3_carsolid.gdshader")
 
 
 func _car_solid_material(m: BaseMaterial3D, nm: String, mesh: Mesh, s: int) -> ShaderMaterial:
-	if OS.get_environment("FM3_CAR_SH") == "0":
+	if _ev("FM3_CAR_SH") == "0":
 		return null
 	if not (mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_TEX_UV2) or m.metallic >= 0.5 or _blended(m):
 		return null
-	if nm.contains("_interior_") or nm.contains("_seat") or (nm.begins_with("wheel_") and OS.get_environment("FM3_CAR_SH_WHEELS") != "1"):
+	if nm.contains("_interior_") or nm.contains("_seat") or (nm.begins_with("wheel_") and _ev("FM3_CAR_SH_WHEELS") != "1"):
 		return null
 	if nm.begins_with("cockpit_"):
 		# (the cockpit keeps fm3_cockpit.gdshader (_register_part): it sits on a render layer the sun leaves out, and this
@@ -1297,7 +1311,7 @@ func _car_solid_material(m: BaseMaterial3D, nm: String, mesh: Mesh, s: int) -> S
 		bset = [4.0, 128.0, 0.15, 1.0, 1.5]
 	elif nm.begins_with("emblem"):
 		bset = [1.0, 75.0, 0.15, 1.0, 1.0]
-	if bset != null and OS.get_environment("FM3_BADGE_REFL") != "0":
+	if bset != null and _ev("FM3_BADGE_REFL") != "0":
 		sm.set_shader_parameter("spec_amount", bset[0])
 		sm.set_shader_parameter("spec_power", bset[1])
 		sm.set_shader_parameter("refl_on", true)
@@ -1334,7 +1348,7 @@ var _water_shader_mats := []  # the sea's fm3_water.gdshader materials (their su
 
 
 func _water_step(delta: float) -> void:
-	if _water_mats.is_empty() or OS.get_environment("FM3_SEA_WAVES") == "0":
+	if _water_mats.is_empty() or _ev("FM3_SEA_WAVES") == "0":
 		return
 	for wm in _water_mats:
 		(wm as BaseMaterial3D).uv1_offset += Vector3(0.011, 0.007, 0.0) * delta
@@ -1344,7 +1358,7 @@ func _shade_load(gltf_path: String) -> void:
 	_shade_loaded = true
 	_shade_tiles.clear()
 	_shade_val.clear()
-	if OS.get_environment("FM3_SHADEMAP") == "0" or gltf_path == "":
+	if _ev("FM3_SHADEMAP") == "0" or gltf_path == "":
 		return
 	var sb := gltf_path.get_basename()
 	if _layout >= 0 and _layout != _layout_default and FileAccess.file_exists(sb + "_L%02d_shade.json" % _layout):
@@ -1401,7 +1415,7 @@ var _shade_px_low := false
 
 
 func _shade_px_update(moves: Dictionary, player) -> void:
-	if _shade_tiles.is_empty() or OS.get_environment("FM3_SHADE_PX") != "1":
+	if _shade_tiles.is_empty() or _ev("FM3_SHADE_PX") != "1":
 		return
 	if not moves.has(player) or not _car_inv.has(player):
 		return
@@ -1508,7 +1522,7 @@ func _shade_update(moves: Dictionary, player = -1) -> void:
 
 
 func _crowd3d() -> void:
-	if OS.get_environment("FM3_CROWD3D") == "0" or _gltf_path == "":
+	if _ev("FM3_CROWD3D") == "0" or _gltf_path == "":
 		return
 	var jf := _gltf_path.get_basename() + "_crowd.json"
 	if _layout >= 0 and FileAccess.file_exists(_gltf_path.get_basename() + "_L%02d_crowd.json" % _layout):
@@ -1526,7 +1540,7 @@ func _crowd3d() -> void:
 	# (off by default: our far "sprites" are the track's 7-figure card sheet, not the game's sprite renders of these
 	# people (Media/Spectators/sprites.xds): every person in 3D measured better, CrownJewel 14.12 -> 13.92;
 	# FM3_CROWD3D_SPRITES=1 switches at SpriteDistance)
-	_crowd_sd = float(cj.get("sprite_distance", 0.0)) if OS.get_environment("FM3_CROWD3D_SPRITES") == "1" else 0.0
+	_crowd_sd = float(cj.get("sprite_distance", 0.0)) if _ev("FM3_CROWD3D_SPRITES") == "1" else 0.0
 	var figs: Array = JSON.parse_string(FileAccess.get_file_as_string(idx_path))
 	var sit := []
 	for f in figs:
@@ -1534,7 +1548,7 @@ func _crowd3d() -> void:
 			sit.append(f["sit"])
 	# (FM3_CROWD3D_POSE=1, test: the person's second index as the pose: 0 seated, else standing; figure 14 = the 15th
 	# model in spectators.xml order, standing only)
-	var pose_mode := OS.get_environment("FM3_CROWD3D_POSE") == "1"
+	var pose_mode := _ev("FM3_CROWD3D_POSE") == "1"
 	var hidden := 0
 	var shade := Color(1, 1, 1)  # (the cards' colour factor: the track's TrackSettings Crowds dark colour, fm3_track_export)
 	for n in root.find_children("crowd_people*", "MeshInstance3D", true, false):
@@ -1555,11 +1569,11 @@ func _crowd3d() -> void:
 	# models: the figure's own _Sit / _Stand, Photographer_Stand, Marshall_Stand, Pitworker_Stand (spectators.json
 	# figures 14 / 16 / 15). Which of a figure's two textures is not in the record: picked per person for variety.
 	# FM3_CROWD3D_CLASS=0: as before (all seated, the second index as the texture).
-	var by_class := OS.get_environment("FM3_CROWD3D_CLASS") != "0"
+	var by_class := _ev("FM3_CROWD3D_CLASS") != "0"
 	var special := {3: 14, 4: 16, 5: 15}
 	var groups := {}
 	var pi_ := 0
-	var crowd_cell := float(OS.get_environment("FM3_CROWD_CELL")) if OS.get_environment("FM3_CROWD_CELL") != "" else 512.0  # (Motegi offline: 96 m cells 161 fps, 256 m 206, 512 m 225, one 245)
+	var crowd_cell := float(_ev("FM3_CROWD_CELL")) if _ev("FM3_CROWD_CELL") != "" else 512.0  # (Motegi offline: 96 m cells 161 fps, 256 m 206, 512 m 225, one 245)
 	for p in people:
 		pi_ += 1
 		var key := "%d_%d" % [int(p[0]) % sit.size(), int(p[1]) % 2]
@@ -1575,12 +1589,12 @@ func _crowd3d() -> void:
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(p)
-	var yaw0 := deg_to_rad(float(OS.get_environment("FM3_CROWD3D_YAW"))) if OS.get_environment("FM3_CROWD3D_YAW") != "" else 0.0
+	var yaw0 := deg_to_rad(float(_ev("FM3_CROWD3D_YAW"))) if _ev("FM3_CROWD3D_YAW") != "" else 0.0
 	# the game's baked crowd animations (tools/fm3_crowd_anim.py; FM3_CROWD_ANIM=0 still people)
 	var anims := {}
 	var anim_classes := {}
 	var aj := idx_path.get_base_dir() + "/crowd_anim.json"
-	if OS.get_environment("FM3_CROWD_ANIM") != "0" and FileAccess.file_exists(aj) and FileAccess.file_exists(idx_path.get_base_dir() + "/crowd_anim.bin"):
+	if _ev("FM3_CROWD_ANIM") != "0" and FileAccess.file_exists(aj) and FileAccess.file_exists(idx_path.get_base_dir() + "/crowd_anim.bin"):
 		var ad = JSON.parse_string(FileAccess.get_file_as_string(aj))
 		if ad is Dictionary:
 			_crowd_anim_w = int(ad["width"])
@@ -1602,7 +1616,7 @@ func _crowd3d() -> void:
 			continue
 		var gp := idx_path.get_base_dir() + "/" + String(files[mini(tex_i, files.size() - 1)])
 		# (level of detail: 2 by default (448 triangles a person; Motegi has 24,299 people), FM3_CROWD3D_LOD=0 / 3)
-		var lv := OS.get_environment("FM3_CROWD3D_LOD") if OS.get_environment("FM3_CROWD3D_LOD") != "" else ("2" if people.size() <= 8000 else "3")
+		var lv := _ev("FM3_CROWD3D_LOD") if _ev("FM3_CROWD3D_LOD") != "" else ("2" if people.size() <= 8000 else "3")
 		if lv != "0" and FileAccess.file_exists(gp.get_basename() + "_lod" + lv + ".gltf"):
 			gp = gp.get_basename() + "_lod" + lv + ".gltf"
 		var doc := GLTFDocument.new()
@@ -1650,10 +1664,10 @@ func _crowd3d() -> void:
 		mmi.multimesh = mm
 		# (no sun shadows from the people: each caster is drawn again per cascade; and not in the cars' reflection cube.
 		# FM3_CROWD_SHADOWS=1 as before)
-		if OS.get_environment("FM3_CROWD_SHADOWS") != "1":
+		if _ev("FM3_CROWD_SHADOWS") != "1":
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.layers = CROWD_LAYER
-		if OS.get_environment("FM3_CROWD3D_SHADE") == "dark" and mesh.get_surface_count() > 0:
+		if _ev("FM3_CROWD3D_SHADE") == "dark" and mesh.get_surface_count() > 0:
 			# (tests: unshaded, the texture x the track's crowd dark colour, as the cards)
 			var m0s := mesh.surface_get_material(0) as BaseMaterial3D
 			if m0s != null:
@@ -1668,7 +1682,7 @@ func _crowd3d() -> void:
 			cs.set_shader_parameter("albedo_tex", (mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture)
 			# (lit as the game lights its people: the track's Crowds dark / light by n.l to the sun, fm3_crowd.gdshader;
 			# FM3_CROWD3D_K=<k> a factor for tests)
-			var kk2 := float(OS.get_environment("FM3_CROWD3D_K")) if OS.get_environment("FM3_CROWD3D_K") != "" else 1.0
+			var kk2 := float(_ev("FM3_CROWD3D_K")) if _ev("FM3_CROWD3D_K") != "" else 1.0
 			cs.set_shader_parameter("albedo_color", Vector4(kk2, kk2, kk2, 1.0))
 			cs.set_shader_parameter("sun_dir", _sun_to)
 			if not crowd_light.is_empty():
@@ -1679,17 +1693,17 @@ func _crowd3d() -> void:
 			cs.set_shader_parameter("tex_width", _crowd_anim_w)
 			cs.set_shader_parameter("bones", bones_)
 			cs.set_shader_parameter("cars_tex", _crowd_cars_tex())
-			if OS.get_environment("FM3_CROWD_CHEER_M") != "":
-				cs.set_shader_parameter("cheer_r", float(OS.get_environment("FM3_CROWD_CHEER_M")))
+			if _ev("FM3_CROWD_CHEER_M") != "":
+				cs.set_shader_parameter("cheer_r", float(_ev("FM3_CROWD_CHEER_M")))
 			mmi.material_override = cs
-		elif OS.get_environment("FM3_CROWD3D_K") != "0" and mesh.get_surface_count() > 0:
+		elif _ev("FM3_CROWD3D_K") != "0" and mesh.get_surface_count() > 0:
 			# (the people's brightness under Godot's light: x0.7 fitted (CrownJewel people 38.8 -> 29.5, mean 69 / 63 / 57
 			# against the game's 70 / 65 / 61); the game's own crowd shading (TrackSettings Crowds dark / light) is not
 			# decoded: its dark colour alone, unshaded (FM3_CROWD3D_SHADE=dark), 31.2. FM3_CROWD3D_K=<k>; 0 = Godot's as is)
 			var m0 := mesh.surface_get_material(0) as BaseMaterial3D
 			if m0 != null:
 				var m1 := m0.duplicate() as BaseMaterial3D
-				var kk := float(OS.get_environment("FM3_CROWD3D_K")) if OS.get_environment("FM3_CROWD3D_K") != "" else 0.7
+				var kk := float(_ev("FM3_CROWD3D_K")) if _ev("FM3_CROWD3D_K") != "" else 0.7
 				m1.albedo_color = Color(kk, kk, kk, 1.0)
 				mmi.material_override = m1
 		root.add_child(mmi)
@@ -1737,7 +1751,7 @@ func _crowd_cheer_update() -> void:
 		_cheer_img.set_pixel(k, 0, Color(p.x, p.y, p.z, 1.0))
 		k += 1
 	_cheer_tex.update(_cheer_img)
-	if OS.get_environment("FM3_CHEER_LOG") == "1" and now - _cheer_log_ms > 5000:
+	if _ev("FM3_CHEER_LOG") == "1" and now - _cheer_log_ms > 5000:
 		_cheer_log_ms = now
 		var parts_ := []
 		for c in _drawn_car_pos:
@@ -1768,7 +1782,7 @@ func _crowd3d_update() -> void:
 
 # *_clampv_* track shaders (fm3_track_export.py extras fm3_clampv): V sampled clamped (2026-12-02)
 static func _clampv(m: BaseMaterial3D) -> bool:
-	if OS.get_environment("FM3_CLAMPV") == "0":
+	if _ev("FM3_CLAMPV") == "0":
 		return false
 	return m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_clampv", false))
 
@@ -1776,23 +1790,23 @@ static func _clampv(m: BaseMaterial3D) -> bool:
 # Alpha-to-coverage only on the thin cut-outs (fm3_track_export.py extras fm3_a2c: chain / tree / bush / treecard
 # shaders); on every cut-out it drew Fujimi's mountain cards' mid alpha translucent (2026-12-02). FM3_A2C_ALL=1: all.
 static func _a2c_mat(m: BaseMaterial3D) -> bool:
-	if OS.get_environment("FM3_A2C_ALL") == "1":
+	if _ev("FM3_A2C_ALL") == "1":
 		return true
 	return m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_a2c", false))
 
 
 # The baked world's cut-outs (fm3_baked.gdshader, 2026-11-30): tests FM3_ALPHA_MIP_K=<k> (0 = alpha as before).
 static func _cutout_tests(sm: ShaderMaterial) -> void:
-	if OS.get_environment("FM3_SHOW_ALPHA") in ["1", "2"]:
-		sm.set_shader_parameter("show_alpha", int(OS.get_environment("FM3_SHOW_ALPHA")))
-	if OS.get_environment("FM3_ALPHA_CUT") != "":  # (tests: the cut-outs' alpha threshold; the game's alpha ref is 16 / 255)
-		sm.set_shader_parameter("alpha_cut", float(OS.get_environment("FM3_ALPHA_CUT")))
-	if OS.get_environment("FM3_ALPHA_MIP_K") != "":
-		sm.set_shader_parameter("alpha_mip_k", float(OS.get_environment("FM3_ALPHA_MIP_K")))
+	if _ev("FM3_SHOW_ALPHA") in ["1", "2"]:
+		sm.set_shader_parameter("show_alpha", int(_ev("FM3_SHOW_ALPHA")))
+	if _ev("FM3_ALPHA_CUT") != "":  # (tests: the cut-outs' alpha threshold; the game's alpha ref is 16 / 255)
+		sm.set_shader_parameter("alpha_cut", float(_ev("FM3_ALPHA_CUT")))
+	if _ev("FM3_ALPHA_MIP_K") != "":
+		sm.set_shader_parameter("alpha_mip_k", float(_ev("FM3_ALPHA_MIP_K")))
 	# the cut-outs at the game's track bias (-1.1875): with alpha-to-coverage the GP's chain-link fences read as the
 	# game's mesh (live A/B 2026-12-01: coverage + bias 19.7 / 22.6 / 17.4, plain cut + bias 20.1 / 22.9 / 17.5, old
 	# 20.0 / 22.6 / 19.0; coverage alone made thin wires vanish). FM3_CUT_BIAS=<b> tests
-	sm.set_shader_parameter("tex_bias", float(OS.get_environment("FM3_CUT_BIAS")) if OS.get_environment("FM3_CUT_BIAS") != "" else -1.1875)
+	sm.set_shader_parameter("tex_bias", float(_ev("FM3_CUT_BIAS")) if _ev("FM3_CUT_BIAS") != "" else -1.1875)
 
 
 # Name tags (_hud_feed): the capitals' pixel height at 1440 lines = TAG_A + TAG_B / metres, clamped (fitted on the game's
@@ -1807,7 +1821,7 @@ var _car_top := {}  # car -> its library body's top (car space, metres)
 var _tag_logged := {}
 # The race HUD (fm3_hud.gd): made on the first live frame, fed the stream's telemetry and the cars' positions.
 func _hud_feed(player: int, moves: Dictionary) -> void:
-	if OS.get_environment("FM3_HUD") == "0":
+	if _ev("FM3_HUD") == "0":
 		return
 	if _hud == null:
 		var layer := CanvasLayer.new()
@@ -1824,7 +1838,7 @@ func _hud_feed(player: int, moves: Dictionary) -> void:
 	# distance (TAG_A / TAG_B).
 	var tags := []
 	var cam3: Camera3D = root.get_camera_3d()
-	if cam3 != null and OS.get_environment("FM3_NAME_TAGS") != "0":
+	if cam3 != null and _ev("FM3_NAME_TAGS") != "0":
 		var vh := float(root.get_visible_rect().size.y)
 		for car in moves:
 			if car == player or not _car_names.has(car) or String(_car_names[car].get("driver", "")) == "" or not _car_inv.has(car):
@@ -1852,11 +1866,11 @@ func _hud_feed(player: int, moves: Dictionary) -> void:
 # The AI cars' paint reflecting the per-frame cube too (2026-11-26 late: the game's AI paint reads a near-field dynamic
 # cube through its "static" slot t7, not the track's static car cube; LIVE.md). FM3_AI_LIVE=0: the static cube again.
 func _ai_live(sm: ShaderMaterial) -> bool:
-	if OS.get_environment("FM3_AI_LIVE") == "0":
+	if _ev("FM3_AI_LIVE") == "0":
 		return false
 	# (the AI windows too: their sky blue, 27.5 -> 19.3 on the windows, 38/42/41 -> 51/61/67 against the game's 45/55/63;
 	# FM3_AI_LIVE_GLASS=0: the static cube)
-	return sm.shader == CARPAINT_SHADER or (sm.shader == CARGLASS_SHADER and OS.get_environment("FM3_AI_LIVE_GLASS") != "0") 		or (sm.shader == CARSOLID_SHADER and bool(sm.get_shader_parameter("refl_on")))
+	return sm.shader == CARPAINT_SHADER or (sm.shader == CARGLASS_SHADER and _ev("FM3_AI_LIVE_GLASS") != "0") 		or (sm.shader == CARSOLID_SHADER and bool(sm.get_shader_parameter("refl_on")))
 
 
 # The track's TrackSettings <Crowds> dark / light colours (<track>_track.json 'Crowds'): [dark, light], or [] (the
@@ -1921,15 +1935,15 @@ func _car_material(shader: Shader, m: BaseMaterial3D, gltf_path: String, env: St
 		sm.set_shader_parameter("static_cube_gain", _env_cube_gain(gltf_path))
 	if cube != null:
 		sm.set_shader_parameter("env_cube", cube)
-	if shader == CARGLASS_SHADER and OS.get_environment("FM3_PLAYER_ENV") != "":
-		sm.set_shader_parameter("player_env", float(OS.get_environment("FM3_PLAYER_ENV")))
-	if shader == CARGLASS_SHADER and OS.get_environment("FM3_GLASS_SPEC") != "":
-		sm.set_shader_parameter("spec_weight", float(OS.get_environment("FM3_GLASS_SPEC")))
-	if shader == CARGLASS_SHADER and OS.get_environment("FM3_LIVE_GLASS") == "0":
+	if shader == CARGLASS_SHADER and _ev("FM3_PLAYER_ENV") != "":
+		sm.set_shader_parameter("player_env", float(_ev("FM3_PLAYER_ENV")))
+	if shader == CARGLASS_SHADER and _ev("FM3_GLASS_SPEC") != "":
+		sm.set_shader_parameter("spec_weight", float(_ev("FM3_GLASS_SPEC")))
+	if shader == CARGLASS_SHADER and _ev("FM3_LIVE_GLASS") == "0":
 		sm.set_shader_parameter("live_glass", false)
-	if shader == CARGLASS_SHADER and OS.get_environment("FM3_LIVE_GLASS_SCALE") != "":
-		sm.set_shader_parameter("live_glass_scale", float(OS.get_environment("FM3_LIVE_GLASS_SCALE")))
-	var v := OS.get_environment(env)
+	if shader == CARGLASS_SHADER and _ev("FM3_LIVE_GLASS_SCALE") != "":
+		sm.set_shader_parameter("live_glass_scale", float(_ev("FM3_LIVE_GLASS_SCALE")))
+	var v := _ev(env)
 	if v != "":
 		var f := v.split_floats(",")
 		for k in mini(f.size(), names.size()):
@@ -1948,35 +1962,35 @@ func _car_material(shader: Shader, m: BaseMaterial3D, gltf_path: String, env: St
 		# the game's car ambient (fm3_carpaint.gdshader game_amb, 2026-11-26): the track's SHTop / SHBottom through the
 		# vertices' baked sky transfer. FM3_GAME_AMB=0: the fitted ambient; FM3_GAME_AMB_K: a test scale.
 		var shs := _track_sh(gltf_path)
-		if not shs.is_empty() and OS.get_environment("FM3_GAME_AMB") != "0":
+		if not shs.is_empty() and _ev("FM3_GAME_AMB") != "0":
 			sm.set_shader_parameter("game_amb", true)
 			sm.set_shader_parameter("sh_top", shs["top"])
 			sm.set_shader_parameter("sh_bottom", shs["bottom"])
-			if OS.get_environment("FM3_GAME_SUN") != "0":
+			if _ev("FM3_GAME_SUN") != "0":
 				sm.set_shader_parameter("game_sun", true)
 				sm.set_shader_parameter("sh_dir", shs["dir"])
-			if OS.get_environment("FM3_GAME_AMB_K") != "":
-				sm.set_shader_parameter("game_amb_k", float(OS.get_environment("FM3_GAME_AMB_K")))
+			if _ev("FM3_GAME_AMB_K") != "":
+				sm.set_shader_parameter("game_amb_k", float(_ev("FM3_GAME_AMB_K")))
 		# the game's paint reflection (fm3_carpaint.gdshader game_refl; LIVE.md "Car paint reflection"):
 		# FM3_OLD_PAINT_REFL=1 = the older fitted term (A/B); FM3_PAINT_ENV=<static cube gain>,<live cube scale>
-		if OS.get_environment("FM3_ENV_FLIP") != "":
-			var ef := OS.get_environment("FM3_ENV_FLIP").split_floats(",")  # (tests: the static cube's axis flips)
+		if _ev("FM3_ENV_FLIP") != "":
+			var ef := _ev("FM3_ENV_FLIP").split_floats(",")  # (tests: the static cube's axis flips)
 			sm.set_shader_parameter("env_flip", Vector3(ef[0], ef[1], ef[2]))
-		if OS.get_environment("FM3_ENV_YAW") != "":
-			sm.set_shader_parameter("env_yaw", float(OS.get_environment("FM3_ENV_YAW")))
-		if OS.get_environment("FM3_ENV_LOD") != "":
-			sm.set_shader_parameter("env_lod", float(OS.get_environment("FM3_ENV_LOD")))  # (tests: the static cube's blur level)
-		if OS.get_environment("FM3_PAINT_DEBUG") != "":
-			sm.set_shader_parameter("debug_out", int(OS.get_environment("FM3_PAINT_DEBUG")))
-		if OS.get_environment("FM3_OLD_PAINT_REFL") != "":
+		if _ev("FM3_ENV_YAW") != "":
+			sm.set_shader_parameter("env_yaw", float(_ev("FM3_ENV_YAW")))
+		if _ev("FM3_ENV_LOD") != "":
+			sm.set_shader_parameter("env_lod", float(_ev("FM3_ENV_LOD")))  # (tests: the static cube's blur level)
+		if _ev("FM3_PAINT_DEBUG") != "":
+			sm.set_shader_parameter("debug_out", int(_ev("FM3_PAINT_DEBUG")))
+		if _ev("FM3_OLD_PAINT_REFL") != "":
 			sm.set_shader_parameter("game_refl", false)
-		var pe := OS.get_environment("FM3_PAINT_ENV").split_floats(",")
-		if pe.size() >= 1 and OS.get_environment("FM3_PAINT_ENV") != "":
+		var pe := _ev("FM3_PAINT_ENV").split_floats(",")
+		if pe.size() >= 1 and _ev("FM3_PAINT_ENV") != "":
 			sm.set_shader_parameter("game_env_gain", pe[0])
 		if pe.size() >= 2:
 			sm.set_shader_parameter("game_live_scale", pe[1])
 	for extra in [["_AMB", "ambient"], ["_GROUND", "ambient_ground"], ["_SUN", "sun"]]:
-		var e := OS.get_environment(env + extra[0])
+		var e := _ev(env + extra[0])
 		if e != "":
 			var c := e.split_floats(",")
 			sm.set_shader_parameter(extra[1], Vector3(c[0], c[1], c[2]))
@@ -2020,14 +2034,14 @@ var _car_mats := []
 
 
 static func _live_cube_hdr() -> bool:
-	return OS.get_environment("FM3_LIVE_CUBE_HDR") == "1"
+	return _ev("FM3_LIVE_CUBE_HDR") == "1"
 
 
 func _make_live_cube(at: Vector3) -> void:
 	var texs := []
 	# (tests: FM3_LIVE_CUBE=<size>,<faces a frame>,<msaa 0/2/4/8> overrides the options)
-	var lc := OS.get_environment("FM3_LIVE_CUBE").split_floats(",")
-	if OS.get_environment("FM3_LIVE_CUBE") != "" and lc.size() >= 1:
+	var lc := _ev("FM3_LIVE_CUBE").split_floats(",")
+	if _ev("FM3_LIVE_CUBE") != "" and lc.size() >= 1:
 		_live_cube_size = int(lc[0])
 		if lc.size() >= 2:
 			_live_cube_faces = clampi(int(lc[1]), 1, 6)
@@ -2048,7 +2062,7 @@ func _make_live_cube(at: Vector3) -> void:
 		c.fov = 90.0
 		c.keep_aspect = Camera3D.KEEP_HEIGHT
 		c.near = 0.05
-		c.far = float(OS.get_environment("FM3_LIVE_CUBE_FAR")) if OS.get_environment("FM3_LIVE_CUBE_FAR") != "" else 3000.0  # (tests: the cube cameras' far plane)
+		c.far = float(_ev("FM3_LIVE_CUBE_FAR")) if _ev("FM3_LIVE_CUBE_FAR") != "" else 3000.0  # (tests: the cube cameras' far plane)
 		c.cull_mask = 0xFFFFF & ~2 & ~COCKPIT_LAYER & ~CROWD_LAYER & ~CUBE_SKIP_LAYER  # (not layer 2: the cars; nor the cockpits, nor the crowd)
 		c.add_to_group("fm3_side_view")  # (the shadowless sun, _sun_layers)
 		if _sun_layers_on:
@@ -2142,10 +2156,10 @@ func _update_fp_steer() -> void:
 
 
 func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
-	if OS.get_environment("FM3_DRIVER") == "0":
+	if _ev("FM3_DRIVER") == "0":
 		return
 	var an_path := base + "_anchors.json"
-	var dpath := _gltf_path.get_base_dir().path_join("../cars/%s/driver.gltf" % (OS.get_environment("FM3_DRIVER_DIR") if OS.get_environment("FM3_DRIVER_DIR") != "" else "driver")).simplify_path()
+	var dpath := _gltf_path.get_base_dir().path_join("../cars/%s/driver.gltf" % (_ev("FM3_DRIVER_DIR") if _ev("FM3_DRIVER_DIR") != "" else "driver")).simplify_path()
 	if not FileAccess.file_exists(an_path) or not FileAccess.file_exists(dpath):
 		return
 	if _driver_meshes.is_empty():
@@ -2175,7 +2189,7 @@ func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
 	# The first-person arms (2026-11-28): the game's own in-car arms, posed as it draws them on the grid
 	# (tools/fm3_driver_fp.py -> out/cars/driver_fp), for the cockpit copy; the Driver.skinbin model stays the driver
 	# seen in the other cars. FM3_DRIVER_FP=0: the old arms in the cockpit too.
-	if _driver_fp_meshes.is_empty() and OS.get_environment("FM3_DRIVER_FP") != "0":
+	if _driver_fp_meshes.is_empty() and _ev("FM3_DRIVER_FP") != "0":
 		var fpath := dpath.get_base_dir().path_join("../driver_fp/driver.gltf").simplify_path()
 		if FileAccess.file_exists(fpath):
 			var doc2 := GLTFDocument.new()
@@ -2196,7 +2210,7 @@ func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
 	# are (their own pose on this car: no move to the grips) and blended by the streamed stick (_update_fp_steer).
 	# FM3_DRIVER_STEER=0: the shared arms as before.
 	var own := _fp_own_arms(dpath.get_base_dir().path_join("../driver_fp/%s/driver.gltf" % base.get_file().to_lower()).simplify_path())
-	if not own.is_empty() and OS.get_environment("FM3_DRIVER_STEER") != "0":
+	if not own.is_empty() and _ev("FM3_DRIVER_STEER") != "0":
 		for part in own["meshes"]:
 			var mi_ := MeshInstance3D.new()
 			mi_.mesh = own["meshes"][part]
@@ -2267,7 +2281,7 @@ const CAR_MERGE_SKIP := "light|lamp|glass|lens|gauge|mirror|needle|steering|refl
 
 
 func _merge_car_body(scene_: Node, car) -> void:
-	if OS.get_environment("FM3_CAR_MERGE") == "0":
+	if _ev("FM3_CAR_MERGE") == "0":
 		return
 	var skip := RegEx.create_from_string(CAR_MERGE_SKIP)
 	var groups := {}  # key -> [MeshInstance3D, ...]
@@ -2367,7 +2381,7 @@ func _proxy_take(proxy: Array, mesh: Mesh) -> bool:
 # which the main views see and the cube cameras do not (a 128 px face shows little of them). Only meshes on the plain
 # layer 1 (not the cars, cockpits, crowd or the DYNLIT track). Unset or 0: off.
 func _cube_skip_small(scene: Node) -> void:
-	var lim := float(OS.get_environment("FM3_CUBE_MIN_SIZE")) if OS.get_environment("FM3_CUBE_MIN_SIZE") != "" else 0.0
+	var lim := float(_ev("FM3_CUBE_MIN_SIZE")) if _ev("FM3_CUBE_MIN_SIZE") != "" else 0.0
 	if lim <= 0.0:
 		return
 	var n := 0
@@ -2387,10 +2401,10 @@ func _cube_skip_small(scene: Node) -> void:
 func _visibility_ranges(scene: Node) -> void:
 	# (off by default since 2026-11-27 evening: on Sebring it hid 737 of 3,217 meshes, visible scenery among them, the
 	# picture against the game 19.4 -> 22.5; on CrownJewel no measurable gain. FM3_VIS_K=40 to try)
-	var k := float(OS.get_environment("FM3_VIS_K")) if OS.get_environment("FM3_VIS_K") != "" else 0.0
+	var k := float(_ev("FM3_VIS_K")) if _ev("FM3_VIS_K") != "" else 0.0
 	if k <= 0.0:
 		return
-	var max_size := float(OS.get_environment("FM3_VIS_SIZE")) if OS.get_environment("FM3_VIS_SIZE") != "" else 6.0
+	var max_size := float(_ev("FM3_VIS_SIZE")) if _ev("FM3_VIS_SIZE") != "" else 6.0
 	var n := 0
 	var all := 0
 	for node in scene.find_children("*", "MeshInstance3D", true, false):
@@ -2437,7 +2451,7 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 		sm.set_shader_parameter("gain", float(f.get("gain", f["tint1"][2])))
 		# (blended only below opacity 1: at P[1].z = 1 the game's alpha is 1 whatever the texture's (Sebring's motorhomes,
 		# the parked cars: in Godot's transparent pass they let cars behind them show through, live +1.8, 2026-12-02)
-		if f.get("opacity") != null and float(f["opacity"]) < 0.999 and OS.get_environment("FM3_GLASS_OPAC") != "0":
+		if f.get("opacity") != null and float(f["opacity"]) < 0.999 and _ev("FM3_GLASS_OPAC") != "0":
 			sm.shader = GLASS_OPAC_SHADER
 			sm.set_shader_parameter("opacity", float(f["opacity"]))
 		var cube := _env_cube(gltf_path, String(tex[0]).get_base_dir())
@@ -2446,28 +2460,28 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 			sm.set_shader_parameter("env_cube", cube)
 			# (the static cube's x2 (envcube.json) tried on the glass, 2026-12-02: one boot per track, x2 against x1:
 			# the GP 19.9 / 20.0 but MapleValley +1.5, Catalunya +0.4, Sebring +0.3: x1 stays; FM3_GLASS_CUBE_GAIN tests)
-			sm.set_shader_parameter("cube_gain", float(OS.get_environment("FM3_GLASS_CUBE_GAIN")) if OS.get_environment("FM3_GLASS_CUBE_GAIN") != "" else 1.0)
-		if OS.get_environment("FM3_ENV_FLIP") != "":
-			var fl := OS.get_environment("FM3_ENV_FLIP").split_floats(",")
+			sm.set_shader_parameter("cube_gain", float(_ev("FM3_GLASS_CUBE_GAIN")) if _ev("FM3_GLASS_CUBE_GAIN") != "" else 1.0)
+		if _ev("FM3_ENV_FLIP") != "":
+			var fl := _ev("FM3_ENV_FLIP").split_floats(",")
 			sm.set_shader_parameter("env_flip", Vector3(fl[0], fl[1], fl[2]))
-		sm.set_shader_parameter("debug_env_only", OS.get_environment("FM3_ENV_ONLY") != "")
-		if OS.get_environment("FM3_GLASS_PART") != "":
-			sm.set_shader_parameter("debug_part", int(OS.get_environment("FM3_GLASS_PART")))
+		sm.set_shader_parameter("debug_env_only", _ev("FM3_ENV_ONLY") != "")
+		if _ev("FM3_GLASS_PART") != "":
+			sm.set_shader_parameter("debug_part", int(_ev("FM3_GLASS_PART")))
 		# (2026-12-04: the glass takes the sun's shadow near the cars only, as the baked track; =1: the raw shadow map)
-		sm.set_shader_parameter("glass_shadow_raw", OS.get_environment("FM3_GLASS_SHADOW_RAW") == "1")
+		sm.set_shader_parameter("glass_shadow_raw", _ev("FM3_GLASS_SHADOW_RAW") == "1")
 	_apply_track_light(sm, gltf_path)
 	_blend_mats.append(sm)
 	sm.set_shader_parameter("sun_dir", _sun_to)
 	sm.set_shader_parameter("albedo_tex", _load_tex(gltf_path, tex[0]))
-	sm.set_shader_parameter("road_gate_clamp", OS.get_environment("FM3_ROAD_GATE_CLAMP") != "0")
-	sm.set_shader_parameter("road_skid_sat", OS.get_environment("FM3_SKID_SAT") != "0")
-	if OS.get_environment("FM3_BLEND_DEBUG") != "":
-		sm.set_shader_parameter("debug_out", int(OS.get_environment("FM3_BLEND_DEBUG")))
-	if OS.get_environment("FM3_SPEC_MASK") != "":
-		sm.set_shader_parameter("spec_mask_mode", int(OS.get_environment("FM3_SPEC_MASK")))
-	if OS.get_environment("FM3_GRAIN_LUM") == "0":
+	sm.set_shader_parameter("road_gate_clamp", _ev("FM3_ROAD_GATE_CLAMP") != "0")
+	sm.set_shader_parameter("road_skid_sat", _ev("FM3_SKID_SAT") != "0")
+	if _ev("FM3_BLEND_DEBUG") != "":
+		sm.set_shader_parameter("debug_out", int(_ev("FM3_BLEND_DEBUG")))
+	if _ev("FM3_SPEC_MASK") != "":
+		sm.set_shader_parameter("spec_mask_mode", int(_ev("FM3_SPEC_MASK")))
+	if _ev("FM3_GRAIN_LUM") == "0":
 		sm.set_shader_parameter("grain_lum", false)  # (the road grain's file rgb, not the game's grey copy)
-	if OS.get_environment("FM3_SHLDR5_SWAP") == "1":
+	if _ev("FM3_SHLDR5_SWAP") == "1":
 		sm.set_shader_parameter("shldr5_swap", true)
 	sm.set_shader_parameter("tex1", _load_tex(gltf_path, tex[1]))
 	if tex.size() > 2:
@@ -2485,7 +2499,7 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	if f.has("scale2"):
 		sm.set_shader_parameter("scale2", Vector2(f["scale2"][0], f["scale2"][1]))
 	sm.set_shader_parameter("vclr", bool(f.get("vclr", false)))
-	sm.set_shader_parameter("use_dlight", bool(f.get("dlight", false)) and OS.get_environment("FM3_DECAL_SHADE") != "0")
+	sm.set_shader_parameter("use_dlight", bool(f.get("dlight", false)) and _ev("FM3_DECAL_SHADE") != "0")
 	sm.set_shader_parameter("scale0", Vector2(f["scale0"][0], f["scale0"][1]))
 	sm.set_shader_parameter("scale1", Vector2(f["scale1"][0], f["scale1"][1]))
 	sm.set_shader_parameter("tint0", Vector3(f["tint0"][0], f["tint0"][1], f["tint0"][2]))
@@ -2499,27 +2513,27 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 			sm.set_shader_parameter(k_, Vector3(f[k_][0], f[k_][1], f[k_][2]))
 	if f.has("relief") and tex.size() > 4:
 		# the terrain's normal-map relief (blend mode 9; FM3_RELIEF_K=<k> overrides, 0 = off; FM3_RELIEF_FLIP=x,y signs)
-		var rk := OS.get_environment("FM3_RELIEF_K")
+		var rk := _ev("FM3_RELIEF_K")
 		sm.set_shader_parameter("relief_k", float(rk) if rk != "" else float(f["relief"]))
 		sm.set_shader_parameter("nrm_scale", float(f.get("nrm_scale", 1.0)))
-		if OS.get_environment("FM3_RELIEF_FLIP") != "":
-			var rf := OS.get_environment("FM3_RELIEF_FLIP").split_floats(",")
+		if _ev("FM3_RELIEF_FLIP") != "":
+			var rf := _ev("FM3_RELIEF_FLIP").split_floats(",")
 			sm.set_shader_parameter("relief_flip", Vector2(rf[0], rf[1]))
-	if OS.get_environment("FM3_GRAIN_BIAS") != "":
-		sm.set_shader_parameter("grain_bias", float(OS.get_environment("FM3_GRAIN_BIAS")))
+	if _ev("FM3_GRAIN_BIAS") != "":
+		sm.set_shader_parameter("grain_bias", float(_ev("FM3_GRAIN_BIAS")))
 	elif mode_name in ["road", "ovly"]:
 		# (2026-12-01) no mip bias on the generic road recipe (road_blnd_diff_spec*: Fujimi's asphalt, undecoded) and
 		# AmalfiGP's cobbles (ovly): the -1 that gives the decoded road recipes the game's grain made Fujimi's road
 		# speckled: near-road detail (mean neighbour difference) the game 10.2, -1 32.4, 0 13.0 (offline, the live camera).
 		# FM3_GRAIN_BIAS_GENERIC=<b>: this bias (tests; -1 = the old)
-		var gbg := OS.get_environment("FM3_GRAIN_BIAS_GENERIC")
+		var gbg := _ev("FM3_GRAIN_BIAS_GENERIC")
 		sm.set_shader_parameter("grain_bias", float(gbg) if gbg != "" else (GRAIN_BIAS_GENERIC if mode_name == "road" else GRAIN_BIAS_OVLY))
 	elif mode_name != "paint4":
 		# (2026-12-02) the decoded recipes' grain bias: -0.5 under 16x (the shader's -1 was set before it). One boot each,
 		# -1 / -0.5 / 0: the Nordschleife 15.0 / 15.0 / 14.9, Suzuka 13.5 / 13.4 / 13.3, the GP 15.7 / 15.5 / 15.4, CrownJewel
 		# grid 13.4 / 13.3; sharpness over the tiles ours / game 1.13 / 1.11 / 1.07, 1.06 / 1.04 / 1.02, 1.05 / 1.00 / 0.95
 		# (0 softer than the game on the GP: the score rewards blur). FM3_GRAIN_BIAS_DECODED=<b> tests
-		var gbd := OS.get_environment("FM3_GRAIN_BIAS_DECODED")
+		var gbd := _ev("FM3_GRAIN_BIAS_DECODED")
 		sm.set_shader_parameter("grain_bias", float(gbd) if gbd != "" else GRAIN_BIAS_DECODED)
 	if mode_name == "blend3" and _tex_bias == 0.0:
 		# (2026-12-01) the terrain's layers at the game's sharper mips: its fetches carry -1.1875 (AmalfiGP capture); with
@@ -2637,16 +2651,16 @@ func needle_turn(n: Dictionary, car) -> Transform3D:
 	if gauge == "steering":
 		# turning right = clockwise seen from the driver = negative about the axis (which points at the driver)
 		var deg := 0.0
-		if car != _live_player and _car_steer.has(car) and OS.get_environment("FM3_AI_STEER") != "0":
+		if car != _live_player and _car_steer.has(car) and _ev("FM3_AI_STEER") != "0":
 			# (another car: its own steering from its physics object, not the player's stick)
-			deg = float(_car_steer[car]) * float(n.get("game_deg", STEER_GAME_DEG)) * (-1.0 if OS.get_environment("FM3_AI_STEER_FLIP") == "1" else 1.0)
+			deg = float(_car_steer[car]) * float(n.get("game_deg", STEER_GAME_DEG)) * (-1.0 if _ev("FM3_AI_STEER_FLIP") == "1" else 1.0)
 		elif car != _live_player and _live_player != 0:
 			deg = 0.0  # (another car without its own steering: not the player's stick)
 		elif _steer_mode == "input":
 			deg = _steer * 0.5 * (_steer_lock if _steer_lock > 0.0 else _wheel_lock_arg)
 		elif _steer_mode == "game":
 			deg = _steer * float(n.get("game_deg", STEER_GAME_DEG))
-		if OS.get_environment("FM3_STEER_LOG") == "1" and car == _live_player and Time.get_ticks_msec() - _steer_log_ms > 1000:
+		if _ev("FM3_STEER_LOG") == "1" and car == _live_player and Time.get_ticks_msec() - _steer_log_ms > 1000:
 			_steer_log_ms = Time.get_ticks_msec()
 			print("world_view: steering: the player's stick %.3f, its physics object %.3f" % [_steer, float(_car_steer.get(car, 0.0))])
 		var ax: Array = n["axis"]
@@ -2723,7 +2737,7 @@ var _player_acc_ok := false
 
 
 func _update_engine_audio(player, moves: Dictionary) -> void:
-	if OS.get_environment("FM3_NO_ENGINE_AUDIO") != "" or player == null or int(player) < 0 or not _car_names.has(player):
+	if _ev("FM3_NO_ENGINE_AUDIO") != "" or player == null or int(player) < 0 or not _car_names.has(player):
 		return
 	var nm := String(_car_names[player]["name"])
 	if nm != _engine_audio_car:
@@ -2844,7 +2858,7 @@ func _damage_any(car) -> bool:
 	if _dmg_zero.size() != 32000:
 		_dmg_zero.resize(32000)
 	return _dmg_raw.has(car) and (_dmg_raw[car] as PackedByteArray) != _dmg_zero
-var _dmg_on := OS.get_environment("FM3_DAMAGE") != "0"
+var _dmg_on := _ev("FM3_DAMAGE") != "0"
 
 
 func _damage_packet(b: PackedByteArray) -> void:
@@ -3004,7 +3018,7 @@ func _dmg_key(v: Vector3) -> Vector3i:
 
 func _damage_update() -> void:
 	var now := Time.get_ticks_msec()
-	if OS.get_environment("FM3_DAMAGE_LOG") == "1" and now - _dmg_log_at > 5000:
+	if _ev("FM3_DAMAGE_LOG") == "1" and now - _dmg_log_at > 5000:
 		_dmg_log_at = now
 		var parts_ := []
 		for c in _dmg_count:
@@ -3073,7 +3087,7 @@ var _spark_test := {}  # car -> msec of its last test burst (FM3_FX_TEST=3)
 func _sparks_from_damage(car, tab: PackedFloat32Array) -> void:
 	var prev = _spark_prev.get(car)
 	_spark_prev[car] = tab
-	if OS.get_environment("FM3_SPARKS") == "0" or not _dmg_parts.has(car):
+	if _ev("FM3_SPARKS") == "0" or not _dmg_parts.has(car):
 		return
 	var pv := PackedFloat32Array()
 	if prev == null:
@@ -3363,19 +3377,19 @@ func _loose_on_car(car, mesh_ids, xf: Transform3D) -> bool:
 		var wc := xf * c
 		for a_ in _car_hist.get(car, []):
 			d = minf(d, wc.distance_to((a_ as Transform3D) * (_car_inv[car] as Transform3D) * offset * c))
-		if OS.get_environment("FM3_PARTS_LOG") == "1":
+		if _ev("FM3_PARTS_LOG") == "1":
 			print("world_view: car %08X: loose part %s centre %.2f m from its place on the car" % [car, str(mesh_ids), d])
 		return d < 0.35
 	return false
 
 
 func _parts_packet(b: PackedByteArray) -> void:
-	if OS.get_environment("FM3_PARTS") == "0":
+	if _ev("FM3_PARTS") == "0":
 		return
 	var car := int(b.decode_u32(8))
 	# (a car without damage has lost nothing: what it draws at its own transforms then (moving parts) is remembered
 	# and never taken for a part that came off; FM3_PARTS_BASE=0 off)
-	var base_on := OS.get_environment("FM3_PARTS_BASE") != "0"
+	var base_on := _ev("FM3_PARTS_BASE") != "0"
 	if base_on and not _damage_any(car):
 		var bl: Dictionary = _parts_base_loose.get(car, {})
 		for i in mini(int(b.decode_u32(16)), 24):
@@ -3429,7 +3443,7 @@ func _parts_packet(b: PackedByteArray) -> void:
 				if loose.has(z):
 					lz = z
 					break
-			if lz >= 0 and OS.get_environment("FM3_PARTS_ONCAR") != "0" and _loose_on_car(car, g[1], loose[lz][0]):
+			if lz >= 0 and _ev("FM3_PARTS_ONCAR") != "0" and _loose_on_car(car, g[1], loose[lz][0]):
 				found += 1
 				continue
 			# (drawn, but at its own translation: off the car, hanging or lying on the ground; a part not drawn at all
@@ -3441,7 +3455,7 @@ func _parts_packet(b: PackedByteArray) -> void:
 					debris.append([g[1], loose[z][0]])
 					break
 	if groups.is_empty() or found * 10 < groups.size() * 6:
-		if OS.get_environment("FM3_PARTS_LOG") == "1":
+		if _ev("FM3_PARTS_LOG") == "1":
 			var gs := []
 			for g in groups:
 				gs.append(g[0])
@@ -3693,9 +3707,9 @@ func _cars_gone_update() -> void:
 
 
 func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
-	if OS.get_environment("FM3_FX") == "0" or not _fx_setup():
+	if _ev("FM3_FX") == "0" or not _fx_setup():
 		return
-	if OS.get_environment("FM3_FX_LOG") == "1" and Time.get_ticks_msec() - _fx_log_ms > 1000:
+	if _ev("FM3_FX_LOG") == "1" and Time.get_ticks_msec() - _fx_log_ms > 1000:
 		_fx_log_ms = Time.get_ticks_msec()
 		var parts_ := []
 		for c_ in _fx_logmax:
@@ -3706,7 +3720,7 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 				em_n += int((e_ as GPUParticles3D).emitting)
 			print("world_view: fx: max slip angle in the last second (degrees): %s; %d emitters smoking, %d skid mark pieces" % [", ".join(parts_), em_n, _skid_mm.visible_instance_count if _skid_mm != null else 0])
 		_fx_logmax.clear()
-	var lim := OS.get_environment("FM3_FX_SLIP").split_floats(",") if OS.get_environment("FM3_FX_SLIP") != "" else PackedFloat64Array([8.0, 23.0])
+	var lim := _ev("FM3_FX_SLIP").split_floats(",") if _ev("FM3_FX_SLIP") != "" else PackedFloat64Array([8.0, 23.0])
 	var now := Time.get_ticks_msec()
 	for car in wmoves:
 		if not moves.has(car) or not _wheel_inv.has(car):
@@ -3731,12 +3745,12 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 					if speed > 5.0 and ax.length() > 1e-4:
 						slip = rad_to_deg(asin(clampf(absf(v.dot(ax.normalized())) / speed, 0.0, 1.0)))
 			_fx_prev[key] = [c, now]
-			if OS.get_environment("FM3_FX_LOG") == "1" and slip > float(_fx_logmax.get(car, -1.0)):
+			if _ev("FM3_FX_LOG") == "1" and slip > float(_fx_logmax.get(car, -1.0)):
 				_fx_logmax[car] = slip
 			var a := clampf((slip - lim[0]) / maxf(lim[1] - lim[0], 0.1), 0.0, 1.0)
-			if OS.get_environment("FM3_FX_TEST") == "1":
+			if _ev("FM3_FX_TEST") == "1":
 				a = 1.0  # (tests: every wheel smoking)
-			if OS.get_environment("FM3_FX_TEST") == "3" and k == 0 and now - int(_spark_test.get(car, 0)) > 1000:
+			if _ev("FM3_FX_TEST") == "3" and k == 0 and now - int(_spark_test.get(car, 0)) > 1000:
 				_spark_test[car] = now
 				_spark_burst(c + up * 0.3, body.basis.z.normalized(), 1.0)  # (tests: sparks at each car's front wheel)
 			var contact := c - up * WHEEL_RADIUS
@@ -3779,10 +3793,10 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 				var dl: PackedFloat32Array = _car_loose.get(car, PackedFloat32Array())
 				if dl.size() == 4 and dl[k] > 0.5:
 					kind = 1
-			if OS.get_environment("FM3_FX_TEST") == "2":
+			if _ev("FM3_FX_TEST") == "2":
 				kind = 1  # (tests: every wheel in dust)
-			var dust := clampf(speed / 25.0, 0.15, 1.0) if kind > 0 and (speed > 3.0 or OS.get_environment("FM3_FX_TEST") == "2") else 0.0
-			if OS.get_environment("FM3_FX_TEST") == "2":
+			var dust := clampf(speed / 25.0, 0.15, 1.0) if kind > 0 and (speed > 3.0 or _ev("FM3_FX_TEST") == "2") else 0.0
+			if _ev("FM3_FX_TEST") == "2":
 				dust = 1.0
 			for kk in [1, 2, 3]:
 				var lk: int = key * 4 + int(kk)
@@ -3941,7 +3955,7 @@ func _spin_wheels(moves: Dictionary, wmoves: Dictionary) -> void:
 # The glTF's textures, compressed (see the loader): each material's base colour, metallic-roughness, occlusion (FM3's
 # lightmaps, UV2), normal and emissive textures as Godot's glTF import binds them, from BC1 / BC3 ImageTextures.
 func _bind_textures(state: GLTFState, gltf_path: String, compress := true) -> void:
-	if OS.get_environment("FM3_NO_COMPRESS") != "":
+	if _ev("FM3_NO_COMPRESS") != "":
 		compress = false  # (tests: the game's textures without our second block compression; more video memory)
 	var j = JSON.parse_string(FileAccess.get_file_as_string(gltf_path))
 	if not (j is Dictionary):
@@ -4019,7 +4033,7 @@ func _lamp_glow(nm: String, kind: String) -> Vector3:
 	var c := Vector3(1.0, 0.0, 0.0) if kind == "brake" else Vector3(1.0, 1.0, 0.95)
 	var g = _lamp_settings(nm).get("glow")
 	if g is Array and g.size() >= 3:
-		var cap := float(OS.get_environment("FM3_LAMP_GLOW_MAX")) if OS.get_environment("FM3_LAMP_GLOW_MAX") != "" else 4.0
+		var cap := float(_ev("FM3_LAMP_GLOW_MAX")) if _ev("FM3_LAMP_GLOW_MAX") != "" else 4.0
 		var gv := Vector3(float(g[0]), float(g[1]), float(g[2]))
 		gv = gv * minf(1.0, cap / maxf(gv.x, 1e-3))
 		c = gv if kind == "brake" else gv * c
@@ -4039,37 +4053,37 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # (the cockpit's glass: no shadow on the cabin)
 			if bm_ != null and bm_.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA:
 				var cm_ := _cockpit_material(bm_)
-				if String(m.name).contains("_cockpit_headliner") and OS.get_environment("FM3_HEADLINER_FLAT") != "0":
+				if String(m.name).contains("_cockpit_headliner") and _ev("FM3_HEADLINER_FLAT") != "0":
 					# (the game's flat roof liner: fm3_cockpit.gdshader flat_prt; FM3_HEADLINER_FLAT=0 the textured one,
 					# FM3_HEADLINER_COLOR=<grey> another colour)
 					cm_.set_shader_parameter("flat_prt", true)
-					if OS.get_environment("FM3_HEADLINER_COLOR") != "":
-						var hc := float(OS.get_environment("FM3_HEADLINER_COLOR"))
+					if _ev("FM3_HEADLINER_COLOR") != "":
+						var hc := float(_ev("FM3_HEADLINER_COLOR"))
 						cm_.set_shader_parameter("flat_color", Vector3(hc, hc, hc))
-				if not String(m.name).begins_with("cockpit_driver") and OS.get_environment("FM3_NOPRT_SUN") in ["1", "2"]:
+				if not String(m.name).begins_with("cockpit_driver") and _ev("FM3_NOPRT_SUN") in ["1", "2"]:
 					# (2026-12-04 night, opt-in: no visible part takes this path, the pictures were identical) the cabin's
 					# parts without vertex light take the sun (fm3_cockpit_prt noprt_sun; FM3_NOPRT_SUN=1, =2 the wrapped n.l)
-					cm_.set_shader_parameter("noprt_sun", 2 if OS.get_environment("FM3_NOPRT_SUN") == "2" else 1)
-					if OS.get_environment("FM3_NOPRT_SUN_TS") != "":
-						cm_.set_shader_parameter("noprt_ts", float(OS.get_environment("FM3_NOPRT_SUN_TS")))
+					cm_.set_shader_parameter("noprt_sun", 2 if _ev("FM3_NOPRT_SUN") == "2" else 1)
+					if _ev("FM3_NOPRT_SUN_TS") != "":
+						cm_.set_shader_parameter("noprt_ts", float(_ev("FM3_NOPRT_SUN_TS")))
 				if String(m.name).begins_with("cockpit_driver"):
-					cm_.set_shader_parameter("cull", int(OS.get_environment("FM3_DRIVER_CULL")) if OS.get_environment("FM3_DRIVER_CULL") != "" else 1)
-				if OS.get_environment("FM3_COCKPIT_PLAIN_NOPRT") == "1" and not String(bm_.resource_name).contains("bump"):
+					cm_.set_shader_parameter("cull", int(_ev("FM3_DRIVER_CULL")) if _ev("FM3_DRIVER_CULL") != "" else 1)
+				if _ev("FM3_COCKPIT_PLAIN_NOPRT") == "1" and not String(bm_.resource_name).contains("bump"):
 					# (2026-12-04, a test: the plain cockpit plastics / leather / rubber read 0.45-0.6 of the game's in-car
 					# (Sebring, cockpit ID render) where the bump-mapped plastic matches: those without the vertex transfer)
 					cm_.set_shader_parameter("prt_on", false)
-				if String(bm_.resource_name).contains("bump") and OS.get_environment("FM3_BUMP_NL") == "1":
+				if String(bm_.resource_name).contains("bump") and _ev("FM3_BUMP_NL") == "1":
 					cm_.set_shader_parameter("bump_nl", true)  # (the bump parts' facing term, fm3_cockpit_prt)
-				elif not String(m.name).begins_with("cockpit_driver") and OS.get_environment("FM3_PLAIN_NL") == "1":
+				elif not String(m.name).begins_with("cockpit_driver") and _ev("FM3_PLAIN_NL") == "1":
 					cm_.set_shader_parameter("bump_nl", true)  # (test: the plain parts too: 09716012 has the same term, pc254 0.65)
-				if String(bm_.resource_name).contains("bump") and OS.get_environment("FM3_BUMP_MINSHADOW") == "1" and not CABIN_SUN:
+				if String(bm_.resource_name).contains("bump") and _ev("FM3_BUMP_MINSHADOW") == "1" and not CABIN_SUN:
 					# (2026-12-04 late night) the bump-mapped cabin parts (their own pixel shaders, not 09716012) take the
 					# sun at least at MinShadowValue 0.25 in the track's shade; the plain parts (09716012) do not (RoadAtlanta
 					# in shade: plain plastic game 15, ours 16 without, 25 with). Opt-in, FM3_BUMP_MINSHADOW=1: the bump parts
 					# closer per part (weighted error 173 -> 135) but RoadAtlanta's whole in-car frame 16.1 -> 16.3
 					cm_.set_shader_parameter("min_shadow", 0.25)
 				m.set_surface_override_material(s_, cm_)
-				if OS.get_environment("FM3_COCKPIT_ID") == "1":
+				if _ev("FM3_COCKPIT_ID") == "1":
 					# (2026-12-04, a debug view: each cockpit surface one flat colour, logged "cockpit id <r g b>: <mesh>
 					# surface <s> <material> <texture>", to find which part a pixel of the in-car picture is)
 					var idm := StandardMaterial3D.new()
@@ -4096,7 +4110,7 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 			if not _live_cube_cams.is_empty():
 				(sm2_ as ShaderMaterial).set_shader_parameter("has_live", car == _live_player or _ai_live(sm2_))
 				if _ai_live(sm2_):  # (the AI branch damps by StaticEnvLightmapDampner 0.5: AI paint 13.28 -> 13.10; FM3_AI_DAMP)
-					(sm2_ as ShaderMaterial).set_shader_parameter("lm_dampen_live", 0.3 if car == _live_player else (float(OS.get_environment("FM3_AI_DAMP")) if OS.get_environment("FM3_AI_DAMP") != "" else 0.5))
+					(sm2_ as ShaderMaterial).set_shader_parameter("lm_dampen_live", 0.3 if car == _live_player else (float(_ev("FM3_AI_DAMP")) if _ev("FM3_AI_DAMP") != "" else 0.5))
 	var nm_ := String(m.name)
 	var kind_ := "brake" if nm_.contains("tail_light") or nm_.contains("brake_light") else ("reverse" if nm_.contains("reverse_light") else "")
 	if nm_.contains("detail_glass_red") or nm_.contains("red_glass"):
@@ -4138,42 +4152,42 @@ func _cockpit_material(bm: BaseMaterial3D) -> ShaderMaterial:
 	if bm.albedo_texture != null:
 		sm.set_shader_parameter("albedo_tex", bm.albedo_texture)
 	sm.set_shader_parameter("albedo_color", _vec4(bm.albedo_color))
-	sm.set_shader_parameter("use_vcol", bm.vertex_color_use_as_albedo and OS.get_environment("FM3_COCKPIT_VCOL") != "0")  # (=0: tests)
+	sm.set_shader_parameter("use_vcol", bm.vertex_color_use_as_albedo and _ev("FM3_COCKPIT_VCOL") != "0")  # (=0: tests)
 	# (the game's cockpit light from the vertices' SH transfer, fm3_cockpit.gdshader: opt-in, FM3_COCKPIT_PRT=1)
 	sm.set_shader_parameter("prt_on", COCKPIT_PRT)
 	if COCKPIT_PRT:
 		sm.set_shader_parameter("mode", COCKPIT_MODE)
-		if OS.get_environment("FM3_COCKPIT_TEX_K") != "":
-			sm.set_shader_parameter("tex_k", float(OS.get_environment("FM3_COCKPIT_TEX_K")))
+		if _ev("FM3_COCKPIT_TEX_K") != "":
+			sm.set_shader_parameter("tex_k", float(_ev("FM3_COCKPIT_TEX_K")))
 	sm.set_shader_parameter("sun_world", _sun_to)
 	# (2026-11-30) the track's own cockpit light (<track>_track.json SHCockpit: TrackSettings SHCockpitTop / Bottom, the
 	# sun's CockpitDirectionalScalar; the sun colour = the track's SHDir, as the cockpit pixel shaders' c179): the
 	# shader's defaults are CrownJewel's (0.3 / 0 / 1.5 / 0.78); RoadAtlanta 0.4, SHDir 0.9
 	var tj_ := _track_json()
-	if tj_.has("SHCockpit") and tj_["SHCockpit"] is Dictionary and OS.get_environment("FM3_COCKPIT_TRACK_SH") != "0":
+	if tj_.has("SHCockpit") and tj_["SHCockpit"] is Dictionary and _ev("FM3_COCKPIT_TRACK_SH") != "0":
 		var sc_: Dictionary = tj_["SHCockpit"]
 		sm.set_shader_parameter("sh_top", _v3(sc_.get("top", [0.3, 0.3, 0.3])))
 		sm.set_shader_parameter("sh_bottom", _v3(sc_.get("bottom", [0.0, 0.0, 0.0])))
 		sm.set_shader_parameter("dir_scale", float(sc_.get("scalar", 1.5)))
 		if tj_.has("SH") and tj_["SH"] is Dictionary and (tj_["SH"] as Dictionary).has("dir"):
 			sm.set_shader_parameter("dir_color", _v3(tj_["SH"]["dir"]))
-	if OS.get_environment("FM3_COCKPIT_PRT_DIR") != "":
-		sm.set_shader_parameter("dir_scale", float(OS.get_environment("FM3_COCKPIT_PRT_DIR")))
-	if OS.get_environment("FM3_COCKPIT_SUN_K") != "" and COCKPIT_PRT:
-		sm.set_shader_parameter("sun_k", float(OS.get_environment("FM3_COCKPIT_SUN_K")))
+	if _ev("FM3_COCKPIT_PRT_DIR") != "":
+		sm.set_shader_parameter("dir_scale", float(_ev("FM3_COCKPIT_PRT_DIR")))
+	if _ev("FM3_COCKPIT_SUN_K") != "" and COCKPIT_PRT:
+		sm.set_shader_parameter("sun_k", float(_ev("FM3_COCKPIT_SUN_K")))
 	# (2026-12-04) the cabin's sun through the track lightmap's gate only, not Godot's shadow map (in it the track's
 	# buildings shade our cabin where the game's, gated by its track lightmap, is sunlit): in-car Sebring 17.7 -> 15.0,
 	# RoadAtlanta 17.8 -> 15.7, CrownJewel 19.4 -> 17.8. FM3_COCKPIT_NO_ATT=0: the shadow map as before
-	sm.set_shader_parameter("no_att", OS.get_environment("FM3_COCKPIT_NO_ATT") != "0" and not CABIN_SUN)
+	sm.set_shader_parameter("no_att", _ev("FM3_COCKPIT_NO_ATT") != "0" and not CABIN_SUN)
 	if CABIN_SUN:
 		sm.set_shader_parameter("min_shadow", 0.25)  # (with the shadow map: the game's min(shadow, max(gate, 0.25)))
-	if OS.get_environment("FM3_COCKPIT_MINSHADOW") != "":
-		sm.set_shader_parameter("min_shadow", float(OS.get_environment("FM3_COCKPIT_MINSHADOW")))  # (0 = the gate alone)
-	if OS.get_environment("FM3_PRT_SUN_LIN") != "":
-		sm.set_shader_parameter("prt_sun_lin", float(OS.get_environment("FM3_PRT_SUN_LIN")))
-	if OS.get_environment("FM3_COCKPIT_PRT_K") != "":
-		sm.set_shader_parameter("prt_k", float(OS.get_environment("FM3_COCKPIT_PRT_K")))
-	sm.set_shader_parameter("gain", float(OS.get_environment("FM3_COCKPIT_GAIN")) if OS.get_environment("FM3_COCKPIT_GAIN") != "" else COCKPIT_GAIN)  # (FM3_COCKPIT_GAIN: tests)
+	if _ev("FM3_COCKPIT_MINSHADOW") != "":
+		sm.set_shader_parameter("min_shadow", float(_ev("FM3_COCKPIT_MINSHADOW")))  # (0 = the gate alone)
+	if _ev("FM3_PRT_SUN_LIN") != "":
+		sm.set_shader_parameter("prt_sun_lin", float(_ev("FM3_PRT_SUN_LIN")))
+	if _ev("FM3_COCKPIT_PRT_K") != "":
+		sm.set_shader_parameter("prt_k", float(_ev("FM3_COCKPIT_PRT_K")))
+	sm.set_shader_parameter("gain", float(_ev("FM3_COCKPIT_GAIN")) if _ev("FM3_COCKPIT_GAIN") != "" else COCKPIT_GAIN)  # (FM3_COCKPIT_GAIN: tests)
 	if bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
 		sm.set_shader_parameter("alpha_cut", bm.alpha_scissor_threshold)
 	return sm
@@ -4231,7 +4245,7 @@ func _add_mirror(m: MeshInstance3D, car) -> void:
 # Each frame: the player's mirrors while in-car (the driver's eye = the drawn camera, reflected in each mirror's plane;
 # near plane at the mirror so the dash in front of a reflected eye is cut away); other mirrors stop rendering.
 func _update_mirrors(player, in_car: bool, eye: Transform3D) -> void:
-	if OS.get_environment("FM3_MIRROR_GAME") != "0":
+	if _ev("FM3_MIRROR_GAME") != "0":
 		_update_mirrors_game(player, in_car, eye)
 		return
 	_mirror_turn += 1
@@ -4319,7 +4333,7 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 			c3.far = MIRROR_FAR
 			c3.near = 0.3
 			c3.keep_aspect = Camera3D.KEEP_HEIGHT
-			c3.fov = float(OS.get_environment("FM3_MIRROR_FOV")) if OS.get_environment("FM3_MIRROR_FOV") != "" else MIRROR_GAME_FOV
+			c3.fov = float(_ev("FM3_MIRROR_FOV")) if _ev("FM3_MIRROR_FOV") != "" else MIRROR_GAME_FOV
 			vp.add_child(c3)
 			root.add_child(vp)
 			_mirror_game_vp = vp
@@ -4332,9 +4346,9 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 		mat.set_shader_parameter("view_tex", _mirror_game_vp.get_texture())
 		mat.set_shader_parameter("game_uv", true)
 		mat.set_shader_parameter("u_range", ur)
-		mat.set_shader_parameter("flip_v", OS.get_environment("FM3_MIRROR_FLIPV") != "0")
-		mat.set_shader_parameter("flip_u", OS.get_environment("FM3_MIRROR_FLIPU") != "0")
-		var tk := float(OS.get_environment("FM3_MIRROR_TINT")) if OS.get_environment("FM3_MIRROR_TINT") != "" else MIRROR_GAME_TINT
+		mat.set_shader_parameter("flip_v", _ev("FM3_MIRROR_FLIPV") != "0")
+		mat.set_shader_parameter("flip_u", _ev("FM3_MIRROR_FLIPU") != "0")
+		var tk := float(_ev("FM3_MIRROR_TINT")) if _ev("FM3_MIRROR_TINT") != "" else MIRROR_GAME_TINT
 		mat.set_shader_parameter("tint", Vector3(tk, tk, tk))
 		mat.set_shader_parameter("active", true)
 		if nm.contains("mirrorMiddle"):
@@ -4352,14 +4366,14 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 	_mirror_game_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if any else SubViewport.UPDATE_DISABLED
 	if any:
 		var off := _mirror_cam_off if _mirror_cam_off != Vector3.INF else MIRROR_GAME_OFFSET
-		if OS.get_environment("FM3_MIRROR_OFFSET") != "":
-			var o_ := OS.get_environment("FM3_MIRROR_OFFSET").split_floats(",")
+		if _ev("FM3_MIRROR_OFFSET") != "":
+			var o_ := _ev("FM3_MIRROR_OFFSET").split_floats(",")
 			off = Vector3(o_[0], o_[1], o_[2])
 		var b := eye.basis.orthonormalized()
 		# (looking back along the view's own axis, pitch mirrored; the same up: a turn of 180 deg about the view's up)
 		var mb := Basis(-b.x, b.y, -b.z)
-		if OS.get_environment("FM3_MIRROR_PITCH") != "":  # (tests: degrees up)
-			mb = mb.rotated(mb.x, deg_to_rad(float(OS.get_environment("FM3_MIRROR_PITCH"))))
+		if _ev("FM3_MIRROR_PITCH") != "":  # (tests: degrees up)
+			mb = mb.rotated(mb.x, deg_to_rad(float(_ev("FM3_MIRROR_PITCH"))))
 		_mirror_game_cam.global_transform = Transform3D(mb, eye.origin + b * off)
 
 
@@ -4422,11 +4436,11 @@ var _blend_mats := []  # the track's blend materials (their road specular needs 
 # The road's sun specular (the game's formula, fm3_blend.gdshaderinc), on since the game's exposure is in (2026-11-25):
 # MapleValley facing the sun 36.1 -> 25.8 live (before the exposure it overshot: glare 253 vs 176); Motegi 23.4,
 # Catalunya 20.3 (no harm). FM3_NO_ROAD_SPEC=1: off.
-var _no_road_spec := OS.get_environment("FM3_NO_ROAD_SPEC") != ""
+var _no_road_spec := _ev("FM3_NO_ROAD_SPEC") != ""
 # FM3_HDR=1 (opt-in, 2026-12-01): the window and the measuring view in floating point, the blend shaders' colour kept
 # above 1 (out_max), the exposure pass reading the linear HDR picture (fm3_exposure.gdshader hdr_in): the game's scene is
 # HDR before its final pass (the road glare 1-2.7x white on MapleValley), ours was clipped at 1 first
-var _hdr := OS.get_environment("FM3_HDR") == "1"
+var _hdr := _ev("FM3_HDR") == "1"
 const HDR_MAX := 64.0
 # The generic road recipe's grain mip bias (Fujimi's asphalt; see _blend_material): 0 with anisotropy off; +1 with
 # 16x (2026-12-01: 16x made it speckled again, live near-right road detail 19.1 against the game's 9.6; offline from the
@@ -4442,8 +4456,8 @@ const GRAIN_BIAS_OVLY := -1.0
 const BLEND3_TEX_BIAS := -1.0
 # The game's texture LOD biases (fm3_baked / fm3_blend tex_bias, lm_bias; 2026-12-01, read from a MapleValley capture's
 # fetch constants: track diffuse -1.1875, lightmaps -0.75). FM3_TEX_BIAS / FM3_LM_BIAS=<b> override (0 = Godot's)
-var _tex_bias := float(OS.get_environment("FM3_TEX_BIAS")) if OS.get_environment("FM3_TEX_BIAS") != "" else 0.0
-var _lm_bias := float(OS.get_environment("FM3_LM_BIAS")) if OS.get_environment("FM3_LM_BIAS") != "" else 0.0
+var _tex_bias := float(_ev("FM3_TEX_BIAS")) if _ev("FM3_TEX_BIAS") != "" else 0.0
+var _lm_bias := float(_ev("FM3_LM_BIAS")) if _ev("FM3_LM_BIAS") != "" else 0.0
 
 
 # The static world's ambient / sun (c247 / c248) from the track's TrackSettings DarkColor / LightColor, written by
@@ -4454,8 +4468,8 @@ func _apply_track_light(sm: ShaderMaterial, gltf_path: String) -> void:
 		_track_light_cache[gltf_path] = JSON.parse_string(FileAccess.get_file_as_string(f)) if FileAccess.file_exists(f) else {}
 	var t = _track_light_cache[gltf_path]
 	# (tests: FM3_SHADOW_K=<s>: how dark the cars' and people's sun shadows on the track are, 0..1)
-	if OS.get_environment("FM3_SHADOW_K") != "":
-		sm.set_shader_parameter("shadow_strength", float(OS.get_environment("FM3_SHADOW_K")))
+	if _ev("FM3_SHADOW_K") != "":
+		sm.set_shader_parameter("shadow_strength", float(_ev("FM3_SHADOW_K")))
 	if _hdr:
 		sm.set_shader_parameter("out_max", HDR_MAX)
 	if _tex_bias != 0.0:
@@ -4464,7 +4478,7 @@ func _apply_track_light(sm: ShaderMaterial, gltf_path: String) -> void:
 		sm.set_shader_parameter("lm_bias", _lm_bias)
 	if not (t is Dictionary):
 		return
-	if t.has("ShadowColor") and OS.get_environment("FM3_SHADOW_K") == "" and OS.get_environment("FM3_NO_SHADOW_COLOR") == "":
+	if t.has("ShadowColor") and _ev("FM3_SHADOW_K") == "" and _ev("FM3_NO_SHADOW_COLOR") == "":
 		# a car's / person's sun shadow on the track: the track's ShadowColor (TrackSettings.xml, gamma) in linear light,
 		# per channel (CrownJewel 0.32 / 0.37 / 0.45 -> ~0.11, what the fitted shadow_strength 0.85 gave; RoadAtlanta
 		# 0.49 / 0.50 / 0.53 lighter, Sebring darker). FM3_NO_SHADOW_COLOR=1: the single strength as before.
@@ -4495,12 +4509,12 @@ var _expo_ms := 0
 var _expo_live_n := 0
 var _expo_dl := 1.0  # (the last update's change of L)
 # (tests on a frozen game: the adapted state at once, as the frozen game has it; live_compare / live_track set it)
-var _expo_instant := OS.get_environment("FM3_EXPO_INSTANT") == "1"
-var _expo_old := OS.get_environment("FM3_EXPO_OLD") == "1"  # (A/B: adapt per viewer frame, from the start-up view)
+var _expo_instant := _ev("FM3_EXPO_INSTANT") == "1"
+var _expo_old := _ev("FM3_EXPO_OLD") == "1"  # (A/B: adapt per viewer frame, from the start-up view)
 var _expo_vp: SubViewport = null  # (the measuring view: the scene before the exposure pass)
 var _expo_cam: Camera3D = null
 var _expo_vp_drawn := false
-var _expo_post := OS.get_environment("FM3_EXPO_POST") == "1"  # (A/B: L measured from the picture after the exposure pass, as until 2026-11-27)
+var _expo_post := _ev("FM3_EXPO_POST") == "1"  # (A/B: L measured from the picture after the exposure pass, as until 2026-11-27)
 
 
 # FM3's track fog: the track's TrackSettings <Fog> settings (<track>_track.json 'Fog', written by fm3_track_export.py),
@@ -4513,7 +4527,7 @@ var _fog_mi: MeshInstance3D = null
 
 
 func _setup_fog(gltf_path: String) -> void:
-	if OS.get_environment("FM3_NO_FOG") != "":
+	if _ev("FM3_NO_FOG") != "":
 		return
 	var f := gltf_path.get_basename() + "_track.json"
 	var t = JSON.parse_string(FileAccess.get_file_as_string(f)) if FileAccess.file_exists(f) else null
@@ -4522,7 +4536,7 @@ func _setup_fog(gltf_path: String) -> void:
 	_fog_settings = (t["Fog"]["settings"] as Array).duplicate()
 	_fog_settings.sort_custom(func(a, b): return float(a["angle"]) < float(b["angle"]))
 	print("fog: %d settings from %s" % [_fog_settings.size(), f])
-	if OS.get_environment("FM3_FOG_PASS") == "":
+	if _ev("FM3_FOG_PASS") == "":
 		return
 	_fog_mat = ShaderMaterial.new()
 	_fog_mat.shader = load("res://viewer/fm3_fog.gdshader")
@@ -4554,7 +4568,7 @@ func _setup_fog(gltf_path: String) -> void:
 func _fog_update() -> void:
 	if _cam == null or _fog_settings.is_empty():
 		return
-	var conv := OS.get_environment("FM3_FOG_HEADING")
+	var conv := _ev("FM3_FOG_HEADING")
 	var sx := 1.0
 	var sz := 1.0
 	var off := 0.0
@@ -4594,12 +4608,12 @@ func _fog_update() -> void:
 		var slope := (fden - nden) / maxf(fd - nd, 1e-3)
 		RenderingServer.global_shader_parameter_set("fm3_fog_color", col)
 		RenderingServer.global_shader_parameter_set("fm3_fog_k", Vector4(slope, nden - nd * slope, fden, 1.0))
-	if OS.get_environment("FM3_FOG_LOG") != "" and _frames % 120 == 0:
+	if _ev("FM3_FOG_LOG") != "" and _frames % 120 == 0:
 		print("fog: heading %.0f between %.0f and %.0f (t %.2f)" % [h, float(a["angle"]), float(b["angle"]), t])
 
 
 func _setup_exposure(gltf_path: String) -> void:
-	if OS.get_environment("FM3_NO_EXPOSURE") != "":
+	if _ev("FM3_NO_EXPOSURE") != "":
 		return
 	var f := gltf_path.get_basename() + "_track.json"
 	var t = JSON.parse_string(FileAccess.get_file_as_string(f)) if FileAccess.file_exists(f) else null
@@ -4618,9 +4632,9 @@ func _setup_exposure(gltf_path: String) -> void:
 	# calibrated against the game's displayed picture, display table included; now the table is applied here.)
 	_expo_mat.set_shader_parameter("s_scale", 1.0)
 	_expo_mat.set_shader_parameter("desat", float(_expo_tone.get("desat", 1.0)))
-	_expo_mat.set_shader_parameter("display_toe", OS.get_environment("FM3_NO_TOE") == "")
-	if OS.get_environment("FM3_EXPO_SSCALE") != "":
-		_expo_mat.set_shader_parameter("s_scale", float(OS.get_environment("FM3_EXPO_SSCALE")))
+	_expo_mat.set_shader_parameter("display_toe", _ev("FM3_NO_TOE") == "")
+	if _ev("FM3_EXPO_SSCALE") != "":
+		_expo_mat.set_shader_parameter("s_scale", float(_ev("FM3_EXPO_SSCALE")))
 	rect.material = _expo_mat
 	if _hdr:
 		root.use_hdr_2d = true
@@ -4669,7 +4683,7 @@ func _expo_apply(k: float) -> void:
 func _expo_k(lum: float) -> float:
 	# (in the in-car views the game adapts within TrackCockpitLumLimits, lower than the track's: CrownJewel 30-117
 	# against 60-117; FM3_NO_COCKPIT_LUM=1: the track's limits in-car too)
-	var lim: Array = _expo_tone["cockpit_lum"] if _was_in_car and _expo_tone.has("cockpit_lum") and OS.get_environment("FM3_NO_COCKPIT_LUM") == "" else _expo_tone["lum"]
+	var lim: Array = _expo_tone["cockpit_lum"] if _was_in_car and _expo_tone.has("cockpit_lum") and _ev("FM3_NO_COCKPIT_LUM") == "" else _expo_tone["lum"]
 	return clampf((lum - float(lim[0]) / 255.0) * 255.0 / max(float(lim[1]) - float(lim[0]), 1.0), 0.0, 1.0)
 
 
@@ -4722,7 +4736,7 @@ func _expo_sum(im: Image, n: int) -> void:
 				sh += _enc_srgb(c.r) * 0.2126 + _enc_srgb(c.g) * 0.7152 + _enc_srgb(c.b) * 0.0722
 		_expo_adapt(sh * ss / float(im.get_width() * im.get_height()), n)
 		return
-	if OS.get_environment("FM3_EXPO_PIXELS") != "1":
+	if _ev("FM3_EXPO_PIXELS") != "1":
 		# (2026-11-30, RENDERER-OPTIMIZATION.md 7: the mean colour from the image's own mip chain, its levels, mostly in the
 		# engine's code: the GDScript loop read 9,216 pixels one by one every 10th frame. FM3_EXPO_PIXELS=1: the loop)
 		var mm := im.duplicate() as Image
@@ -4758,7 +4772,7 @@ func _expo_sum(im: Image, n: int) -> void:
 
 # (frames between exposure measurements; FM3_EXPO_EVERY: tests of the frame pacing, 2026-11-30: each one draws the
 # measuring view, the whole scene again)
-var EXPO_EVERY := int(OS.get_environment("FM3_EXPO_EVERY")) if OS.get_environment("FM3_EXPO_EVERY") != "" else 10
+var EXPO_EVERY := int(_ev("FM3_EXPO_EVERY")) if _ev("FM3_EXPO_EVERY") != "" else 10
 
 
 func _exposure_update() -> void:
@@ -4777,7 +4791,7 @@ func _exposure_update() -> void:
 		if _expo_vp_drawn:
 			var rd := RenderingServer.get_rendering_device()
 			var rid := RenderingServer.texture_get_rd_texture(_expo_vp.get_texture().get_rid()) if rd != null else RID()
-			if OS.get_environment("FM3_EXPO_SYNC") != "1" and rd != null and rid.is_valid():
+			if _ev("FM3_EXPO_SYNC") != "1" and rd != null and rid.is_valid():
 				# (asynchronous: get_image() waited for the render thread every measurement, a stall with Godot's
 				# separate render thread; the data arrives a frame or two later, _expo_read)
 				if _expo_pending:
@@ -4903,8 +4917,8 @@ func _layouts_init(gltf_path: String) -> void:
 		_layout_list.append(int(v))
 	_layout_default = int(j.get("default", _layout_list[0] if _layout_list.size() else 0))
 	var want := _layout_default
-	if OS.get_environment("FM3_LAYOUT").is_valid_int():
-		want = int(OS.get_environment("FM3_LAYOUT"))
+	if _ev("FM3_LAYOUT").is_valid_int():
+		want = int(_ev("FM3_LAYOUT"))
 	if _layout_arg >= 0:
 		want = _layout_arg
 	_layout_apply(want)
@@ -4984,7 +4998,7 @@ func _ai_line_for(track: String, ribbon: String) -> void:
 
 
 func _live_track(track: String, ribbon: String) -> void:
-	if track == "" or _gltf_path == "" or OS.get_environment("FM3_FOLLOW_TRACK") == "0":
+	if track == "" or _gltf_path == "" or _ev("FM3_FOLLOW_TRACK") == "0":
 		return
 	var want := _gltf_path.get_base_dir().path_join(track.to_lower() + ".gltf")
 	# (2026-12-05, the user's Ladera race: ribbon 14) the reversed layouts Ribbon_10..19 have no .pvs of their own: the
@@ -5016,7 +5030,7 @@ func _live_track(track: String, ribbon: String) -> void:
 		return
 	if _track_count < 2:
 		return
-	if OS.get_environment("FM3_GODOT_INPROC") == "1":
+	if _ev("FM3_GODOT_INPROC") == "1":
 		# (2026-12-05, Godot inside fm3.exe: no new process to start (it would be the game's exe again) and LibGodot
 		# 4.7 makes one instance per process: the scene stays until the viewer switches scenes in place (open))
 		if not _track_logged.has("inproc:" + want):
@@ -5094,7 +5108,7 @@ func _game_feed_update() -> void:
 	if _live_port <= 0 or _feed_path == "-":
 		return
 	if _feed_path == "":
-		var e := OS.get_environment("FM3_GAME_FEED")
+		var e := _ev("FM3_GAME_FEED")
 		if e == "0":
 			_live_port_feed_off()
 			return
@@ -5159,8 +5173,8 @@ func _game_feed_read() -> void:
 			# (2026-12-05) While a stage B race runs the game's frame is not shown (the viewer's HUD): its header only (the
 			# tag, the game's draws), not the 1280 x 720 picture read and uploaded ~60 times a second (~0.5 ms a frame);
 			# paused, in menus or with FM3_GAME_HUD=1 the picture as before. FM3_FEED_LIGHT=0: always the picture.
-			var light_ := (tag & 0x100) != 0 and _race_running() and OS.get_environment("FM3_GAME_HUD") != "1" \
-				and OS.get_environment("FM3_FEED_LIGHT") != "0" and _feed_tex != null
+			var light_ := (tag & 0x100) != 0 and _race_running() and _ev("FM3_GAME_HUD") != "1" \
+				and _ev("FM3_FEED_LIGHT") != "0" and _feed_tex != null
 			if seq != _feed_seq and light_:
 				_feed_seq = seq
 				_feed_ms = Time.get_ticks_msec()
@@ -5197,14 +5211,14 @@ func _game_feed_read() -> void:
 			# undrawn grey. Not by the game's draws: photo mode draws its world once into a still and then shows it with
 			# ~320 draws a frame, as the HUD. The pause menu runs in the race setup (scenario 1), the pre-race screens
 			# before the start: both stay keyed, where the grey share alone flipped them, their vignettes darkening it)
-			var world_ := (_feed_tag & 0x100) != 0 and (_feed_tag & 0xFF) == 0 and _race_started and _feed_grey < 0.08 				and OS.get_environment("FM3_FEED_WORLD") != "0"
+			var world_ := (_feed_tag & 0x100) != 0 and (_feed_tag & 0xFF) == 0 and _race_started and _feed_grey < 0.08 				and _ev("FM3_FEED_WORLD") != "0"
 			show = _feed_tex != null and (_feed_tag & 0x80000000) != 0 and ((_feed_tag & 0x100) == 0 or world_)
 			# In a stage B race the game's frame is its HUD and menus (pre-race, pause, results) over a flat grey (its
 			# undrawn scene): laid over the viewer's race with that grey keyed out, and the viewer's own HUD set aside.
 			# (2026-12-05, the user: Godot's HUD) While the race runs (_race_running) the viewer's HUD instead, the game's
 			# frame left out; paused, before the start and after the finish the game's frame (its menus) as before.
 			# FM3_GAME_HUD=1: the game's frame always (as before), =0: never.
-			var gh_ := OS.get_environment("FM3_GAME_HUD")
+			var gh_ := _ev("FM3_GAME_HUD")
 			overlay = _feed_tex != null and (_feed_tag & 0x80000000) != 0 and (_feed_tag & 0x100) != 0 \
 				and gh_ != "0" and (gh_ == "1" or not _race_running()) and Time.get_ticks_msec() - _feed_ms < 1000 and not world_
 	if (show or overlay) and _feed_layer == null:
@@ -5328,7 +5342,7 @@ func _live_port_feed_off() -> void:
 
 
 func _cars_pending() -> bool:
-	if _expo_mat != null and _live_port > 0 and (_expo_live_n < 3 or _expo_dl > 0.002) and OS.get_environment("FM3_SHOT_NOW") != "1":
+	if _expo_mat != null and _live_port > 0 and (_expo_live_n < 3 or _expo_dl > 0.002) and _ev("FM3_SHOT_NOW") != "1":
 		# (and the exposure: settled on the game's view, not the start-up camera's; the readback lags the curve by a
 		# frame or two, so L converges over several updates: RoadAtlanta 0.41 -> 0.395 -> .. 0.362)
 		return true
@@ -5462,7 +5476,7 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 	if nd is Dictionary:
 		_attach_driver(scene_, base, nd)
 	tt_.append(Time.get_ticks_usec())
-	var proxy_on := OS.get_environment("FM3_CAR_SHADOW_PROXY") == "1" and not _drop_shadows()
+	var proxy_on := _ev("FM3_CAR_SHADOW_PROXY") == "1" and not _drop_shadows()
 	var proxy := [PackedVector3Array(), PackedInt32Array()]
 	var n := 0
 	for mi in scene_.find_children("*", "MeshInstance3D", true, false):
@@ -5490,7 +5504,7 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 		# the raw nodamage_lod0 (RGBA). The library's paint texture is that layer composited over white and multiplied
 		# by the colour, which painted the Mini Cooper S's light-grey roof panel (alpha 1) in the body colour: black on
 		# the Nordschleife where the game's is white. FM3_PAINT_MIX=0: as before.
-		if OS.get_environment("FM3_PAINT_MIX") != "0" and m.mesh != null:
+		if _ev("FM3_PAINT_MIX") != "0" and m.mesh != null:
 			var raw_ := _load_tex(path, tdir + (stem + "_lod0.png" if stem != "" else "nodamage_lod0.png"))
 			if raw_ != null:
 				for s_ in m.get_surface_override_material_count():
@@ -5563,18 +5577,18 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 		_add_drop_shadow(scene_, car, a_att, w_att)
 	_dmg_pending[car] = [scene_, base + "_damage.bin"]  # (loaded once the car is damaged: ~0.27 s a car, _damage_ensure)
 	_car_scene[car] = scene_
-	if OS.get_environment("FM3_SCUFF_TEST") != "":
+	if _ev("FM3_SCUFF_TEST") != "":
 		# (tests: the damage texture on every paint surface at one amount, to look at the scuffs without a crash)
 		_damage_ensure(car)
 		for p_ in _dmg_parts.get(car, []):
 			for si in (p_[0] as MeshInstance3D).get_surface_override_material_count():
 				var sm_ := (p_[0] as MeshInstance3D).get_surface_override_material(si) as ShaderMaterial
 				if sm_ != null and sm_.shader == CARPAINT_SHADER:
-					sm_.set_shader_parameter("force_amt", float(OS.get_environment("FM3_SCUFF_TEST")))
+					sm_.set_shader_parameter("force_amt", float(_ev("FM3_SCUFF_TEST")))
 	_live_player = -2  # (re-evaluate has_live: this car's new paint / glass materials may be the player's)
 	_library_cars[car] = true
 	print("world_view: live car %08X is %s colour %s: %d meshes from the car library (%d ms; paint %s)" % [car, info["name"], key, n, Time.get_ticks_msec() - t0, paint_col])
-	if OS.get_environment("FM3_ATTACH_TIMING") == "1":
+	if _ev("FM3_ATTACH_TIMING") == "1":
 		tt_.append(Time.get_ticks_usec())
 		var ds := []
 		for k in range(1, tt_.size()):
@@ -5646,10 +5660,10 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 	var nm := String(mi.name)
 	# (optimizing, 2026-11-27: lamps, glass, lenses, gauges, mirrors, badges and reflectors cast no sun shadow: their
 	# shadows are hidden in the body's; each shadow-casting mesh is drawn again per cascade. FM3_CAR_SMALL_SHADOWS=1 keeps them)
-	if nm.begins_with("carbin_") and OS.get_environment("FM3_CAR_SMALL_SHADOWS") != "1" and RegEx.create_from_string(CAR_MERGE_SKIP).search(nm) != null:
+	if nm.begins_with("carbin_") and _ev("FM3_CAR_SMALL_SHADOWS") != "1" and RegEx.create_from_string(CAR_MERGE_SKIP).search(nm) != null:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# (tests: FM3_HIDE_PARTS=<name part>,... hides library meshes whose names contain one, to find which part draws what)
-	for h in OS.get_environment("FM3_HIDE_PARTS").split(",", false):
+	for h in _ev("FM3_HIDE_PARTS").split(",", false):
 		if nm.contains(h):
 			mi.visible = false
 			mi.set_meta("fm3_hidden", true)  # (kept hidden by the in-car switching too)
@@ -5664,9 +5678,9 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 			var pm := _car_material(CARPAINT_SHADER, m, _gltf_path, "FM3_CARPAINT",
 				["refl_gain", "refl_f0", "spec_gain", "spec_power", "shadow_strength", "refl_metal"])
 			pm.set_shader_parameter("sun_dir", _sun_to)
-			pm.set_shader_parameter("cull_back", OS.get_environment("FM3_CULL_BACK") == "1")
-			if OS.get_environment("FM3_HDR_CLAMP") != "":
-				pm.set_shader_parameter("hdr_clamp", float(OS.get_environment("FM3_HDR_CLAMP")))
+			pm.set_shader_parameter("cull_back", _ev("FM3_CULL_BACK") == "1")
+			if _ev("FM3_HDR_CLAMP") != "":
+				pm.set_shader_parameter("hdr_clamp", float(_ev("FM3_HDR_CLAMP")))
 			mi.set_surface_override_material(s, pm)
 			continue
 		if _blended(m) and m.roughness < 0.1 and m.albedo_texture == null:
@@ -5676,24 +5690,24 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 			if lens and gm.shader == CARGLASS_SHADER:
 				gm.set_shader_parameter("lens", true)
 				gm.set_shader_parameter("lens_filter", _lens_filter())
-				gm.set_shader_parameter("lens_light", float(OS.get_environment("FM3_LENS_LIGHT")) if OS.get_environment("FM3_LENS_LIGHT") != "" else LENS_LIGHT)
-				gm.set_shader_parameter("amber_light", float(OS.get_environment("FM3_AMBER_LIGHT")) if OS.get_environment("FM3_AMBER_LIGHT") != "" else AMBER_LIGHT)
-				gm.set_shader_parameter("lens_lift", float(OS.get_environment("FM3_LENS_LIFT")) if OS.get_environment("FM3_LENS_LIFT") != "" else LENS_LIFT)
-				gm.set_shader_parameter("live_lens", OS.get_environment("FM3_LIVE_LENS") != "0")  # (CrownJewel lenses 18.93 -> 12.25)
+				gm.set_shader_parameter("lens_light", float(_ev("FM3_LENS_LIGHT")) if _ev("FM3_LENS_LIGHT") != "" else LENS_LIGHT)
+				gm.set_shader_parameter("amber_light", float(_ev("FM3_AMBER_LIGHT")) if _ev("FM3_AMBER_LIGHT") != "" else AMBER_LIGHT)
+				gm.set_shader_parameter("lens_lift", float(_ev("FM3_LENS_LIFT")) if _ev("FM3_LENS_LIFT") != "" else LENS_LIFT)
+				gm.set_shader_parameter("live_lens", _ev("FM3_LIVE_LENS") != "0")  # (CrownJewel lenses 18.93 -> 12.25)
 				if _game_lamps():
 					gm.set_shader_parameter("game_lens", true)
-					gm.set_shader_parameter("lens_debug", OS.get_environment("FM3_LENS_DEBUG") == "1")
+					gm.set_shader_parameter("lens_debug", _ev("FM3_LENS_DEBUG") == "1")
 					var lt_ := _lights_texture(nm)
 					gm.set_shader_parameter("has_lens_tex", lt_ != null)
 					if lt_ != null:
 						gm.set_shader_parameter("lens_tex", lt_)
-			if not lens and _lamp_cover(nm) and OS.get_environment("FM3_COVER_BLEND") != "0":
+			if not lens and _lamp_cover(nm) and _ev("FM3_COVER_BLEND") != "0":
 				# A lamp's clear outer cover (<glass>) over its lens: both read the screen as it was before the transparent
 				# pass (gamma_blend), so whichever drew second replaced the other; the PT Cruiser's covers drew after its
 				# red lenses and left grey rings (only the lens edge the cover misses). Covers blend normally and last.
 				gm.set_shader_parameter("gamma_blend", false)
 				gm.render_priority = 1
-			if nm.begins_with("cockpit_") and OS.get_environment("FM3_COCKPIT_GLASS_BLEND") != "0":
+			if nm.begins_with("cockpit_") and _ev("FM3_COCKPIT_GLASS_BLEND") != "0":
 				# The cockpit's own windows likewise (2026-11-30): through gamma_blend they showed the screen as it was before
 				# the transparent pass, so the blended road decals behind the windscreen vanished in-car (Sebring's start
 				# chequer and logos; with the windows hidden in-car 22.4 -> 17.7). Normal blending, drawn last.
@@ -5708,11 +5722,11 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 					gm.set_shader_parameter(k, float(v))
 			gm.set_shader_parameter("sun_dir", _sun_to)
 			_lens_sync(gm)
-			if OS.get_environment("FM3_PLAYER_CAR") != "" and nm.contains(OS.get_environment("FM3_PLAYER_CAR")):
+			if _ev("FM3_PLAYER_CAR") != "" and nm.contains(_ev("FM3_PLAYER_CAR")):
 				gm.set_shader_parameter("player_glass", true)
 			mi.set_surface_override_material(s, gm)
 			continue
-		if nm.contains("gauge") and m.albedo_texture != null and not (nm.contains("gauge_emissive") and nm.begins_with("cockpit_") and OS.get_environment("FM3_GAUGE_LIT") == "1"):
+		if nm.contains("gauge") and m.albedo_texture != null and not (nm.contains("gauge_emissive") and nm.begins_with("cockpit_") and _ev("FM3_GAUGE_LIT") == "1"):
 			var gg := ShaderMaterial.new()
 			gg.shader = load("res://viewer/fm3_gauge.gdshader")
 			gg.set_shader_parameter("tex", m.albedo_texture)
@@ -5724,7 +5738,7 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 			# the exterior model's own cabin, seen through the windows: dark in the game (CABIN_K)
 			m.albedo_color = Color(m.albedo_color.r * CABIN_K, m.albedo_color.g * CABIN_K, m.albedo_color.b * CABIN_K, m.albedo_color.a)
 			m.metallic_specular = 0.0
-		m.cull_mode = BaseMaterial3D.CULL_BACK if OS.get_environment("FM3_CULL_BACK") == "1" or nm.begins_with("driver_") else BaseMaterial3D.CULL_DISABLED
+		m.cull_mode = BaseMaterial3D.CULL_BACK if _ev("FM3_CULL_BACK") == "1" or nm.begins_with("driver_") else BaseMaterial3D.CULL_DISABLED
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		if m.roughness >= 0.9:
 			m.metallic_specular = 0.04
@@ -5737,11 +5751,11 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 			m.vertex_color_use_as_albedo = true
 		if m.albedo_texture == null and m.metallic < 0.5 and not _blended(m) and maxf(m.albedo_color.r, maxf(m.albedo_color.g, m.albedo_color.b)) < 0.22:  # (sRGB: the glTF's linear 0.007-0.03)
 			# black plastic / rubber / frame parts (flat near-black materials; tests FM3_PLASTIC_SPEC, FM3_PLASTIC_K)
-			m.metallic_specular = float(OS.get_environment("FM3_PLASTIC_SPEC")) if OS.get_environment("FM3_PLASTIC_SPEC") != "" else PLASTIC_SPEC
-			var pk_ := float(OS.get_environment("FM3_PLASTIC_K")) if OS.get_environment("FM3_PLASTIC_K") != "" else 1.0
+			m.metallic_specular = float(_ev("FM3_PLASTIC_SPEC")) if _ev("FM3_PLASTIC_SPEC") != "" else PLASTIC_SPEC
+			var pk_ := float(_ev("FM3_PLASTIC_K")) if _ev("FM3_PLASTIC_K") != "" else 1.0
 			m.albedo_color = Color(m.albedo_color.r * pk_, m.albedo_color.g * pk_, m.albedo_color.b * pk_, m.albedo_color.a)
-			if OS.get_environment("FM3_PLASTIC_ROUGH") != "":
-				m.roughness = float(OS.get_environment("FM3_PLASTIC_ROUGH"))
+			if _ev("FM3_PLASTIC_ROUGH") != "":
+				m.roughness = float(_ev("FM3_PLASTIC_ROUGH"))
 		var lamp_ := _lamp_material(m, nm, _gltf_path)
 		if lamp_ != null:
 			mi.set_surface_override_material(s, lamp_)
@@ -5857,7 +5871,7 @@ func _live_step() -> void:
 		DirAccess.remove_absolute(_out + ".shot")
 		_root_picture().save_png(_out)
 		print("world_view: saved ", _out)
-		if OS.get_environment("FM3_DUMP_LIVE_CUBE") != "":
+		if _ev("FM3_DUMP_LIVE_CUBE") != "":
 			# (debug: the live cube's six faces beside the picture, <out>.cube<k>.png, k = +x -x +y -y +z -z in glTF
 			# space; for comparing with the game's own car cube)
 			for k_ in _live_cube_vps.size():
@@ -5939,10 +5953,10 @@ func _live_step() -> void:
 				_player_throttle = clampf(b.decode_float(40), 0.0, 1.0)
 				# (the brake lights follow the car's own brake, not the pad's: it also brakes by itself, e.g. held on the
 				# grid before the start, where the game's tail lights are lit and ours were dark; FM3_PAD_BRAKE_LIGHTS=1: old)
-				if OS.get_environment("FM3_PAD_BRAKE_LIGHTS") == "":
+				if _ev("FM3_PAD_BRAKE_LIGHTS") == "":
 					_player_brake = clampf(b.decode_float(44), 0.0, 1.0)
 				var g_ := int(b.decode_u32(48))
-				if g_ != _player_gear and OS.get_environment("FM3_ENGINE_LOG") != "":
+				if g_ != _player_gear and _ev("FM3_ENGINE_LOG") != "":
 					print("engine: gear %d -> %d at %.0f rpm, throttle %.2f, car brake %.2f, clutch %.2f, speed %.1f m/s" % [_player_gear, g_,
 						_engine_rpm, _player_throttle, b.decode_float(44), b.decode_float(52),
 						b.decode_float(56) if b.size() >= 76 else -1.0])
@@ -6083,7 +6097,7 @@ func _live_step() -> void:
 	_pf("packets", tpk_)
 	if _fps_log_on:
 		_pf_sum["packets_n"] = int(_pf_sum.get("packets_n", 0)) + (4000 - budget) * 1000
-	if _car_attached and OS.get_environment("FM3_LIB_THREAD") != "0":
+	if _car_attached and _ev("FM3_LIB_THREAD") != "0":
 		_library_step()
 	elif not _library_queue.is_empty() and _car_attached:
 		_attach_library_car(_library_queue.pop_front())
@@ -6125,6 +6139,14 @@ func _live_step() -> void:
 		print("world_view: race: hud time %.2f (moved %d ms ago), clock %.2f (moved %d ms ago), started %s, laps %d / %d, running %s, feed tag %X, mode %d, grey %.2f, game draws %d" % [
 			_race_hud_time, Time.get_ticks_msec() - _race_hud_ms, _race_clock, Time.get_ticks_msec() - _race_clock_ms,
 			str(_race_started), _race_laps, _lap_total, str(_race_running()), _feed_tag, _feed_mode, _feed_grey, _feed_draws])
+		if _ev("FM3_VP_LOG") == "1":
+			# (2026-12-05: which SubViewports render; Tracy counted 11.3 viewport renders a frame in the triple race)
+			var vps_ := []
+			for v_ in root.find_children("*", "SubViewport", true, false):
+				var sv_ := v_ as SubViewport
+				if sv_.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+					vps_.append("%s/%s %dx%d mode %d" % [sv_.get_parent().name, sv_.name, sv_.size.x, sv_.size.y, sv_.render_target_update_mode])
+			print("world_view: viewports rendering: %d: %s" % [vps_.size(), ", ".join(vps_)])
 		var dust_n := 0
 		for de_ in _fx_dust.values():
 			dust_n += int(is_instance_valid(de_) and (de_ as GPUParticles3D).emitting)
@@ -6196,7 +6218,7 @@ func _show_drawn(now: float) -> void:
 # BumperHighCam RestHeightAboveGround 1.1); cockpit 8200206C = CarPartPositions part 4 + CamCockpitOffset (x 0.361,
 # y 0.815 measured = 0.3507 + 0.01, 0.5448 + 0.27), FOV 51.3. The car's frame: its matrix (z = backwards).
 # Measured on one car (the CR-X): the chase distance's rule per car (the bounding box + RadiusOffsetGlobal?) is open.
-var _game_cam_mode := OS.get_environment("FM3_GAME_CAM")
+var _game_cam_mode := _ev("FM3_GAME_CAM")
 var _gc_yaw := INF
 var _gc_yaw_v := 0.0
 var _gc_h := INF
@@ -6235,13 +6257,13 @@ var _gc_acc_derived := Vector3.ZERO  # (the same from the stream's positions)
 # longitudinal G (0.00 deg per G; with the layer at gain 1 ours went 0.75 deg per G, rms 0.85 deg against 0.49 without),
 # its yaw and roll follow the lateral G with the layers' signs but at ~0.6 of ours (yaw -0.40 vs -0.79, roll -0.33 vs
 # -0.51 deg per G): our G from the stream's positions runs larger than the game's own. Defaults 0, 0.6.)
-var _gc_gsign := Vector2(float(OS.get_environment("FM3_GAME_CAM_GGAIN").get_slice(",", 0)) if OS.get_environment("FM3_GAME_CAM_GGAIN") != "" else 0.0,
-	float(OS.get_environment("FM3_GAME_CAM_GGAIN").get_slice(",", 1)) if OS.get_environment("FM3_GAME_CAM_GGAIN") != "" else 0.6)
+var _gc_gsign := Vector2(float(_ev("FM3_GAME_CAM_GGAIN").get_slice(",", 0)) if _ev("FM3_GAME_CAM_GGAIN") != "" else 0.0,
+	float(_ev("FM3_GAME_CAM_GGAIN").get_slice(",", 1)) if _ev("FM3_GAME_CAM_GGAIN") != "" else 0.6)
 
 
 func _gc_load_layers() -> Array:
 	var out := []
-	var path := OS.get_environment("FM3_CAMERA_XML")
+	var path := _ev("FM3_CAMERA_XML")
 	if path == "":
 		path = ProjectSettings.globalize_path("res://").path_join("../../../FM3-files/game/Media/Camera/CameraPhysics.xml").simplify_path()
 	if not FileAccess.file_exists(path) or not GC_LAYER_BLOCK.has(_game_cam_mode):
@@ -6366,18 +6388,18 @@ func _game_cam(drawn: Transform3D, moves: Dictionary) -> Dictionary:
 		_gc_acc_derived = _gc_acc_derived.lerp(acc_c.clamp(Vector3(-3, -3, -3), Vector3(3, 3, 3)), 1.0 - exp(-dt * 8.0))
 		# the game's own acceleration (FM3E v8: the physics object's, in the car's frame) when the stream has it, into
 		# this frame (z backwards) in G; FM3_GAME_CAM_ACC=derived: the positions' second difference as before
-		if _player_acc_ok and OS.get_environment("FM3_GAME_CAM_ACC") != "derived":
+		if _player_acc_ok and _ev("FM3_GAME_CAM_ACC") != "derived":
 			var ga := Vector3(_player_acc.x, _player_acc.y, -_player_acc.z) / 9.81
 			_gc_acc = _gc_acc.lerp(ga.clamp(Vector3(-3, -3, -3), Vector3(3, 3, 3)), 1.0 - exp(-dt * 8.0))
 		else:
 			_gc_acc = _gc_acc_derived
-		if OS.get_environment("FM3_ACC_LOG") != "" and Engine.get_frames_drawn() % 6 == 0:
+		if _ev("FM3_ACC_LOG") != "" and Engine.get_frames_drawn() % 6 == 0:
 			print("acc_log: derived %s stream %s" % [_gc_acc_derived, Vector3(_player_acc.x, _player_acc.y, -_player_acc.z) / 9.81])
 	_gc_prev_t = now
 	_gc_prev_pos = m.origin
 	var c: Dictionary = GAME_CAMS[_game_cam_mode]
 	var fov := float(c["fov0"]) + float(c["fovk"]) * _gc_speed
-	var lay := _gc_eval_layers(dt) if OS.get_environment("FM3_GAME_CAM_NO_LAYERS") == "" else {"xyz": Vector3.ZERO, "car_ypr": Vector3.ZERO, "cam_ypr": Vector3.ZERO}
+	var lay := _gc_eval_layers(dt) if _ev("FM3_GAME_CAM_NO_LAYERS") == "" else {"xyz": Vector3.ZERO, "car_ypr": Vector3.ZERO, "cam_ypr": Vector3.ZERO}
 	if c.has("local"):
 		# rigid on the car: at the local point, looking along the car's forward (-z) axis; then the layers' offsets
 		var p: Vector3 = m * ((c["local"] as Vector3) + (lay["xyz"] as Vector3))
@@ -6385,7 +6407,7 @@ func _game_cam(drawn: Transform3D, moves: Dictionary) -> Dictionary:
 		var cup := (m.basis * Vector3(0, 1, 0)).normalized()
 		var right := cup.cross(back).normalized()
 		var b := Basis(right, back.cross(right), back) * _gc_ypr_basis(lay["car_ypr"] + lay["cam_ypr"])
-		if OS.get_environment("FM3_GAME_CAM_LOG") != "" and Engine.get_frames_drawn() % 6 == 0:
+		if _ev("FM3_GAME_CAM_LOG") != "" and Engine.get_frames_drawn() % 6 == 0:
 			# (the game's drawn camera's and ours as pitch / yaw / roll in the car's frame, degrees, with the car's G)
 			var mb := m.basis.orthonormalized().inverse()
 			var ang := func(bb: Basis) -> Vector3:
@@ -6418,7 +6440,7 @@ func _game_cam(drawn: Transform3D, moves: Dictionary) -> Dictionary:
 	var dir := (m.basis * (turn * Vector3(0.0, sin(pr), -cos(pr)))).normalized()
 	var xf := Transform3D(Basis(), p).looking_at(p + dir, (m.basis * Vector3.UP).normalized())
 	xf.basis = xf.basis * _gc_ypr_basis(lay["car_ypr"] + lay["cam_ypr"])
-	if OS.get_environment("FM3_GAME_CAM_LOG") != "" and Engine.get_frames_drawn() % 30 == 0:
+	if _ev("FM3_GAME_CAM_LOG") != "" and Engine.get_frames_drawn() % 30 == 0:
 		# (the game's drawn camera and ours in the car's frame, to tune the rig)
 		var mi := m.affine_inverse()
 		var gl := mi * drawn.origin
@@ -6453,7 +6475,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 	# RSX's cockpit stayed hidden behind its exterior model's dark cabin, dash 11 against the game's 69, 2026-11-30)
 	var vt_ := _live_vtable if _live_vtable != 0 else _dir_vtable
 	var in_car := vt_ == 0x8200206C or vt_ == 0x82034FC4
-	if OS.get_environment("FM3_INCAR_DEBUG") == "1" and Engine.get_frames_drawn() % 60 == 0:
+	if _ev("FM3_INCAR_DEBUG") == "1" and Engine.get_frames_drawn() % 60 == 0:
 		print("world_view: in-car debug: vtable %08X in_car %s player %08X (%s) at %.2f m, %d cars moving" % [_live_vtable, str(in_car), player, _car_names.get(player, {}).get("name", "?"), pdist, moves.size()])
 	if _cam != null:
 		# (in-car the roof lining is nearer the eyes than the scenes' 0.3 m near plane: it was cut away, the sky showing
@@ -6476,13 +6498,13 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 			for sm_ in _car_shader_mats[c_]:
 				(sm_ as ShaderMaterial).set_shader_parameter("has_live", c_ == player or _ai_live(sm_))
 				if _ai_live(sm_):  # (the AI branch damps by StaticEnvLightmapDampner 0.5: AI paint 13.28 -> 13.10; FM3_AI_DAMP)
-					(sm_ as ShaderMaterial).set_shader_parameter("lm_dampen_live", 0.3 if c_ == player else (float(OS.get_environment("FM3_AI_DAMP")) if OS.get_environment("FM3_AI_DAMP") != "" else 0.5))
+					(sm_ as ShaderMaterial).set_shader_parameter("lm_dampen_live", 0.3 if c_ == player else (float(_ev("FM3_AI_DAMP")) if _ev("FM3_AI_DAMP") != "" else 0.5))
 	# (the parts' in-car state only changes with the player, the view, the steering mode or new parts: set then, not
 	# every frame; ~800 parts with string tests and a shadow-setting call each, RENDERER-OPTIMIZATION.md 7)
 	var parts_key := [player, in_car, _steer_mode, _parts_gen]
 	var parts_dirty := parts_key != _parts_key
 	_parts_key = parts_key
-	var no_body_shadow := OS.get_environment("FM3_INCAR_BODY_SHADOW") == "0"
+	var no_body_shadow := _ev("FM3_INCAR_BODY_SHADOW") == "0"
 	for part in (_car_parts if parts_dirty else []):
 		var mine: bool = int(part[1]) == player and in_car
 		var gi := part[0] as GeometryInstance3D
@@ -6516,7 +6538,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 				var k_ := "%s %d vis %s" % ["cockpit" if bool(part[5]) else "body", int((part[0] as GeometryInstance3D).cast_shadow), str((part[0] as GeometryInstance3D).visible)]
 				cnt[k_] = int(cnt.get(k_, 0)) + 1
 		print("world_view: in-car shadow casters of the player's car: ", cnt)
-		if OS.get_environment("FM3_INCAR_DEBUG") == "1":
+		if _ev("FM3_INCAR_DEBUG") == "1":
 			# (tests: each cockpit part of the player's car, its visibility, material and distance from the eye; its mirrors)
 			print("world_view: in-car debug: player %08X %s, %d mirrors registered (%d for it)" % [player, _car_names.get(player, {}).get("name", "?"), _mirrors.size(), _mirrors.filter(func(mr): return mr["car"] == player).size()])
 			for part in _car_parts:
@@ -6533,12 +6555,12 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 	_fx_update(moves, wmoves)
 	tuc0_ = _pf("cars_fx", tuc0_)
 	_crowd_cheer_update()
-	if OS.get_environment("FM3_WHEEL_PIN") != "0":
+	if _ev("FM3_WHEEL_PIN") != "0":
 		_pin_wheels(moves, wmoves)
 	_spun.clear()
-	if (_feed_tag & 0x100) != 0 and OS.get_environment("FM3_WHEEL_SPIN") != "0":
+	if (_feed_tag & 0x100) != 0 and _ev("FM3_WHEEL_SPIN") != "0":
 		_spin_wheels(moves, wmoves)
-	if OS.get_environment("FM3_WHEEL_REL") == "1" and wmoves.has(player) and moves.has(player) and Time.get_ticks_msec() - _wheel_rel_ms > 500:
+	if _ev("FM3_WHEEL_REL") == "1" and wmoves.has(player) and moves.has(player) and Time.get_ticks_msec() - _wheel_rel_ms > 500:
 		# (debug, 2026-12-05 "the wheels move further than the cars": each wheel's centre in the body's frame now, against
 		# at attach time (body axes, m), and the car's speed)
 		_wheel_rel_ms = Time.get_ticks_msec()
@@ -6551,7 +6573,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 			var d_ := an_.affine_inverse() * wn_ - a0_.affine_inverse() * w0_
 			parts_.append("(%.3f %.3f %.3f)" % [d_.x, d_.y, d_.z])
 		print("world_view: wheel rel: speed %.1f m/s, wheels' shift in the body frame %s" % [float(_car_speed.get(player, 0.0)), " ".join(parts_)])
-	if OS.get_environment("FM3_WHEEL_LOG") == "1" and wmoves.has(player) and moves.has(player):
+	if _ev("FM3_WHEEL_LOG") == "1" and wmoves.has(player) and moves.has(player):
 		# (debug: the player's wheel 0 relative to its body, between two viewer frames: its turn, and the car's speed;
 		# logged every 2 s)
 		var wb: Basis = ((moves[player] as Transform3D).basis.orthonormalized().inverse() * (wmoves[player][0] as Transform3D).basis.orthonormalized())
@@ -6573,8 +6595,8 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 				(part[0] as GeometryInstance3D).transparency = (1.0 - blur) if int(part[4]) == 1 else blur
 		if wk >= 0 and wmoves.has(part[1]):
 			var wm_: Array = wmoves[part[1]]
-			if _spun.has(part[1]) and not String((part[0] as Node).name).contains("caliper"):
-				wm_ = _spun[part[1]]  # (spun in stage B: not the calipers, which hold still on the hub)
+			if _spun.has(part[1]):
+				wm_ = _spun[part[1]]  # (spun in stage B; the calipers are body parts, wk -1, at attach)
 			(part[0] as Node3D).global_transform = (wm_[wk] as Transform3D) * (part[2] as Transform3D)
 		elif moves.has(part[1]):
 			var turn := Transform3D.IDENTITY
@@ -6708,7 +6730,7 @@ var _car_shadow_img: Image = null
 var _car_shadow_tex: ImageTexture = null
 func _update_car_shadow_tex() -> void:
 	var r := CAR_SHADOW_R
-	var e := OS.get_environment("FM3_CAR_SHADOW_R")
+	var e := _ev("FM3_CAR_SHADOW_R")
 	if e != "":
 		var f := e.split_floats(",")
 		r = Vector2(f[0], f[1] if f.size() > 1 else f[0] * 1.5)
@@ -6764,8 +6786,8 @@ const SUNFLARE_GAIN := 2.5
 # scale per quad unit) and FM3_SUNFLARE_GAIN are tests.
 func _setup_sunflare(mi: MeshInstance3D) -> void:
 	var src := mi.mesh.surface_get_material(0) as BaseMaterial3D if mi.mesh.get_surface_count() > 0 else null
-	if OS.get_environment("FM3_SUNFLARE") == "0" or src == null or src.albedo_texture == null:
-		print("world_view: sun glow %s hidden (%s)" % [mi.name, "FM3_SUNFLARE=0" if OS.get_environment("FM3_SUNFLARE") == "0" else "no texture"])
+	if _ev("FM3_SUNFLARE") == "0" or src == null or src.albedo_texture == null:
+		print("world_view: sun glow %s hidden (%s)" % [mi.name, "FM3_SUNFLARE=0" if _ev("FM3_SUNFLARE") == "0" else "no texture"])
 		mi.visible = false
 		return
 	print("world_view: sun glow %s, the sun towards %s" % [mi.name, _sun_to])
@@ -6773,11 +6795,11 @@ func _setup_sunflare(mi: MeshInstance3D) -> void:
 	sm.shader = SUNFLARE_SHADER
 	sm.set_shader_parameter("albedo_tex", src.albedo_texture)
 	sm.set_shader_parameter("sun_dir", _sun_to)
-	sm.set_shader_parameter("size", float(OS.get_environment("FM3_SUNFLARE_SIZE")) if OS.get_environment("FM3_SUNFLARE_SIZE") != "" else SUNFLARE_SIZE)
-	sm.set_shader_parameter("gain", float(OS.get_environment("FM3_SUNFLARE_GAIN")) if OS.get_environment("FM3_SUNFLARE_GAIN") != "" else SUNFLARE_GAIN)
-	sm.set_shader_parameter("vis_frac", OS.get_environment("FM3_SUNFLARE_FRAC") == "1")
-	if OS.get_environment("FM3_SUNFLARE_OCCL") != "":
-		sm.set_shader_parameter("occlusion", float(OS.get_environment("FM3_SUNFLARE_OCCL")))
+	sm.set_shader_parameter("size", float(_ev("FM3_SUNFLARE_SIZE")) if _ev("FM3_SUNFLARE_SIZE") != "" else SUNFLARE_SIZE)
+	sm.set_shader_parameter("gain", float(_ev("FM3_SUNFLARE_GAIN")) if _ev("FM3_SUNFLARE_GAIN") != "" else SUNFLARE_GAIN)
+	sm.set_shader_parameter("vis_frac", _ev("FM3_SUNFLARE_FRAC") == "1")
+	if _ev("FM3_SUNFLARE_OCCL") != "":
+		sm.set_shader_parameter("occlusion", float(_ev("FM3_SUNFLARE_OCCL")))
 	mi.material_override = sm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.extra_cull_margin = 16384.0  # (the vertex shader moves it: never frustum-culled by the quad's own box)
@@ -6796,10 +6818,10 @@ func _process(_delta: float) -> bool:
 		_sun_layers()  # (cameras made later: each sees one sun)
 	if _sun_layers_on and _frames % 120 == 2:
 		_sun_layers()  # (cameras made later: each sees one sun)
-	_fps_log_on = OS.get_environment("FM3_FPS_LOG") == "1"
+	_fps_log_on = _ev("FM3_FPS_LOG") == "1"
 	if _fps_log_on:
 		# (measuring: frames a second, draw calls, primitives and the CPU's process time, every 5 s; FM3_NO_VSYNC=1 with it)
-		if _frames == 2 and OS.get_environment("FM3_NO_VSYNC") == "1":
+		if _frames == 2 and _ev("FM3_NO_VSYNC") == "1":
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		if Time.get_ticks_msec() - _fps_log_ms > 5000:
 			_fps_log_ms = Time.get_ticks_msec()

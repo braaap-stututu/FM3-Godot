@@ -3118,3 +3118,16 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   faces, mirrors, exposure view, ...; ~0.14 ms each) + **the render graph's command recording and submission 1.81
   (29 %)** (_execute_frame 1.05, draw_graph.end 0.76) + scene update 0.34. For 360 Hz (2.78 ms): the script to C++ /
   fewer per-frame calls, fewer viewport renders a frame, and the command recording (one thread today).
+- **Script cost, the user's request ("cutting script cost, as well as anything visually lossless"), measured with
+  Tracy on the same triple race:** first 2.29 ms script / 161 fps; now **2.17 ms / 164 fps** (-5 %, near the runs'
+  noise). Kept (lossless): every environment read cached (`_ev()`, static; ~340 reads, many per frame and per part;
+  the offline picture identical, 0.0), the HUD map's outline transformed only when it changes (fm3_hud.gd; ~460
+  lambda calls a frame), the wheel parts' per-frame name check dropped. **Tried and removed:** moving each library
+  car's scene root (and then wheel nodes + top_level cockpit parts) instead of placing parts one by one: pictures
+  identical (frozen grid, chase and in-car: 0.0), but placement got slower (0.69 -> 0.82 -> 1.31 ms): moving a root
+  makes Godot update every node under it, hidden ones included, which the old loop skips. The "11.3 viewport renders a
+  frame" is Godot's zone per active viewport, entered before it checks whether that viewport draws this frame (the
+  cube's other faces, mirrors, exposure view): not wasted renders. (`FM3_VP_LOG=1` lists the SubViewports not
+  disabled; note Godot never resets a SubViewport's UPDATE_ONCE property after drawing, so it shows mode 1.)
+  Conclusion: GDScript-level tweaks are exhausted at ~5 %; the real cut is moving the per-frame work (parts, packets,
+  sampling) into compiled code (a GDExtension / the LibGodot host).
