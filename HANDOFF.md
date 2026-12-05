@@ -1,4 +1,14 @@
-# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-03, ~22:00)
+# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
+
+**2026-12-05 (where we stopped):** stage B in one window (FM3_GODOT_WINDOW), the user's race fixes (wheels pinned and
+spun about their own axle, HUD race time FM3E v10, dust, crowd pause, photo mode shown whole, drivers' hands, textured
+brakes: library rebuilt, the floating steering wheel). Then **Godot built as a library** (LibGodot 4.7.2 from source,
+`..\godot-4.7.2-src`, `tools\libhost`) and **running inside fm3.exe** (`FM3_GODOT_INPROC=1`, play-godot.cmd; FM3
+351f8db): a whole stage B route works in one process. **Triple screens live** at 7680x1440 in one process: ~138 fps,
+CPU-bound (reflection cube 2.0 ms of ~7.2). User's end goal: triple 7680x1440 at 360 Hz, and cars / tracks from many
+other games later (keep the asset input engine-neutral). LIVE.md's last two sections have the numbers. Open: Tracy
+profiling (its tools' build was not permitted in-session: ask the user), the cube A/B (RENDERER-OPTIMIZATION.md), in-place
+scene switching in one process, the "crunchy" rpm gauge. Nothing pushed since 84c728c (frame-ir) / FM3 local commits.
 
 **2026-11-30 midday ("continue"):** the cockpit draw table re-checked (every in-car draw paired with the index line
 before it: the game's material constants match our decode, so the 2026-11-27 "reversed lists" were that off-by-one)
