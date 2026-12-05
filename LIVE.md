@@ -3131,3 +3131,11 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   disabled; note Godot never resets a SubViewport's UPDATE_ONCE property after drawing, so it shows mode 1.)
   Conclusion: GDScript-level tweaks are exhausted at ~5 %; the real cut is moving the per-frame work (parts, packets,
   sampling) into compiled code (a GDExtension / the LibGodot host).
+- **FM3Live, the viewer's hot paths in C++** (the user: "try that"; "bigger engine reworks are fine"): an engine
+  module in our Godot build (`engine/modules/fm3live`, `custom_modules` in tools\libhost\build_libgodot.cmd; ~10-30 s
+  incremental). world_view.gd uses it when ClassDB has it (`FM3_NATIVE=0` or the official exe: the GDScript paths).
+  (1) **Part placement** (`set_parts` once / when parts change, `place()` a frame; gauges with needles stay in
+  GDScript): frozen grid GDScript vs C++ pictures identical in chase and in-car (0.0); triple race `cars_parts`
+  0.65 -> **0.13 ms**, live_step 1.27 -> 0.85, 153 -> 162 fps. (2) **Stream sampling** (`sample()`, _sample step for
+  step with the engine's math; `_sample_gd` the GDScript): `FM3_NATIVE_CHECK=1` runs both every frame: 109,443 live
+  samples, largest difference **0**.
