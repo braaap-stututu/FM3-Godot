@@ -3,7 +3,7 @@
 # -Gltf, races Free Play environment -Index, then pauses, quits the race and goes on to the track select; at each step a
 # picture of the game and of the viewer (<Out>\<step>-game.png / -godot.png) and the viewer's log. Run through
 # tools\bg_run.ps1.  powershell -ExecutionPolicy Bypass -File frame-ir\tools\live\stageb_exit.ps1 -Index 16 -Gltf <abs>
-param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1', [switch]$Reverse, [switch]$Photo, [switch]$InProc, [string]$GodotExe = '', [string]$ViewerArgs = '')
+param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1', [switch]$Reverse, [switch]$Photo, [switch]$InProc, [string]$GodotExe = '', [string]$ViewerArgs = '', [string]$TracyCapture = '')
 $ErrorActionPreference = 'Continue'
 $g = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 $r = (Resolve-Path "$g\..\FM3-ReGPU recomp").Path
@@ -24,7 +24,7 @@ if ($InProc) {
     # (-InProc, 2026-12-05: Godot inside the game's process, from the LibGodot DLL (play-godot.cmd FM3_GODOT_INPROC=1); its
     # log through --log-file, as there is no Godot process to redirect)
     $env:FM3_GODOT_INPROC = '1'
-    $env:FM3_LIBGODOT = "$g\godot.windows.template_release.x86_64.dll"
+    if (-not $env:FM3_LIBGODOT) { $env:FM3_LIBGODOT = "$g\godot.windows.template_release.x86_64.dll" }  # (or another, e.g. godot_tracy.dll)
     $env:FM3_GODOT_ARGS = "--log-file `"$Out\godot.log`" " + ($vargs -join ' ')
 }
 if (-not (Start-TourBoot @{ FM3_LIVE = '1'; FM3_STAGE_B = $StageB })) { Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force; throw 'boot route failed' }
@@ -58,6 +58,12 @@ if ($Reverse) {
 if ($RaceSeconds -gt 0) {
     # (-RaceSeconds: the race runs that long first; the game's perf lines and the viewer's fps log cover it)
     $logp = "$r\out\run\fm3.log"; $b0 = (Get-Content $logp).Count
+    if ($TracyCapture) {
+        # (-TracyCapture <tracy-capture.exe>, 2026-12-05: a viewer built with Tracy (godot_tracy.dll): the racing seconds
+        # recorded to <Out>\race.tracy; the client sends its backlog from the start too, so the race is the trace's
+        # last -RaceSeconds)
+        Start-Process $TracyCapture -ArgumentList "-o `"$Out\race.tracy`" -f -s $RaceSeconds" -RedirectStandardOutput "$Out\tracy-capture.log" -WindowStyle Hidden | Out-Null
+    }
     Start-Sleep $RaceSeconds
     Snap '2b-racing'  # (2026-12-05: the cars moving: the wheels' spin, the HUD in motion)
     @(Get-Content $logp | Select-Object -Skip $b0 | Select-String 'perf lite') | ForEach-Object { $_.Line } | Set-Content "$Out\race-perf.txt"

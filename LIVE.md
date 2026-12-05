@@ -3109,3 +3109,12 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   colour, so the patches show whatever is behind). Next idea: one SubViewport created with the window's settings
   copied (scaling, filtering, HDR, debanding) to find the setting; or Godot's opaque sorting / depth with three
   cameras sharing one world.
+- **Tracy profile of the triple race** (the user approved building Tracy's tools; `godot_tracy.dll` = the DLL with
+  `profiler=tracy profiler_path=..\tracy-0.14.1`, plus a local patch in godot-4.7.2-src core/profiling/profiling.h
+  that empties the per-GDScript-call zones: with them a 60 s capture held 6 frames of ~9 s each; `stageb_exit.ps1
+  -TracyCapture <tracy-capture.exe>` with `FM3_LIBGODOT=<godot_tracy.dll>`; export `tracy-csvexport [-e] race.tracy`):
+  9,705 frames in 60 s (162 fps, 6.19 ms a frame), out\live\tracy_triple2. Per frame: **our GDScript 2.29 ms (37 %)**;
+  RenderingServer::draw 3.89 ms = **culling / draw lists for 11.3 viewport renders 1.63 (26 %)** (3 screens, 2 cube
+  faces, mirrors, exposure view, ...; ~0.14 ms each) + **the render graph's command recording and submission 1.81
+  (29 %)** (_execute_frame 1.05, draw_graph.end 0.76) + scene update 0.34. For 360 Hz (2.78 ms): the script to C++ /
+  fewer per-frame calls, fewer viewport renders a frame, and the command recording (one thread today).
