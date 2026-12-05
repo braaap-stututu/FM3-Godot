@@ -2954,3 +2954,17 @@ perf_run8, cockpit3, ... .ps1 / .log).
   19.188 vs 19.205, 134 km/h, 3rd. Also: the viewer's log is lost when it restarts on another track (two copies wrote
   Godot's one log file): live.cmd now passes `--log-file out\live\viewer.log`, a restart its own viewer-<time>.log.
   Open: "the HUD did weird things when I backed into a wall" (asked).
+- **The user's video (Ladera, 13:24) and the fixes:** (1) the wheels "wobbly", a screenshot with the right-side wheels
+  turned ~90 degrees: the first fix took the travel axle back through the car's move, not the wheel's own attach
+  frame. Now the axle is the wheel's own attach-time axis most along the travel axle (x, as the library's wheels are
+  built), signed to match. (2) The game's overlay all race long (its messages "car ahead", "use rewind", and a blurry
+  1280 x 720 HUD over the window): +2776 stayed 0.00 in some races (a driven race: the clock restarted at the start,
+  the HUD time never moved), and the v10 branch skipped the clock-restart start. Now either starts the race; the HUD
+  time is only used once seen above 0. Check: `running true, mode 0` from the start. (A "car moving" fallback fired in
+  the intro, before the green: dropped.) (3) Dust on one wheel of every car on asphalt: that wheel's surface byte
+  reads 118 / 119 (the table has 53; the player's 0, 0, 0, 118) and fell back to the loose-surface value. An unknown
+  surface now takes its axle partner's: 0 dust emitters on asphalt (8 before). (4) The crowd's animations ran on while
+  paused: they run on `fm3_game_time` (a global, project.godot), which the viewer stops while the race clock stands.
+  (5) The user's race was ribbon 14 (Ladera reversed): Ribbon_10..19 have no .pvs, so the scene's layout is N - 10
+  (their own CollObjs / cameras: open). The viewer log now prints the race state and the player's wheel surfaces every
+  5 s. Open: "the steering wheel sticks around" (asked).

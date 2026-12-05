@@ -24,6 +24,9 @@ varying vec3 wnorm;
 uniform sampler2D anim_tex : filter_nearest;
 uniform bool anim_on = false;
 uniform float fps = 30.0;
+// (2026-12-05, the user: "the crowd's animations don't pause on pause") the game's time as the viewer keeps it
+// (world_view.gd: stops while the game's race clock stands), not Godot's TIME
+global uniform float fm3_game_time;
 uniform int tex_width = 2048;
 uniform int bones = 17;
 uniform sampler2D cars_tex : filter_nearest;
@@ -56,7 +59,7 @@ void vertex() {
 		}
 		vec2 an = cheer && INSTANCE_CUSTOM.w > 0.5 ? INSTANCE_CUSTOM.zw : INSTANCE_CUSTOM.xy;
 		float ph = fract(sin(float(INSTANCE_ID) * 12.9898) * 43758.5453) * 200.0;
-		float frame = mod(floor(TIME * fps + ph), an.y);
+		float frame = mod(floor(fm3_game_time * fps + ph), an.y);
 		int base = int(an.x + 0.5) + int(frame) * bones;
 		int b0 = int(floor(UV2.x + 0.0001));
 		float w0 = clamp(fract(UV2.x + 0.0001) * 2.0, 0.0, 1.0);

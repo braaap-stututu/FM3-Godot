@@ -24,6 +24,10 @@ textures/default_filters/anisotropic_filtering_level=4
 
 [shader_globals]
 
+fm3_game_time={
+"type": "float",
+"value": 0.0
+}
 fm3_fog_color={
 "type": "vec3",
 "value": Vector3(0.5, 0.5, 0.5)

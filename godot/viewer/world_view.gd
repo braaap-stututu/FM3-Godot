@@ -182,6 +182,8 @@ var _race_started := false  # (the race clock has restarted at the race's start,
 var _race_clock := -1.0  # (FM3E v9: the race clock, s; place 1-based; segment; laps counted here)
 var _race_hud_time := -1.0  # (FM3E v10: the HUD's race time, s; -1 = not sent)
 var _race_hud_ms := 0  # (when it last moved)
+var _race_hud_valid := false  # (it has been seen above 0: else the clock is used)
+var _game_time := 0.0  # (the crowd's animation clock: stops while the game is paused)
 var _arrow_hidden := false  # (the mouse arrow hidden over a running stage B race)
 var _race_clock_ms := 0  # (when the race clock last moved: it stands still while the game pauses or after the finish)
 var _race_place := 0
@@ -1842,7 +1844,7 @@ func _hud_feed(player: int, moves: Dictionary) -> void:
 	_hud.call("feed", {"speed": _player_speed, "rpm": _engine_rpm, "redline": _engine_redline, "gear": _player_gear,
 		"throttle": maxf(_player_throttle, 0.0), "brake": maxf(_player_brake, 0.0), "cars": pos, "player": player,
 		"info": "game frames every %.1f ms" % (_frame_dt * 1000.0),
-		"place": _race_place, "lap": _race_laps if _race_clock >= 0.0 else -1, "total_laps": _lap_total, "race_time": _race_hud_time if _race_hud_time >= 0.0 else ((_race_clock if _race_started else 0.0) if _race_clock >= 0.0 else -1.0),
+		"place": _race_place, "lap": _race_laps if _race_clock >= 0.0 else -1, "total_laps": _lap_total, "race_time": _race_hud_time if _race_hud_valid else ((_race_clock if _race_started else 0.0) if _race_clock >= 0.0 else -1.0),
 		"lap_time": _race_clock - _race_lap_start if _race_clock >= 0.0 and _race_laps >= 1 else -1.0,
 		"last_lap": _race_last_lap, "best_lap": _race_best_lap, "track": _gltf_path.get_file().get_basename(), "tags": tags, "outline": _ai_outline})
 
@@ -3691,8 +3693,15 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 			# table, dust where the loose-surface value says so (the first version). More with speed.
 			var kind := 0
 			var sb_: PackedByteArray = _car_surf.get(car, PackedByteArray())
-			if not _surf_flags.is_empty() and sb_.size() == 4 and int(sb_[k]) < _surf_flags.size():
-				var fl: Dictionary = _surf_flags[int(sb_[k])]
+			# (2026-12-05, the user: "the entire grid has dirt clouds on their left wheels on asphalt": one wheel per car
+			# reads 118, outside the 53 surfaces (the player's 0, 0, 0, 118 on asphalt), and fell back to the loose-surface
+			# value, also off there. An unknown surface takes its axle partner's (FL FR RR RL: 0-1, 2-3); both unknown:
+			# the loose value as before)
+			var si_ := int(sb_[k]) if sb_.size() == 4 else 255
+			if sb_.size() == 4 and si_ >= _surf_flags.size() and int(sb_[k ^ 1]) < _surf_flags.size():
+				si_ = int(sb_[k ^ 1])
+			if not _surf_flags.is_empty() and sb_.size() == 4 and si_ < _surf_flags.size():
+				var fl: Dictionary = _surf_flags[si_]
 				kind = 1 if int(fl.get("dust", 0)) == 1 else (2 if int(fl.get("grass", 0)) == 1 else (3 if int(fl.get("dirt", 0)) == 1 else 0))
 				if int(fl.get("smoke", 1)) == 0:
 					a = 0.0  # (no tyre smoke there)
@@ -3782,11 +3791,23 @@ func _spin_wheels(moves: Dictionary, wmoves: Dictionary) -> void:
 		# the spin was applied in world space after the wheel's pose (steering, camber, suspension), about the car's
 		# straight axle: a steered / cambered wheel tumbled about the wrong axis. Now the spin comes first, in the wheel's
 		# pose at attach time, about its own axle there (the travel axle taken back into that frame), then its pose now.
-		var axle0 := (body.basis.inverse() * axis).normalized()
-		var r := Transform3D(Basis(axle0, angle), Vector3.ZERO)
+		# (2026-12-05, second try, the user's screenshot: right-side wheels turned ~90 degrees: the travel axle taken back
+		# through the car's move is not the wheel's attach frame. Now the wheel's own axle: of its attach-time matrix's
+		# three axes the one most along the travel axle (taken back through the wheel's own move), signed to match)
 		for k in ws.size():
 			var w := ws[k] as Transform3D
-			var c0 := (_wheel_inv[car][k] as Transform3D).affine_inverse().origin  # (the wheel's centre at attach time)
+			var pose0 := (_wheel_inv[car][k] as Transform3D).affine_inverse()  # (the wheel's pose at attach time)
+			var ref := (w.basis.inverse() * axis).normalized()
+			var axle0 := Vector3.ZERO
+			var best := -1.0
+			for col in [pose0.basis.x, pose0.basis.y, pose0.basis.z]:
+				var cn := (col as Vector3).normalized()
+				var dt := cn.dot(ref)
+				if absf(dt) > best:
+					best = absf(dt)
+					axle0 = cn if dt >= 0.0 else -cn
+			var c0 := pose0.origin  # (the wheel's centre at attach time)
+			var r := Transform3D(Basis(axle0, angle), Vector3.ZERO)
 			ws[k] = w * Transform3D(Basis.IDENTITY, c0) * r * Transform3D(Basis.IDENTITY, -c0)
 
 
@@ -4839,6 +4860,10 @@ func _live_track(track: String, ribbon: String) -> void:
 	if track == "" or _gltf_path == "" or OS.get_environment("FM3_FOLLOW_TRACK") == "0":
 		return
 	var want := _gltf_path.get_base_dir().path_join(track.to_lower() + ".gltf")
+	# (2026-12-05, the user's Ladera race: ribbon 14) the reversed layouts Ribbon_10..19 have no .pvs of their own: the
+	# track of Ribbon_0N (their own CollObjs / cameras are not in the scenes yet). The scene's layout is N - 10 then
+	if ribbon.is_valid_int() and int(ribbon) >= 10 and int(ribbon) < 20:
+		ribbon = "%02d" % (int(ribbon) - 10)
 	# (2026-11-30) the race's own layout when built as <track>_<NN>.gltf (tools/build_track.ps1 -Ribbon NN -OutName
 	# <track>_NN), else the track's one scene as before (built for one layout: CrownJewel's 04). (2026-12-04 night) a
 	# track scene that holds the race's layout (<track>_layouts.json) wins: the layout is switched in place
@@ -4965,7 +4990,7 @@ var _feed_us_ms := 0
 # while the game pauses or loads, and after the finish) and not all laps done.
 func _race_running() -> bool:
 	# (v10: the HUD's race time moving, which stops at the finish; the physics clock runs on from the race's load)
-	var moved_ms := _race_hud_ms if _race_hud_time >= 0.0 else _race_clock_ms
+	var moved_ms := _race_hud_ms if _race_hud_valid else _race_clock_ms
 	return _race_started and Time.get_ticks_msec() - moved_ms < 500 \
 		and not (_lap_total > 0 and _race_laps > _lap_total)
 
@@ -5767,7 +5792,11 @@ func _live_step() -> void:
 					_race_hud_time = ht_
 					if _race_hud_time > 0.0:
 						_race_started = true
-				elif _race_clock >= 0.0 and clk + 0.5 < _race_clock:
+						_race_hud_valid = true
+				# (2026-12-05, a driven stage B race: +2776 stayed 0.00 the whole race while the clock restarted at the
+				# start; that left the race "not started" and the game's overlay on throughout (the user's video). So the
+				# clock's restart counts too. (Not the car moving: it rolls in the intro, before the green)
+				if _race_clock >= 0.0 and clk + 0.5 < _race_clock:
 					_race_started = true  # (the clock restarted: the start, as on the grid test)
 				if absf(clk - _race_clock) > 1e-4:
 					_race_clock_ms = Time.get_ticks_msec()
@@ -5910,6 +5939,19 @@ func _live_step() -> void:
 		_expo_live_n = -1  # (the frame being drawn may still be the start-up view's)  # (the exposure starts over on the game's view: not adapted to the start-up camera's)
 	if Time.get_ticks_msec() - _live_last_ms > 5000:
 		_live_last_ms = Time.get_ticks_msec()
+		# (2026-12-05) the race state behind Godot's HUD / the game's overlay in a stage B race (the user's race showed
+		# the game's overlay throughout: why, from this line)
+		print("world_view: race: hud time %.2f (moved %d ms ago), clock %.2f (moved %d ms ago), started %s, laps %d / %d, running %s, feed tag %X, mode %d" % [
+			_race_hud_time, Time.get_ticks_msec() - _race_hud_ms, _race_clock, Time.get_ticks_msec() - _race_clock_ms,
+			str(_race_started), _race_laps, _lap_total, str(_race_running()), _feed_tag, _feed_mode])
+		var dust_n := 0
+		for de_ in _fx_dust.values():
+			dust_n += int(is_instance_valid(de_) and (de_ as GPUParticles3D).emitting)
+		var ps_: PackedByteArray = _car_surf.get(_live_player, PackedByteArray())
+		var names_ := []
+		for sbyte in ps_:
+			names_.append("%d%s" % [int(sbyte), ("(" + str(_surf_flags[int(sbyte)].get("name", "")) + ")") if int(sbyte) < _surf_flags.size() else ""])
+		print("world_view: fx: %d dust emitters on; the player's wheel surfaces %s" % [dust_n, ", ".join(names_)])
 		print("world_view: live camera ", _cam.global_transform if _screens.is_empty() else _screens[0]["camera"].global_transform,
 			" (viewer %d fps, game frames every %.1f ms, shown %.1f ms behind)%s" % [Engine.get_frames_per_second(), _frame_dt * 1000,
 			_live_delay() * 1000, " raw" if _live_raw else (" smooth %.1f" % _live_smooth if _live_smooth > 0.0 else "")])
@@ -6540,6 +6582,11 @@ func _setup_sunflare(mi: MeshInstance3D) -> void:
 
 func _process(_delta: float) -> bool:
 	_frames += 1
+	# (2026-12-05) the game's time for the crowd's animations (fm3_crowd.gdshader fm3_game_time): stops while the game is
+	# paused (its race clock standing for 0.3 s), runs otherwise
+	if not (_live_port > 0 and _race_clock >= 0.0 and Time.get_ticks_msec() - _race_clock_ms > 300):
+		_game_time += _delta
+		RenderingServer.global_shader_parameter_set("fm3_game_time", _game_time)
 	if _sun_layers_on and _frames % 120 == 2:
 		_sun_layers()  # (cameras made later: each sees one sun)
 	if _sun_layers_on and _frames % 120 == 2:
