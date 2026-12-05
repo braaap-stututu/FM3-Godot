@@ -3103,4 +3103,9 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   mountain** that show the background instead of the rock under them, only in the SubViewports (the window's view of the same spot is whole). Next: what
   differs for blended materials between the window and a SubViewport (draw order of the base layer under the blend
   layer; the window's use_hdr_2d; transparent sorting with the SubViewport cameras), e.g. force the blend layer opaque
-  where alpha_v is 1 and compare (find the decal meshes there: --id with the decal modes only).
+  where alpha_v is 1 and compare. **Tested: not the decals** (the four decal modes drawn with the opaque shader,
+  temporary FM3_DECAL_OPAQUE_TEST: byte-identical picture, so no decal is in that view). Still open: an opaque
+  material that shows the background in polygons only in the SubViewports (the dome and fog tests change the patch
+  colour, so the patches show whatever is behind). Next idea: one SubViewport created with the window's settings
+  copied (scaling, filtering, HDR, debanding) to find the setting; or Godot's opaque sorting / depth with three
+  cameras sharing one world.
