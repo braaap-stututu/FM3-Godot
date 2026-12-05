@@ -108,7 +108,7 @@ uniform int noprt_sun = 0;
 // map holds the car) it over-lights the plastic: in-car RoadAtlanta 15.1 -> 16.5 (LIVE.md 2026-12-04 night)
 uniform float min_shadow = 0.0;
 // (2026-12-05) the bump-mapped cabin parts' pixel shader (c57d2035, ReGPU HLSL): their sun also takes a facing term,
-// min(gate, max(F, MinShadowValue 0.25)), F = smoothstep(((n.l + 1) / 2)^2)^2 (the gate smoothstepped as well): faces
+// min(gate, max(F, MinShadowValue 0.25)), F = (0.65 smoothstep(((n.l + 1) / 2)^2))^2, at most 0.42: faces
 // turned from the sun darken (Sebring's sunlit bump leather: game 41, ours 71). world_view sets it on *bump* materials;
 // FM3_BUMP_NL=0 off
 uniform bool bump_nl = false;
@@ -180,7 +180,7 @@ void light() {
 			float sun_g = min(no_att ? 1.0 : ATTENUATION, max(v_ts, min_shadow));
 			if (bump_nl) {
 				float w_ = clamp((dot(NORMAL, LIGHT) + 1.0) * 0.5, 0.0, 1.0);
-				float f_ = smoothstep(0.0, 1.0, w_ * w_);
+				float f_ = 0.65 * smoothstep(0.0, 1.0, w_ * w_);  // (0.65: the in-car capture's pc253.z for this shader)
 				sun_g = min(v_ts, max(f_ * f_, 0.25));  // (v_ts: the gate, already smoothstepped)
 			}
 			DIFFUSE_LIGHT += to_linear(alb_g * (prt_light + prt_sun * sun_k * sun_g));
