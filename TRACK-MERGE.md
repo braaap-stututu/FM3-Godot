@@ -60,3 +60,10 @@ triple -9 % and the picture 0.8 off): removed. Compressed vertex attributes (FM3
 change the triple's GPU cost by nothing: it is not vertex size or culling; likely the coarser front-to-back order (no
 depth prepass). Next: the live triple race (CPU-bound, where the saving should show), the cut-out difference, then step 2
 (the fm3_blend recipe family, the other half of the draws).
+
+Live triple race (one process, Montserrat, AI driving; two boots, which differ by up to ~15 %): merge off 166 fps,
+3,966 draws; merge on **146 fps**, 2,909 draws (-27 % draws). The race picture is right (the layout re-merged when the
+race loaded: 750 -> 306). So step 1 alone does not pay live: the per-draw CPU saving is smaller than the GPU / other cost
+it adds at 7680x1440. Stays off by default. Open questions before step 2: the GPU cost (overdraw from coarser ordering?
+measure with the depth prepass on for the merged meshes only, or sort merged cells front to back), a same-boot A/B
+(a runtime switch), and whether the draws that remain (the fm3_blend half, cars, crowd, props) dominate.

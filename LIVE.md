@@ -3145,3 +3145,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   (0.21 ms; a dozen packet types updating viewer state: a larger port), effects / state / shading (~0.25), the HUD.
   The engine side is now the larger share: culling and draw lists for the views (~1.7) and the render graph's command
   recording (~2.0), single-threaded.
+- **Both engine levers tried (2026-12-05 evening; TRACK-MERGE.md):** (1) **Parallel draw-list recording**, a local
+  Godot patch (rendering_device_graph.cpp `_run_draw_list_parallel`, secondary command buffers on worker threads,
+  `FM3_RD_THREADS=<n>`, default off; `FM3_RD_STATS=1`): pictures identical, offline single +3 %, live triple no
+  measurable change though two thirds of the draws were recorded in parallel: the cost is Godot's graph bookkeeping,
+  not the Vulkan recording. (2) **Track merge step 1** (`FM3_MERGE_BAKED=1`, default off): CrownJewel's baked meshes
+  725 -> 312 in texture arrays; offline single +9 %, triple -4 % (GPU), live triple 166 -> 146 fps across two boots.
+  Neither is on by default; the merge needs its GPU cost understood before step 2.
