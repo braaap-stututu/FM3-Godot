@@ -5157,7 +5157,17 @@ func _game_feed_read() -> void:
 			print("world_view: the game feed is live (sequence %d -> %d)" % [_feed_first_seq, seq])
 		if magic == 0x46334D46 and _feed_live and seq % 2 == 0 and w > 0 and h > 0 and w <= 1280 and h <= 1440 and not held:
 			_feed_same = 0 if seq != _feed_seq else _feed_same + 1
-			if seq != _feed_seq:
+			# (2026-12-05) While a stage B race runs the game's frame is not shown (the viewer's HUD): its header only (the
+			# tag, the game's draws), not the 1280 x 720 picture read and uploaded ~60 times a second (~0.5 ms a frame);
+			# paused, in menus or with FM3_GAME_HUD=1 the picture as before. FM3_FEED_LIGHT=0: always the picture.
+			var light_ := (tag & 0x100) != 0 and _race_running() and OS.get_environment("FM3_GAME_HUD") != "1" \
+				and OS.get_environment("FM3_FEED_LIGHT") != "0" and _feed_tex != null
+			if seq != _feed_seq and light_:
+				_feed_seq = seq
+				_feed_ms = Time.get_ticks_msec()
+				_feed_tag = tag
+				_feed_draws = fdraws
+			elif seq != _feed_seq:
 				f.seek(64)
 				var px := f.get_buffer(w * h * 4)
 				f.seek(8)
@@ -6428,6 +6438,7 @@ var _parts_gen := 0  # (+1 whenever _car_parts changes)
 func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, now: float) -> void:
 	# The cockpit (PLAN-CARS phase 4): in the game's in-car views (CCamDriver 0x8200206C, CCamCockpit 0x82034FC4) the
 	# player car (the one nearest the camera) shows its cockpit model instead of its body and wheels.
+	var tuc0_ := Time.get_ticks_usec()  # (2026-12-05: the cars' update split in the fps log: cars_state, cars_fx, cars_parts, cars_shade)
 	var player := -1
 	var pdist := INF
 	_drawn_car_pos.clear()
@@ -6457,6 +6468,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 	_damage_update()
 	_update_engine_audio(player, moves)
 	_hud_feed(player, moves)
+	tuc0_ = _pf("cars_state", tuc0_)
 	if player != _live_player and not _live_cube_cams.is_empty():
 		_live_player = player
 		for c_ in _car_shader_mats:
@@ -6518,6 +6530,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 					print("  %s vis %s mat %s dist %.2f" % [gi2.name, str(gi2.visible), desc, (gi2.global_transform * (gi2 as MeshInstance3D).get_aabb().get_center()).distance_to(cam.origin)])
 	_cars_gone_update()
 	_fx_update(moves, wmoves)
+	tuc0_ = _pf("cars_fx", tuc0_)
 	_crowd_cheer_update()
 	if OS.get_environment("FM3_WHEEL_PIN") != "0":
 		_pin_wheels(moves, wmoves)
@@ -6567,9 +6580,11 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 			if part[7] != null and (part[0] as Node3D).visible:
 				turn = needle_turn(part[7], part[1])
 			(part[0] as Node3D).global_transform = (moves[part[1]] as Transform3D) * turn * (part[2] as Transform3D)
+	tuc0_ = _pf("cars_parts", tuc0_)
 	_shade_update(moves, player)
 	_shade_px_update(moves, player)
 	_update_mirrors(player, in_car, cam)
+	tuc0_ = _pf("cars_shade", tuc0_)
 	if not _live_cube_cams.is_empty():
 		# the live reflection cube follows the player car (the car nearest the camera), 0.8 m above its origin
 		var pc := Vector3.ZERO
