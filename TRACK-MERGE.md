@@ -67,3 +67,18 @@ race loaded: 750 -> 306). So step 1 alone does not pay live: the per-draw CPU sa
 it adds at 7680x1440. Stays off by default. Open questions before step 2: the GPU cost (overdraw from coarser ordering?
 measure with the depth prepass on for the merged meshes only, or sort merged cells front to back), a same-boot A/B
 (a runtime switch), and whether the draws that remain (the fm3_blend half, cars, crowd, props) dominate.
+
+## Where step 1's GPU cost comes from (2026-12-05 ~21:30, offline triple, 307 fps unmerged, repeats within 0.5 %)
+
+- Not the merging itself: 1 m cells (no real merging, 2,577 draws) cost as much as 256 m cells (292 vs 294 fps); the
+  depth prepass does not help either way (so not overdraw from coarser ordering).
+- The merged vertex data: one-mesh groups drawn with their *original* material (`FM3_MERGE_ORIGMAT=1`, test): 301 fps
+  (-2 %); with Godot's compressed attributes (`FM3_MERGE_COMPRESS=1`) 303 (-1.3 %).
+- The array shader: -2.5 % on top. The cut-out threshold and flags read per vertex (now uniforms of each merged mesh,
+  the merge groups by them) were part of it and caused most of the picture difference: now **mean |diff| 0.1** against
+  the unmerged picture; speed 291 -> 294.
+- Live: the reflection cube's faces got cheaper on the CPU with the merge (1.29 -> 1.03 ms; GPU unchanged 0.65 / 0.62).
+
+So the merge saves CPU and costs ~4 % GPU at 7680x1440. Next idea (not built): a hybrid by render layers: the merged
+meshes only where the GPU cost is negligible and the draws are many (the reflection cube's 128-px faces, the exposure
+view, possibly the side screens), the originals in the full-resolution main / triple views.

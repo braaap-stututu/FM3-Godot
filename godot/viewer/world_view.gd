@@ -4557,16 +4557,17 @@ func _merge_baked() -> void:
 			continue
 		var bb := mi.global_transform * mi.mesh.get_aabb()
 		var ctr := bb.get_center()
-		var cell_ := float(_ev("FM3_MERGE_CELL")) if _ev("FM3_MERGE_CELL") != "" else MERGE_CELL  # (tests: the cell size, m)
-		# (one albedo and one lightmap class per merged mesh, sampled as fm3_baked does)
-		var gk := [bool(c[2]), mi.layers, int(floor(ctr.x / cell_)), int(floor(ctr.z / cell_)), ka, kl]
-		if not groups.has(gk):
-			groups[gk] = [[], [], PackedFloat32Array(), [], c[1]]  # (+ a source material: the group's shared parameters)
 		var sm := c[1] as ShaderMaterial
 		var col = sm.get_shader_parameter("albedo_color")
 		var cc := col as Color if col is Color else Color(1, 1, 1, 1)
 		var flags := (1 if bool(sm.get_shader_parameter("clamp_v")) else 0) + (2 if bool(sm.get_shader_parameter("tree_fade")) else 0)
 		var acut = sm.get_shader_parameter("alpha_cut")
+		var cell_ := float(_ev("FM3_MERGE_CELL")) if _ev("FM3_MERGE_CELL") != "" else MERGE_CELL  # (tests: the cell size, m)
+		# (one albedo and one lightmap class per merged mesh, sampled as fm3_baked does)
+		var gk := [bool(c[2]), mi.layers, int(floor(ctr.x / cell_)), int(floor(ctr.z / cell_)), ka, kl,
+			float(acut) if acut != null else -1.0, flags]  # (+ the material's cut-out and flags: uniforms of the merged one)
+		if not groups.has(gk):
+			groups[gk] = [[], [], PackedFloat32Array(), [], c[1]]  # (+ a source material: the group's shared parameters)
 		var g: Array = groups[gk]
 		(g[0] as Array).append(mi.mesh)
 		(g[1] as Array).append(mi.global_transform)
@@ -4591,12 +4592,17 @@ func _merge_baked() -> void:
 			var v_ = (g[4] as ShaderMaterial).get_shader_parameter(p_)  # (the cut-outs' own tex_bias, _cutout_tests)
 			if v_ != null:
 				sm2.set_shader_parameter(p_, v_)
+		sm2.set_shader_parameter("alpha_cut", float(gk[6]))
+		sm2.set_shader_parameter("clamp_v", (int(gk[7]) & 1) != 0)
+		sm2.set_shader_parameter("tree_fade", (int(gk[7]) & 2) != 0)
 		sm2.set_shader_parameter("albedo_arr", arrays[0][cls_index[0][gk[4]]])
 		sm2.set_shader_parameter("light_arr", arrays[1][cls_index[1][gk[5]]])
 		var mi2 := MeshInstance3D.new()
 		mi2.name = "merged_baked_%d" % made
 		mi2.mesh = mesh_
 		mi2.material_override = sm2
+		if _ev("FM3_MERGE_ORIGMAT") == "1" and (g[3] as Array).size() == 1:
+			mi2.material_override = g[4]  # (test: a one-mesh group drawn with its own fm3_baked material: the vertex format alone)
 		mi2.layers = int(gk[1])
 		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_scene.add_child(mi2)
@@ -4606,6 +4612,10 @@ func _merge_baked() -> void:
 		for src_ in g[3]:
 			(src_ as MeshInstance3D).visible = false  # (only once its group's mesh exists)
 			_merge_sources.append(src_)
+	if _ev("FM3_MERGE_LOG") == "1":
+		for j_ in 2:
+			for k_ in (classes[j_] as Dictionary):
+				print("world_view: merge: %s class %s: %d textures, %d meshes" % [["albedo", "lightmap"][j_], k_, (classes[j_][k_]["imgs"] as Array).size(), int(classes[j_][k_]["n"])])
 	print("world_view: merge: %d baked meshes -> %d merged (%d candidates; albedo classes %d of %d, lightmap classes %d of %d) in %d ms" % [
 		merged_src, made, cands.size(), (arrays[0] as Array).size(), (classes[0] as Dictionary).size(), (arrays[1] as Array).size(), (classes[1] as Dictionary).size(), Time.get_ticks_msec() - t0])
 

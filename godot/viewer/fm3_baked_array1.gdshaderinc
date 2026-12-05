@@ -32,15 +32,17 @@ vec3 to_linear(vec3 c) {
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 
+// (per merged mesh, as fm3_baked's uniforms: the merge groups by them; 2026-12-05, read per vertex they cost ~3 % of the
+// GPU frame in the triple benchmark)
+uniform float alpha_cut = -1.0;
+uniform bool tree_fade = false;
+uniform bool clamp_v = false;
+
 void fragment() {
 	fm3_wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	bool clamp_v = (int(v_idx.w + 0.5) & 1) != 0;
-	bool tree_fade = (int(v_idx.w + 0.5) & 2) != 0;
-	float alpha_cut = v_idx.z;
-	vec2 size = vec2(textureSize(albedo_arr, 0).xy);
 	vec2 uv = UV;
 	if (clamp_v) {
-		float hv = 0.5 / size.y;
+		float hv = 0.5 / float(textureSize(albedo_arr, 0).y);
 		uv.y = clamp(uv.y, hv, 1.0 - hv);
 	}
 	vec4 a = texture(albedo_arr, vec3(uv, v_idx.x), tex_bias) * v_col;
@@ -58,7 +60,7 @@ void fragment() {
 		ALPHA_SCISSOR_THRESHOLD = alpha_cut;
 #ifdef FM3_A2C
 		ALPHA_ANTIALIASING_EDGE = alpha_cut;
-		ALPHA_TEXTURE_COORDINATE = uv * size;
+		ALPHA_TEXTURE_COORDINATE = uv * vec2(textureSize(albedo_arr, 0).xy);
 #endif
 	}
 }
