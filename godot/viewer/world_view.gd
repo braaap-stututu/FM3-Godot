@@ -5811,6 +5811,11 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # (its shadow is in the car's proxy)
 		if nm.begins_with("carbin_") and m.mesh != null:
 			_car_top[car] = maxf(float(_car_top.get(car, -INF)), m.mesh.get_aabb().end.y)  # (the name tag's height)
+		if (nm.begins_with("wheel_") or nm.begins_with("brake_")) and _wheel_shadow_minor(nm) \
+				and m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			_wheel_minor_parts.append(m)
+			if _wheel_shadow_mode == 1:
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_register_part(m, car, off, wk, needle)
 		m.global_transform = off  # (now: offline renders; live moves it)
 		n += 1
@@ -7165,6 +7170,7 @@ func _process(_delta: float) -> bool:
 	_fps_log_on = _ev("FM3_FPS_LOG") == "1"
 	if _fps_log_on:
 		# (measuring: frames a second, draw calls, primitives and the CPU's process time, every 5 s; FM3_NO_VSYNC=1 with it)
+		_wheel_shadow_ab_frame()
 		if _frames == 2 and _ev("FM3_NO_VSYNC") == "1":
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		if Time.get_ticks_msec() - _fps_log_ms > 5000:
@@ -7179,6 +7185,10 @@ func _process(_delta: float) -> bool:
 					(scr["viewport"] as Viewport).use_occlusion_culling = _occ_mode >= 1
 				for vp_ in _live_cube_vps:
 					(vp_ as Viewport).use_occlusion_culling = _occ_mode == 2
+			if _ev("FM3_DRAW_CENSUS") == "1":
+				_draw_census()
+			if _ev("FM3_WHEEL_SHADOW_AB") == "1":
+				_wheel_shadow_ab_tick()
 			print("world_view: fps log: %.1f fps, %d draw calls, %.2f M primitives, process %.2f ms" % [Engine.get_frames_per_second(),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6,
@@ -7320,3 +7330,124 @@ func _process(_delta: float) -> bool:
 		if _bench == 0:
 			quit(0)
 	return false
+
+
+# FM3_DRAW_CENSUS=1 (2026-12-05, where the triple screens' ~2,100 draws come from): every 5 s with the fps log, the
+# surfaces each screen's (or the window's) camera has in its frustum, by kind: the node's top ancestor under the root
+# and its material's shader (frustum and layers only: no occlusion, LOD or visibility ranges, so an upper bound).
+func _draw_census() -> void:
+	var cams: Array = []
+	for scr in _screens:
+		cams.append(scr["camera"])
+	if cams.is_empty() and _cam != null:
+		cams.append(_cam)
+	var gis: Array = []
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is SubViewport:
+			continue
+		if n is GeometryInstance3D:
+			gis.append(n)
+		for c in n.get_children():
+			stack.append(c)
+	for ci in cams.size():
+		var cam: Camera3D = cams[ci]
+		var planes := cam.get_frustum()
+		var by := {}
+		var total := 0
+		for gi_ in gis:
+			var gi: GeometryInstance3D = gi_
+			if not gi.is_visible_in_tree() or (gi.layers & cam.cull_mask) == 0:
+				continue
+			var box: AABB = gi.global_transform * gi.get_aabb()
+			var inside := true
+			for p in planes:
+				var pl: Plane = p
+				var far_pt := box.position + Vector3(box.size.x if pl.normal.x < 0.0 else 0.0,
+					box.size.y if pl.normal.y < 0.0 else 0.0, box.size.z if pl.normal.z < 0.0 else 0.0)
+				if pl.is_point_over(far_pt):
+					inside = false
+					break
+			if not inside:
+				continue
+			var top: Node = gi
+			while top.get_parent() != null and top.get_parent() != root:
+				top = top.get_parent()
+			var surf := 1
+			var shader := "?"
+			if gi is MeshInstance3D and (gi as MeshInstance3D).mesh != null:
+				var mi := gi as MeshInstance3D
+				surf = maxi(mi.mesh.get_surface_count(), 1)
+				var m: Material = mi.material_override if mi.material_override != null else mi.get_active_material(0)
+				if m is ShaderMaterial and (m as ShaderMaterial).shader != null:
+					shader = (m as ShaderMaterial).shader.resource_path.get_file().get_basename()
+				elif m != null:
+					shader = m.get_class()
+			elif gi is MultiMeshInstance3D:
+				shader = "multimesh"
+			var tn := str(top.name)
+			var key := "%s/%s" % [tn.substr(0, 18).rstrip("0123456789_"), shader]
+			by[key] = int(by.get(key, 0)) + surf
+			total += surf
+		var keys := by.keys()
+		keys.sort_custom(func(a, b): return int(by[a]) > int(by[b]))
+		var parts := []
+		for k in keys.slice(0, 14):
+			parts.append("%s %d" % [k, by[k]])
+		print("world_view: census view %d: %d surfaces in frustum; %s" % [ci, total, ", ".join(parts)])
+
+
+# The wheels' and brakes' shadows (2026-12-05, fewer shadow draws: each car's 44 wheel / brake surfaces each cast into
+# every cascade of every view). From the sun the wheel's outline is its tyre and, through the tyre's ring, its rim
+# faces; the brakes, the inner barrel, the emblem and the motion-blur shells lie inside that. FM3_WHEEL_SHADOW=lite:
+# only the tyre, the rim and the outer rim cast (11 -> 3 a wheel). FM3_WHEEL_SHADOW_AB=1 (tests): the mode flips with
+# every fps-log tick (logged), and while the game is paused a picture before and two after a flip are saved
+# (out\live\..., wsab_*.png: the second pair is the noise floor).
+var _wheel_minor_parts: Array = []
+var _wheel_shadow_mode := 1 if _ev("FM3_WHEEL_SHADOW") == "lite" else 0
+var _wsab_shots := 0
+var _wsab_frame := -1
+
+
+static func _wheel_shadow_minor(nm: String) -> bool:
+	var k := nm.to_lower()
+	if k.contains("_tire_") or k.contains("_outer_rim_"):
+		return false
+	if k.contains("_rim_") and not (k.contains("_blur_rim_") or k.contains("_inner_rim_")):
+		return false
+	return true
+
+
+func _wheel_shadow_set(mode: int) -> void:
+	_wheel_shadow_mode = mode
+	var cs := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if mode == 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for m in _wheel_minor_parts:
+		if is_instance_valid(m):
+			(m as GeometryInstance3D).cast_shadow = cs
+
+
+func _wheel_shadow_ab_tick() -> void:
+	print("world_view: fps log: wsh mode %d" % _wheel_shadow_mode)
+	var paused := _race_started and not _race_running() and _wsab_shots < 2 and _wsab_frame < 0
+	if paused:
+		_root_picture().save_png(_wsab_path("a"))
+		_wsab_frame = _frames
+	_wheel_shadow_set(1 - _wheel_shadow_mode)
+
+
+func _wsab_path(tag: String) -> String:
+	var d := _ev("FM3_WSAB_DIR") if _ev("FM3_WSAB_DIR") != "" else OS.get_user_data_dir()
+	return d.path_join("wsab_%d_%s.png" % [_wsab_shots, tag])
+
+
+func _wheel_shadow_ab_frame() -> void:
+	if _wsab_frame < 0:
+		return
+	if _frames == _wsab_frame + 4:
+		_root_picture().save_png(_wsab_path("b"))
+	elif _frames == _wsab_frame + 8:
+		_root_picture().save_png(_wsab_path("c"))
+		print("world_view: wheel shadow A/B pictures %d saved (a: mode %d, b / c: mode %d)" % [_wsab_shots, 1 - _wheel_shadow_mode, _wheel_shadow_mode])
+		_wsab_shots += 1
+		_wsab_frame = -1

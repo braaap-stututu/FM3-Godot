@@ -111,3 +111,16 @@ view, possibly the side screens), the originals in the full-resolution main / tr
   does not (overhead views); merge and occlusion do not add up (the merged cells are too large to hide).
 - **FM3's own PVS** (FM3-FORMATS.md, "Visibility cells"): decoded; each of the layout's 58 cells lists the 10-26 % of
   instances visible from it. Not usable yet: how the game picks the camera's cell is not in the file.
+
+## What the triple screens draw, and the wheels' shadows (2026-12-05 ~22:50)
+
+- **Draw census** (`FM3_DRAW_CENSUS=1`: every 5 s the surfaces in each screen's frustum by top node and shader; an
+  upper bound, no occlusion / LOD): live triple race, ~2,300 surfaces over the three screens, of them the track
+  ~1,500 (fm3_baked_cut ~450, fm3_blend ~450-500, fm3_baked ~250-300, StandardMaterial3D ~100-150, multimesh ~120),
+  each car 60-90 (44 of them its 4 wheels x (8 wheel + 3 brake) parts, separate draws: left / right are mirrored and
+  front / rear brakes differ, so one MultiMesh per part does not fit; skinning or a shader with four wheel transforms
+  would). Fps log: screens ~2,100-2,800 + 700-800 shadow draws, the cube ~1,200 a frame (2 of 6 faces).
+- **Wheel shadows** (`FM3_WHEEL_SHADOW=lite`: only tyre, rim and outer rim cast; `FM3_WHEEL_SHADOW_AB=1` flips it every
+  5 s and saves paused pictures): screens' shadow draws 400 -> 266, fps 166 -> 167 (no change); picture mean |diff|
+  0.008 (432 pixels > 8, soft ground shadow under the wheels) against a noise floor of 1.1. Opt-in, not default:
+  shadow draws are cheap here.
