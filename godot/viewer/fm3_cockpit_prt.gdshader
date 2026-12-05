@@ -109,8 +109,9 @@ uniform int noprt_sun = 0;
 uniform float min_shadow = 0.0;
 // (2026-12-05) the bump-mapped cabin parts' pixel shader (c57d2035, ReGPU HLSL): their sun also takes a facing term,
 // min(gate, max(F, MinShadowValue 0.25)), F = (0.65 smoothstep(((n.l + 1) / 2)^2))^2, at most 0.42: faces
-// turned from the sun darken (Sebring's sunlit bump leather: game 41, ours 71). world_view sets it on *bump* materials;
-// FM3_BUMP_NL=0 off
+// turned from the sun darken (Sebring's sunlit bump leather: game 41, ours 71). Opt-in, FM3_BUMP_NL=1: as decoded it
+// darkens every bump part far too much (Sebring bump plastic 80 -> 34, the game's 74; in-car 15.6 -> 16.9, RoadAtlanta
+// 20.5 -> 22.1): the vertex sun transfer it multiplies is not ours
 uniform bool bump_nl = false;
 uniform float noprt_ts = -1.0;  // (tests, FM3_NOPRT_SUN_TS: the track gate replaced by this value)
 varying vec3 alb_sun;

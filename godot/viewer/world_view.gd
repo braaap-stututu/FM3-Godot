@@ -3899,7 +3899,7 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 					# (2026-12-04, a test: the plain cockpit plastics / leather / rubber read 0.45-0.6 of the game's in-car
 					# (Sebring, cockpit ID render) where the bump-mapped plastic matches: those without the vertex transfer)
 					cm_.set_shader_parameter("prt_on", false)
-				if String(bm_.resource_name).contains("bump") and OS.get_environment("FM3_BUMP_NL") != "0":
+				if String(bm_.resource_name).contains("bump") and OS.get_environment("FM3_BUMP_NL") == "1":
 					cm_.set_shader_parameter("bump_nl", true)  # (the bump parts' facing term, fm3_cockpit_prt)
 				elif not String(m.name).begins_with("cockpit_driver") and OS.get_environment("FM3_PLAIN_NL") == "1":
 					cm_.set_shader_parameter("bump_nl", true)  # (test: the plain parts too: 09716012 has the same term, pc254 0.65)
