@@ -3066,3 +3066,15 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
 - **The reflection cube A/B** (perf_ab, one boot each, CrownJewel grid, AI): base 102 fps, far plane 800 m 103, one
   face a frame (FM3_LIVE_CUBE=128,1) 107, both 109. Small and near the boots' noise; the 800 m far plane would drop the
   sky from the paint's reflection. Defaults unchanged; one face a frame is the candidate, after a picture check.
+- **LTO** (`lto=full`, godot_lto.dll beside godot_nolto.dll; libhost picks with FM3_LIBGODOT): offline single 815 -> 823
+  and 806 -> 820, triple 460 / 461: ~1 %, not kept (the plain build stays the default, quicker to rebuild).
+- **The game's frame not read while a race runs** (header only; b780fc3): feed 0.55 -> 0.13 ms a frame; triple race in
+  one process 153 fps median (137 before, boots differ); pause still overlaid.
+- **Where the triple race frame goes now** (one process, 153 fps = 6.5 ms; fps log medians): live_step 1.27 (of it the
+  cars' update 0.91, of that placing each car part 0.65, effects 0.11, state 0.07, shading / mirrors 0.07), the
+  reflection cube's two faces 0.85 CPU, frame setup 0.29, packets 0.21, feed 0.13: ~2.8 ms measured; the other ~3.7
+  ms is Godot drawing the three SubViewports (not covered by our timers: a profiler's job, Tracy). Next in script:
+  the cars as one node each with their parts under it (RENDERER-OPTIMIZATION 7), not ~1,000 part transforms a frame.
+- **Seen, open:** in the triple pause picture a translucent band through the rocks behind the pause table, reaching
+  into the right screen (Godot's own picture: out\live\triple_light\3-pause-godot.png; faintly in the race picture of
+  triple_inproc2 too).
