@@ -3088,5 +3088,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   --look-at 180.06,-83.64,1017.26`, the camera ends up under the road but sees the mountain): single view clean,
   `--triple` shows the shards. Not the projection (a plain perspective camera of the same frustum: identical), not the
   LOD threshold (root uses 0.0 too), not the near plane. The patches are **translucent** (the mountain shows through
-  them): a sky-coloured blended layer in front (haze / backdrop cards / the sky dome's sorting), only when the window's
-  own 3D is off and SubViewports draw. Next: hide groups by name in the triple render (sky, backdrop, fog) to find it.
+  them). Then with the sky dome moved away (FM3_SKY_DY=-60000) the patches show the plain background instead: they
+  are **holes in the mountain** (partly transparent pixels of it), not a layer drawn over it, and only in the triple
+  SubViewports, never in the window's own view of the same spot. Next: compare the window's and the SubViewports'
+  settings that touch alpha (alpha-to-coverage / scissor with MSAA, use_hdr_2d, the mountain's blend mask in alpha)
+  and render the triple with one SubViewport set like the window.
