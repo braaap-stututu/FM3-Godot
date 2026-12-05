@@ -3093,4 +3093,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   SubViewports, never in the window's own view of the same spot. Next: compare the window's and the SubViewports'
   settings that touch alpha (alpha-to-coverage / scissor with MSAA, use_hdr_2d, the mountain's blend mask in alpha)
   and render the triple with one SubViewport set like the window. Ruled out so far: the projection, the near plane,
-  the LOD threshold, the sky dome, the fog (FM3_NO_FOG=1: identical patches).
+  the LOD threshold, the sky dome, the fog (FM3_NO_FOG=1: identical patches). Not alpha either: the saved triple
+  picture's alpha is 255 over the whole mountain (52,000 pixels sampled), so those pixels are the background colour:
+  **pieces of the mountain are not drawn in the SubViewports** (culled or depth-failed), polygon-shaped like its
+  chunks. Next: the visibility ranges / culling of those chunks per SubViewport camera (find them with --id from the
+  same view), and anything writing depth without colour.
