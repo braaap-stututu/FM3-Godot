@@ -2908,3 +2908,7 @@ perf_run8, cockpit3, ... .ps1 / .log).
   0 / +1). Kept (the game's formula; the rooftop trees fill out offline). The user's `fm3 --wheel-probe` held the game
   00:44-01:13 (left alone). build_all8 (LOD) rebuilt every track; build_all8b redoes AmalfiGP / Autopark / Catalunya
   (built before the tree flag) and the per-layout 3D crowds.
+- **After the rebuilds (01:37):** build_all8 + 8b done, no errors (AmalfiGP 270 farther-LOD instances left out,
+  Autopark 4,529, Catalunya 5,003, New York 976, Sebring 8,373; tree-fade materials: AmalfiGP 15, Autopark 38,
+  Catalunya 66, New York 27); out\world 13.8 GB (was ~16 after the layouts). Live sanity check, Catalunya grid, another
+  boot than the evening's: 10.5 / 10.7 / 10.6 (the old scene 10.2 / 10.1 / 10.2 that boot; boots differ by slot).
