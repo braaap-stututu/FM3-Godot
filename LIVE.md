@@ -3096,5 +3096,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   the LOD threshold, the sky dome, the fog (FM3_NO_FOG=1: identical patches). Not alpha either: the saved triple
   picture's alpha is 255 over the whole mountain (52,000 pixels sampled), so those pixels are the background colour:
   **pieces of the mountain are not drawn in the SubViewports** (culled or depth-failed), polygon-shaped like its
-  chunks. Next: the visibility ranges / culling of those chunks per SubViewport camera (find them with --id from the
-  same view), and anything writing depth without colour.
+  chunks. Visibility ranges are off (FM3_VIS_K unset). **In --id mode (flat colour per mesh) the same triple view
+  shows the mountain whole**: the geometry is drawn; the holes come from its material. The track's blend-layer shader
+  (fm3_blend.gdshaderinc: `ALPHA = alpha_v`, a per-vertex alpha, polygon-shaped) mixes those polygons with what is
+  behind instead of covering it, only in the SubViewports (the window's view of the same spot is whole). Next: what
+  differs for blended materials between the window and a SubViewport (draw order of the base layer under the blend
+  layer; the window's use_hdr_2d; transparent sorting with the SubViewport cameras), e.g. force the blend layer opaque
+  where alpha_v is 1 and compare.
