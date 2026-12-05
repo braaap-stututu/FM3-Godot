@@ -114,6 +114,7 @@ const DYNLIT_LAYER := 32  # (the track's sun-lit surfaces, fm3_dynlit: lit by th
 const SUN_MAIN_LAYER := 1 << 18
 const SUN_AUX_LAYER := 1 << 19
 const CUBE_SKIP_LAYER := 1 << 17
+const MERGE_CUBE_LAYER := 1 << 15  # (TRACK-MERGE.md hybrid, FM3_MERGE_BAKED=2: the merged meshes, seen by the live cube's cameras only)
 const PLAYER_SHADOW_LAYER := 1 << 16  # (the player's body in-car with FM3_CABIN_SUN: the cabin sun's only shadow casters)  # (small track meshes left out of the live reflection cube, _cube_skip_small)
 var _sun_layers_on := false
 
@@ -2072,6 +2073,9 @@ func _make_live_cube(at: Vector3) -> void:
 		_live_cube_cams.append(c)
 		texs.append(vp.get_texture())
 	_live_cube_texs = texs
+	if _ev("FM3_OCCLUDERS") == "1":
+		for vp_ in _live_cube_vps:
+			(vp_ as Viewport).use_occlusion_culling = true
 	_place_live_cube(at)
 	_live_player = -2  # (has_live: the player's car only, set in _show_drawn)
 	for sm in _car_mats:
@@ -4263,7 +4267,7 @@ func _update_mirrors(player, in_car: bool, eye: Transform3D) -> void:
 			vp.positional_shadow_atlas_size = 0
 			vp.mesh_lod_threshold = 4.0
 			var c3 := Camera3D.new()
-			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER
+			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER & ~MERGE_CUBE_LAYER  # (not the cube's merged meshes, TRACK-MERGE.md)
 			c3.add_to_group("fm3_side_view")  # (the shadowless sun, _sun_layers)
 			if _sun_layers_on:
 				c3.cull_mask = (c3.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
@@ -4326,7 +4330,7 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 			vp.positional_shadow_atlas_size = 0
 			vp.mesh_lod_threshold = 4.0
 			var c3 := Camera3D.new()
-			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER
+			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER & ~MERGE_CUBE_LAYER  # (not the cube's merged meshes, TRACK-MERGE.md)
 			c3.add_to_group("fm3_side_view")  # (the shadowless sun, _sun_layers)
 			if _sun_layers_on:
 				c3.cull_mask = (c3.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
@@ -4475,6 +4479,84 @@ const MERGE_CLASSES := 16
 # (opaque and cut-out, lightmapped) merged per 256 m cell and render layer, their albedo textures and lightmaps in
 # texture arrays per size class (fm3_baked_arrays.gdshader); the originals hidden. For the layout shown now (a layout
 # change does not redo it yet).
+# Occlusion culling (2026-12-05, FM3_OCCLUDERS=1; Godot's raycast occlusion, in our build): the track's large opaque
+# meshes (fm3_baked opaque / fm3_blend, at least FM3_OCC_MIN m across, default 30) as occluders, one ArrayOccluder3D per
+# 256 m cell; the views (window, triple screens, the live cube's faces) cull what they hide. Cut-outs and blended
+# surfaces never occlude (fences, trees, glass).
+var _occluders_made := 0
+
+
+func _build_occluders() -> void:
+	if _scene == null:
+		return
+	var t0 := Time.get_ticks_msec()
+	var min_size := float(_ev("FM3_OCC_MIN")) if _ev("FM3_OCC_MIN") != "" else 30.0
+	var cells := {}  # cell -> [PackedVector3Array, PackedInt32Array]
+	var used := 0
+	var tris := 0
+	for n in _scene.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or not mi.is_visible_in_tree() or mi.mesh.get_surface_count() != 1:
+			continue
+		var sm = mi.get_surface_override_material(0)
+		if not (sm is ShaderMaterial) or not ((sm as ShaderMaterial).shader == BAKED_SHADER or (sm as ShaderMaterial).shader == BLEND_SHADER):
+			continue
+		if sm.get_shader_parameter("alpha_cut") != null and float(sm.get_shader_parameter("alpha_cut")) >= 0.0:
+			continue  # (a cut-out with the opaque shader)
+		var bb := mi.global_transform * mi.mesh.get_aabb()
+		if bb.size.length() < min_size:
+			continue
+		var arr := mi.mesh.surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var ix = arr[Mesh.ARRAY_INDEX]
+		if v.is_empty():
+			continue
+		var ctr := bb.get_center()
+		var key := Vector2i(int(floor(ctr.x / 256.0)), int(floor(ctr.z / 256.0)))
+		if not cells.has(key):
+			cells[key] = [PackedVector3Array(), PackedInt32Array()]
+		var cv: PackedVector3Array = cells[key][0]
+		var ci: PackedInt32Array = cells[key][1]
+		var base := cv.size()
+		var xf := mi.global_transform
+		for p_ in v:
+			cv.append(xf * p_)
+		if ix is PackedInt32Array and not (ix as PackedInt32Array).is_empty():
+			for i_ in ix:
+				ci.append(base + i_)
+			tris += (ix as PackedInt32Array).size() / 3
+		else:
+			for i_ in v.size():
+				ci.append(base + i_)
+			tris += v.size() / 3
+		cells[key] = [cv, ci]
+		used += 1
+	for key in cells:
+		var oc := ArrayOccluder3D.new()
+		oc.set_arrays(cells[key][0], cells[key][1])
+		var oi := OccluderInstance3D.new()
+		oi.occluder = oc
+		_scene.add_child(oi)
+		_occluders_made += 1
+	root.use_occlusion_culling = true
+	for scr in _screens:
+		(scr["viewport"] as Viewport).use_occlusion_culling = true
+	for vp_ in _live_cube_vps:
+		(vp_ as Viewport).use_occlusion_culling = true
+	print("world_view: occluders: %d meshes (>= %.0f m), %d triangles in %d cells, %d ms" % [used, min_size, tris, _occluders_made, Time.get_ticks_msec() - t0])
+
+
+# Every camera but the live cube's leaves the merged meshes' layer out (the hybrid's merged meshes are the cube's alone;
+# the full merge's carry their sources' layers). Called after a merge and when cameras are made.
+func _merge_cam_masks() -> void:
+	for c in root.find_children("*", "Camera3D", true, false):
+		var cam_ := c as Camera3D
+		if _live_cube_cams.has(cam_):
+			cam_.cull_mask |= MERGE_CUBE_LAYER
+		else:
+			cam_.cull_mask &= ~MERGE_CUBE_LAYER
+
+
 func _merge_baked() -> void:
 	var nat_ = _fm3_live()
 	if nat_ == null or _scene == null:
@@ -4491,10 +4573,18 @@ func _merge_baked() -> void:
 	for e_ in _layout_nodes:
 		layout_ctl_[(e_[0] as Object).get_instance_id()] = true
 	for src_ in _merge_sources:
-		if is_instance_valid(src_) and not layout_ctl_.has((src_ as Object).get_instance_id()):
+		if not is_instance_valid(src_):
+			continue
+		if (src_ as Node).has_meta("fm3_merge_layers"):
+			(src_ as VisualInstance3D).layers = int((src_ as Node).get_meta("fm3_merge_layers"))
+			(src_ as Node).remove_meta("fm3_merge_layers")
+		elif not layout_ctl_.has((src_ as Object).get_instance_id()):
 			(src_ as MeshInstance3D).visible = true
 	_merge_sources.clear()
 	_merge_done = true
+	# (FM3_MERGE_BAKED=2, the hybrid: the merged meshes only in the live reflection cube (128-px faces: their GPU cost
+	# there is nothing, the draws they save are many), the originals in every other view; =1: everywhere)
+	var hybrid_ := _ev("FM3_MERGE_BAKED") == "2"
 	var cands := []
 	for n in _scene.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
@@ -4508,6 +4598,8 @@ func _merge_baked() -> void:
 			continue
 		if bool(sm.get_shader_parameter("use_vlight")):
 			continue
+		if hybrid_ and (mi.layers & CUBE_SKIP_LAYER) != 0:
+			continue  # (the cube leaves it out anyway)
 		var at = sm.get_shader_parameter("albedo_tex")
 		var lt = sm.get_shader_parameter("light_tex")
 		if not (at is Texture2D) or not (lt is Texture2D):
@@ -4603,21 +4695,26 @@ func _merge_baked() -> void:
 		mi2.material_override = sm2
 		if _ev("FM3_MERGE_ORIGMAT") == "1" and (g[3] as Array).size() == 1:
 			mi2.material_override = g[4]  # (test: a one-mesh group drawn with its own fm3_baked material: the vertex format alone)
-		mi2.layers = int(gk[1])
+		mi2.layers = MERGE_CUBE_LAYER if hybrid_ else int(gk[1])
 		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_scene.add_child(mi2)
 		_merge_nodes.append(mi2)
 		made += 1
 		merged_src += (g[0] as Array).size()
 		for src_ in g[3]:
-			(src_ as MeshInstance3D).visible = false  # (only once its group's mesh exists)
+			if hybrid_:
+				(src_ as Node).set_meta("fm3_merge_layers", (src_ as VisualInstance3D).layers)
+				(src_ as VisualInstance3D).layers |= CUBE_SKIP_LAYER  # (out of the cube, which draws the merged one)
+			else:
+				(src_ as MeshInstance3D).visible = false  # (only once its group's mesh exists)
 			_merge_sources.append(src_)
 	if _ev("FM3_MERGE_LOG") == "1":
 		for j_ in 2:
 			for k_ in (classes[j_] as Dictionary):
 				print("world_view: merge: %s class %s: %d textures, %d meshes" % [["albedo", "lightmap"][j_], k_, (classes[j_][k_]["imgs"] as Array).size(), int(classes[j_][k_]["n"])])
-	print("world_view: merge: %d baked meshes -> %d merged (%d candidates; albedo classes %d of %d, lightmap classes %d of %d) in %d ms" % [
-		merged_src, made, cands.size(), (arrays[0] as Array).size(), (classes[0] as Dictionary).size(), (arrays[1] as Array).size(), (classes[1] as Dictionary).size(), Time.get_ticks_msec() - t0])
+	_merge_cam_masks()
+	print("world_view: merge%s: %d baked meshes -> %d merged (%d candidates; albedo classes %d of %d, lightmap classes %d of %d) in %d ms" % [
+		" (hybrid: the cube only)" if hybrid_ else "", merged_src, made, cands.size(), (arrays[0] as Array).size(), (classes[0] as Dictionary).size(), (arrays[1] as Array).size(), (classes[1] as Dictionary).size(), Time.get_ticks_msec() - t0])
 
 
 func _apply_track_light(sm: ShaderMaterial, gltf_path: String) -> void:
@@ -5105,7 +5202,7 @@ func _layout_apply(n: int) -> void:
 			_crowd_sets.clear()
 			_crowd3d()
 	print("world_view: layout %d of %s: %d of %d layout meshes shown" % [n, str(_layout_list), shown, _layout_nodes.size()])
-	if _ev("FM3_MERGE_BAKED") == "1" and _merge_done:
+	if _ev("FM3_MERGE_BAKED") in ["1", "2"] and _merge_done:
 		_merge_baked()  # (TRACK-MERGE.md: the merged meshes made again for the layout now shown)
 var _track_count := 0
 var _track_logged := {}
@@ -7143,8 +7240,10 @@ func _process(_delta: float) -> bool:
 			print("world_view: free-fly mode (WASD, Q/E, right mouse to look, Shift/Ctrl speed, Esc quits)")
 		_fly_step(_delta)
 		return false
-	if _frames == 3 and _ev("FM3_MERGE_BAKED") == "1":
+	if _frames == 3 and _ev("FM3_MERGE_BAKED") in ["1", "2"]:
 		_merge_baked()
+	if _frames == 3 and _ev("FM3_OCCLUDERS") == "1":
+		_build_occluders()
 	if _frames == 2 and _triple_layout != "":
 		var layout = JSON.parse_string(FileAccess.get_file_as_string(_triple_layout))
 		_screen_size = root.size
