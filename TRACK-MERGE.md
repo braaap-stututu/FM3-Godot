@@ -124,3 +124,15 @@ view, possibly the side screens), the originals in the full-resolution main / tr
   5 s and saves paused pictures): screens' shadow draws 400 -> 266, fps 166 -> 167 (no change); picture mean |diff|
   0.008 (432 pixels > 8, soft ground shadow under the wheels) against a noise floor of 1.1. Opt-in, not default:
   shadow draws are cheap here.
+
+## The full merge again, within one boot (2026-12-05 ~23:00; `FM3_MERGE_TOGGLE=1` flips merged / sources every 5 s)
+
+| boot | merge off: fps median (mean) | merge on | screen draws off -> on | cube draws a frame |
+|---|---|---|---|---|
+| 1 | 142 (132.0) | 151.5 (150.2) | 2,190 -> 1,700 | 1,120 -> 810 |
+| 2 | 175 (171.7) | 171 (168.9) | 2,268 -> 1,828 | 1,109 -> 804 |
+
+The draws fall by ~20-28 % both times; the frame rate follows only in the slow boot (142: likely the GPU shared with
+something else then), not in the fast one. So with the PC otherwise idle the draw count is not what bounds the live
+triple frame any more; the merge stays off by default (`FM3_MERGE_BAKED=1` on). Next: a Tracy capture of the current
+build to see what does bound it (per-viewport fixed costs, the render graph, the game's own thread in the process).
