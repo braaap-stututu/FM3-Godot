@@ -2989,3 +2989,36 @@ perf_run8, cockpit3, ... .ps1 / .log).
   car without its own steering stands. (4) Flat grey brake discs: the exporter gave rotors / calipers flat colours;
   their UVs point at the disc drawn in the car's own nodamage texture (CR-X uv 0.83-0.99 / 0.01-0.17, alpha 255; the
   Scion's and NSX's likewise): `fm3_car_library.py` uses it (library rebuilt 2026-12-05 ~15:00).
+
+## 2026-12-05 (15:20-): Godot as a library (LibGodot), first step to one process
+
+The user: "do a library build first, measure performance and load therein and check for issues" (before merging Godot
+into fm3.exe). Godot 4.7.2 built from source as a DLL (`..\godot-4.7.2-src`, a shallow clone of 4.7.2-stable beside
+the Godot folder; `tools\libhost\build_libgodot.cmd`, ~5 min) and `tools\libhost\libhost.cpp` -> `Godot_libhost.exe`
+in the Godot folder (`tools\libhost\build.cmd`): it loads the DLL, `libgodot_create_godot_instance` with its own
+command line (the same arguments as Godot's exe), then `GodotInstance.start()` and `iteration()` until it returns
+true, called through the GDExtension interface (method hashes from `--dump-extension-api`). This is what fm3.exe would
+do. Named Godot* so the one-window mode and the tests find it.
+
+**Issues found on the way (all fixed in the build options):** (1) release builds refuse `--path`
+(`disable_path_overrides=no`; a shipped game would pack the project instead). (2) Release builds lack the CPU BC
+compressor (etcpak registers it only with TOOLS_ENABLED): every `img.compress(S3TC)` failed (427 errors) and the
+textures stayed uncompressed, +900 MB video memory and +1.5 GB RAM. `betsy_export_templates=yes` adds the GPU
+compressor, which the editor exe already uses (compress_with_gpu is on by default). (3) Screen reader and D3D12 need
+extra SDKs: left out (`accesskit=no d3d12=no`). Left as they are: "Could not load global script cache" (once at start;
+the viewer has no class_name scripts it depends on), "Unable to initialize Windows common controls" (the host has no
+manifest; only native dialogs), the 7 leaked textures at exit (the official exe prints the same).
+
+**Measured** (`live_smooth.ps1 -Seconds 60 -Gltf <abs>\crownjewel.gltf [-GodotExe <abs>\Godot_libhost.exe]`, the AI
+driving on the grid, both within one session; the script now samples the viewer's CPU / memory / video memory / 3D
+engine each second, `<Tag>-load.csv`): still picture of CrownJewel DLL vs exe mean |diff| 0.7 (the crowd's
+animation time); load time 21 vs 22 s.
+
+| | viewer fps | cores busy (avg / max) | private memory | video memory | 3D engine | frozen frames | step jitter median / p95 |
+|---|---|---|---|---|---|---|---|
+| exe (official 4.7.2 editor build) | 101 | 1.07 / 1.27 | 5110 MB | 4016 MB | 14 % | 0 | 4.9 / 33.0 % |
+| DLL (release template, LibGodot) | 123 | 1.12 / 1.42 | 5137 MB | 4016 MB | 14 % | 0 | 1.5 / 31.2 % |
+
+The DLL is ~20 % faster (the first run, before the compressor fix: 110 vs 103) at the same memory; the gain is the
+release build (no editor / debug code), not the library form. Not yet tried: the host inside fm3.exe's process, the
+one-window stage B mode (FM3_GODOT_WINDOW) with the host, and a packed project (.pck) instead of `--path`.
