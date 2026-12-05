@@ -3084,3 +3084,9 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   (out\live\triple_near2). Whole triangles, so likely missing / wrongly culled triangles in the far mountain model
   (the track export), visible from these angles; probably also behind the user's first "see-through mountain" photo
   shot. Next: fly to it offline (fly-track / --look-from) and check that model's faces and culling.
+- **Mountain shards, offline repro (out\live\shards):** the same spot rendered offline (`--look-from 85.20,-77.44,1048.30
+  --look-at 180.06,-83.64,1017.26`, the camera ends up under the road but sees the mountain): single view clean,
+  `--triple` shows the shards. Not the projection (a plain perspective camera of the same frustum: identical), not the
+  LOD threshold (root uses 0.0 too), not the near plane. The patches are **translucent** (the mountain shows through
+  them): a sky-coloured blended layer in front (haze / backdrop cards / the sky dome's sorting), only when the window's
+  own 3D is off and SubViewports draw. Next: hide groups by name in the triple render (sky, backdrop, fog) to find it.
