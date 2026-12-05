@@ -2967,4 +2967,10 @@ perf_run8, cockpit3, ... .ps1 / .log).
   paused: they run on `fm3_game_time` (a global, project.godot), which the viewer stops while the race clock stands.
   (5) The user's race was ribbon 14 (Ladera reversed): Ribbon_10..19 have no .pvs, so the scene's layout is N - 10
   (their own CollObjs / cameras: open). The viewer log now prints the race state and the player's wheel surfaces every
-  5 s. Open: "the steering wheel sticks around" (asked).
+  5 s. (6) "The steering wheel sticks around" (a wheel floating on the track after a rewind, user video 01:44): after
+  a crash the damage probe ("FM3P") reports the exterior model's steering wheel (in its "interior" mesh, drawn at its
+  own turning matrix) as loose, so it was hidden and its copy left where the car was. `_loose_on_car`: a loose part
+  whose centre lies where it sits on the car in one of the car's last ~3 s of streamed matrices (`_car_hist`) stays
+  on the car. Against the newest frame it measured 5-6 m (the report comes later than its frame); against the
+  history 0.04 m (Scion tC, Citroen DS3; `FM3_PARTS_LOG=1` prints it; `FM3_PARTS_ONCAR=0` off). Open: the "crunchy"
+  rpm gauge (not reproduced).
