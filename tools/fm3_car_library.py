@@ -463,8 +463,10 @@ def build(car, cdir, wdir, db, outdir):
                 for sec in fm3_carbin.sections(b, 0) or fm3_carbin.sections(b, 1):
                     P = sec['local'] + sec['offset']
                     for mname in sorted({u['material'] for u in sec['subs']}):
-                        add(f'brake_{car}_{k}_{kind}_{mname}', sec, P, sec.get('normal'), mname,
-                            flat_mat(mname if mname in tx.CAR_FLAT else 'black'), None, fz=True)
+                        # (their pictures are in the car's own nodamage texture: the CR-X's disc at uv 0.83-0.99 /
+                        # 0.01-0.17, alpha 255 there; flat grey before, the user's photo-mode shots 2026-12-05)
+                        bm_ = xds_mat('nodamage_lod0', 'brake_' + mname) if os.path.exists(os.path.join(zdir, 'nodamage_lod0.xds'))                             else flat_mat(mname if mname in tx.CAR_FLAT else 'black')
+                        add(f'brake_{car}_{k}_{kind}_{mname}', sec, P, sec.get('normal'), mname, bm_, None, fz=True)
     out = os.path.join(outdir, car + '.gltf')
     for sec_, _m in dmg.values():
         sec_['part_sizes'] = sorted(part_sizes.get(sec_['name'], set()))

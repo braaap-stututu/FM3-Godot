@@ -2251,7 +2251,10 @@ func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
 				mi.material_override = lm
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			scene_.add_child(mi)
-			if part.begins_with("driver_hand") and steer_key != "":
+			# (the cockpit's hands turn with its steering wheel; the outside driver's stay: the exterior model's own
+			# steering wheel is part of its interior mesh and stands, and its arms are one piece. 2026-12-05, user: "the
+			# drivers' hands all rotate with my joystick but the rest of their model doesn't", every car, paused too)
+			if part.begins_with("driver_hand") and steer_key != "" and pre_ == "cockpit_driver_":
 				nd[String(mi.name)] = (nd[steer_key] as Dictionary).duplicate()  # (turns with the wheel)
 
 
@@ -2638,6 +2641,8 @@ func needle_turn(n: Dictionary, car) -> Transform3D:
 		if car != _live_player and _car_steer.has(car) and OS.get_environment("FM3_AI_STEER") != "0":
 			# (another car: its own steering from its physics object, not the player's stick)
 			deg = float(_car_steer[car]) * float(n.get("game_deg", STEER_GAME_DEG)) * (-1.0 if OS.get_environment("FM3_AI_STEER_FLIP") == "1" else 1.0)
+		elif car != _live_player and _live_player != 0:
+			deg = 0.0  # (another car without its own steering: not the player's stick)
 		elif _steer_mode == "input":
 			deg = _steer * 0.5 * (_steer_lock if _steer_lock > 0.0 else _wheel_lock_arg)
 		elif _steer_mode == "game":
@@ -3822,6 +3827,61 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 				_fx_last_mark.erase(key)
 
 
+# (2026-12-05, the user: "the wheels still move further than the cars and clip through them"; measured with
+# FM3_WHEEL_REL=1: in the body's frame the streamed wheels slide along the car by ~2.9 ms x its speed, 6 cm at 21 m/s,
+# 9.6 cm at 33 m/s: the wheel matrices are from another moment than the body's) Each wheel keeps its place along and
+# across the car from attach time; its height (the suspension), steering and camber stay as streamed.
+# FM3_WHEEL_PIN=0: as streamed.
+func _pin_wheels(moves: Dictionary, wmoves: Dictionary) -> void:
+	for car in wmoves:
+		if not moves.has(car) or not _car_inv.has(car) or not _wheel_inv.has(car):
+			continue
+		var a0 := (_car_inv[car] as Transform3D).affine_inverse()
+		var an := (moves[car] as Transform3D) * a0
+		var an_inv := an.affine_inverse()
+		var a0_inv := a0.affine_inverse()
+		var ws: Array = wmoves[car]
+		for k in ws.size():
+			var w := ws[k] as Transform3D
+			var c0 := (_wheel_inv[car][k] as Transform3D).affine_inverse().origin
+			var ln := an_inv * (w * c0)  # (the wheel's centre now, in the body's frame)
+			var l0 := a0_inv * c0  # (at attach time)
+			var lp := Vector3(l0.x, ln.y, l0.z)
+			w.origin += an * lp - w * c0
+			ws[k] = w
+
+
+var _hub := {}  # car -> [the 4 wheels' centres at attach time]
+var _wheel_rel_ms := 0
+var _spun := {}  # car -> its 4 wheels' moves with the spin (stage B; the brake calipers stay on wmoves)
+
+
+func _wheel_hub(car, k: int, fallback: Vector3) -> Vector3:
+	if not _hub.has(car):
+		var hs := []
+		for kk in 4:
+			var lo := Vector3(INF, INF, INF)
+			var hi := -lo
+			for part in _car_parts:
+				if part[1] != car or int(part[3]) != kk or not (part[0] is MeshInstance3D) or not String((part[0] as Node).name).begins_with("wheel_"):
+					continue
+				var m := part[0] as MeshInstance3D
+				if m.mesh == null:
+					continue
+				var bb := (part[2] as Transform3D) * m.mesh.get_aabb()
+				lo = lo.min(bb.position)
+				hi = hi.max(bb.end)
+			hs.append((lo + hi) * 0.5 if lo.x < INF else null)
+		if hs.count(null) == 4:
+			return fallback  # (its wheel parts not attached yet)
+		_hub[car] = hs
+		var o0 := (_wheel_inv[car][0] as Transform3D).affine_inverse().origin
+		if hs[0] != null:
+			print("world_view: car %08X wheel hubs: wheel 0's meshes' centre %.3f m from its matrix's origin" % [car, (hs[0] as Vector3).distance_to(o0)])
+	var h = (_hub[car] as Array)[k]
+	return h if h != null else fallback
+
+
 func _spin_wheels(moves: Dictionary, wmoves: Dictionary) -> void:
 	var now := Time.get_ticks_msec()
 	for car in wmoves:
@@ -3850,7 +3910,8 @@ func _spin_wheels(moves: Dictionary, wmoves: Dictionary) -> void:
 			if not _spin_prev.has(car + 0x100000000):
 				continue
 			axis = _spin_prev[car + 0x100000000]
-		var ws: Array = wmoves[car]
+		var ws: Array = (wmoves[car] as Array).duplicate()  # (the spun moves, _spun: the calipers keep the unspun ones)
+		_spun[car] = ws
 		# (2026-12-05, the user: "wheels sideways as if they had an absurd camber, the camber angle rotating with them"):
 		# the spin was applied in world space after the wheel's pose (steering, camber, suspension), about the car's
 		# straight axle: a steered / cambered wheel tumbled about the wrong axis. Now the spin comes first, in the wheel's
@@ -3870,7 +3931,10 @@ func _spin_wheels(moves: Dictionary, wmoves: Dictionary) -> void:
 				if absf(dt) > best:
 					best = absf(dt)
 					axle0 = cn if dt >= 0.0 else -cn
-			var c0 := pose0.origin  # (the wheel's centre at attach time)
+			# (the hub: the wheel's meshes' centre at attach time, not its matrix's origin, which need not be the hub:
+			# spun about another point the wheel swung out of the arch, "the wheels move further than the cars and clip
+			# through them", 2026-12-05)
+			var c0 := _wheel_hub(car, k, pose0.origin)
 			var r := Transform3D(Basis(axle0, angle), Vector3.ZERO)
 			ws[k] = w * Transform3D(Basis.IDENTITY, c0) * r * Transform3D(Basis.IDENTITY, -c0)
 
@@ -5103,9 +5167,15 @@ func _game_feed_read() -> void:
 						var kl := (k.r + k.g + k.b) / 3.0
 						if kl > 0.15 and kl < 0.7 and absf(k.r - kl) + absf(k.g - kl) + absf(k.b - kl) < 0.06:
 							_feed_key = _feed_key.lerp(k, 0.3)
+						# (2026-12-05, the user's photo-mode shots: "the mountain is see-through": in photo mode the game draws its
+						# own world with stage B on (its photo renderer is not the race's scene steps), and keyed on the grey
+						# its pale rock let the viewer's picture through in shards. A frame with almost none of the undrawn
+						# grey shows the game's world: shown whole then, as a menu frame. FM3_FEED_WORLD=0: keyed always)
+						_feed_grey = lerpf(_feed_grey, _feed_grey_share(img), 0.5)
 			# (the game's last frame stays up while it shows nothing new: loading screens hold for seconds, and the
 			# viewer's own scene behind them means nothing; only a stage B race hides it)
-			show = _feed_tex != null and (_feed_tag & 0x80000000) != 0 and (_feed_tag & 0x100) == 0
+			var world_ := (_feed_tag & 0x100) != 0 and _feed_grey < 0.08 and OS.get_environment("FM3_FEED_WORLD") != "0"
+			show = _feed_tex != null and (_feed_tag & 0x80000000) != 0 and ((_feed_tag & 0x100) == 0 or world_)
 			# In a stage B race the game's frame is its HUD and menus (pre-race, pause, results) over a flat grey (its
 			# undrawn scene): laid over the viewer's race with that grey keyed out, and the viewer's own HUD set aside.
 			# (2026-12-05, the user: Godot's HUD) While the race runs (_race_running) the viewer's HUD instead, the game's
@@ -5113,7 +5183,7 @@ func _game_feed_read() -> void:
 			# FM3_GAME_HUD=1: the game's frame always (as before), =0: never.
 			var gh_ := OS.get_environment("FM3_GAME_HUD")
 			overlay = _feed_tex != null and (_feed_tag & 0x80000000) != 0 and (_feed_tag & 0x100) != 0 \
-				and gh_ != "0" and (gh_ == "1" or not _race_running()) and Time.get_ticks_msec() - _feed_ms < 1000
+				and gh_ != "0" and (gh_ == "1" or not _race_running()) and Time.get_ticks_msec() - _feed_ms < 1000 and not world_
 	if (show or overlay) and _feed_layer == null:
 		_feed_layer = CanvasLayer.new()
 		_feed_layer.layer = 200  # (over the exposure pass and the HUD)
@@ -5188,6 +5258,22 @@ void fragment() {
 
 # The colour of the game's undrawn scene in a stage B race (the most common one on a sparse grid: the HUD covers little;
 # a pause menu's darkening moves it, and the key with it).
+var _feed_grey := 1.0  # the share of the game's frame in its undrawn grey (smoothed; stage B)
+
+
+# The share of a 16 x 10 grid of the game's frame within a step of the key grey (the undrawn scene).
+func _feed_grey_share(img: Image) -> float:
+	var n := 0
+	var hit := 0
+	for y in range(img.get_height() / 20, img.get_height(), img.get_height() / 10):
+		for x in range(img.get_width() / 32, img.get_width(), img.get_width() / 16):
+			var c := img.get_pixel(x, y)
+			n += 1
+			if absf(c.r - _feed_key.r) + absf(c.g - _feed_key.g) + absf(c.b - _feed_key.b) < 0.05:
+				hit += 1
+	return float(hit) / float(maxi(n, 1))
+
+
 func _feed_key_colour(img: Image) -> Color:
 	# (the lightest neutral grey seen at least 3 times on a 16 x 10 grid: the game's overlays only darken its undrawn
 	# scene (the HUD's panels, the pre-race menu's and the countdown's vignettes), so the undrawn grey is the lightest
@@ -6010,9 +6096,9 @@ func _live_step() -> void:
 		_live_last_ms = Time.get_ticks_msec()
 		# (2026-12-05) the race state behind Godot's HUD / the game's overlay in a stage B race (the user's race showed
 		# the game's overlay throughout: why, from this line)
-		print("world_view: race: hud time %.2f (moved %d ms ago), clock %.2f (moved %d ms ago), started %s, laps %d / %d, running %s, feed tag %X, mode %d" % [
+		print("world_view: race: hud time %.2f (moved %d ms ago), clock %.2f (moved %d ms ago), started %s, laps %d / %d, running %s, feed tag %X, mode %d, grey %.2f" % [
 			_race_hud_time, Time.get_ticks_msec() - _race_hud_ms, _race_clock, Time.get_ticks_msec() - _race_clock_ms,
-			str(_race_started), _race_laps, _lap_total, str(_race_running()), _feed_tag, _feed_mode])
+			str(_race_started), _race_laps, _lap_total, str(_race_running()), _feed_tag, _feed_mode, _feed_grey])
 		var dust_n := 0
 		for de_ in _fx_dust.values():
 			dust_n += int(is_instance_valid(de_) and (de_ as GPUParticles3D).emitting)
@@ -6418,8 +6504,24 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 	_cars_gone_update()
 	_fx_update(moves, wmoves)
 	_crowd_cheer_update()
+	if OS.get_environment("FM3_WHEEL_PIN") != "0":
+		_pin_wheels(moves, wmoves)
+	_spun.clear()
 	if (_feed_tag & 0x100) != 0 and OS.get_environment("FM3_WHEEL_SPIN") != "0":
 		_spin_wheels(moves, wmoves)
+	if OS.get_environment("FM3_WHEEL_REL") == "1" and wmoves.has(player) and moves.has(player) and Time.get_ticks_msec() - _wheel_rel_ms > 500:
+		# (debug, 2026-12-05 "the wheels move further than the cars": each wheel's centre in the body's frame now, against
+		# at attach time (body axes, m), and the car's speed)
+		_wheel_rel_ms = Time.get_ticks_msec()
+		var a0_ := (_car_inv[player] as Transform3D).affine_inverse()
+		var an_ := (moves[player] as Transform3D) * a0_
+		var parts_ := []
+		for k_ in 4:
+			var w0_ := (_wheel_inv[player][k_] as Transform3D).affine_inverse().origin
+			var wn_ := (wmoves[player][k_] as Transform3D) * w0_
+			var d_ := an_.affine_inverse() * wn_ - a0_.affine_inverse() * w0_
+			parts_.append("(%.3f %.3f %.3f)" % [d_.x, d_.y, d_.z])
+		print("world_view: wheel rel: speed %.1f m/s, wheels' shift in the body frame %s" % [float(_car_speed.get(player, 0.0)), " ".join(parts_)])
 	if OS.get_environment("FM3_WHEEL_LOG") == "1" and wmoves.has(player) and moves.has(player):
 		# (debug: the player's wheel 0 relative to its body, between two viewer frames: its turn, and the car's speed;
 		# logged every 2 s)
@@ -6441,7 +6543,10 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 			if int(part[4]) < 2:
 				(part[0] as GeometryInstance3D).transparency = (1.0 - blur) if int(part[4]) == 1 else blur
 		if wk >= 0 and wmoves.has(part[1]):
-			(part[0] as Node3D).global_transform = (wmoves[part[1]][wk] as Transform3D) * (part[2] as Transform3D)
+			var wm_: Array = wmoves[part[1]]
+			if _spun.has(part[1]) and not String((part[0] as Node).name).contains("caliper"):
+				wm_ = _spun[part[1]]  # (spun in stage B: not the calipers, which hold still on the hub)
+			(part[0] as Node3D).global_transform = (wm_[wk] as Transform3D) * (part[2] as Transform3D)
 		elif moves.has(part[1]):
 			var turn := Transform3D.IDENTITY
 			if part[7] != null and (part[0] as Node3D).visible:

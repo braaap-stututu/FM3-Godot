@@ -3,7 +3,7 @@
 # -Gltf, races Free Play environment -Index, then pauses, quits the race and goes on to the track select; at each step a
 # picture of the game and of the viewer (<Out>\<step>-game.png / -godot.png) and the viewer's log. Run through
 # tools\bg_run.ps1.  powershell -ExecutionPolicy Bypass -File frame-ir\tools\live\stageb_exit.ps1 -Index 16 -Gltf <abs>
-param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1', [switch]$Reverse)
+param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1', [switch]$Reverse, [switch]$Photo)
 $ErrorActionPreference = 'Continue'
 $g = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 $r = (Resolve-Path "$g\..\FM3-ReGPU recomp").Path
@@ -56,6 +56,19 @@ if ($RaceSeconds -gt 0) {
 }
 if (-not (Tour-Expect menu { Tour-Press START 2 } 3 "$Index-pause")) { 'pause not reached' }
 Snap '3-pause'
+if ($Photo) {
+    # (-Photo, 2026-12-05, the user: "the mountain is see-through" in photo mode: pause -> PHOTO MODE, two pictures (the
+    # second after the camera turned up), then the race is left as it is and the game closed)
+    Tour-Press DOWN 0.6; Tour-Press DOWN 0.6; Tour-Press A 6
+    Snap '3p-photo'
+    Fm3 'stick r 0 0.8 1500' | Out-Null; Start-Sleep 2
+    Snap '3p-photo-up'
+    Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
+    Get-Process fm3 -ErrorAction SilentlyContinue | % { $_.CloseMainWindow() | Out-Null }
+    Start-Sleep 8
+    Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    return
+}
 for ($i = 0; $i -lt 6; $i++) { Tour-Press DOWN 0.6 }
 Tour-Press A 2; Tour-Press A 10                  # Quit race, confirm
 Snap '4-postrace'
