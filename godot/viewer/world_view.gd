@@ -2564,9 +2564,8 @@ func _fly_step(delta: float) -> void:
 	if Input.is_key_pressed(KEY_SHIFT): speed = 60.0
 	if Input.is_key_pressed(KEY_CTRL): speed = 2.0
 	_fly_xf = Transform3D(basis, _fly_xf.origin + dir.normalized() * speed * delta if dir != Vector3.ZERO else _fly_xf.origin)
-	if _screens.is_empty():
-		_cam.global_transform = _fly_xf
-	else:
+	_cam.global_transform = _fly_xf  # (also with triple screens: the sky dome follows it)
+	if not _screens.is_empty():
 		for scr in _screens:
 			var c: Camera3D = scr["camera"]
 			c.global_transform = TripleCameras.screen_transform(_fly_xf, float(scr.get("rot_y", 0.0)))
@@ -5820,9 +5819,11 @@ func _attach_cars() -> void:
 
 
 func _set_view(xf: Transform3D) -> void:
-	if _screens.is_empty():
-		_cam.global_transform = xf
-	else:
+	# (2026-12-05: also with triple screens, where the window's camera draws nothing: the sky dome, the exposure and
+	# others follow it; standing at the start, the dome cut through the track beside the moving car: a sky strip and a
+	# blurred panorama card in the triple views)
+	_cam.global_transform = xf
+	if not _screens.is_empty():
 		for scr in _screens:
 			var c: Camera3D = scr["camera"]
 			c.global_transform = TripleCameras.screen_transform(xf, float(scr.get("rot_y", 0.0)))
