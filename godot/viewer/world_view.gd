@@ -3267,6 +3267,7 @@ var _parts_base_loose := {}  # car -> {buffer size: true} drawn at their own tra
 # The loose parts drawn (2026-11-27, FM3P v3): a copy of each part's meshes (its own mesh, or its triangles out of a
 # merged one) at the world matrix the game drew it with; replaced at each report (they lie where they came to rest).
 var _debris := {}  # car -> [MeshInstance3D, ...]
+var _car_hist := {}  # car -> its last streamed matrices (_loose_on_car)
 
 
 func _parts_debris(car, debris: Array) -> void:
@@ -3312,6 +3313,56 @@ func _parts_debris(car, debris: Array) -> void:
 	_debris[car] = made
 	if not debris.is_empty():
 		print("world_view: car %08X: %d loose parts drawn (%d meshes)" % [car, debris.size(), made.size()])
+
+
+# Whether a part the game draws at its own matrix lies where it sits on the car (a moving part: the steering wheel),
+# not off it: its vertices' centre through that matrix against the same centre on the car in its recent streamed
+# frames.
+func _loose_on_car(car, mesh_ids, xf: Transform3D) -> bool:
+	if not _car_inv.has(car):
+		return false
+	var want := {}
+	for mi_ in mesh_ids:
+		want[int(mi_)] = true
+	for p in _dmg_parts.get(car, []):
+		var m := p[0] as MeshInstance3D
+		if not is_instance_valid(m) or not (m.mesh is ArrayMesh):
+			continue
+		var verts: PackedVector3Array = (m.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var c := Vector3.ZERO
+		var n := 0
+		if m.has_meta("src_ranges"):
+			var rg: PackedInt32Array = m.get_meta("src_ranges")
+			for r in range(0, rg.size(), 3):
+				if want.has(rg[r]):
+					for v in range(rg[r + 1], mini(rg[r + 2], verts.size())):
+						c += verts[v]
+						n += 1
+		else:
+			var nm_ := String(m.name)
+			if not want.has(int(nm_.get_slice("_", nm_.get_slice_count("_") - 1))):
+				continue
+			for v in verts:
+				c += v
+			n = verts.size()
+		if n == 0:
+			continue
+		c /= float(n)
+		var offset := Transform3D.IDENTITY
+		for part in _car_parts:
+			if part[0] == m:
+				offset = part[2]
+				break
+		# (the probe's frame is not the newest one by the time its report arrives (5-6 m back at racing speed): the
+		# nearest of the car's last ~3 s of streamed frames)
+		var d := INF
+		var wc := xf * c
+		for a_ in _car_hist.get(car, []):
+			d = minf(d, wc.distance_to((a_ as Transform3D) * (_car_inv[car] as Transform3D) * offset * c))
+		if OS.get_environment("FM3_PARTS_LOG") == "1":
+			print("world_view: car %08X: loose part %s centre %.2f m from its place on the car" % [car, str(mesh_ids), d])
+		return d < 0.35
+	return false
 
 
 func _parts_packet(b: PackedByteArray) -> void:
@@ -3364,6 +3415,19 @@ func _parts_packet(b: PackedByteArray) -> void:
 		if on_car:
 			found += 1
 		elif off:
+			# (2026-12-05, user video: a steering wheel left floating on the track after a crash) a moving part of the
+			# car itself (the exterior model's steering wheel, drawn at its own turning matrix) is drawn at its own
+			# matrix too: once the car had damage it was taken for a part that came off, hidden and its copy left where
+			# the car was. A "loose" part whose own centre is where it sits on the car (within 0.35 m) is on the car.
+			# FM3_PARTS_ONCAR=0: as before.
+			var lz := -1
+			for z in (g[0] as PackedInt32Array):
+				if loose.has(z):
+					lz = z
+					break
+			if lz >= 0 and OS.get_environment("FM3_PARTS_ONCAR") != "0" and _loose_on_car(car, g[1], loose[lz][0]):
+				found += 1
+				continue
 			# (drawn, but at its own translation: off the car, hanging or lying on the ground; a part not drawn at all
 			# may only be culled or drawn by a shader the probe does not see, so it stays)
 			for mi_ in g[1]:
@@ -5886,6 +5950,11 @@ func _live_step() -> void:
 				_car_first_ms = Time.get_ticks_msec()
 			if not _live_frames.is_empty():
 				_live_frames[-1]["cars"][car] = car_transform(b, _live_axes)
+				var h_: Array = _car_hist.get(car, [])  # (the last ~3 s, _loose_on_car)
+				h_.append(_live_frames[-1]["cars"][car])
+				if h_.size() > 180:
+					h_.pop_front()
+				_car_hist[car] = h_
 			continue
 		if magic != "FM3C":
 			continue
