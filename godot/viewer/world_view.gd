@@ -182,6 +182,7 @@ var _race_started := false  # (the race clock has restarted at the race's start,
 var _race_clock := -1.0  # (FM3E v9: the race clock, s; place 1-based; segment; laps counted here)
 var _race_hud_time := -1.0  # (FM3E v10: the HUD's race time, s; -1 = not sent)
 var _race_hud_ms := 0  # (when it last moved)
+var _arrow_hidden := false  # (the mouse arrow hidden over a running stage B race)
 var _race_clock_ms := 0  # (when the race clock last moved: it stands still while the game pauses or after the finish)
 var _race_place := 0
 var _race_segment := -1
@@ -5039,6 +5040,12 @@ void fragment() {
 				_feed_rect.material = null
 		if _hud != null:
 			_hud.visible = not overlay
+		# (2026-12-05, one window: the game reads the mouse through this window; while a stage B race runs the mouse turns
+		# its camera, as in the game's own window, and the arrow is hidden; in menus it points)
+		var hide_arrow := (_feed_tag & 0x100) != 0 and not overlay and not show
+		if hide_arrow != _arrow_hidden:
+			_arrow_hidden = hide_arrow
+			Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if hide_arrow else Input.MOUSE_MODE_VISIBLE
 		var mode := 2 if overlay else (1 if show else 0)
 		if _feed_layer.visible != on or mode != _feed_mode:
 			_feed_layer.visible = on

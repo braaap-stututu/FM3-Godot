@@ -11,4 +11,9 @@ rem Extra arguments go to world_view.gd (e.g. --triple godot\bench\g1\layout_aut
 set ROOT=%~dp0
 set SCENE=%ROOT%out\world\crownjewel.gltf
 if not exist "%SCENE%" set SCENE=%ROOT%out\world\ladera.gltf
+rem FM3_LIVE_DETACH=1 (play-godot.cmd, 2026-12-05): Godot starts on its own and this script returns (no console left open)
+if "%FM3_LIVE_DETACH%"=="1" (
+    start "" "%ROOT%..\Godot_v4.7.2-stable_win64.exe" --path "%ROOT%godot" -s res://viewer/world_view.gd -- --gltf "%SCENE%" --out "%ROOT%out\world\live.png" --size 2560x1440 --lit --live 7342 %*
+    exit /b 0
+)
 "%ROOT%..\Godot_v4.7.2-stable_win64.exe" --path "%ROOT%godot" -s res://viewer/world_view.gd -- --gltf "%SCENE%" --out "%ROOT%out\world\live.png" --size 2560x1440 --lit --live 7342 %*

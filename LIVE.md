@@ -2933,3 +2933,9 @@ perf_run8, cockpit3, ... .ps1 / .log).
   of the physics object and participant): **physics +2776 = the HUD's race time** (4.2167 / 11.9843 vs 00:04.217 /
   00:11.984; +2772 - HUD = 81.419 both times). FM3E v10 streams it; the viewer uses it (and its stopping for
   `_race_running`). Round trip: game 00:09.005, ours 00:09.014.
+- **One window, continued:** the mouse: in FM3_GODOT_WINDOW mode the game reads the pointer in the foreground Godot
+  window (FM3-ReGPU `GodotPointerWindow`, input/mouse.cpp: clicks and pointing in the menus, the camera while driving;
+  the wheel's d-pad does not reach the game); the viewer hides its arrow while a stage B race runs with its HUD.
+  No console windows: play.cmd starts fm3.exe with a hidden console under FM3_GODOT_WINDOW (its log in
+  out\run\fm3.log), and play-godot.cmd starts Godot detached (live.cmd `FM3_LIVE_DETACH=1`). Round trip passes through
+  that start. For the user to check on the desktop: no console window, the keyboard and mouse through the Godot window.
