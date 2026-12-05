@@ -226,6 +226,20 @@ web search were not reachable).
   `.pvs` files (10..19, the reverse layouts, only cameras), and the grid capture's props are explained by Ribbon_04/05.
   Model files without instances are world-space track pieces, drawn in every layout. Instance LOD distances: 80/160/240
   m for barriers, -1 (always) for vegetation.
+- **Visibility cells (2026-12-05):** right after the header (u32, u16 ribbon, u16 a2; FM4 has one u32 more), u32 count
+  and cells as in FM4: vec u16 instances, vec u16 models (exactly the models of its instances), vec u32 texture-table
+  indices, vec u8 texture flags (`fm3_pvs.py` reads them). CrownJewel Ribbon_02: 58 cells, 379..966 of the layout's 3,681
+  instances each (10..26 %); 73 instances are in every cell; every instance is in at least one; world-space pieces are
+  instances at the origin here (664), so the cells cover everything drawn. Their rarity-weighted instance centroids follow
+  the lap in order (cell 0 at the start), so the cells are sections of the layout. **The rest of the file (now read to its end):** after the model table one
+  instance-like record (model 0xffff, LOD -1, R = F) and one model record, u32 count + dynamic instances (56 bytes,
+  model 0x0fff, flags 0x04040000; Ribbon_02: 299, likely the cones and markers of CollObjs.xml), the string prefix
+  (`crownjewelout`), two u8 (1, 0), an empty name vec, then **cell_lists**: per cell one u16 per instance of its list
+  (parallel to it; values 1..~35,000, likely each instance's pixel coverage in the bake: usable for LOD / priority).
+  **Not in the file:** how the game picks the camera's cell (no positions anywhere); candidates: the layout's `.col`
+  (2.5 MB; its triangles may carry the track section) or the running game's memory (stream the cell index with the
+  camera). The cells are views from the track, so mirrors / look-back are inside them; free cameras (photo mode, replay
+  TV cameras off the track) may see outside.
 - TrackSettings.xml (per track) holds the fog (near 80, far 1600, colour), ambient and SH lighting, desaturation and the
   sky offset; the frame's pixel-shader constants carry the same values (c247 ambient (0.14, 0.14, 0.18), c248 sun
   (1.58, 1.57, 1.5), c242 fog colour).

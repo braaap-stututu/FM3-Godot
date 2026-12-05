@@ -1,8 +1,11 @@
 """fm3_pvs.py: FM3 track placement/visibility files (Media/Tracks/<track>/Ribbon_NN/<track>_NN.pvs), magic FPVS v24.
 
 Worked out on Ladera (CrownJewel) with FM4's v27 reader (FH1-ReImagined tools/fm4_pvs.py) as the guide. Big-endian.
-  header: 'FPVS', u32 version (24), u32 ?, u16 ribbon (layout number), u16 ?, then u32 cell count and cells (u16 lists,
-          not decoded here),
+  header: 'FPVS', u32 version (24), u32 ?, u16 ribbon (layout number), u16 ?, then u32 cell count and cells
+          (2026-12-05, FM4's layout without its second header word): u32 n + u16[n] instances, u32 n + u16[n] models
+          (those of its instances), u32 n + u32[n] texture-table indices, u32 n + u8[n] texture flags. The cells are
+          visibility sets along the layout (CrownJewel Ribbon_02: 58 cells, 379..966 of 3,681 instances each, in lap
+          order); how the game picks the camera's cell is not decoded (not in this file's known part),
   texture table (found by its record-0 pattern): u32 count, records of 28 bytes:
           u32 texture file id (_0x<id>.bix), u32 index (sequential), f32 scale x, scale y, offset x, offset y (an atlas
           rectangle; 1, 1, 0, 0 for a whole texture), u32 flags
@@ -28,6 +31,19 @@ def parse(data):
     if b[:4] != b'FPVS':
         raise ValueError('not an FPVS file')
     out = {'version': struct.unpack_from('>I', b, 4)[0], 'ribbon': struct.unpack_from('>H', b, 12)[0]}
+    cells = []
+    try:
+        o = 20
+        for _ in range(struct.unpack_from('>I', b, 16)[0]):
+            c = {}
+            for key, f, w in (('instances', 'H', 2), ('models', 'H', 2), ('textures', 'I', 4), ('texture_flags', 'B', 1)):
+                k = struct.unpack_from('>I', b, o)[0]
+                c[key] = list(struct.unpack_from('>%d%s' % (k, f), b, o + 4))
+                o += 4 + w * k
+            cells.append(c)
+    except struct.error:
+        cells = []
+    out['cells'] = cells
     # texture table: record 0 = (id, 0, 1.0, 1.0, 0, 0, flag), record 1 index 1, ...
     tex_at = None
     one = struct.pack('>ff', 1.0, 1.0)
