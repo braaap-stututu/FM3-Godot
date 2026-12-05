@@ -10,6 +10,99 @@ void FM3Live::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_parts", "nodes", "cars", "offsets", "wheel", "blur"), &FM3Live::set_parts);
 	ClassDB::bind_method(D_METHOD("place", "moves", "wheel_moves", "speeds"), &FM3Live::place);
 	ClassDB::bind_method(D_METHOD("get_part_count"), &FM3Live::get_part_count);
+	ClassDB::bind_method(D_METHOD("sample", "frames", "t", "car_lead", "car_inv", "wheel_inv", "attached"), &FM3Live::sample);
+}
+
+namespace {
+// The frame index pair around time t and the blend (world_view.gd _sample's search).
+void around(const Array &p_frames, double p_t, int &r_k0, int &r_k1, double &r_alpha) {
+	const int n = p_frames.size();
+	r_k1 = n - 1;
+	r_k0 = r_k1;
+	r_alpha = 1.0;
+	if (Math::is_inf(p_t) || n <= 1) {
+		return;
+	}
+	int i = n - 1;
+	while (i > 0 && double(Dictionary(p_frames[i])["t"]) > p_t) {
+		i--;
+	}
+	r_k0 = i;
+	r_k1 = MIN(i + 1, n - 1);
+	const double t0 = Dictionary(p_frames[r_k0])["t"];
+	const double span = double(Dictionary(p_frames[r_k1])["t"]) - t0;
+	r_alpha = span > 0.0 ? CLAMP((p_t - t0) / span, 0.0, 1.0) : 1.0;
+}
+
+// The value for key in frame k's dictionary `field`, or the latest earlier frame's (_car_in_frame / _wheels_in_frame).
+const Variant *in_frame(const Array &p_frames, const StringName &p_field, const Variant &p_key, int p_k) {
+	while (p_k >= 0) {
+		const Dictionary d = Dictionary(p_frames[p_k])[p_field];
+		const Variant *v = d.getptr(p_key);
+		if (v) {
+			return v;
+		}
+		p_k--;
+	}
+	return nullptr;
+}
+} // namespace
+
+Dictionary FM3Live::sample(const Array &p_frames, double p_t, double p_car_lead, const Dictionary &p_car_inv, const Dictionary &p_wheel_inv,
+		bool p_attached) {
+	Dictionary out;
+	if (p_frames.is_empty()) {
+		return out;
+	}
+	int k0, k1;
+	double alpha;
+	around(p_frames, p_t, k0, k1, alpha);
+	int kc0 = k0, kc1 = k1;
+	double alphac = alpha;
+	if (!Math::is_inf(p_t) && p_car_lead != 0.0 && p_frames.size() > 1) {
+		around(p_frames, p_t + p_car_lead, kc0, kc1, alphac);
+	}
+	static const StringName s_cars = "cars", s_wheels = "wheels", s_cam = "cam", s_fov = "fov";
+	Dictionary moves;
+	Dictionary wmoves;
+	if (p_attached) {
+		for (const KeyValue<Variant, Variant> &kv : p_car_inv) {
+			const Variant *a0 = in_frame(p_frames, s_cars, kv.key, kc0);
+			const Variant *a1 = in_frame(p_frames, s_cars, kv.key, kc1);
+			if (!a0 || !a1) {
+				continue;
+			}
+			const Transform3D inv = kv.value;
+			Transform3D d0 = Transform3D(*a0) * inv;
+			Transform3D d1 = Transform3D(*a1) * inv;
+			d0.basis = d0.basis.orthonormalized();
+			d1.basis = d1.basis.orthonormalized();
+			moves[kv.key] = d0.interpolate_with(d1, alphac);
+		}
+		for (const KeyValue<Variant, Variant> &kv : p_wheel_inv) {
+			const Variant *w0v = in_frame(p_frames, s_wheels, kv.key, kc0);
+			const Variant *w1v = in_frame(p_frames, s_wheels, kv.key, kc1);
+			if (!w0v || !w1v) {
+				continue;
+			}
+			const Array w0 = *w0v, w1 = *w1v, inv = kv.value;
+			Array ws;
+			for (int k = 0; k < 4; k++) {
+				Transform3D e0 = Transform3D(w0[k]) * Transform3D(inv[k]);
+				Transform3D e1 = Transform3D(w1[k]) * Transform3D(inv[k]);
+				e0.basis = e0.basis.orthonormalized();
+				e1.basis = e1.basis.orthonormalized();
+				ws.push_back(e0.interpolate_with(e1, alphac));
+			}
+			wmoves[kv.key] = ws;
+		}
+	}
+	const Dictionary f0 = p_frames[k0], f1 = p_frames[k1];
+	out[s_cam] = Transform3D(f0[s_cam]).interpolate_with(Transform3D(f1[s_cam]), alpha);
+	out[s_fov] = Math::lerp(double(f0[s_fov]), double(f1[s_fov]), alpha);
+	out["moves"] = moves;
+	out["wmoves"] = wmoves;
+	return out;
 }
 
 void FM3Live::set_parts(const Array &p_nodes, const PackedInt64Array &p_cars, const Array &p_offsets, const PackedInt32Array &p_wk,

@@ -6691,6 +6691,43 @@ func _live_delay() -> float:
 # The game at time t (game clock; INF = the newest frame): camera, field of view and each car's move D = A(t) * A(0)^-1,
 # blended between the two drawn frames around t.
 func _sample(t: float) -> Dictionary:
+	# (2026-12-05: FM3Live.sample, the same steps in C++, with our Godot build; FM3_NATIVE=0 or the official exe: the
+	# GDScript below. FM3_NATIVE_CHECK=1: both every frame, the largest difference logged every 5 s)
+	var nat_ = _fm3_live()
+	if nat_ != null and not _live_frames.is_empty():
+		var r_: Dictionary = nat_.call("sample", _live_frames, t, _car_lead, _car_inv, _wheel_inv, _car_attached)
+		if _ev("FM3_NATIVE_CHECK") == "1":
+			_native_check(r_, _sample_gd(t))
+		return r_
+	return _sample_gd(t)
+
+
+var _ncheck_max := 0.0
+var _ncheck_n := 0
+var _ncheck_ms := 0
+
+
+func _native_check(a: Dictionary, b: Dictionary) -> void:
+	var d := (a["cam"] as Transform3D).origin.distance_to((b["cam"] as Transform3D).origin) + absf(float(a["fov"]) - float(b["fov"]))
+	for car in b["moves"]:
+		var ta = (a["moves"] as Dictionary).get(car)
+		d = maxf(d, 1e9 if ta == null else (ta as Transform3D).origin.distance_to((b["moves"][car] as Transform3D).origin))
+		if ta != null:
+			for c in 3:
+				d = maxf(d, ((ta as Transform3D).basis[c] - (b["moves"][car] as Transform3D).basis[c]).length())
+	for car in b["wmoves"]:
+		var wa = (a["wmoves"] as Dictionary).get(car)
+		for k in 4:
+			d = maxf(d, 1e9 if wa == null else ((wa[k] as Transform3D).origin.distance_to((b["wmoves"][car][k] as Transform3D).origin)))
+	d = maxf(d, 1e9 if (a["moves"] as Dictionary).size() != (b["moves"] as Dictionary).size() else 0.0)
+	_ncheck_max = maxf(_ncheck_max, d)
+	_ncheck_n += 1
+	if Time.get_ticks_msec() - _ncheck_ms > 5000:
+		_ncheck_ms = Time.get_ticks_msec()
+		print("world_view: native check: %d samples, largest difference C++ vs GDScript %.9f" % [_ncheck_n, _ncheck_max])
+
+
+func _sample_gd(t: float) -> Dictionary:
 	var k1 := _live_frames.size() - 1
 	var k0 := k1
 	var alpha := 1.0
