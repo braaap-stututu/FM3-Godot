@@ -3901,6 +3901,8 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 					cm_.set_shader_parameter("prt_on", false)
 				if String(bm_.resource_name).contains("bump") and OS.get_environment("FM3_BUMP_NL") != "0":
 					cm_.set_shader_parameter("bump_nl", true)  # (the bump parts' facing term, fm3_cockpit_prt)
+				elif not String(m.name).begins_with("cockpit_driver") and OS.get_environment("FM3_PLAIN_NL") == "1":
+					cm_.set_shader_parameter("bump_nl", true)  # (test: the plain parts too: 09716012 has the same term, pc254 0.65)
 				if String(bm_.resource_name).contains("bump") and OS.get_environment("FM3_BUMP_MINSHADOW") == "1" and not CABIN_SUN:
 					# (2026-12-04 late night) the bump-mapped cabin parts (their own pixel shaders, not 09716012) take the
 					# sun at least at MinShadowValue 0.25 in the track's shade; the plain parts (09716012) do not (RoadAtlanta
