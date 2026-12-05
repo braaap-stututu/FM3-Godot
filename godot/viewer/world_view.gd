@@ -4472,6 +4472,7 @@ const MERGE_CELL := 256.0
 var _merge_nodes := []  # the merged MeshInstance3Ds (TRACK-MERGE.md)
 var _merge_sources := []  # the meshes they replace (hidden)
 var _merge_done := false
+var _merge_mode := 1  # (FM3_MERGE_TOGGLE: 1 the merged meshes drawn, 0 their sources)
 const MERGE_CLASSES := 16
 
 
@@ -7189,6 +7190,16 @@ func _process(_delta: float) -> bool:
 				_draw_census()
 			if _ev("FM3_WHEEL_SHADOW_AB") == "1":
 				_wheel_shadow_ab_tick()
+			if _ev("FM3_MERGE_TOGGLE") == "1" and _merge_done and _ev("FM3_MERGE_BAKED") == "1":
+				# (same-boot A/B of the full merge, 2026-12-05: the merged meshes or their sources, flipped every 5 s)
+				print("world_view: fps log: merge mode %d" % _merge_mode)
+				_merge_mode = 1 - _merge_mode
+				for m_ in _merge_nodes:
+					if is_instance_valid(m_):
+						(m_ as Node3D).visible = _merge_mode == 1
+				for s_ in _merge_sources:
+					if is_instance_valid(s_):
+						(s_ as Node3D).visible = _merge_mode == 0
 			print("world_view: fps log: %.1f fps, %d draw calls, %.2f M primitives, process %.2f ms" % [Engine.get_frames_per_second(),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6,
