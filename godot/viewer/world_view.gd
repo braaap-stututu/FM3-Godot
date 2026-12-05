@@ -5017,6 +5017,13 @@ func _live_track(track: String, ribbon: String) -> void:
 		return
 	if _track_count < 2:
 		return
+	if OS.get_environment("FM3_GODOT_INPROC") == "1":
+		# (2026-12-05, Godot inside fm3.exe: no new process to start (it would be the game's exe again) and LibGodot
+		# 4.7 makes one instance per process: the scene stays until the viewer switches scenes in place (open))
+		if not _track_logged.has("inproc:" + want):
+			_track_logged["inproc:" + want] = true
+			print("world_view: the game loads %s (ribbon %s): in the game's process the viewer cannot start again on %s; stays on this scene" % [track, ribbon, want])
+		return
 	var user := Array(OS.get_cmdline_user_args())
 	var gi := user.find("--gltf")
 	while gi >= 0:
@@ -5136,6 +5143,8 @@ func _game_feed_read() -> void:
 		var w := f.get_32()
 		var h := f.get_32()
 		var tag := f.get_32()
+		f.seek(40)
+		var fdraws := f.get_32()  # (ReGPU 2026-12-05: the game's draws a frame; 0 from older builds)
 		if (tag & 0x200) != 0:
 			# (stage B held by the game for a moment (damage / parts probes): its frames show its own world, not a HUD
 			# over grey; the last overlay stays, also for 0.3 s after: the feed's copies lag a frame or two)
@@ -5169,12 +5178,17 @@ func _game_feed_read() -> void:
 							_feed_key = _feed_key.lerp(k, 0.3)
 						# (2026-12-05, the user's photo-mode shots: "the mountain is see-through": in photo mode the game draws its
 						# own world with stage B on (its photo renderer is not the race's scene steps), and keyed on the grey
-						# its pale rock let the viewer's picture through in shards. A frame with almost none of the undrawn
-						# grey shows the game's world: shown whole then, as a menu frame. FM3_FEED_WORLD=0: keyed always)
+						# its pale rock let the viewer's picture through in shards. Then shown whole, as a menu frame: the test
+						# below (world_). By colour alone Montserrat's grey rock read as undrawn. FM3_FEED_WORLD=0: keyed always)
 						_feed_grey = lerpf(_feed_grey, _feed_grey_share(img), 0.5)
+						_feed_draws = fdraws
 			# (the game's last frame stays up while it shows nothing new: loading screens hold for seconds, and the
 			# viewer's own scene behind them means nothing; only a stage B race hides it)
-			var world_ := (_feed_tag & 0x100) != 0 and _feed_grey < 0.08 and OS.get_environment("FM3_FEED_WORLD") != "0"
+			# (photo mode: the renderer's front-end setup (tag scenario 0) after the race started, and almost none of the
+			# undrawn grey. Not by the game's draws: photo mode draws its world once into a still and then shows it with
+			# ~320 draws a frame, as the HUD. The pause menu runs in the race setup (scenario 1), the pre-race screens
+			# before the start: both stay keyed, where the grey share alone flipped them, their vignettes darkening it)
+			var world_ := (_feed_tag & 0x100) != 0 and (_feed_tag & 0xFF) == 0 and _race_started and _feed_grey < 0.08 				and OS.get_environment("FM3_FEED_WORLD") != "0"
 			show = _feed_tex != null and (_feed_tag & 0x80000000) != 0 and ((_feed_tag & 0x100) == 0 or world_)
 			# In a stage B race the game's frame is its HUD and menus (pre-race, pause, results) over a flat grey (its
 			# undrawn scene): laid over the viewer's race with that grey keyed out, and the viewer's own HUD set aside.
@@ -5247,7 +5261,7 @@ void fragment() {
 			_feed_mode = mode
 			# (the game's frames cover the window: the viewer's 3D scene is not drawn meanwhile; it took the viewer down to
 			# ~20 frames a second behind the menus and the pre-race orbit)
-			root.disable_3d = mode == 1
+			root.disable_3d = mode == 1 or not _screens.is_empty()
 			# (and the live reflection cube's six views of the scene, which drew on behind it: the viewer stayed at ~30
 			# frames a second while showing the game's menus)
 			var cube_mode := SubViewport.UPDATE_ALWAYS if _live_cube_faces >= 6 else SubViewport.UPDATE_ONCE
@@ -5258,7 +5272,8 @@ void fragment() {
 
 # The colour of the game's undrawn scene in a stage B race (the most common one on a sparse grid: the HUD covers little;
 # a pause menu's darkening moves it, and the key with it).
-var _feed_grey := 1.0  # the share of the game's frame in its undrawn grey (smoothed; stage B)
+var _feed_grey := 1.0  # the share of the game's frame in its undrawn grey (smoothed; stage B; the log only)
+var _feed_draws := 0  # the game's draws a frame at the last feed frame (ReGPU header +40)
 
 
 # The share of a 16 x 10 grid of the game's frame within a step of the key grey (the undrawn scene).
@@ -6096,9 +6111,9 @@ func _live_step() -> void:
 		_live_last_ms = Time.get_ticks_msec()
 		# (2026-12-05) the race state behind Godot's HUD / the game's overlay in a stage B race (the user's race showed
 		# the game's overlay throughout: why, from this line)
-		print("world_view: race: hud time %.2f (moved %d ms ago), clock %.2f (moved %d ms ago), started %s, laps %d / %d, running %s, feed tag %X, mode %d, grey %.2f" % [
+		print("world_view: race: hud time %.2f (moved %d ms ago), clock %.2f (moved %d ms ago), started %s, laps %d / %d, running %s, feed tag %X, mode %d, grey %.2f, game draws %d" % [
 			_race_hud_time, Time.get_ticks_msec() - _race_hud_ms, _race_clock, Time.get_ticks_msec() - _race_clock_ms,
-			str(_race_started), _race_laps, _lap_total, str(_race_running()), _feed_tag, _feed_mode, _feed_grey])
+			str(_race_started), _race_laps, _lap_total, str(_race_running()), _feed_tag, _feed_mode, _feed_grey, _feed_draws])
 		var dust_n := 0
 		for de_ in _fx_dust.values():
 			dust_n += int(is_instance_valid(de_) and (de_ as GPUParticles3D).emitting)
@@ -6851,15 +6866,19 @@ func _process(_delta: float) -> bool:
 		root.size = Vector2i(_screen_size.x * 3, _screen_size.y)
 		DisplayServer.window_set_size(root.size)
 		_screens = TripleCameras.make_screens(root, _screen_size)
+		root.disable_3d = true  # (the window's own camera: not a fourth view behind the three, 2026-12-05)
 		for scr in _screens:
 			scr["viewport"].mesh_lod_threshold = 0.0
-			scr["viewport"].msaa_3d = {2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X, 8: Viewport.MSAA_8X}.get(_msaa, Viewport.MSAA_DISABLED)
+			# (live: 4x by default, as the single view; 2026-12-05)
+			scr["viewport"].msaa_3d = {2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X, 8: Viewport.MSAA_8X}.get(_msaa if _msaa > 0 or _live_port <= 0 else 4, Viewport.MSAA_DISABLED)
 		var game := _cam.global_transform
 		for k in 3:
 			var sc: Dictionary = layout["screens"][k]
 			_screens[k]["rot_y"] = float(sc["rot_y"])
 			TripleCameras.apply(_screens[k]["camera"], game, float(sc["rot_y"]), float(sc["size"]),
-				Vector2(float(sc["offset"][0]), float(sc["offset"][1])), float(sc["near"]), float(sc["far"]))
+				Vector2(float(sc["offset"][0]), float(sc["offset"][1])), float(sc["near"]), maxf(float(sc["far"]), _cam.far))
+		# (the main camera's far plane, >= 100 km: the layouts' 4 km cut FM3's sky dome (~5 km out) and the far
+		# mountains, sky-coloured patches over Montserrat's top in the live triple view, 2026-12-05)
 		print("world_view: triple screens from ", _triple_layout)
 	if _frames == 2:
 		var first := _scene.find_child("draw723", true, false) as Node3D
@@ -6868,7 +6887,7 @@ func _process(_delta: float) -> bool:
 			var v0: Vector3 = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX][0] if mi and mi.mesh else Vector3.ZERO
 			print("world_view: draw723 ", first.global_transform, " v0 ", v0, " world ", first.global_transform * v0, " screen ", _cam.unproject_position(first.global_transform * v0))
 		print("world_view: camera ", _cam.global_transform)
-	if _frames == 8 and not _screens.is_empty():
+	if _frames == 8 and not _screens.is_empty() and _live_port <= 0:  # (live: the three screens run on; 2026-12-05)
 		var out := Image.create(_screen_size.x * 3, _screen_size.y, false, Image.FORMAT_RGBA8)
 		for k in 3:
 			var im: Image = _screens[k]["viewport"].get_texture().get_image()

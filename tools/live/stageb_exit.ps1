@@ -3,7 +3,7 @@
 # -Gltf, races Free Play environment -Index, then pauses, quits the race and goes on to the track select; at each step a
 # picture of the game and of the viewer (<Out>\<step>-game.png / -godot.png) and the viewer's log. Run through
 # tools\bg_run.ps1.  powershell -ExecutionPolicy Bypass -File frame-ir\tools\live\stageb_exit.ps1 -Index 16 -Gltf <abs>
-param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1', [switch]$Reverse, [switch]$Photo)
+param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1', [switch]$Reverse, [switch]$Photo, [switch]$InProc, [string]$GodotExe = '', [string]$ViewerArgs = '')
 $ErrorActionPreference = 'Continue'
 $g = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 $r = (Resolve-Path "$g\..\FM3-ReGPU recomp").Path
@@ -15,13 +15,21 @@ $env:Path = "$env:LOCALAPPDATA\Programs\Python\Python312;$env:Path"
 Push-Location $r
 . "$r\tools\tour.ps1" -Run "stageb_exit"
 Pop-Location
-if (-not (Start-TourBoot @{ FM3_LIVE = '1'; FM3_STAGE_B = $StageB })) { Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force; throw 'boot route failed' }
-$godot = "$g\Godot_v4.7.2-stable_win64.exe"
 $liveOut = "$Out\viewer.png"
 $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf', "`"$Gltf`"", '--lit',
-    '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"")
+    '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"") + @($ViewerArgs -split ' ' | Where-Object { $_ })
+# (-ViewerArgs: more viewer arguments, the last wins, e.g. '--triple <abs>\layout.json --size 2560x1440')
 $env:FM3_FPS_LOG = '1'
-$p = Start-Process $godot -ArgumentList $vargs -RedirectStandardOutput "$Out\godot.log" -RedirectStandardError "$Out\godot.err.log" -PassThru
+if ($InProc) {
+    # (-InProc, 2026-12-05: Godot inside the game's process, from the LibGodot DLL (play-godot.cmd FM3_GODOT_INPROC=1); its
+    # log through --log-file, as there is no Godot process to redirect)
+    $env:FM3_GODOT_INPROC = '1'
+    $env:FM3_LIBGODOT = "$g\godot.windows.template_release.x86_64.dll"
+    $env:FM3_GODOT_ARGS = "--log-file `"$Out\godot.log`" " + ($vargs -join ' ')
+}
+if (-not (Start-TourBoot @{ FM3_LIVE = '1'; FM3_STAGE_B = $StageB })) { Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force; throw 'boot route failed' }
+$godot = if ($GodotExe) { $GodotExe } else { "$g\Godot_v4.7.2-stable_win64.exe" }
+$p = if ($InProc) { $null } else { Start-Process $godot -ArgumentList $vargs -RedirectStandardOutput "$Out\godot.log" -RedirectStandardError "$Out\godot.err.log" -PassThru }
 Start-Sleep 15
 function Snap([string]$step) {
     Fm3 "shot $Out\$step-game.png" | Out-Null

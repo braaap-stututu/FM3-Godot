@@ -21,6 +21,19 @@ set "FM3_LIVE=1"
 set "FM3_STAGE_B=1"
 rem (2026-12-05) one window: the game's is hidden, the Godot window takes the keyboard; closing it closes the game
 set "FM3_GODOT_WINDOW=1"
+rem (2026-12-05) FM3_GODOT_INPROC=1: Godot runs inside the game's process, from Godot built as a library
+rem (tools\libhost\build_libgodot.cmd + build.cmd: ..\godot.windows.template_release.x86_64.dll); one program
+if "%FM3_GODOT_INPROC%"=="1" (
+    if not exist "%ROOT%..\godot.windows.template_release.x86_64.dll" (
+        echo The Godot DLL was not found: build it with tools\libhost\build_libgodot.cmd and tools\libhost\build.cmd.
+        pause
+        exit /b 1
+    )
+    set "FM3_LIBGODOT=%ROOT%..\godot.windows.template_release.x86_64.dll"
+    set "FM3_GODOT_ARGS=--log-file "%ROOT%out\live\viewer.log" --path "%ROOT%godot" -s res://viewer/world_view.gd -- --gltf "%ROOT%out\world\crownjewel.gltf" --out "%ROOT%out\world\live.png" --size 2560x1440 --lit --live 7342 %*"
+    call "%FM3%\play.cmd"
+    exit /b 0
+)
 call "%FM3%\play.cmd"
 set "FM3_LIVE_DETACH=1"
 call "%ROOT%live.cmd" %*
