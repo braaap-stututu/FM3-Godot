@@ -4480,6 +4480,7 @@ const MERGE_CELL := 256.0
 var _merge_nodes := []  # the merged MeshInstance3Ds (TRACK-MERGE.md)
 var _merge_sources := []  # the meshes they replace (hidden)
 var _merge_done := false
+var _vs_mode := 0  # (FM3_VSYNC_TOGGLE)
 var _merge_mode := 1  # (FM3_MERGE_TOGGLE: 1 the merged meshes drawn, 0 their sources)
 const MERGE_CLASSES := 16
 
@@ -7217,6 +7218,12 @@ func _process_frame(_delta: float) -> bool:
 				_draw_census()
 			if _ev("FM3_WHEEL_SHADOW_AB") == "1":
 				_wheel_shadow_ab_tick()
+			if _ev("FM3_VSYNC_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-06: Tracy's live _execute_frame (submit / present) is 1.6 ms a frame against 0.66
+				# offline: the present mode of the 5 s just logged, then the next: 0 vsync on, 1 off, 2 mailbox)
+				print("world_view: fps log: vsync mode %d (%d)" % [_vs_mode, DisplayServer.window_get_vsync_mode()])
+				_vs_mode = (_vs_mode + 1) % 3
+				DisplayServer.window_set_vsync_mode([DisplayServer.VSYNC_ENABLED, DisplayServer.VSYNC_DISABLED, DisplayServer.VSYNC_MAILBOX][_vs_mode])
 			if _ev("FM3_MERGE_TOGGLE") == "1" and _merge_done and _ev("FM3_MERGE_BAKED") == "1":
 				# (same-boot A/B of the full merge, 2026-12-05: the merged meshes or their sources, flipped every 5 s)
 				print("world_view: fps log: merge mode %d" % _merge_mode)

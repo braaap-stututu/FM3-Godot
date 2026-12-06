@@ -3202,4 +3202,12 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   **Measuring lesson:** Tracy's offline "process" of 1.13 ms a frame was one 2,671 ms scene-load frame averaged in
   (steady ~0.14); the live captures start in the race (largest process frame 10.7 ms), so their 1.66 ms is real (the
   script ~0.9 + the HUD 0.63 before tonight's fix).
+- **Live triple race with the zones** (out\live\tracy_triple10, 01:20, after the HUD and hub fixes): 8,682 frames in 50 s
+  (174 fps, 5.77 ms a frame). Self time a frame: submit / present (_execute_frame) **1.61 ms** (offline 0.66; vsync is
+  off in project.godot, so it is the driver's submit and waiting for a swapchain image: the GPU is shared with the
+  game), our script 0.94, draw-list recording 0.81 (22 lists), culling 0.78 (82 chunks), the graph's command recording
+  0.76 (84 calls), forward / scene setup 0.66 (5.1 scene renders: 3 screens + ~2 cube faces), scene update 0.31,
+  transform notifications 0.24. Process 1.66 -> 1.18 ms (the HUD). Next lever candidates: the per-scene-render fixed
+  cost (~0.13 ms each; the cube's 2 faces a frame), culling (threaded already), the present wait (FM3_VSYNC_TOGGLE=1
+  cycles vsync on / off / mailbox in one boot).
 
