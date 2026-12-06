@@ -7655,7 +7655,8 @@ func _mv_sync() -> void:
 # layout's AI line, and the nodes none of whose instances that cell (and its neighbours) sees are hidden from the views:
 # drawn as shadows only when they cast one (their shadows can fall where the camera looks), else their layer mask 0. At
 # the RenderingServer only, so the nodes' own visible / layers (layouts, the merge) stay as they are. Off (all shown)
-# when the camera is more than 40 m from the line (free cameras, photo mode).
+# when the camera is more than 25 m from the line (free cameras, photo mode, trackside TV cameras). On by default live
+# when <scene>_pvs.json exists (FM3_PVS=0 off); offline and with --fly only with FM3_PVS=1.
 var _pvs := {}
 var _pvs_nodes: Array = []  # node index -> MeshInstance3D or null
 var _pvs_on := true
@@ -7669,7 +7670,9 @@ var _pvs_dbg := ""
 
 func _pvs_init(gltf_path: String, scene: Node) -> void:
 	_pvs = {}
-	if _ev("FM3_PVS") != "1" and _ev("FM3_PVS_TOGGLE") != "1":
+	# (on by default live, when the scene has its cells; offline and flying only with FM3_PVS=1; FM3_PVS=0 off)
+	var want := _ev("FM3_PVS") == "1" or _ev("FM3_PVS_TOGGLE") == "1" or (_ev("FM3_PVS") != "0" and _live_port > 0 and not _fly)
+	if not want:
 		return
 	var jf := gltf_path.get_basename() + "_pvs.json"
 	if not FileAccess.file_exists(jf):
@@ -7720,7 +7723,7 @@ func _pvs_tick() -> void:
 				best = d
 				bi = i
 		_pvs_dbg = "camera %s, line %.0f m away, layout %s" % [str(p.round()), sqrt(best), lay]
-		if bi >= 0 and best < 40.0 * 40.0:
+		if bi >= 0 and best < 25.0 * 25.0:
 			cell = int(L["cell"][bi])
 			_pvs_pt = bi
 	if cell == _pvs_cell and lay == str(_pvs_lay):
