@@ -725,7 +725,13 @@ func _init() -> void:
 		psky.ground_horizon_color = Color(0.6, 0.62, 0.64)
 		sky.sky_material = psky
 		env.environment.sky = sky
-		env.environment.background_mode = Environment.BG_SKY
+		# (2026-12-06) The sky is only for the reflections and ambient (REFLECTION_SOURCE_SKY works with any background);
+		# drawn as the background it cost 0.18 ms of GPU a triple frame behind FM3's dome, which covers the sky.
+		# FM3_BG_SKY=1: drawn as before.
+		env.environment.background_mode = Environment.BG_SKY if _ev("FM3_BG_SKY") == "1" else Environment.BG_COLOR
+		# (what the sky showed through the holes where a layout's pieces are hidden, seen from above: its ground colour)
+		if _ev("FM3_BG_COLOR") == "":
+			env.environment.background_color = psky.ground_bottom_color
 		env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.environment.ambient_light_color = Color(0.72, 0.73, 0.75)
 		env.environment.ambient_light_energy = 0.85 if filmic else 0.12
@@ -7278,6 +7284,32 @@ func _process_frame(_delta: float) -> bool:
 				print("world_view: fps log: tick mode %d" % _tick_mode)
 				_tick_mode = 1 - _tick_mode
 				OS.set_environment("FM3_LIVE_TICK", str(_tick_mode))
+			if _ev("FM3_GPU_TOGGLE") == "1":
+				# (diagnostic same-boot A/B, 2026-12-06: what the GPU-bound frame pays for; the mode of the 5 s just logged,
+				# then the next: 0 as set, 1 the screens at MSAA 2x, 2 MSAA off, 3 the suns' shadows off)
+				print("world_view: fps log: gpu mode %d" % _gpu_mode)
+				_gpu_mode = (_gpu_mode + 1) % 4
+				if _gpu_msaa0 < 0:
+					_gpu_msaa0 = int((_screens[0]["viewport"] as Viewport).msaa_3d) if not _screens.is_empty() else int(root.msaa_3d)
+				var ms_: int = [_gpu_msaa0, Viewport.MSAA_2X, Viewport.MSAA_DISABLED, _gpu_msaa0][_gpu_mode]
+				for scr in _screens:
+					(scr["viewport"] as Viewport).msaa_3d = ms_
+				if _screens.is_empty():
+					root.msaa_3d = ms_
+				for l_ in root.find_children("*", "DirectionalLight3D", true, false):
+					var dl_ := l_ as DirectionalLight3D
+					if not dl_.has_meta("fm3_gpu_shadow"):
+						dl_.set_meta("fm3_gpu_shadow", dl_.shadow_enabled)
+					dl_.shadow_enabled = bool(dl_.get_meta("fm3_gpu_shadow")) and _gpu_mode != 3
+			if _ev("FM3_SCALE_TOGGLE") == "1":
+				# (diagnostic same-boot A/B, 2026-12-06: the screens' 3D at half resolution (1) or full (0): how GPU-bound the
+				# frame is)
+				print("world_view: fps log: scale mode %d" % _scale_mode)
+				_scale_mode = 1 - _scale_mode
+				for scr in _screens:
+					(scr["viewport"] as Viewport).scaling_3d_scale = 0.5 if _scale_mode == 1 else 1.0
+				if _screens.is_empty():
+					root.scaling_3d_scale = 0.5 if _scale_mode == 1 else 1.0
 			if _ev("FM3_PRESENT_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-06: the game's own window presented (0) or left out (1) in the one-window stage B,
 				# FM3's stage_b.cpp reading FM3_SKIP_PRESENT from this process's environment)
@@ -7690,6 +7722,9 @@ var _pvs_dbg := ""
 var _sbfps_mode := 0  # (FM3_SBFPS_TOGGLE)
 var _tick_mode := -1  # (FM3_TICK_TOGGLE)
 var _skip_mode := 0  # (FM3_PRESENT_TOGGLE: the game presents by default)
+var _scale_mode := 0  # (FM3_SCALE_TOGGLE)
+var _gpu_mode := 0  # (FM3_GPU_TOGGLE)
+var _gpu_msaa0 := -1
 
 
 func _pvs_init(gltf_path: String, scene: Node) -> void:
