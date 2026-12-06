@@ -14,7 +14,8 @@ The live triple race (CrownJewel, in process, stage B) runs ~240-250 fps and is 
 (tools: scratchpad build_tracy_only.cmd -> ..\godot_tracy.dll, stageb_exit.ps1 -TracyCapture, tracy-csvexport -e):
 script 0.92 ms, scene renders 1.12 (culling 0.77), graph recording 0.52, submit / present 0.90. Leads, by size:
 - **PGO build of Godot** (MSVC: compile /GL, link /LTCG /GENPROFILE, a training race + the offline bench with
-  pgort140.dll beside the DLL, then /LTCG:PGOptimize); LTO alone: LIVE.md last bullet.
+  pgort140.dll beside the DLL, then /LTCG:PGOptimize); LTO alone gave nothing live (LIVE.md last bullet), so PGO is
+  a gamble now.
 - **Wheels as one skinned mesh per car** (each car 60-90 draws, 44 of them its 4 wheels x 11 parts; one skin with a bone
   per wheel and per brake: ~11 draws a car, in every screen, the cube and the shadows).
 - **The rest of the per-frame script in C++** (FM3Live: live_step 0.45, update_cars 0.33).

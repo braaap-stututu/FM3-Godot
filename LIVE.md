@@ -3353,3 +3353,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   between the two same-boot tests (+27 %). The cube at half its refresh (`FM3_CUBEHZ_TOGGLE`): +2 %. **Tracy, live**
   (260 fps with Tracy, 3.85 ms): process (script) 0.92, rendering 2.93 = scene renders 1.12 (culling 0.77 of it), graph
   recording 0.52, submit / present 0.90 (was 1.52).
+- **CPU, 23:15-00:10:** Godot's separate render thread again, now that the race is CPU-bound (four boots alternating,
+  `FM3_GODOT_PRE=--render-thread separate`): 237.5 / 232 vs single 245.5 / 236 fps: no gain (and the exposure's async
+  read fails there: "can only be called from the render thread"). **LTO** (`lto=full`, ..\godot_lto2.dll, picked
+  with `FM3_LIBGODOT`, loaded as logged): four boots alternating, 244.5 / 218 vs the normal build 248 / 218: no gain;
+  not kept. Next: PLAN-NEXT.md "Start here (2026-12-07)".
