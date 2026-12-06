@@ -6366,7 +6366,7 @@ func _live_step() -> void:
 			_clock_off = now - t if _clock_off == INF or absf((now - t) - _clock_off) > 0.1 else lerpf(_clock_off, now - t, 0.01)
 			_live_frames.append({"t": t, "cam": live_transform(b, _live_axes), "fov": b.decode_float(80), "cars": {}, "wheels": {}})
 			_live_vtable = int(b.decode_u32(84))  # (the game's active camera: first-person views show the cockpit)
-			if _live_frames.size() > 32:
+			if _live_frames.size() > 128:  # (128: ~0.35 s of the game's 360 Hz tick stream, FM3_LIVE_TICK; 32 before)
 				_live_frames.pop_front()
 			_live_has_drawn = true
 			continue
@@ -7270,6 +7270,20 @@ func _process_frame(_delta: float) -> bool:
 				for m_ in _merge_nodes:
 					if is_instance_valid(m_):
 						(m_ as Node3D).visible = _hyb_mode == 1
+			if _ev("FM3_TICK_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-06: the game's camera and cars from its logic thread at 360 Hz (1) or from its drawn
+				# frames (0): FM3's live_camera.cpp reads FM3_LIVE_TICK from this process's environment)
+				if _tick_mode < 0:
+					_tick_mode = 1 if OS.get_environment("FM3_LIVE_TICK") == "1" else 0
+				print("world_view: fps log: tick mode %d" % _tick_mode)
+				_tick_mode = 1 - _tick_mode
+				OS.set_environment("FM3_LIVE_TICK", str(_tick_mode))
+			if _ev("FM3_PRESENT_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-06: the game's own window presented (0) or left out (1) in the one-window stage B,
+				# FM3's stage_b.cpp reading FM3_SKIP_PRESENT from this process's environment)
+				print("world_view: fps log: skip mode %d" % _skip_mode)
+				_skip_mode = 1 - _skip_mode
+				OS.set_environment("FM3_SKIP_PRESENT", str(_skip_mode))
 			if _ev("FM3_SBFPS_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-06: the game's own race frame cap, 120 (mode 0) or 30 (1; FM3_SBFPS_LOW), in this process's
 				# environment: FM3's stage_b.cpp reads it 4 times a second and applies a change at once. How much the game's
@@ -7674,6 +7688,8 @@ var _pvs_pt := 0
 var _pvs_frame := 0
 var _pvs_dbg := ""
 var _sbfps_mode := 0  # (FM3_SBFPS_TOGGLE)
+var _tick_mode := -1  # (FM3_TICK_TOGGLE)
+var _skip_mode := 0  # (FM3_PRESENT_TOGGLE: the game presents by default)
 
 
 func _pvs_init(gltf_path: String, scene: Node) -> void:
