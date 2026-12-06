@@ -3222,4 +3222,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   (the 2026-12-05 21:05 one kept as `godot_lib_20261205.dll`). Seen in a race picture, not from these changes (an earlier
   picture has the same): **a guardrail drawn untextured (flat brown)** on Montserrat's right verge late in the lap, and a
   tan beam on the left of another spot: exporter groups without a texture; open.
+- **Check with the hybrid on by default** (live_compare -Cameras 2, CrownJewel grid, 2026-12-06 ~11:45): game vs Godot
+  grid 13.4 / 13.2 / 13.0, chase 13.8 / 13.4 / 12.9, in-car 10.3 / 9.8 / 9.6 (as before); the in-car mirrors (rear and
+  side) show the stands and track as the game's.
 
