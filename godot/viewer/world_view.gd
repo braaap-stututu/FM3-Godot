@@ -7219,6 +7219,7 @@ func _process(_delta: float) -> bool:
 
 func _process_frame(_delta: float) -> bool:
 	_frames += 1
+	_mv_sync()
 	# (2026-12-05) the game's time for the crowd's animations (fm3_crowd.gdshader fm3_game_time): stops while the game is
 	# paused (its race clock standing for 0.3 s), runs otherwise
 	if not (_live_port > 0 and _race_clock >= 0.0 and Time.get_ticks_msec() - _race_clock_ms > 300):
@@ -7261,6 +7262,10 @@ func _process_frame(_delta: float) -> bool:
 				for m_ in _merge_nodes:
 					if is_instance_valid(m_):
 						(m_ as Node3D).visible = _hyb_mode == 1
+			if _ev("FM3_MV_TOGGLE") == "1" and _mv_vp != null:
+				# (same-boot A/B, 2026-12-06: the triple screens as one multiview render (1) or three viewports (0))
+				print("world_view: fps log: mv mode %d" % (1 if _mv_on else 0))
+				_mv_set(not _mv_on)
 			if _ev("FM3_PLACE_TOGGLE") == "1" and _fm3_live() != null and _fm3_live().has_method("set_direct"):
 				# (same-boot A/B, 2026-12-06: the plain car parts' transforms straight to the RenderingServer (1) or through
 				# their nodes (0))
@@ -7395,6 +7400,8 @@ func _process_frame(_delta: float) -> bool:
 		# (the main camera's far plane, >= 100 km: the layouts' 4 km cut FM3's sky dome (~5 km out) and the far
 		# mountains, sky-coloured patches over Montserrat's top in the live triple view, 2026-12-05)
 		print("world_view: triple screens from ", _triple_layout)
+		if _ev("FM3_MULTIVIEW") == "1":
+			_mv_setup()
 	if _frames == 2:
 		var first := _scene.find_child("draw723", true, false) as Node3D
 		if first:
@@ -7405,7 +7412,7 @@ func _process_frame(_delta: float) -> bool:
 	if _frames == 8 and not _screens.is_empty() and _live_port <= 0:  # (live: the three screens run on; 2026-12-05)
 		var out := Image.create(_screen_size.x * 3, _screen_size.y, false, Image.FORMAT_RGBA8)
 		for k in 3:
-			var im: Image = _screens[k]["viewport"].get_texture().get_image()
+			var im: Image = _screens[k]["viewport"].get_texture().get_image() if _mv_vp == null else RenderingServer.texture_2d_layer_get(_mv_vp.get_texture().get_rid(), k)
 			im.convert(Image.FORMAT_RGBA8)
 			out.blit_rect(im, Rect2i(Vector2i.ZERO, _screen_size), Vector2i(_screen_size.x * k, 0))
 		out.save_png(_out)
@@ -7548,3 +7555,82 @@ func _wheel_shadow_ab_frame() -> void:
 		print("world_view: wheel shadow A/B pictures %d saved (a: mode %d, b / c: mode %d)" % [_wsab_shots, 1 - _wheel_shadow_mode, _wheel_shadow_mode])
 		_wsab_shots += 1
 		_wsab_frame = -1
+
+
+# FM3_MULTIVIEW=1 (2026-12-06; godot/triple_xr.gd): the triple screens as the views of ONE multiview render (one cull,
+# one draw-list recording for all three) instead of three SubViewports. The screens' cameras stay (their transforms and
+# projections are the views); their viewports stop drawing and each screen shows its layer of the multiview target.
+var _mv_vp: SubViewport = null
+var _mv_cam: Camera3D = null
+var _mv_rects: Array = []
+var _mv_on := false
+
+
+func _mv_setup() -> void:
+	var iface = load("res://triple_xr.gd").new()
+	for scr in _screens:
+		iface.cams.append(scr["camera"])
+	iface.size = Vector2(_screen_size)
+	XRServer.add_interface(iface)
+	XRServer.primary_interface = iface
+	if not iface.initialize():
+		print("world_view: multiview: the XR interface did not start")
+		return
+	var src: SubViewport = _screens[1]["viewport"]
+	_mv_vp = SubViewport.new()
+	_mv_vp.name = "Multiview"
+	_mv_vp.size = _screen_size
+	_mv_vp.use_xr = true
+	for prop in ["msaa_3d", "screen_space_aa", "use_taa", "use_debanding", "use_hdr_2d", "mesh_lod_threshold",
+			"positional_shadow_atlas_size", "use_occlusion_culling", "scaling_3d_mode", "scaling_3d_scale",
+			"texture_mipmap_bias", "anisotropic_filtering_level"]:
+		if prop in src:
+			_mv_vp.set(prop, src.get(prop))
+	_mv_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_mv_cam = Camera3D.new()
+	_mv_vp.add_child(_mv_cam)
+	root.add_child(_mv_vp)
+	_mv_cam.current = true
+	var sh := Shader.new()
+	sh.code = "shader_type canvas_item;
+uniform sampler2DArray views : filter_nearest;
+uniform int layer = 0;
+void fragment() { COLOR = texture(views, vec3(UV, float(layer))); }
+"
+	for k in _screens.size():
+		var scr: Dictionary = _screens[k]
+		var r := ColorRect.new()
+		r.set_anchors_preset(Control.PRESET_FULL_RECT)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.set_shader_parameter("layer", k)
+		m.set_shader_parameter("views", _mv_vp.get_texture())  # (its RD texture is a view of the 3-layer target array)
+		r.material = m
+		(scr["container"] as Control).add_child(r)
+		_mv_rects.append(r)
+	print("world_view: multiview: the %d screens in one render (%dx%d a view)" % [_screens.size(), _screen_size.x, _screen_size.y])
+	_mv_set(true)
+
+
+# The screens drawn by the multiview render (on) or by their own viewports (off).
+func _mv_set(on: bool) -> void:
+	_mv_on = on
+	_mv_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	for scr in _screens:
+		(scr["viewport"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_DISABLED if on else SubViewport.UPDATE_ALWAYS
+	for r in _mv_rects:
+		(r as CanvasItem).visible = on
+
+
+# Each frame: the multiview camera takes the screens' camera settings (masks, environment).
+func _mv_sync() -> void:
+	if _mv_vp == null:
+		return
+	var c: Camera3D = _screens[1]["camera"]
+	_mv_cam.cull_mask = c.cull_mask
+	_mv_cam.environment = c.environment
+	_mv_cam.attributes = c.attributes
+	_mv_cam.near = c.near
+	_mv_cam.far = c.far
+	_mv_cam.global_transform = c.global_transform

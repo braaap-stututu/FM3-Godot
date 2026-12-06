@@ -3228,4 +3228,19 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
 - **Godot's separate render thread** (2026-12-06 12:29-13:10, `--render-thread separate` through `FM3_GODOT_PRE` in
   stageb_exit.ps1, six boots alternating, hidden, memory-gated): race fps medians off 161 / 169 / 163, separate 164.5 /
   165 / 162 (both ~164). No gain: the render side (~4.5 ms) is the long pole and the frames still sync; stays off.
+- **The triple screens as ONE multiview render** (2026-12-06 14:48-15:40, `FM3_MULTIVIEW=1`, `godot/triple_xr.gd`): an
+  XRInterfaceExtension hands Godot's XR path the three screens' cameras as its views; one SubViewport (`use_xr`) renders
+  them into a 3-layer texture array (one cull, one draw-list recording), each screen shows its layer (a canvas shader
+  sampling the viewport texture as a sampler2DArray). Needs (1) our Godot build with three local engine patches in
+  `godot-4.7.2-src` (not in any repo): `MAX_RENDER_VIEWS` 2 -> 4 (renderer_scene_render.h; `MAX_VIEWS 4` in
+  scene_forward_clustered_inc.glsl / scene_forward_mobile_inc.glsl, sky.glsl's arrays [4]), an N-view path in
+  `CameraData::set_multiview_camera` (combined camera at the views' mean origin along the middle view, its frustum the
+  smallest that holds every view's far corners), and `RendererSceneCull::render_camera` calling it for more than two
+  views (it set no camera at all for 3: a crash); (2) the project setting `xr/shaders/enabled=true` (the multiview
+  shader variants; the tests wrote a temporary `godot/override.cfg`). Pictures: identical to the three viewports
+  (offline triple, mean |diff| 0.006 / 255, shadows included). **Speed: slower.** Offline bench (3 rounds of 1,500
+  frames each, alternating): 318 vs 357 fps (-11 %), draws 2,201 vs 2,665; live in one boot (`FM3_MV_TOGGLE=1`, every
+  5 s, 12 periods each, CrownJewel race): 139 vs 154 fps (-9 %). Why: every draw rasterizes into all three layers, so an
+  object seen by one screen costs its vertices three times (6,600 draw-views instead of 2,665), more GPU time than the
+  CPU saves. Stays opt-in (off by default); the engine patches are harmless when unused (the normal path is unchanged).
 
