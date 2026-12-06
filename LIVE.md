@@ -3225,4 +3225,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
 - **Check with the hybrid on by default** (live_compare -Cameras 2, CrownJewel grid, 2026-12-06 ~11:45): game vs Godot
   grid 13.4 / 13.2 / 13.0, chase 13.8 / 13.4 / 12.9, in-car 10.3 / 9.8 / 9.6 (as before); the in-car mirrors (rear and
   side) show the stands and track as the game's.
+- **Godot's separate render thread** (2026-12-06 12:29-13:10, `--render-thread separate` through `FM3_GODOT_PRE` in
+  stageb_exit.ps1, six boots alternating, hidden, memory-gated): race fps medians off 161 / 169 / 163, separate 164.5 /
+  165 / 162 (both ~164). No gain: the render side (~4.5 ms) is the long pole and the frames still sync; stays off.
 

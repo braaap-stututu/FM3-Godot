@@ -25,7 +25,8 @@ if ($InProc) {
     # log through --log-file, as there is no Godot process to redirect)
     $env:FM3_GODOT_INPROC = '1'
     if (-not $env:FM3_LIBGODOT) { $env:FM3_LIBGODOT = "$g\godot.windows.template_release.x86_64.dll" }  # (or another, e.g. godot_tracy.dll)
-    $env:FM3_GODOT_ARGS = "--log-file `"$Out\godot.log`" " + ($vargs -join ' ')
+    # (FM3_GODOT_PRE: Godot's own options before the project's, e.g. '--render-thread separate', 2026-12-06)
+    $env:FM3_GODOT_ARGS = "--log-file `"$Out\godot.log`" " + $(if ($env:FM3_GODOT_PRE) { "$env:FM3_GODOT_PRE " } else { '' }) + ($vargs -join ' ')
 }
 if (-not (Start-TourBoot @{ FM3_LIVE = '1'; FM3_STAGE_B = $StageB })) { Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force; throw 'boot route failed' }
 $godot = if ($GodotExe) { $GodotExe } else { "$g\Godot_v4.7.2-stable_win64.exe" }
