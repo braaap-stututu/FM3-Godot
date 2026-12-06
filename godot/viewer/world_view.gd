@@ -7465,6 +7465,8 @@ func _process_frame(_delta: float) -> bool:
 		# (the main camera's far plane, >= 100 km: the layouts' 4 km cut FM3's sky dome (~5 km out) and the far
 		# mountains, sky-coloured patches over Montserrat's top in the live triple view, 2026-12-05)
 		print("world_view: triple screens from ", _triple_layout)
+		for scr in _screens:
+			_apply_aa_options(scr["viewport"] as Viewport)
 		if _ev("FM3_MULTIVIEW") == "1":
 			_mv_setup()
 	if _frames == 2:
@@ -7853,3 +7855,18 @@ func _pvs_shots_step() -> bool:
 		_shot_i += 1
 	_shot_wait = -1
 	return true
+
+
+# Anti-aliasing / resolution options for the 3D views (2026-12-06, measuring the GPU-bound frame's options; tests):
+# FM3_SCALE3D=<0..1> the 3D resolution with FM3_SCALE_MODE=bilinear|fsr|fsr2 (default fsr2 when scaled); FM3_SSAA=fxaa|
+# smaa (screen-space anti-aliasing). The default (none set) is as before: MSAA from --msaa / live 4x.
+func _apply_aa_options(vp: Viewport) -> void:
+	if _ev("FM3_SCALE3D") != "" or _ev("FM3_SCALE_MODE") != "":
+		var mode := _ev("FM3_SCALE_MODE") if _ev("FM3_SCALE_MODE") != "" else "fsr2"
+		vp.scaling_3d_mode = {"bilinear": Viewport.SCALING_3D_MODE_BILINEAR, "fsr": Viewport.SCALING_3D_MODE_FSR,
+			"fsr2": Viewport.SCALING_3D_MODE_FSR2}.get(mode, Viewport.SCALING_3D_MODE_FSR2)
+		vp.scaling_3d_scale = float(_ev("FM3_SCALE3D")) if _ev("FM3_SCALE3D") != "" else 1.0
+	if _ev("FM3_SSAA") != "":
+		vp.screen_space_aa = {"fxaa": Viewport.SCREEN_SPACE_AA_FXAA, "smaa": Viewport.SCREEN_SPACE_AA_SMAA}.get(_ev("FM3_SSAA"), Viewport.SCREEN_SPACE_AA_DISABLED)
+	if _frames <= 3:
+		print("world_view: 3D options: msaa %d, scaling mode %d at %.2f, screen-space aa %d" % [vp.msaa_3d, vp.scaling_3d_mode, vp.scaling_3d_scale, vp.screen_space_aa])
