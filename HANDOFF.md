@@ -1,5 +1,11 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-06 ~11:45 (where we stopped):** the hybrid track merge was broken (the reflection cube drew its sources and
+their merged meshes); fixed and **on by default** with our Godot build (cube draws -31 %, 154 -> 159 fps in one boot;
+TRACK-MERGE.md last section). The cube's faces a frame follow a 60 Hz refresh (FM3_CUBE_HZ). Direct part placement
+(FM3_PLACE_DIRECT) measured at ~1 %: opt-in. Open: an untextured (flat brown) guardrail in a Montserrat race picture
+(LIVE.md last bullet). Next: PLAN-NEXT.md "Start here (2026-12-06)", the engine-level lever.
+
 **2026-12-06 ~01:10 (where we stopped):** after the 12-05 late work below: (1) the slow car-parts mode found and fixed
 (a car without a library model, e.g. the DLC Volvo 242, made `_wheel_hub` rescan every part 16 times a frame: 1.1 ms;
 verified live at 01:12: cp_spin 0.05 ms with a model-less car); it
