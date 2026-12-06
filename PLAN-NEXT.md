@@ -8,6 +8,21 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 (c) the driver's hands (3: dump the Granny files through the recomp); (d) done 2026-11-27: RoadAtlanta's exposure;
 (e) done: lamps / lenses on the live cube; (f) slip telemetry (8); (g) the menus (6, 7). Ask the user which first.
 
+## Start here (2026-12-06): the engine-level lever for triple 7680x1440 at 360 Hz (the user said yes, next session)
+
+The script side is done (HUD 0.16 ms, car parts 0.13 ms, FM3Live C++). The live triple frame (174 fps, 5.8 ms; LIVE.md
+last bullets, HANDOFF.md top) is now Godot's single-threaded renderer work: present 1.6 ms, draw-list recording 0.81,
+culling 0.78, graph command recording 0.76, scene setup 0.66 for 5.1 scene renders (3 screens + 2 cube faces). Draw
+count alone no longer moves fps (TRACK-MERGE.md: merge / occlusion / wheel shadows tested within one boot). Options to
+weigh first, then build the best one:
+- fewer scene renders a frame: the cube at fewer faces a frame (lossless only if its refresh stays at or above the
+  game's), or one render for all three screens where the layout allows;
+- cheaper scene renders: GPU-driven culling and indirect draws for the static track (shift-engine's approach:
+  geometry resident in GPU arenas, compute frustum + Hi-Z culling, split-bindless textures), as a Godot module or a
+  RenderingDevice path beside the normal renderer;
+- the local Tracy zones (godot-4.7.2-src, empty in normal builds) measure each step; use same-boot toggles for A/Bs
+  and check free commit memory before booting FM3 (~16 GB).
+
 ## Start here (2026-12-03, first PC G:)
 
 **2026-12-04 evening:** the open picture list is done as far as the game shows (HANDOFF top, LIVE.md 2026-12-04 entries); left: RoadAtlanta's cabin leather (late night: three tries, none better; next the cabin vertex shader's constants, LIVE.md), the glow's size (done late night). New tools: captex.ps1 (any texture from the running game), sunlap.ps1 (a sun-facing AI lap), FM3_COCKPIT_ID=1 (cockpit part IDs), tests/hud_shot.gd.
