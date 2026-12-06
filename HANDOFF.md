@@ -1,6 +1,17 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
-**2026-12-06 ~11:45 (where we stopped):** the hybrid track merge was broken (the reflection cube drew its sources and
+**2026-12-06 ~16:30 (where we stopped):** the afternoon's engine-level list (LIVE.md last bullets). (1) Godot's separate
+render thread: no gain, off. (2) The baked shaders share `fm3_baked_core.gdshaderinc` (pictures identical). (3) The
+triple screens as ONE multiview render (`FM3_MULTIVIEW=1`, triple_xr.gd + local engine patches: MAX_RENDER_VIEWS 4,
+an N-view camera; needs `xr/shaders/enabled`): identical pictures but 9-11 % slower (every draw in all three layers),
+opt-in. (4) **The game's PVS works**: exporter sidecars (`<scene>_pvsnodes.json` / `_pvsboxes.json`),
+`tools/fm3_pvs_cells.py` (`tools/pvs_all.ps1` for every track) -> `<scene>_pvs.json`; the viewer hides the nodes the
+camera's cell does not see, **on by default live** (FM3_PVS=0 off; off offline, flying, and past 25 m from the AI
+line). Checked in pictures (on vs off in one run, layouts 02 / 04, 82 views: at most 0.047 % of a picture, one-pixel
+slivers); live +17 % median fps, -41 % screen draws (CrownJewel layout 02, one boot). Every track rebuilt for the
+sidecars (work\backup-2026-11-29\build_all4.log; Sebring skipped as in build_all3).
+
+**2026-12-06 ~11:45:** the hybrid track merge was broken (the reflection cube drew its sources and
 their merged meshes); fixed and **on by default** with our Godot build (cube draws -31 %, 154 -> 159 fps in one boot;
 TRACK-MERGE.md last section). The cube's faces a frame follow a 60 Hz refresh (FM3_CUBE_HZ). Direct part placement
 (FM3_PLACE_DIRECT) measured at ~1 %: opt-in. Open: an untextured (flat brown) guardrail in a Montserrat race picture

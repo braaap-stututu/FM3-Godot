@@ -3267,7 +3267,17 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   the previous one's or 1..2 further, dynamic programming over how many near instances each cell holds), a point no
   range covers taking its cell +-2: no point off on any CrownJewel layout; 28 views at layout 02's formerly-off points
   (~1,200 nodes hidden each): at most 0.041 % of a picture, dotted road-edge lines (decals' depth ties) and far
-  fragments, nothing missing by eye. Per layout (CrownJewel): 1,324..3,398 nodes by instances, a median 540..2,652 hidden. Opt-in for now; the
+  fragments, nothing missing by eye. **Every track (16:45-17:10):** all scenes rebuilt with the sidecars (workackup-2026-11-29uild_all4.log,
+  Sebring skipped as before), `tools\pvs_all.ps1` -> every layout with an AI line has cells, no point off. Checked in
+  pictures with the game time held and a third picture (on, off, on again: the noise floor; tree cards and crowds move
+  otherwise): Fujimi Kaido 00 (2,859 of 4,092 points by the lap order) 22 views 0 pixels; Amalfi 00 90 pixels beyond
+  noise; Suzuka 00 at most 0.041 %; Le Mans 01 lost a far row of trees looking back down a straight (1.47 %): the
+  ranges now keep the cells of up to 400 m of lap behind (at most 1/12 of a layout's cells; Le Mans 9, CrownJewel 1-4),
+  then 0.059 % at most (tree-card speckle). **Live on the normal scene** (`crownjewel.gltf`, the viewer following the
+  race's layout 02, one boot, FM3_PVS_TOGGLE): fps median 164 -> 169.5, mean 162.4 -> 172.5 (+6 %), draws 3,432 ->
+  2,442 (-29 %), screens' 2,217 -> 1,636. live_compare -Cameras 2 with it on (default): grid 13.2 / 12.9 / 12.6, chase
+  13.8 / 13.3 / 12.9, in-car 10.4 / 9.9 / 9.6 (this morning without: 13.4 / 13.2 / 13.0, 13.8 / 13.4 / 12.9, 10.3 / 9.8
+  / 9.6). Per layout (CrownJewel): 1,324..3,398 nodes by instances, a median 540..2,652 hidden. Opt-in for now; the
   scenes need a rebuild with the new exporter for the sidecars (`out\world\crownjewel_pvs.gltf` has them; a scene
   under another name than `<track>.gltf` does not follow the race's layout: FM3_LAYOUT then).
 
