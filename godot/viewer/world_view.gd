@@ -4805,6 +4805,8 @@ func _apply_track_light(sm: ShaderMaterial, gltf_path: String) -> void:
 # blended by an adapted scene luminance like FM3's final pass. FM3_NO_EXPOSURE=1: off (A/B).
 const EXPOSURE_W_CJ := 0.942  # CrownJewel's own W on the test grid (read from the running game): our calibration's
 var _expo_mat: ShaderMaterial = null
+var _expo_rect: ColorRect = null
+var _expo_screen_mats: Array = []  # (_expo_per_screen)
 var _expo_tone := {}
 var _expo_L := -1.0
 var _expo_last := 0
@@ -4940,6 +4942,7 @@ func _setup_exposure(gltf_path: String) -> void:
 	if _ev("FM3_EXPO_SSCALE") != "":
 		_expo_mat.set_shader_parameter("s_scale", float(_ev("FM3_EXPO_SSCALE")))
 	rect.material = _expo_mat
+	_expo_rect = rect
 	if _hdr:
 		root.use_hdr_2d = true
 		_expo_mat.set_shader_parameter("hdr_in", true)
@@ -7257,6 +7260,7 @@ func _process_frame(_delta: float) -> bool:
 	_mv_sync()
 	_pvs_tick()
 	_flare_cull()
+	_expo_sync()
 	# (2026-12-05) the game's time for the crowd's animations (fm3_crowd.gdshader fm3_game_time): stops while the game is
 	# paused (its race clock standing for 0.3 s), runs otherwise
 	if not (_live_port > 0 and _race_clock >= 0.0 and Time.get_ticks_msec() - _race_clock_ms > 300) and _shot_i < 0:
@@ -7502,6 +7506,7 @@ func _process_frame(_delta: float) -> bool:
 		print("world_view: triple screens from ", _triple_layout)
 		for scr in _screens:
 			_apply_aa_options(scr["viewport"] as Viewport)
+		_expo_per_screen()
 		if _ev("FM3_MULTIVIEW") == "1":
 			_mv_setup()
 	if _frames == 2:
@@ -7519,6 +7524,9 @@ func _process_frame(_delta: float) -> bool:
 			out.blit_rect(im, Rect2i(Vector2i.ZERO, _screen_size), Vector2i(_screen_size.x * k, 0))
 		out.save_png(_out)
 		print("world_view: saved ", _out)
+		if _ev("FM3_SAVE_WINDOW") == "1":
+			# (the window's picture: after the canvas, the exposure pass included)
+			_root_picture().save_png(_out.get_basename() + "_window.png")
 		if _bench == 0:
 			quit(0)
 		_bench_t0 = Time.get_ticks_usec()
@@ -7940,3 +7948,40 @@ func _flare_cull() -> void:
 	for n in _flare_nodes:
 		if is_instance_valid(n):
 			RenderingServer.instance_set_visible((n as MeshInstance3D).get_instance(), seen and (n as MeshInstance3D).is_visible_in_tree())
+
+
+# The game's final pass on each triple screen's own picture (2026-12-06; FM3_EXPO_PER_SCREEN=0: over the whole window
+# as before): the screens' containers draw their viewports through the exposure shader reading TEXTURE, so Godot no
+# longer copies the 7680 x 1440 window for the full-screen pass's screen read. The same uniforms, copied each frame from
+# the window pass's material (_expo_sync); the HUD (layer 100) was above that pass and stays so.
+func _expo_per_screen() -> void:
+	if _expo_mat == null or _expo_rect == null or _screens.is_empty() or _ev("FM3_EXPO_PER_SCREEN") == "0":
+		return
+	var src := (_expo_mat.shader as Shader).code
+	var code := src.replace("uniform sampler2D screen_tex : hint_screen_texture, filter_nearest;", "").replace("texture(screen_tex, SCREEN_UV)", "texture(TEXTURE, UV)")
+	if code == src or code.contains("screen_tex"):
+		print("world_view: exposure per screen: the shader's screen read not found, left as it was")
+		return
+	var sh := Shader.new()
+	sh.code = code
+	_expo_screen_mats.clear()
+	for scr in _screens:
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		(scr["container"] as CanvasItem).material = m
+		_expo_screen_mats.append(m)
+	_expo_rect.visible = false
+	_expo_sync()
+	print("world_view: exposure: the game's final pass on each screen's picture")
+
+
+func _expo_sync() -> void:
+	if _expo_screen_mats.is_empty():
+		return
+	for u in (_expo_mat.shader as Shader).get_shader_uniform_list():
+		var n: StringName = u["name"]
+		if n == &"screen_tex":
+			continue
+		var v = _expo_mat.get_shader_parameter(n)
+		for m in _expo_screen_mats:
+			(m as ShaderMaterial).set_shader_parameter(n, v)
