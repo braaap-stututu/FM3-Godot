@@ -3304,4 +3304,28 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   its own): the same 2,243 meshes / materials / 674 images as before, no material different; its cells written. Per layout (CrownJewel): 1,324..3,398 nodes by instances, a median 540..2,652 hidden. Opt-in for now; the
   scenes need a rebuild with the new exporter for the sidecars (`out\world\crownjewel_pvs.gltf` has them; a scene
   under another name than `<track>.gltf` does not follow the race's layout: FM3_LAYOUT then).
-
+- **Evening (2026-12-06 19:00-21:00): the frame is GPU-bound now.** (1) FM3's race cap in stage B is 60 by default
+  (stage_b.cpp, the game's original cap; the user, "makes sense"): live viewer 185-196 fps median (175-181 at 120).
+  (2) **The game's logic thread** (the user asked: FM3 ticks at 360 Hz while it draws at 60): the camera hand-off runs
+  at 360 a second and its camera changes on every step, but the cars' bodies (car object +0x10, what the stream sends)
+  do not move there in a stage B race (0 changes a second; they move ~120 a second in the replay): the matrix comes from
+  the frame's car path, not the logic step. `FM3_LIVE_TICK=1` (FM3 live_camera.cpp) sends camera and cars from the
+  hand-off: parked (the cars would need their pose from the physics objects; +2544 position known, orientation not;
+  the player's physics object was not even known in AI-driven races). (3) **The game's present** skipped in the
+  one-window stage B (ReGPU patch regpu-skip-present, `FM3_SKIP_PRESENT=1`): the viewer ran slower, 182 vs 205 fps
+  median within one boot (`FM3_PRESENT_TOGGLE`): opt-in only. (4) **Tracy, live triple, cap 60, PVS on** (210 fps with
+  Tracy): `_execute_frame` (submit / present) 1.52 ms, script 0.85, culling 0.82, graph recording 0.50, draw lists 0.49.
+  **Half-resolution screens** (`FM3_SCALE_TOGGLE`, one boot): 292 vs 196.5 fps: GPU-bound. Offline triple bench
+  (`bench_offline.ps1`, 1,000 frames, repeats within 0.5 %): 4x MSAA 251 fps, 2x 290, off 357; 4x without shadows
+  261; without the sun glow's depth read 267.5. Godot's own GPU profile (`--gpu-profile`, all three screens): opaque
+  1.59 ms, transparent 0.55, resolve 0.45, canvas 0.23, sky 0.18, MSAA resolve after opaque 0.17 (the car glass's
+  screen read and the sun glow's depth read), tonemap 0.10, depth copy 0.08; total 3.6 of a 4.0 ms frame. Lossless
+  cuts made: **the procedural sky no longer drawn as the background** (only reflections / ambient; background = its
+  ground colour, what the hidden layouts' holes showed from above): 251.8 -> 259.3 fps, track-level pictures equal
+  (<= 436 px > 16), `FM3_BG_SKY=1` the old; **no depth resolve after the transparent pass** (a local engine patch,
+  render_forward_clustered.cpp: only with depth of field, volumetric fog, TAA / upscaling, compositor effects or
+  debug views; `FM3_GD_DEPTH_RESOLVE=1` the old): 259.2 -> 269.9 fps, pictures equal (583 px > 16, noise). The
+  depth prepass off (`rendering/driver/depth_prepass/enable=false`) changed nothing (251.5 vs 251.6). What is left on
+  the GPU is MSAA's fill (opaque pass) and the transparent pass: the big levers there change the picture (2x MSAA
+  +15 %, a lower 3D scale with an upscaler): the user's call. **Local Godot patches now** (godot-4.7.2-src, in no
+  repo): MAX_RENDER_VIEWS 4 + the N-view camera (multiview), the depth-resolve skip, Tracy zones, parallel draw lists.
