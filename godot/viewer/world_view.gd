@@ -2104,6 +2104,8 @@ func _place_live_cube(at: Vector3) -> void:
 		# round(6 x FM3_CUBE_HZ / fps), 1..the configured count (FM3_CUBE_HZ default 60; 0 = the fixed count as before).
 		var n_faces := _live_cube_faces
 		var hz_ := float(_ev("FM3_CUBE_HZ")) if _ev("FM3_CUBE_HZ") != "" else 60.0
+		if _cubehz_mode == 1:
+			hz_ *= 0.5  # (FM3_CUBEHZ_TOGGLE, a measurement)
 		var fps_ := Engine.get_frames_per_second()
 		if hz_ > 0.0 and fps_ > 30.0:
 			n_faces = clampi(int(round(6.0 * hz_ / fps_)), 1, _live_cube_faces)
@@ -7311,6 +7313,10 @@ func _process_frame(_delta: float) -> bool:
 				print("world_view: fps log: tick mode %d" % _tick_mode)
 				_tick_mode = 1 - _tick_mode
 				OS.set_environment("FM3_LIVE_TICK", str(_tick_mode))
+			if _ev("FM3_CUBEHZ_TOGGLE") == "1":
+				# (same-boot measurement, 2026-12-06: the live cube at its refresh (0) or half of it (1): its CPU share)
+				print("world_view: fps log: cubehz mode %d" % _cubehz_mode)
+				_cubehz_mode = 1 - _cubehz_mode
 			if _ev("FM3_MAXPERF_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-06: the options that change the picture or the stream together: the screens at MSAA 2x
 				# and the game's race cap at 30 (1), or as set (0))
@@ -7770,6 +7776,7 @@ var _skip_mode := 0  # (FM3_PRESENT_TOGGLE: the game presents by default)
 var _scale_mode := 0  # (FM3_SCALE_TOGGLE)
 var _gpu_mode := 0  # (FM3_GPU_TOGGLE)
 var _maxperf_mode := 0  # (FM3_MAXPERF_TOGGLE)
+var _cubehz_mode := 0  # (FM3_CUBEHZ_TOGGLE)
 var _gpu_msaa0 := -1
 
 

@@ -3342,3 +3342,14 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   game's own frame no longer costs the viewer: cap 30 vs 60 within one boot 182 vs 180.5 fps. (5) The absolute offline
   numbers rose between 20:45 and 22:00 with no build change (269.7 -> 334 for the same 16-bit setting): something else
   used the GPU earlier; compare only within one run.
+- **GPU, cont. (22:45-23:15):** (6) **The game's final pass on each screen's picture** (`_expo_per_screen`: the screens'
+  containers draw their viewports through the exposure shader reading TEXTURE; before, a window-wide ColorRect read the
+  screen, which made Godot copy the 7680 x 1440 window): offline 398 -> 411.7 fps (+3.4 %), window pictures identical
+  (0 pixels; `FM3_SAVE_WINDOW=1` saves the window in triple benches); `FM3_EXPO_PER_SCREEN=0` the old. Godot's GPU
+  profile now 2.24 ms a triple frame (was 3.6): opaque 1.25, transparent 0.52, canvas 0.20, resolve 0.08, tonemap 0.06.
+  The frame queue (`frame_queue_size` 3, 4 swapchain images): no change (397.6-399.6). Bigger merge cells for the cube
+  (`FM3_MERGE_CELL` 1024 / 4096): no change offline. **Live now** (half resolution, one boot): 249.5 vs 273 fps (+9 %;
+  +49 % before tonight's GPU work): the race is CPU-bound again; the full-resolution race 196.5 -> 249.5 fps median
+  between the two same-boot tests (+27 %). The cube at half its refresh (`FM3_CUBEHZ_TOGGLE`): +2 %. **Tracy, live**
+  (260 fps with Tracy, 3.85 ms): process (script) 0.92, rendering 2.93 = scene renders 1.12 (culling 0.77 of it), graph
+  recording 0.52, submit / present 0.90 (was 1.52).
