@@ -7,7 +7,10 @@ had also confounded several of the evening's cross-boot A/Bs. (2) The race HUD d
 -> 0.16 ms a frame). (3) Local Tracy zones in godot-4.7.2-src (renderer, render graph, SceneTree::process; empty in
 normal builds) and the engine's frame split (LIVE.md last bullet). Live tests were stopped at ~00:55 because another
 program (GCC.exe, ~22-24 GB) left too little virtual memory: two boots died (0xc0000409). Before booting FM3, check
-free commit memory (fm3 needs ~16 GB).
+free commit memory (fm3 needs ~16 GB). Live frame now (01:20, 174 fps, Tracy with the local zones): present 1.6 ms (driver / shared
+GPU; vsync and mailbox make no difference), script 0.94, draw-list recording 0.81, culling 0.78, graph recording 0.76,
+scene setup 0.66 for 5.1 scene renders (3 screens + 2 cube faces). The levers left are engine-level: fewer scene
+renders a frame or cheaper ones (GPU-driven culling / indirect draws, shift-engine style).
 
 **2026-12-05 late (where we stopped, ~23:30):** performance work for the triple 7680x1440 goal, all measured with
 same-boot A/B switches (LIVE.md last bullets, TRACK-MERGE.md): occlusion culling, the full / hybrid track merge and a
