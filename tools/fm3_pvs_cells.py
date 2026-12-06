@@ -1,7 +1,7 @@
 """fm3_pvs_cells.py: the game's visibility cells for the viewer (2026-12-06, the PVS experiment; LIVE.md).
 
     python tools/fm3_pvs_cells.py <scene.gltf> <Media/Tracks/<Track>> <out/world/ailines.json> [--radius 25]
-        [--spread 1] [--max-spread 3]
+        [--spread 1] [--max-spread 3] [--no-order] [--order-spread 2]
 
 Reads <scene>_pvsnodes.json and <scene>_pvsboxes.json (fm3_track_export.py: per glTF node, per layout, the .pvs
 instances it holds, "always" for world-space files and crowds; per layout, each instance's x / z box from its placed
@@ -15,7 +15,11 @@ layout's AI line (fm3_ailines.py, glTF x / z) gets the cell holding the most of 
 until the range holds every one of them; a point no range covers is off (all shown). An object's levels of detail are
 instances at one place and the exporter keeps the nearest only, while a far cell lists the far level: each instance
 counts as seen in every cell that lists any level at its place (without that, far buildings went missing). hide[key]:
-the layout's nodes none of whose instances that range sees.
+the layout's nodes none of whose instances that range sees. By default the cells are one pass round the lap (each
+point's cell the previous one's or 1..2 further, the sequence holding the most of the near instances); a point whose
+near instances no range of its cell holds (a layout passing the same hill twice: CrownJewel 02, 300 of 721 points)
+takes its cell +-2 (--order-spread): checked in pictures, what is near and not in the cell is not seen from there.
+--no-order: each point on its own, and such points off.
 """
 import glob
 import json
@@ -33,6 +37,8 @@ def main():
     radius = float(sys.argv[sys.argv.index('--radius') + 1]) if '--radius' in sys.argv else 25.0
     spread = int(sys.argv[sys.argv.index('--spread') + 1]) if '--spread' in sys.argv else 1
     max_spread = int(sys.argv[sys.argv.index('--max-spread') + 1]) if '--max-spread' in sys.argv else 3
+    order = '--no-order' not in sys.argv
+    order_spread = int(sys.argv[sys.argv.index('--order-spread') + 1]) if '--order-spread' in sys.argv else 2
     base = os.path.splitext(scene)[0]
     pn = json.load(open(base + '_pvsnodes.json'))
     bx = json.load(open(base + '_pvsboxes.json'))
@@ -72,20 +78,50 @@ def main():
             B[int(k)] = b
         use = ~np.isnan(B[:, 0]) & ~M.all(0)
         A = np.array(line, float)
-        keys, key_of, cell_of, cover, n_off = [], {}, [], [], 0
-        for q in A:
+        N = len(A)
+        F = np.zeros((N, C))
+        NEAR = []
+        for i, q in enumerate(A):
             dx = np.maximum(np.maximum(B[:, 0] - q[0], q[0] - B[:, 2]), 0.0)
             dz = np.maximum(np.maximum(B[:, 1] - q[1], q[1] - B[:, 3]), 0.0)
             near = np.nonzero(use & (np.hypot(dx, dz) < radius))[0]
-            if len(near) == 0:
+            NEAR.append(near)
+            if len(near):
+                F[i] = M[:, near].mean(1)
+        if order:
+            # (--order) the cells as one pass round the lap: each point's cell the previous one's or 1..2 further,
+            # the sequence holding the most of the points' near instances (dynamic programming)
+            best = np.full((N, C), -1e9)
+            back = np.zeros((N, C), int)
+            best[0] = F[0]
+            for i in range(1, N):
+                for st in (0, 1, 2):
+                    pr = np.roll(best[i - 1], st)
+                    bt = pr > best[i]
+                    best[i] = np.where(bt, pr, best[i])
+                    back[i] = np.where(bt, (np.arange(C) - st) % C, back[i])
+                best[i] += F[i]
+            c = int(best[-1].argmax())
+            path = [c]
+            for i in range(N - 1, 0, -1):
+                c = int(back[i][c])
+                path.append(c)
+            path = path[::-1]
+        keys, key_of, cell_of, n_off, n_trust = [], {}, [], 0, 0
+        for i in range(N):
+            near = NEAR[i]
+            if len(near) == 0 and not order:
                 cell_of.append(cell_of[-1] if cell_of else -1)
                 continue
-            b = int(M[:, near].mean(1).argmax())
+            b = path[i] if order else int(F[i].argmax())
             k = None
             for sp in range(spread, max_spread + 1):
-                if M[[(b + d) % C for d in range(-sp, sp + 1)]][:, near].any(0).all():
+                if len(near) == 0 or M[[(b + d) % C for d in range(-sp, sp + 1)]][:, near].any(0).all():
                     k = (b, sp)
                     break
+            if k is None and order:
+                k = (b, order_spread)  # (the lap's order trusted: what is near and not seen from there is behind something)
+                n_trust += 1
             if k is None:
                 n_off += 1
                 cell_of.append(-1)
@@ -107,9 +143,9 @@ def main():
             hide.append(h)
         n_lay = sum(1 for nm in names if str(lay) in pn[nm] and 'always' not in pn[nm])
         hp = [len(hide[c]) if c >= 0 else 0 for c in cell_of]
-        print('layout %02d: %d cells, %d line points (%d with PVS off: no cell range covers what is near), %d of its nodes '
+        print('layout %02d: %d cells, %d line points (%d with PVS off: no cell range covers what is near; %d by the lap order), %d of its nodes '
               'by instances; hidden per point median %d (%d..%d); cell ranges %s' % (
-                  lay, C, len(A), n_off, n_lay, np.median(hp), min(hp), max(hp),
+                  lay, C, len(A), n_off, n_trust, n_lay, np.median(hp), min(hp), max(hp),
                   sorted(set(sp for _, sp in keys))))
         out['layouts'][str(lay)] = {'points': np.round(A, 2).tolist(), 'cell': cell_of, 'keys': keys, 'hide': hide}
     with open(base + '_pvs.json', 'w', newline='\n') as fo:

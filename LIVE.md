@@ -3262,8 +3262,12 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   exposure the pairs differed by up to 40 % of the frame even with nothing hidden: the exposure settling.) **Speed**
   (live, in-process, CrownJewel layout 02 race, triple, one boot, `FM3_PVS_TOGGLE=1` every 5 s, 11-12 periods each):
   fps median 157 -> 183 (+17 %), mean 159.5 -> 171.1 (+7 %), screens' draws 2,010 -> 1,190 (-41 %); the cube's 801 ->
-  560 (its unmerged nodes). Layout 02's line has 307 of 721 points off (no range covers what is near), so more is
-  there. Per layout (CrownJewel): 1,324..3,398 nodes by instances, a median 540..2,652 hidden. Opt-in for now; the
+  560 (its unmerged nodes); that with 307 of layout 02's 721 line points off (no range covered what is near: the layout
+  passes the same hill twice). **Then (16:40) the lap's order:** the cells as one pass round the lap (each point's cell
+  the previous one's or 1..2 further, dynamic programming over how many near instances each cell holds), a point no
+  range covers taking its cell +-2: no point off on any CrownJewel layout; 28 views at layout 02's formerly-off points
+  (~1,200 nodes hidden each): at most 0.041 % of a picture, dotted road-edge lines (decals' depth ties) and far
+  fragments, nothing missing by eye. Per layout (CrownJewel): 1,324..3,398 nodes by instances, a median 540..2,652 hidden. Opt-in for now; the
   scenes need a rebuild with the new exporter for the sidecars (`out\world\crownjewel_pvs.gltf` has them; a scene
   under another name than `<track>.gltf` does not follow the race's layout: FM3_LAYOUT then).
 
