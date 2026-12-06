@@ -136,3 +136,15 @@ The draws fall by ~20-28 % both times; the frame rate follows only in the slow b
 something else then), not in the fast one. So with the PC otherwise idle the draw count is not what bounds the live
 triple frame any more; the merge stays off by default (`FM3_MERGE_BAKED=1` on). Next: a Tracy capture of the current
 build to see what does bound it (per-viewport fixed costs, the render graph, the game's own thread in the process).
+
+## The hybrid fixed, and now the default (2026-12-06 ~11:15)
+
+The hybrid (`FM3_MERGE_BAKED=2`) never took its sources out of the cube: they got `CUBE_SKIP_LAYER` added (`|=`) but
+kept layer 1, which the cube's mask (0x9FFB5) also matches, so the cube drew the 724 sources **and** their 333 merged
+meshes (logged: sources' layers 0x20001, now 0x20000). Fixed: layer 1 taken off (every other camera and the suns'
+light masks include CUBE_SKIP_LAYER). Within one boot (`FM3_HYB_TOGGLE=1`, every 5 s, 12 windows each): the cube's
+draws a frame 1,173 -> 805 (-31 %), fps median 154 -> 159 (mean 154.2 -> 155.2). Offline the screens' picture with the
+hybrid against no merge: 368 of 11 M pixels differ (70 by more than 8), all specks on the parked cars' paint (the cube's
+reflection). **Default now** with our Godot build (`_merge_setting()`; `FM3_MERGE_BAKED=0` off, `=1` the full merge).
+The earlier hybrid numbers (2026-12-05) were measured with the broken layers.
+

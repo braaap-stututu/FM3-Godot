@@ -2090,7 +2090,16 @@ func _place_live_cube(at: Vector3) -> void:
 	if _feed_mode == 1:
 		return  # (the game's frames cover the window: no cube faces drawn meanwhile, _game_feed_read)
 	if _live_cube_faces < 6 and not _live_cube_vps.is_empty():
-		for j in _live_cube_faces:
+		# (2026-12-06) the faces a frame from a refresh rate, not a fixed count: the game redraws its car cube three faces
+		# a game frame (every ~8.3 ms), ~60 whole cubes a second; 2 faces at today's ~170 fps is ~57. At higher frame rates
+		# the same 2 faces would redraw the cube faster than the game does (120 a second at 360 fps): faces =
+		# round(6 x FM3_CUBE_HZ / fps), 1..the configured count (FM3_CUBE_HZ default 60; 0 = the fixed count as before).
+		var n_faces := _live_cube_faces
+		var hz_ := float(_ev("FM3_CUBE_HZ")) if _ev("FM3_CUBE_HZ") != "" else 60.0
+		var fps_ := Engine.get_frames_per_second()
+		if hz_ > 0.0 and fps_ > 30.0:
+			n_faces = clampi(int(round(6.0 * hz_ / fps_)), 1, _live_cube_faces)
+		for j in n_faces:
 			(_live_cube_vps[_live_cube_next] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 			_live_cube_next = (_live_cube_next + 1) % 6
 	for k in _live_cube_cams.size():
@@ -4481,6 +4490,7 @@ var _merge_nodes := []  # the merged MeshInstance3Ds (TRACK-MERGE.md)
 var _merge_sources := []  # the meshes they replace (hidden)
 var _merge_done := false
 var _vs_mode := 0  # (FM3_VSYNC_TOGGLE)
+var _hyb_mode := 1  # (FM3_HYB_TOGGLE)
 var _merge_mode := 1  # (FM3_MERGE_TOGGLE: 1 the merged meshes drawn, 0 their sources)
 const MERGE_CLASSES := 16
 
@@ -4569,6 +4579,16 @@ func _merge_cam_masks() -> void:
 			cam_.cull_mask &= ~MERGE_CUBE_LAYER
 
 
+# The merge's mode: FM3_MERGE_BAKED=0 off, 1 everywhere, 2 the hybrid (the reflection cube only). Default since
+# 2026-12-06 the hybrid with our Godot build (FM3Live; the official exe has no merge): within one boot the cube drew 31 %
+# fewer draws (1,173 -> 805 a frame) and the race ran 154 -> 159 fps, the screens' picture identical offline.
+static func _merge_setting() -> String:
+	var v := _ev("FM3_MERGE_BAKED")
+	if v != "":
+		return v
+	return "2" if ClassDB.class_exists("FM3Live") else "0"
+
+
 func _merge_baked() -> void:
 	var nat_ = _fm3_live()
 	if nat_ == null or _scene == null:
@@ -4596,7 +4616,7 @@ func _merge_baked() -> void:
 	_merge_done = true
 	# (FM3_MERGE_BAKED=2, the hybrid: the merged meshes only in the live reflection cube (128-px faces: their GPU cost
 	# there is nothing, the draws they save are many), the originals in every other view; =1: everywhere)
-	var hybrid_ := _ev("FM3_MERGE_BAKED") == "2"
+	var hybrid_ := _merge_setting() == "2"
 	var cands := []
 	for n in _scene.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
@@ -4716,7 +4736,10 @@ func _merge_baked() -> void:
 		for src_ in g[3]:
 			if hybrid_:
 				(src_ as Node).set_meta("fm3_merge_layers", (src_ as VisualInstance3D).layers)
-				(src_ as VisualInstance3D).layers |= CUBE_SKIP_LAYER  # (out of the cube, which draws the merged one)
+				# (out of the cube, which draws the merged one: the cube's mask must match none of its layers, so layer 1 is
+				# taken off, not only CUBE_SKIP_LAYER added (2026-12-06: with |= the cube drew the 724 sources AND their
+				# merged meshes); every other camera and the suns' light masks include CUBE_SKIP_LAYER)
+				(src_ as VisualInstance3D).layers = ((src_ as VisualInstance3D).layers & ~1) | CUBE_SKIP_LAYER
 			else:
 				(src_ as MeshInstance3D).visible = false  # (only once its group's mesh exists)
 			_merge_sources.append(src_)
@@ -4725,6 +4748,12 @@ func _merge_baked() -> void:
 			for k_ in (classes[j_] as Dictionary):
 				print("world_view: merge: %s class %s: %d textures, %d meshes" % [["albedo", "lightmap"][j_], k_, (classes[j_][k_]["imgs"] as Array).size(), int(classes[j_][k_]["n"])])
 	_merge_cam_masks()
+	var lay_set_ := {}
+	for src_ in _merge_sources:
+		if is_instance_valid(src_):
+			lay_set_["0x%X" % (src_ as VisualInstance3D).layers] = int(lay_set_.get("0x%X" % (src_ as VisualInstance3D).layers, 0)) + 1
+	var cube_mask_ := (_live_cube_cams[0] as Camera3D).cull_mask if not _live_cube_cams.is_empty() else -1
+	print("world_view: merge sources' layers %s; cube cull mask 0x%X" % [str(lay_set_), cube_mask_])
 	print("world_view: merge%s: %d baked meshes -> %d merged (%d candidates; albedo classes %d of %d, lightmap classes %d of %d) in %d ms" % [
 		" (hybrid: the cube only)" if hybrid_ else "", merged_src, made, cands.size(), (arrays[0] as Array).size(), (classes[0] as Dictionary).size(), (arrays[1] as Array).size(), (classes[1] as Dictionary).size(), Time.get_ticks_msec() - t0])
 
@@ -5214,7 +5243,7 @@ func _layout_apply(n: int) -> void:
 			_crowd_sets.clear()
 			_crowd3d()
 	print("world_view: layout %d of %s: %d of %d layout meshes shown" % [n, str(_layout_list), shown, _layout_nodes.size()])
-	if _ev("FM3_MERGE_BAKED") in ["1", "2"] and _merge_done:
+	if _merge_setting() in ["1", "2"] and _merge_done:
 		_merge_baked()  # (TRACK-MERGE.md: the merged meshes made again for the layout now shown)
 var _track_count := 0
 var _track_logged := {}
@@ -7218,13 +7247,24 @@ func _process_frame(_delta: float) -> bool:
 				_draw_census()
 			if _ev("FM3_WHEEL_SHADOW_AB") == "1":
 				_wheel_shadow_ab_tick()
+			if _ev("FM3_HYB_TOGGLE") == "1" and _merge_done and _merge_setting() == "2":
+				# (same-boot A/B of the hybrid, 2026-12-06: 1 the cube draws the merged meshes, 0 their sources as without it)
+				print("world_view: fps log: hyb mode %d" % _hyb_mode)
+				_hyb_mode = 1 - _hyb_mode
+				for s_ in _merge_sources:
+					if is_instance_valid(s_) and (s_ as Node).has_meta("fm3_merge_layers"):
+						var ol_ := int((s_ as Node).get_meta("fm3_merge_layers"))
+						(s_ as VisualInstance3D).layers = ((ol_ & ~1) | CUBE_SKIP_LAYER) if _hyb_mode == 1 else ol_
+				for m_ in _merge_nodes:
+					if is_instance_valid(m_):
+						(m_ as Node3D).visible = _hyb_mode == 1
 			if _ev("FM3_VSYNC_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-06: Tracy's live _execute_frame (submit / present) is 1.6 ms a frame against 0.66
 				# offline: the present mode of the 5 s just logged, then the next: 0 vsync on, 1 off, 2 mailbox)
 				print("world_view: fps log: vsync mode %d (%d)" % [_vs_mode, DisplayServer.window_get_vsync_mode()])
 				_vs_mode = (_vs_mode + 1) % 3
 				DisplayServer.window_set_vsync_mode([DisplayServer.VSYNC_ENABLED, DisplayServer.VSYNC_DISABLED, DisplayServer.VSYNC_MAILBOX][_vs_mode])
-			if _ev("FM3_MERGE_TOGGLE") == "1" and _merge_done and _ev("FM3_MERGE_BAKED") == "1":
+			if _ev("FM3_MERGE_TOGGLE") == "1" and _merge_done and _merge_setting() == "1":
 				# (same-boot A/B of the full merge, 2026-12-05: the merged meshes or their sources, flipped every 5 s)
 				print("world_view: fps log: merge mode %d" % _merge_mode)
 				_merge_mode = 1 - _merge_mode
@@ -7322,7 +7362,7 @@ func _process_frame(_delta: float) -> bool:
 			print("world_view: free-fly mode (WASD, Q/E, right mouse to look, Shift/Ctrl speed, Esc quits)")
 		_fly_step(_delta)
 		return false
-	if _frames == 3 and _ev("FM3_MERGE_BAKED") in ["1", "2"]:
+	if _frames == 3 and _merge_setting() in ["1", "2"]:
 		_merge_baked()
 	if _frames == 3 and _ev("FM3_OCCLUDERS") == "1":
 		_build_occluders()
