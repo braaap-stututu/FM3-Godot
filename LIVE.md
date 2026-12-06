@@ -3190,4 +3190,16 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   parts 16 times a frame. Fixed (_hub_miss: the miss remembered until _parts_gen changes). **Not verified live yet**: the
   two verify boots died of low virtual memory (Windows' resource-exhaustion log: another program, GCC.exe, held ~24 GB,
   fm3.exe 15-17 GB; fm3 then failed with 0xc0000409). Live runs stopped for the night because of it.
+- **The engine's frame in detail** (2026-12-06 ~01:00; local Tracy zones in godot-4.7.2-src, empty in normal builds:
+  renderer_scene_cull.cpp SC _scene_cull / SC light shadow cull / SC _render_scene / SC scene_render->render_scene;
+  render_forward_clustered.cpp FC _render_scene / _fill_render_list / _render_list_with_draw_list / _pre_opaque_render /
+  shadow begin, end; rendering_device_graph.cpp RDG end / _run_render_commands / _group_barriers / wait secondary;
+  scene_tree.cpp ST ... per step of SceneTree::process). Offline triple (CrownJewel start view, 2,665 draws, 438-440
+  fps, out\live\tracy_off1-3), self time per frame: draw-list recording 0.51 ms (18 lists), the graph's command
+  recording 0.45 (30 calls), culling 0.42 (~50 threaded chunks), submit / present 0.66, waiting for the GPU 0.38, scene
+  and forward-renderer setup ~0.39; barriers 0.02, render-list filling 0.06. So per draw ~0.35 us of recording plus
+  ~0.17 us of culling, three screens each paying the fixed per-pass costs (4 shadow cascades + opaque + alpha).
+  **Measuring lesson:** Tracy's offline "process" of 1.13 ms a frame was one 2,671 ms scene-load frame averaged in
+  (steady ~0.14); the live captures start in the race (largest process frame 10.7 ms), so their 1.66 ms is real (the
+  script ~0.9 + the HUD 0.63 before tonight's fix).
 
