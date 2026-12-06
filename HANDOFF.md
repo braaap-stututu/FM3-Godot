@@ -1,6 +1,19 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
-**2026-12-06 ~16:30 (where we stopped):** the afternoon's engine-level list (LIVE.md last bullets). (1) Godot's separate
+**2026-12-07 ~00:15 (where we stopped):** the evening's performance work (LIVE.md last bullets; the user: MSAA stays,
+GPU first, then CPU). **Live triple race 196.5 -> 249.5 fps median** (same-boot tests, +27 %), all without a visible
+change: the procedural sky not drawn as the background; no depth resolve after the transparent pass (local engine
+patch); **32-bit R11G11B10 colour buffers** (local engine patch, +11.7 % offline, ~+11 % live; `FM3_GD_COLOR_FORMAT=
+rgba16f` the old); the sun glow hidden while the sun is on no screen (+7 % offline); the game's final pass on each
+screen's picture (+3.4 %). Stage B's race cap is 60 by default (FM3 b6d3c13). Live is CPU-bound again (half
+resolution only +9 %): Tracy 3.85 ms = script 0.92 + rendering 2.93 (scene renders 1.12, graph recording 0.52,
+submit / present 0.90). Measured and dropped: the frame queue, the separate render thread (again), half-rate cube
+(+2 %), bigger cube merge cells, skipping the game's present (slower), the game cap 30, the logic-thread car stream
+(the cars' pose is not updated there in a stage B race). MSAA 2x set at runtime is slower live (runtime switch);
+set from boot not measured. Local Godot patches (godot-4.7.2-src, in no repo): multiview views, the depth-resolve
+skip, the colour format, Tracy zones, parallel draw lists. Next: PLAN-NEXT.md "Start here (2026-12-07)".
+
+**2026-12-06 ~16:30:** the afternoon's engine-level list (LIVE.md last bullets). (1) Godot's separate
 render thread: no gain, off. (2) The baked shaders share `fm3_baked_core.gdshaderinc` (pictures identical). (3) The
 triple screens as ONE multiview render (`FM3_MULTIVIEW=1`, triple_xr.gd + local engine patches: MAX_RENDER_VIEWS 4,
 an N-view camera; needs `xr/shaders/enabled`): identical pictures but 9-11 % slower (every draw in all three layers),

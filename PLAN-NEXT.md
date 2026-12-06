@@ -8,6 +8,20 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 (c) the driver's hands (3: dump the Granny files through the recomp); (d) done 2026-11-27: RoadAtlanta's exposure;
 (e) done: lamps / lenses on the live cube; (f) slip telemetry (8); (g) the menus (6, 7). Ask the user which first.
 
+## Start here (2026-12-07): the CPU side of the live triple frame (the user: MSAA 4x stays)
+
+The live triple race (CrownJewel, in process, stage B) runs ~240-250 fps and is CPU-bound (half resolution +9 %). Tracy
+(tools: scratchpad build_tracy_only.cmd -> ..\godot_tracy.dll, stageb_exit.ps1 -TracyCapture, tracy-csvexport -e):
+script 0.92 ms, scene renders 1.12 (culling 0.77), graph recording 0.52, submit / present 0.90. Leads, by size:
+- **PGO build of Godot** (MSVC: compile /GL, link /LTCG /GENPROFILE, a training race + the offline bench with
+  pgort140.dll beside the DLL, then /LTCG:PGOptimize); LTO alone: LIVE.md last bullet.
+- **Wheels as one skinned mesh per car** (each car 60-90 draws, 44 of them its 4 wheels x 11 parts; one skin with a bone
+  per wheel and per brake: ~11 draws a car, in every screen, the cube and the shadows).
+- **The rest of the per-frame script in C++** (FM3Live: live_step 0.45, update_cars 0.33).
+- **Culling** (0.77 ms for 4.4 scene renders): fewer instances (PVS hides by layer mask: still culled).
+- Whether the game's car cube shows other cars (a capture: then the cube could leave them out).
+- MSAA 2x set from boot (not at runtime) live, if the user ever wants it.
+
 ## Start here (2026-12-06): the engine-level lever for triple 7680x1440 at 360 Hz (the user said yes, next session)
 
 The script side is done (HUD 0.16 ms, car parts 0.13 ms, FM3Live C++). The live triple frame (174 fps, 5.8 ms; LIVE.md
