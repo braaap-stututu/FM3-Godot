@@ -1,0 +1,680 @@
+diff --git a/core/profiling/profiling.h b/core/profiling/profiling.h
+index 9320206..74193a2 100644
+--- a/core/profiling/profiling.h
++++ b/core/profiling/profiling.h
+@@ -75,10 +75,10 @@ const SourceLocationData *intern_source_location(const void *p_function_ptr, con
+ 	new (&__godot_tracy_zone_##m_group_name) tracy::ScopedZone(&TracyConcat(__tracy_source_location, TracyLine), TRACY_CALLSTACK, true)
+ #endif
+ 
+-#define GodotProfileZoneScript(m_ptr, m_file, m_function, m_name, m_line) \
+-	tracy::ScopedZone __godot_tracy_script(tracy::intern_source_location(m_ptr, m_file, m_function, m_name, m_line, true))
+-#define GodotProfileZoneScriptSystemCall(m_ptr, m_file, m_function, m_name, m_line) \
+-	tracy::ScopedZone __godot_tracy_zone_system_call(tracy::intern_source_location(m_ptr, m_file, m_function, m_name, m_line, false))
++// (local patch, FM3 project 2026-12-05: no zone per GDScript call / native call from script: the viewer makes so many a
++// frame that a 60 s Tracy capture held 6 frames of ~9 s each; the viewer's own timers cover the script)
++#define GodotProfileZoneScript(m_ptr, m_file, m_function, m_name, m_line)
++#define GodotProfileZoneScriptSystemCall(m_ptr, m_file, m_function, m_name, m_line)
+ 
+ // Memory allocation
+ #ifdef GODOT_PROFILER_TRACK_MEMORY
+diff --git a/scene/main/scene_tree.cpp b/scene/main/scene_tree.cpp
+index dd92f0f..865e31c 100644
+--- a/scene/main/scene_tree.cpp
++++ b/scene/main/scene_tree.cpp
+@@ -697,9 +697,9 @@ bool SceneTree::process(double p_time) {
+ 		get_scene_tree_fti().frame_update(get_root(), true);
+ 	}
+ 
+-	if (MainLoop::process(p_time)) {
++	{ GodotProfileZone("ST MainLoop::process (script)"); if (MainLoop::process(p_time)) {
+ 		_quit = true;
+-	}
++	} } // FM3 local zone
+ 
+ 	process_time = p_time;
+ 
+@@ -710,33 +710,34 @@ bool SceneTree::process(double p_time) {
+ 		}
+ 	}
+ 
+-	emit_signal(SNAME("process_frame"));
++	{ GodotProfileZone("ST process_frame signal"); emit_signal(SNAME("process_frame")); } // FM3 local zone
+ 
+-	MessageQueue::get_singleton()->flush(); //small little hack
++	{ GodotProfileZone("ST flush msgq + xforms 1"); MessageQueue::get_singleton()->flush(); //small little hack
+ 
+-	flush_transform_notifications();
++	flush_transform_notifications(); } // FM3 local zone
+ 
+-	_process(false);
++	{ GodotProfileZone("ST _process nodes"); _process(false); } // FM3 local zone
+ 
+-	_flush_ugc();
+-	MessageQueue::get_singleton()->flush(); //small little hack
++	{ GodotProfileZone("ST _flush_ugc"); _flush_ugc(); } // FM3 local zone
++	{ GodotProfileZone("ST flush msgq + xforms 2"); MessageQueue::get_singleton()->flush(); //small little hack
+ 	flush_transform_notifications(); //transforms after world update, to avoid unnecessary enter/exit notifications
++	} // FM3 local zone
+ 
+ 	if (unlikely(pending_new_scene_id.is_valid())) {
+ 		_flush_scene_change();
+ 	}
+ 
+-	process_timers(p_time, false); //go through timers
+-	process_tweens(p_time, false);
++	{ GodotProfileZone("ST timers tweens"); process_timers(p_time, false); //go through timers
++	process_tweens(p_time, false); } // FM3 local zone
+ 
+ 	flush_transform_notifications(); // Additional transforms after timers update.
+ 
+ 	// This should happen last because any processing that deletes something beforehand might expect the object to be removed in the same frame.
+-	_flush_delete_queue();
++	{ GodotProfileZone("ST delete queue"); _flush_delete_queue(); } // FM3 local zone
+ 
+-	_flush_accessibility_changes();
++	{ GodotProfileZone("ST accessibility"); _flush_accessibility_changes(); } // FM3 local zone
+ 
+-	_call_idle_callbacks();
++	{ GodotProfileZone("ST idle callbacks"); _call_idle_callbacks(); } // FM3 local zone
+ 
+ #ifdef TOOLS_ENABLED
+ #ifndef _3D_DISABLED
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+index 370d3b6..2bad43a 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
+@@ -28,9 +28,11 @@
+ /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+ /**************************************************************************/
+ 
++#include "core/profiling/profiling.h"
+ #include "render_forward_clustered.h"
+ 
+ #include "core/config/project_settings.h"
++#include "core/os/os.h" // (FM3 local: FM3_GD_DEPTH_RESOLVE)
+ #include "servers/rendering/renderer_rd/environment/fog.h"
+ #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
+ #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
+@@ -680,6 +682,7 @@ void RenderForwardClustered::_render_list(RenderingDevice::DrawListID p_draw_lis
+ }
+ 
+ void RenderForwardClustered::_render_list_with_draw_list(RenderListParameters *p_params, RID p_framebuffer, BitField<RD::DrawFlags> p_draw_flags, const Vector<Color> &p_clear_color_values, float p_clear_depth_value, uint32_t p_clear_stencil_value, const Rect2 &p_region) {
++	GodotProfileZone("FC _render_list_with_draw_list"); // FM3 local zone
+ 	RD::FramebufferFormatID fb_format = RD::get_singleton()->framebuffer_get_format(p_framebuffer);
+ 	p_params->framebuffer_format = fb_format;
+ 
+@@ -919,6 +922,7 @@ _FORCE_INLINE_ static uint32_t _indices_to_primitives(RSE::PrimitiveType p_primi
+ 	return (p_indices - subtractor[p_primitive]) / divisor[p_primitive];
+ }
+ void RenderForwardClustered::_fill_render_list(RenderListType p_render_list, const RenderDataRD *p_render_data, PassMode p_pass_mode, bool p_using_sdfgi, bool p_using_opaque_gi, bool p_using_motion_pass, bool p_append) {
++	GodotProfileZone("FC _fill_render_list"); // FM3 local zone
+ 	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
+ 	uint64_t frame = RSG::rasterizer->get_frame_number();
+ 
+@@ -1515,6 +1519,7 @@ void RenderForwardClustered::_copy_framebuffer_to_ss_effects(Ref<RenderSceneBuff
+ }
+ 
+ void RenderForwardClustered::_pre_opaque_render(RenderDataRD *p_render_data, bool p_use_ssao, bool p_use_ssil, bool p_use_ssr, bool p_use_gi, const RID *p_normal_roughness_slices, RID p_voxel_gi_buffer) {
++	GodotProfileZone("FC _pre_opaque_render"); // FM3 local zone
+ 	// Render shadows while GI is rendering, due to how barriers are handled, this should happen at the same time
+ 	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
+ 	RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
+@@ -1702,6 +1707,7 @@ void RenderForwardClustered::_process_sss(Ref<RenderSceneBuffersRD> p_render_buf
+ }
+ 
+ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Color &p_default_bg_color) {
++	GodotProfileZone("FC _render_scene"); // FM3 local zone
+ 	scene_state.used_uniform_buffer_count = 0;
+ 
+ 	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
+@@ -2434,9 +2440,20 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
+ 
+ 	if (rb_data.is_valid() && use_msaa) {
+ 		bool resolve_velocity_buffer = (using_taa || using_upscaling || ce_needs_motion_vectors) && rb->has_velocity_buffer(true);
++		// FM3 local (2026-12-06): the resolved depth after the transparent pass is read only by depth of field, volumetric
++		// fog, TAA / upscaling, compositor effects and the debug views; without them the compute resolve (a full-screen
++		// pass over every sample) is left out. FM3_GD_DEPTH_RESOLVE=1 (environment): always, as upstream.
++		static const bool always_resolve_depth = OS::get_singleton()->get_environment("FM3_GD_DEPTH_RESOLVE") == "1";
++		const bool resolve_depth_after = always_resolve_depth || using_taa || using_upscaling || ce_needs_motion_vectors ||
++				RSG::camera_attributes->camera_attributes_uses_dof(p_render_data->camera_attributes) ||
++				(p_render_data->environment.is_valid() && environment_get_volumetric_fog_enabled(p_render_data->environment)) ||
++				_compositor_effects_has_flag(p_render_data, RSE::COMPOSITOR_EFFECT_FLAG_ACCESS_RESOLVED_DEPTH, RSE::COMPOSITOR_EFFECT_CALLBACK_TYPE_POST_TRANSPARENT) ||
++				get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_DISABLED;
+ 		for (uint32_t v = 0; v < rb->get_view_count(); v++) {
+ 			RD::get_singleton()->texture_resolve_multisample(rb->get_color_msaa(v), rb->get_internal_texture(v));
+-			resolve_effects->resolve_depth(rb->get_depth_msaa(v), rb->get_depth_texture(v), rb->get_internal_size(), texture_multisamples[msaa]);
++			if (resolve_depth_after) {
++				resolve_effects->resolve_depth(rb->get_depth_msaa(v), rb->get_depth_texture(v), rb->get_internal_size(), texture_multisamples[msaa]);
++			}
+ 
+ 			if (resolve_velocity_buffer) {
+ 				RD::get_singleton()->texture_resolve_multisample(rb->get_velocity_buffer(true, v), rb->get_velocity_buffer(false, v));
+@@ -2794,6 +2811,7 @@ void RenderForwardClustered::_render_shadow_pass(RID p_light, RID p_shadow_atlas
+ }
+ 
+ void RenderForwardClustered::_render_shadow_begin() {
++	GodotProfileZone("FC _render_shadow_begin"); // FM3 local zone
+ 	scene_state.shadow_passes.clear();
+ 	RD::get_singleton()->draw_command_begin_label("Shadow Setup");
+ 	_update_render_base_uniform_set();
+@@ -2896,6 +2914,7 @@ void RenderForwardClustered::_render_shadow_process() {
+ 	RD::get_singleton()->draw_command_end_label();
+ }
+ void RenderForwardClustered::_render_shadow_end() {
++	GodotProfileZone("FC _render_shadow_end"); // FM3 local zone
+ 	RD::get_singleton()->draw_command_begin_label("Shadow Render");
+ 
+ 	for (SceneState::ShadowPass &shadow_pass : scene_state.shadow_passes) {
+diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
+index fb4d422..1ade6df 100644
+--- a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
++++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
+@@ -31,6 +31,7 @@
+ #include "renderer_scene_render_rd.h"
+ 
+ #include "core/config/project_settings.h"
++#include "core/os/os.h" // (FM3 local: FM3_GD_COLOR_FORMAT)
+ #include "core/io/image.h"
+ #include "servers/rendering/renderer_rd/environment/fog.h"
+ #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
+@@ -1158,7 +1159,17 @@ RID RendererSceneRenderRD::render_buffers_get_default_voxel_gi_buffer() {
+ }
+ 
+ RD::DataFormat RendererSceneRenderRD::_render_buffers_get_preferred_color_format() {
+-	return RD::DATA_FORMAT_R16G16B16A16_SFLOAT;
++	// FM3 local (2026-12-06, the triple screens' MSAA bandwidth): 32-bit R11G11B10 float colour buffers instead of
++	// 64-bit RGBA16F (offline triple at 4x MSAA +11.7 %; pictures within a level or two: mean 0.29, 0.3 % of pixels more
++	// than 2 levels apart). FM3_GD_COLOR_FORMAT=rgba16f (environment): as upstream; =rgb10a2: unorm (clips above 1).
++	static const String fmt = OS::get_singleton()->get_environment("FM3_GD_COLOR_FORMAT");
++	if (fmt == "rgba16f") {
++		return RD::DATA_FORMAT_R16G16B16A16_SFLOAT;
++	}
++	if (fmt == "rgb10a2") {
++		return RD::DATA_FORMAT_A2B10G10R10_UNORM_PACK32;
++	}
++	return RD::DATA_FORMAT_B10G11R11_UFLOAT_PACK32;
+ }
+ 
+ bool RendererSceneRenderRD::_render_buffers_can_be_storage() {
+diff --git a/servers/rendering/renderer_rd/shaders/environment/sky.glsl b/servers/rendering/renderer_rd/shaders/environment/sky.glsl
+index 4ec8f5f..36ea44d 100644
+--- a/servers/rendering/renderer_rd/shaders/environment/sky.glsl
++++ b/servers/rendering/renderer_rd/shaders/environment/sky.glsl
+@@ -59,9 +59,9 @@ layout(set = 0, binding = 1, std430) restrict readonly buffer GlobalShaderUnifor
+ global_shader_uniforms;
+ 
+ layout(set = 0, binding = 2, std140) uniform SkySceneData {
+-	mat4 combined_reprojection[2];
+-	mat4 view_inv_projections[2];
+-	vec4 view_eye_offsets[2];
++	mat4 combined_reprojection[4]; // FM3 local: 4 views (RendererSceneRender::MAX_RENDER_VIEWS)
++	mat4 view_inv_projections[4];
++	vec4 view_eye_offsets[4];
+ 
+ 	bool volumetric_fog_enabled; // 4 - 4
+ 	float volumetric_fog_inv_length; // 4 - 8
+diff --git a/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered_inc.glsl b/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered_inc.glsl
+index 4fc3ce2..b53e0e8 100644
+--- a/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered_inc.glsl
+@@ -3,7 +3,7 @@
+ #define ROUGHNESS_MAX_LOD 5
+ 
+ #define MAX_VOXEL_GI_INSTANCES 8
+-#define MAX_VIEWS 2
++#define MAX_VIEWS 4
+ 
+ #extension GL_KHR_shader_subgroup_ballot : enable
+ #extension GL_KHR_shader_subgroup_arithmetic : enable
+diff --git a/servers/rendering/renderer_rd/shaders/forward_mobile/scene_forward_mobile_inc.glsl b/servers/rendering/renderer_rd/shaders/forward_mobile/scene_forward_mobile_inc.glsl
+index 99ecf3a..cb4b514 100644
+--- a/servers/rendering/renderer_rd/shaders/forward_mobile/scene_forward_mobile_inc.glsl
++++ b/servers/rendering/renderer_rd/shaders/forward_mobile/scene_forward_mobile_inc.glsl
+@@ -1,5 +1,5 @@
+ #define M_PI 3.14159265359
+-#define MAX_VIEWS 2
++#define MAX_VIEWS 4
+ 
+ #include "../decal_data_inc.glsl"
+ #include "../oct_inc.glsl"
+diff --git a/servers/rendering/renderer_scene_cull.cpp b/servers/rendering/renderer_scene_cull.cpp
+index 26a7879..10883d0 100644
+--- a/servers/rendering/renderer_scene_cull.cpp
++++ b/servers/rendering/renderer_scene_cull.cpp
+@@ -28,6 +28,7 @@
+ /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+ /**************************************************************************/
+ 
++#include "core/profiling/profiling.h"
+ #include "renderer_scene_cull.h"
+ 
+ #include "core/config/engine.h"
+@@ -2365,6 +2366,7 @@ void RendererSceneCull::_light_instance_setup_directional_shadow(int p_shadow_in
+ }
+ 
+ bool RendererSceneCull::_light_instance_update_shadow(Instance *p_instance, const Transform3D p_cam_transform, const Projection &p_cam_projection, bool p_cam_orthogonal, bool p_cam_vaspect, RID p_shadow_atlas, Scenario *p_scenario, float p_screen_mesh_lod_threshold, uint32_t p_visible_layers) {
++	GodotProfileZone("SC light shadow cull"); // FM3 local zone
+ 	InstanceLightData *light = static_cast<InstanceLightData *>(p_instance->base_data);
+ 
+ 	Transform3D light_transform = p_instance->transform;
+@@ -2765,10 +2767,9 @@ void RendererSceneCull::render_camera(const Ref<RenderSceneBuffers> &p_render_bu
+ 
+ 		if (view_count == 1) {
+ 			camera_data.set_camera(transforms[0], projections[0], false, camera->vaspect, jitter, p_jitter_phase_count, camera->visible_layers);
+-		} else if (view_count == 2) {
+-			camera_data.set_multiview_camera(view_count, transforms, projections, false, camera->vaspect, camera->visible_layers);
+ 		} else {
+-			// this won't be called (see fail check above) but keeping this comment to indicate we may support more then 2 views in the future...
++			// FM3 local (2026-12-06): 2 views (stereo) or more (set_multiview_camera's N-view path, the triple screens).
++			camera_data.set_multiview_camera(view_count, transforms, projections, false, camera->vaspect, camera->visible_layers);
+ 		}
+ #endif // XR_DISABLED
+ 	}
+@@ -2890,6 +2891,7 @@ void RendererSceneCull::_scene_cull_threaded(uint32_t p_thread, CullData *cull_d
+ }
+ 
+ void RendererSceneCull::_scene_cull(CullData &cull_data, InstanceCullResult &cull_result, uint64_t p_from, uint64_t p_to) {
++	GodotProfileZone("SC _scene_cull"); // FM3 local zone
+ 	uint64_t frame_number = RSG::rasterizer->get_frame_number();
+ 	float lightmap_probe_update_speed = RSG::light_storage->lightmap_get_probe_capture_update_speed() * RSG::rasterizer->get_frame_delta_time();
+ 
+@@ -3295,6 +3297,7 @@ void RendererSceneCull::_scene_particles_set_view_axis(RID p_particles, const Ve
+ }
+ 
+ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_camera_data, const Ref<RenderSceneBuffers> &p_render_buffers, RID p_environment, RID p_force_camera_attributes, RID p_compositor, uint32_t p_visible_layers, RID p_scenario, RID p_viewport, RID p_shadow_atlas, RID p_reflection_probe, int p_reflection_probe_pass, float p_screen_mesh_lod_threshold, float p_window_output_max_value, bool p_using_shadows, RenderingServerTypes::RenderInfo *r_render_info) {
++	GodotProfileZone("SC _render_scene"); // FM3 local zone
+ 	Instance *render_reflection_probe = instance_owner.get_or_null(p_reflection_probe); //if null, not rendering to it
+ 
+ 	// Prepare the light - camera volume culling system.
+@@ -3703,6 +3706,7 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
+ 	}
+ 
+ 	RENDER_TIMESTAMP("Render 3D Scene");
++	GodotProfileZone("SC scene_render->render_scene"); // FM3 local zone
+ 	scene_render->render_scene(p_render_buffers, p_camera_data, prev_camera_data, scene_cull_result.geometry_instances, scene_cull_result.light_instances, scene_cull_result.reflections, scene_cull_result.voxel_gi_instances, scene_cull_result.decals, scene_cull_result.lightmaps, scene_cull_result.fog_volumes, p_environment, camera_attributes, p_compositor, p_shadow_atlas, occluders_tex, p_reflection_probe.is_valid() ? RID() : scenario->reflection_atlas, p_reflection_probe, p_reflection_probe_pass, p_screen_mesh_lod_threshold, render_shadow_data, max_shadows_used, render_sdfgi_data, cull.sdfgi.region_count, p_window_output_max_value, &sdfgi_update_data, r_render_info);
+ 
+ 	if (p_viewport.is_valid()) {
+diff --git a/servers/rendering/renderer_scene_render.cpp b/servers/rendering/renderer_scene_render.cpp
+index 6223cba..dc2bbf2 100644
+--- a/servers/rendering/renderer_scene_render.cpp
++++ b/servers/rendering/renderer_scene_render.cpp
+@@ -51,7 +51,43 @@ void RendererSceneRender::CameraData::set_camera(const Transform3D p_transform,
+ }
+ 
+ void RendererSceneRender::CameraData::set_multiview_camera(uint32_t p_view_count, const Transform3D *p_transforms, const Projection *p_projections, bool p_is_orthogonal, bool p_vaspect, uint32_t p_visible_layers) {
+-	ERR_FAIL_COND_MSG(p_view_count != 2, "Incorrect view count for stereoscopic view");
++	if (p_view_count != 2) {
++		// FM3 local (2026-12-06): N views from (nearly) one origin, turned against each other (triple screens): the
++		// combined camera at their mean origin, looking along the middle view, its frustum the smallest one that holds
++		// every view's far corners (all views together must stay under 180 degrees across).
++		ERR_FAIL_COND_MSG(p_view_count == 0 || p_view_count > MAX_RENDER_VIEWS, "Incorrect view count");
++		visible_layers = p_visible_layers;
++		view_count = p_view_count;
++		is_orthogonal = p_is_orthogonal;
++		vaspect = p_vaspect;
++		Vector3 origin;
++		for (uint32_t v = 0; v < view_count; v++) {
++			origin += p_transforms[v].origin;
++		}
++		main_transform = Transform3D(p_transforms[view_count / 2].basis.orthonormalized(), origin / float(view_count));
++		const Transform3D inv = main_transform.affine_inverse();
++		real_t lo_x = 1e30, hi_x = -1e30, lo_y = 1e30, hi_y = -1e30, z_near = 1e30, z_far = 0.0;
++		for (uint32_t v = 0; v < view_count; v++) {
++			Vector3 pts[8];
++			ERR_FAIL_COND_MSG(!p_projections[v].get_endpoints(p_transforms[v], pts), "Can't get a view's frustum corners");
++			for (int i = 0; i < 8; i++) {
++				const Vector3 l = inv.xform(pts[i]);
++				ERR_FAIL_COND_MSG(l.z > -1e-6, "The views together span 180 degrees or more");
++				lo_x = MIN(lo_x, l.x / -l.z);
++				hi_x = MAX(hi_x, l.x / -l.z);
++				lo_y = MIN(lo_y, l.y / -l.z);
++				hi_y = MAX(hi_y, l.y / -l.z);
++			}
++			z_near = MIN(z_near, p_projections[v].get_z_near());
++			z_far = MAX(z_far, p_projections[v].get_z_far());
++		}
++		main_projection.set_frustum(lo_x * z_near, hi_x * z_near, lo_y * z_near, hi_y * z_near, z_near, z_far);
++		for (uint32_t v = 0; v < view_count; v++) {
++			view_offset[v] = inv * p_transforms[v];
++			view_projection[v] = p_projections[v] * Projection(view_offset[v].inverse());
++		}
++		return;
++	}
+ 
+ 	visible_layers = p_visible_layers;
+ 	view_count = p_view_count;
+diff --git a/servers/rendering/renderer_scene_render.h b/servers/rendering/renderer_scene_render.h
+index 4270249..0fbf415 100644
+--- a/servers/rendering/renderer_scene_render.h
++++ b/servers/rendering/renderer_scene_render.h
+@@ -47,7 +47,7 @@ public:
+ 	enum {
+ 		MAX_DIRECTIONAL_LIGHTS = 8,
+ 		MAX_DIRECTIONAL_LIGHT_CASCADES = 4,
+-		MAX_RENDER_VIEWS = 2
++		MAX_RENDER_VIEWS = 4 // FM3 local: 4 (was 2), the triple screens in one multiview pass
+ 	};
+ 
+ 	/* Geometry Instance */
+diff --git a/servers/rendering/rendering_device.cpp b/servers/rendering/rendering_device.cpp
+index 7574038..9801b53 100644
+--- a/servers/rendering/rendering_device.cpp
++++ b/servers/rendering/rendering_device.cpp
+@@ -151,7 +151,7 @@ static RD::HitShaderBindingTableRange _encode_hit_sbt_range(uint32_t p_offset, u
+ // size threshold. This can be very beneficial towards reducing the time the main thread takes to record all the rendering commands. However,
+ // this setting is not enabled by default as it's been shown to cause some strange issues with certain IHVs that have yet to be understood.
+ 
+-#define SECONDARY_COMMAND_BUFFERS_PER_FRAME 0
++#define SECONDARY_COMMAND_BUFFERS_PER_FRAME 32 // (local patch, FM3 project 2026-12-05: used by RenderingDeviceGraph::_run_draw_list_parallel only when FM3_RD_THREADS >= 2)
+ 
+ RenderingDevice *RenderingDevice::singleton = nullptr;
+ 
+diff --git a/servers/rendering/rendering_device_graph.cpp b/servers/rendering/rendering_device_graph.cpp
+index fc17ed3..5f76de1 100644
+--- a/servers/rendering/rendering_device_graph.cpp
++++ b/servers/rendering/rendering_device_graph.cpp
+@@ -28,8 +28,11 @@
+ /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+ /**************************************************************************/
+ 
++#include "core/profiling/profiling.h"
+ #include "rendering_device_graph.h"
+ 
++#include "core/os/os.h" // (local patch, FM3 project: FM3_RD_THREADS)
++
+ #define PRINT_RENDER_GRAPH 0
+ #define FORCE_FULL_ACCESS_BITS 0
+ #define PRINT_RESOURCE_TRACKER_TOTAL 0
+@@ -1063,6 +1066,230 @@ void RenderingDeviceGraph::_run_secondary_command_buffer_task(const SecondaryCom
+ 	driver->command_buffer_end(p_secondary->command_buffer);
+ }
+ 
++// (local patch, FM3 project 2026-12-05) The size of one draw-list instruction, as _run_draw_list_command advances.
++uint32_t RenderingDeviceGraph::_draw_list_instruction_size(const DrawListInstruction *p_instruction) {
++	switch (p_instruction->type) {
++		case DrawListInstruction::TYPE_BIND_INDEX_BUFFER:
++			return sizeof(DrawListBindIndexBufferInstruction);
++		case DrawListInstruction::TYPE_BIND_PIPELINE:
++			return sizeof(DrawListBindPipelineInstruction);
++		case DrawListInstruction::TYPE_BIND_UNIFORM_SETS: {
++			const DrawListBindUniformSetsInstruction *i = reinterpret_cast<const DrawListBindUniformSetsInstruction *>(p_instruction);
++			return sizeof(DrawListBindUniformSetsInstruction) + sizeof(RDD::UniformSetID) * i->set_count;
++		}
++		case DrawListInstruction::TYPE_BIND_VERTEX_BUFFERS: {
++			const DrawListBindVertexBuffersInstruction *i = reinterpret_cast<const DrawListBindVertexBuffersInstruction *>(p_instruction);
++			return sizeof(DrawListBindVertexBuffersInstruction) + (sizeof(RDD::BufferID) + sizeof(uint64_t)) * i->vertex_buffers_count;
++		}
++		case DrawListInstruction::TYPE_CLEAR_ATTACHMENTS: {
++			const DrawListClearAttachmentsInstruction *i = reinterpret_cast<const DrawListClearAttachmentsInstruction *>(p_instruction);
++			return sizeof(DrawListClearAttachmentsInstruction) + sizeof(RDD::AttachmentClear) * i->attachments_clear_count + sizeof(Rect2i) * i->attachments_clear_rect_count;
++		}
++		case DrawListInstruction::TYPE_DRAW:
++			return sizeof(DrawListDrawInstruction);
++		case DrawListInstruction::TYPE_DRAW_INDEXED:
++			return sizeof(DrawListDrawIndexedInstruction);
++		case DrawListInstruction::TYPE_DRAW_INDIRECT:
++			return sizeof(DrawListDrawIndirectInstruction);
++		case DrawListInstruction::TYPE_DRAW_INDEXED_INDIRECT:
++			return sizeof(DrawListDrawIndexedIndirectInstruction);
++		case DrawListInstruction::TYPE_EXECUTE_COMMANDS:
++			return sizeof(DrawListExecuteCommandsInstruction);
++		case DrawListInstruction::TYPE_NEXT_SUBPASS:
++			return sizeof(DrawListNextSubpassInstruction);
++		case DrawListInstruction::TYPE_SET_BLEND_CONSTANTS:
++			return sizeof(DrawListSetBlendConstantsInstruction);
++		case DrawListInstruction::TYPE_SET_LINE_WIDTH:
++			return sizeof(DrawListSetLineWidthInstruction);
++		case DrawListInstruction::TYPE_SET_PUSH_CONSTANT: {
++			const DrawListSetPushConstantInstruction *i = reinterpret_cast<const DrawListSetPushConstantInstruction *>(p_instruction);
++			return sizeof(DrawListSetPushConstantInstruction) + i->size;
++		}
++		case DrawListInstruction::TYPE_SET_SCISSOR:
++			return sizeof(DrawListSetScissorInstruction);
++		case DrawListInstruction::TYPE_SET_VIEWPORT:
++			return sizeof(DrawListSetViewportInstruction);
++		case DrawListInstruction::TYPE_UNIFORM_SET_PREPARE_FOR_USE:
++			return sizeof(DrawListUniformSetPrepareForUseInstruction);
++		default:
++			return 0;
++	}
++}
++
++// (local patch, FM3 project 2026-12-05: the render graph recorded every draw on one thread, ~2 ms of a 6 ms triple-screen
++// frame) A draw list with many draws is cut at draw boundaries into chunks; each chunk starts with the state the draws
++// before it left (the latest pipeline, index / vertex buffers, viewport, scissor, blend constants, line width, push
++// constant and the uniform-set binds that still hold, replayed in their original order), is recorded into a secondary
++// command buffer on the worker threads, and the secondaries run in order inside the render pass. FM3_RD_THREADS=<n>:
++// at most n chunks a draw list (unset / 0 / 1: off, every list recorded inline as before); FM3_RD_MIN_DRAWS: draws a
++// chunk at least (default 128).
++bool RenderingDeviceGraph::_run_draw_list_parallel(RDD::CommandBufferID p_command_buffer, RDD::RenderPassID p_render_pass, RDD::FramebufferID p_framebuffer, const RecordedDrawListCommand *p_command, VectorView<RDD::RenderPassClearValue> p_clear_values) {
++	static const int max_chunks = OS::get_singleton()->get_environment("FM3_RD_THREADS").to_int();
++	static const int min_per_chunk = MAX(16, OS::get_singleton()->has_environment("FM3_RD_MIN_DRAWS") ? OS::get_singleton()->get_environment("FM3_RD_MIN_DRAWS").to_int() : 128);
++	if (max_chunks < 2) {
++		return false;
++	}
++	Frame &f = frames[frame];
++	const uint32_t available = f.secondary_command_buffers.size() - f.secondary_command_buffers_used;
++	if (available < 2) {
++		return false;
++	}
++	const uint8_t *data = p_command->instruction_data();
++	const uint32_t data_size = p_command->instruction_data_size;
++
++	// The instructions' offsets; draws counted; lists with subpasses or nested secondaries stay inline.
++	LocalVector<uint32_t> offsets;
++	uint32_t draws = 0;
++	for (uint32_t cursor = 0; cursor < data_size;) {
++		const DrawListInstruction *in = reinterpret_cast<const DrawListInstruction *>(&data[cursor]);
++		if (in->type == DrawListInstruction::TYPE_NEXT_SUBPASS || in->type == DrawListInstruction::TYPE_EXECUTE_COMMANDS) {
++			return false;
++		}
++		const uint32_t size = _draw_list_instruction_size(in);
++		if (size == 0) {
++			return false;
++		}
++		offsets.push_back(cursor);
++		if (in->type >= DrawListInstruction::TYPE_DRAW && in->type <= DrawListInstruction::TYPE_DRAW_INDEXED_INDIRECT) {
++			draws++;
++		}
++		cursor = GRAPH_ALIGN(cursor + size);
++	}
++	const uint32_t chunks = MIN(MIN(available, (uint32_t)max_chunks), draws / (uint32_t)min_per_chunk);
++	{
++		// (FM3_RD_STATS=1: every 2,000 draw lists, how many there were, their largest draw count and how many were split)
++		static const bool stats = OS::get_singleton()->get_environment("FM3_RD_STATS") == "1";
++		static uint32_t lists = 0, split = 0, max_draws = 0, total_draws = 0, split_draws = 0;
++		if (stats) {
++			lists++;
++			total_draws += draws;
++			max_draws = MAX(max_draws, draws);
++			if (chunks >= 2) {
++				split++;
++				split_draws += draws;
++			}
++			if (lists % 2000 == 0) {
++				print_line(vformat("RD graph: %d draw lists, %d draws (largest list %d); split %d lists with %d draws", lists, total_draws, max_draws, split, split_draws));
++				lists = split = max_draws = total_draws = split_draws = 0;
++			}
++		}
++	}
++	if (chunks < 2) {
++		return false;
++	}
++
++	// Walk once: the running state; at each chunk's first instruction its snapshot becomes the chunk's prefix.
++	enum { S_PIPELINE,
++		S_INDEX,
++		S_VERTEX,
++		S_VIEWPORT,
++		S_SCISSOR,
++		S_BLEND,
++		S_LINE,
++		S_PUSH,
++		S_SETS };
++	const uint32_t max_sets = 16;
++	int64_t state[S_SETS + max_sets];
++	for (int64_t &s : state) {
++		s = -1;
++	}
++	const uint32_t first_buffer = f.secondary_command_buffers_used;
++	const uint32_t per_chunk = draws / chunks;
++	uint32_t chunk = 0;
++	uint32_t draws_seen = 0;
++	uint32_t chunk_first = 0;
++	LocalVector<int64_t> prefix;
++	LocalVector<RDD::CommandBufferID> buffers;
++	auto begin_chunk = [&](uint32_t p_first) {
++		SecondaryCommandBuffer &sec = f.secondary_command_buffers[first_buffer + chunk];
++		sec.instruction_data.clear();
++		sec.render_pass = p_render_pass;
++		sec.framebuffer = p_framebuffer;
++		prefix.clear();
++		for (int64_t s : state) {
++			if (s >= 0 && prefix.find(s) < 0) {
++				prefix.push_back(s);
++			}
++		}
++		prefix.sort();
++		for (int64_t off : prefix) {
++			const DrawListInstruction *in = reinterpret_cast<const DrawListInstruction *>(&data[off]);
++			const uint32_t size = MIN(GRAPH_ALIGN(_draw_list_instruction_size(in)), data_size - (uint32_t)off);
++			const uint32_t at = sec.instruction_data.size();
++			sec.instruction_data.resize(GRAPH_ALIGN(at + size));
++			memcpy(&sec.instruction_data[at], &data[off], size);
++		}
++		chunk_first = p_first;
++	};
++	auto end_chunk = [&](uint32_t p_end_offset) {
++		SecondaryCommandBuffer &sec = f.secondary_command_buffers[first_buffer + chunk];
++		const uint32_t from = offsets[chunk_first];
++		const uint32_t at = sec.instruction_data.size();
++		sec.instruction_data.resize(at + (p_end_offset - from));
++		memcpy(&sec.instruction_data[at], &data[from], p_end_offset - from);
++		buffers.push_back(sec.command_buffer);
++		sec.task = WorkerThreadPool::get_singleton()->add_template_task(this, &RenderingDeviceGraph::_run_secondary_command_buffer_task, (const SecondaryCommandBuffer *)&sec, true);
++		chunk++;
++	};
++	begin_chunk(0);
++	for (uint32_t i = 0; i < offsets.size(); i++) {
++		const DrawListInstruction *in = reinterpret_cast<const DrawListInstruction *>(&data[offsets[i]]);
++		switch (in->type) {
++			case DrawListInstruction::TYPE_BIND_PIPELINE:
++				state[S_PIPELINE] = offsets[i];
++				break;
++			case DrawListInstruction::TYPE_BIND_INDEX_BUFFER:
++				state[S_INDEX] = offsets[i];
++				break;
++			case DrawListInstruction::TYPE_BIND_VERTEX_BUFFERS:
++				state[S_VERTEX] = offsets[i];
++				break;
++			case DrawListInstruction::TYPE_SET_VIEWPORT:
++				state[S_VIEWPORT] = offsets[i];
++				break;
++			case DrawListInstruction::TYPE_SET_SCISSOR:
++				state[S_SCISSOR] = offsets[i];
++				break;
++			case DrawListInstruction::TYPE_SET_BLEND_CONSTANTS:
++				state[S_BLEND] = offsets[i];
++				break;
++			case DrawListInstruction::TYPE_SET_LINE_WIDTH:
++				state[S_LINE] = offsets[i];
++				break;
++			case DrawListInstruction::TYPE_SET_PUSH_CONSTANT:
++				state[S_PUSH] = offsets[i];
++				break;
++			case DrawListInstruction::TYPE_BIND_UNIFORM_SETS: {
++				const DrawListBindUniformSetsInstruction *u = reinterpret_cast<const DrawListBindUniformSetsInstruction *>(in);
++				for (uint32_t s = u->first_set_index; s < u->first_set_index + u->set_count && s < max_sets; s++) {
++					state[S_SETS + s] = offsets[i];
++				}
++			} break;
++			default:
++				break;
++		}
++		if (in->type >= DrawListInstruction::TYPE_DRAW && in->type <= DrawListInstruction::TYPE_DRAW_INDEXED_INDIRECT) {
++			draws_seen++;
++			if (chunk + 1 < chunks && draws_seen == per_chunk * (chunk + 1) && i + 1 < offsets.size()) {
++				end_chunk(offsets[i + 1]);
++				begin_chunk(i + 1);
++			}
++		}
++	}
++	end_chunk(data_size);
++	f.secondary_command_buffers_used += chunk;
++
++	driver->command_begin_render_pass(p_command_buffer, p_render_pass, p_framebuffer, RDD::COMMAND_BUFFER_TYPE_SECONDARY, p_command->region, p_clear_values);
++	for (uint32_t c = 0; c < chunk; c++) {
++		SecondaryCommandBuffer &sec = f.secondary_command_buffers[first_buffer + c];
++		WorkerThreadPool::get_singleton()->wait_for_task_completion(sec.task);
++		sec.task = WorkerThreadPool::INVALID_TASK_ID;
++	}
++	driver->command_buffer_execute_secondary(p_command_buffer, buffers);
++	driver->command_end_render_pass(p_command_buffer);
++	return true;
++}
++
+ void RenderingDeviceGraph::_wait_for_secondary_command_buffer_tasks() {
+ 	for (uint32_t i = 0; i < frames[frame].secondary_command_buffers_used; i++) {
+ 		WorkerThreadPool::TaskID &task = frames[frame].secondary_command_buffers[i].task;
+@@ -1074,6 +1301,7 @@ void RenderingDeviceGraph::_wait_for_secondary_command_buffer_tasks() {
+ }
+ 
+ void RenderingDeviceGraph::_run_render_commands(int32_t p_level, const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, RDD::CommandBufferID &r_command_buffer, CommandBufferPool &r_command_buffer_pool, int32_t &r_current_label_index, int32_t &r_current_label_level) {
++	GodotProfileZone("RDG _run_render_commands"); // FM3 local zone
+ 	for (uint32_t i = 0; i < p_sorted_commands_count; i++) {
+ 		const uint32_t command_index = p_sorted_commands[i].index;
+ 		const uint32_t command_data_offset = command_data_offsets[command_index];
+@@ -1178,7 +1406,10 @@ void RenderingDeviceGraph::_run_render_commands(int32_t p_level, const RecordedC
+ 					framebuffer = draw_list_command->framebuffer;
+ 				}
+ 
+-				if (framebuffer && render_pass) {
++				if (framebuffer && render_pass && draw_list_command->command_buffer_type == RDD::COMMAND_BUFFER_TYPE_PRIMARY &&
++						_run_draw_list_parallel(r_command_buffer, render_pass, framebuffer, draw_list_command, clear_values)) {
++					// (recorded in parallel: the pass begun, the secondaries run and the pass ended there)
++				} else if (framebuffer && render_pass) {
+ 					driver->command_begin_render_pass(r_command_buffer, render_pass, framebuffer, draw_list_command->command_buffer_type, draw_list_command->region, clear_values);
+ 					_run_draw_list_command(r_command_buffer, draw_list_command->instruction_data(), draw_list_command->instruction_data_size);
+ 					driver->command_end_render_pass(r_command_buffer);
+@@ -1353,6 +1584,7 @@ void RenderingDeviceGraph::_boost_priority_for_render_commands(RecordedCommandSo
+ }
+ 
+ void RenderingDeviceGraph::_group_barriers_for_render_commands(RDD::CommandBufferID p_command_buffer, const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, bool p_full_memory_barrier) {
++	GodotProfileZone("RDG _group_barriers"); // FM3 local zone
+ 	if (!driver_honors_barriers) {
+ 		return;
+ 	}
+@@ -2581,6 +2813,7 @@ void RenderingDeviceGraph::end_label() {
+ }
+ 
+ void RenderingDeviceGraph::end(bool p_reorder_commands, bool p_full_barriers, RDD::CommandBufferID &r_command_buffer, CommandBufferPool &r_command_buffer_pool) {
++	GodotProfileZone("RDG end"); // FM3 local zone
+ 	if (command_count == 0) {
+ 		// No commands have been logged, do nothing.
+ 		return;
+@@ -2696,7 +2929,10 @@ void RenderingDeviceGraph::end(bool p_reorder_commands, bool p_full_barriers, RD
+ 		}
+ 	}
+ 
+-	_wait_for_secondary_command_buffer_tasks();
++	{
++		GodotProfileZone("RDG wait secondary"); // FM3 local zone
++		_wait_for_secondary_command_buffer_tasks();
++	}
+ 
+ 	if (command_count > 0) {
+ 		int32_t current_label_index = -1;
+diff --git a/servers/rendering/rendering_device_graph.h b/servers/rendering/rendering_device_graph.h
+index dda5508..10e69f6 100644
+--- a/servers/rendering/rendering_device_graph.h
++++ b/servers/rendering/rendering_device_graph.h
+@@ -875,6 +875,9 @@ private:
+ 	void _add_draw_list_begin(FramebufferCache *p_framebuffer_cache, RDD::RenderPassID p_render_pass, RDD::FramebufferID p_framebuffer, Rect2i p_region, VectorView<AttachmentOperation> p_attachment_operations, VectorView<RDD::RenderPassClearValue> p_attachment_clear_values, BitField<RDD::PipelineStageBits> p_stages, uint32_t p_breadcrumb, bool p_split_cmd_buffer);
+ 	void _run_secondary_command_buffer_task(const SecondaryCommandBuffer *p_secondary);
+ 	void _wait_for_secondary_command_buffer_tasks();
++	// (local patch, FM3 project 2026-12-05: a large draw list recorded in parallel into secondary command buffers)
++	static uint32_t _draw_list_instruction_size(const DrawListInstruction *p_instruction);
++	bool _run_draw_list_parallel(RDD::CommandBufferID p_command_buffer, RDD::RenderPassID p_render_pass, RDD::FramebufferID p_framebuffer, const RecordedDrawListCommand *p_command, VectorView<RDD::RenderPassClearValue> p_clear_values);
+ 	void _run_render_commands(int32_t p_level, const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, RDD::CommandBufferID &r_command_buffer, CommandBufferPool &r_command_buffer_pool, int32_t &r_current_label_index, int32_t &r_current_label_level);
+ 	void _run_label_command_change(RDD::CommandBufferID p_command_buffer, int32_t p_new_label_index, int32_t p_new_level, bool p_ignore_previous_value, bool p_use_label_for_empty, const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, int32_t &r_current_label_index, int32_t &r_current_label_level);
+ 	void _boost_priority_for_render_commands(RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, uint32_t &r_boosted_priority);

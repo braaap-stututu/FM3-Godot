@@ -1,0 +1,42 @@
+# Our local Godot 4.7.2 patches
+
+`fm3-local-4.7.2.patch` is the whole local diff of `..\..\..\..\godot-4.7.2-src` (the 4.7.2-stable release,
+commit `ed1daf0`) that the viewer's Godot builds carry: the LibGodot DLL (`Godot\godot.windows.template_release.x86_64.dll`,
+loaded by `Godot_libhost.exe` and by FM3 in process) and the Tracy build (`Godot\godot_tracy.dll`). The official
+`Godot_v4.7.2-stable_win64.exe` (offline renders, `live_compare.ps1`) has none of them. Exported 2026-12-07.
+
+## What is in it
+
+| Change | Files | Switch | Measured (LIVE.md) |
+|---|---|---|---|
+| **32-bit colour buffers**: the 3D views render into R11G11B10 float instead of RGBA16F | `renderer_scene_render_rd.cpp` (`_render_buffers_get_preferred_color_format`) | `FM3_GD_COLOR_FORMAT=rgba16f` (upstream), `=rgb10a2` | offline triple 4x MSAA +11.7 %, live ~+11 %; pictures within a level or two |
+| **No depth resolve after the transparent pass** unless depth of field, volumetric fog, TAA / upscaling, compositor effects or a debug view need it | `render_forward_clustered.cpp` (the "Resolve" step) | `FM3_GD_DEPTH_RESOLVE=1` (upstream) | offline +4.1 %, pictures equal |
+| **Multiview for more than two views** (the triple screens as one XR render, `FM3_MULTIVIEW=1`): `MAX_RENDER_VIEWS` 4, shader `MAX_VIEWS` 4, sky arrays [4], an N-view combined camera, `render_camera` calling it for > 2 views | `renderer_scene_render.h/.cpp`, `renderer_scene_cull.cpp`, `scene_forward_clustered_inc.glsl`, `scene_forward_mobile_inc.glsl`, `sky.glsl` | used only with an XR interface of 3+ views (needs `xr/shaders/enabled`) | identical pictures, 9-11 % slower than three viewports: opt-in |
+| **Parallel draw-list recording** in the render graph (secondary command buffers) | `rendering_device_graph.h/.cpp`, `rendering_device.cpp` (`SECONDARY_COMMAND_BUFFERS_PER_FRAME` 32) | `FM3_RD_THREADS>=2` | no measurable gain: off |
+| **Tracy zones** (scene cull, forward clustered, render graph, SceneTree::process steps; empty in normal builds) | `profiling.h`, `scene_tree.cpp`, `renderer_scene_cull.cpp`, `render_forward_clustered.cpp`, `rendering_device_graph.cpp` | a build with `profiler=tracy` | measurement only |
+
+The environment switches are read once, when the renderer first needs them (the process's environment: FM3 in
+process, `bg_run.ps1 -Env`, or `set` before the host).
+
+## Applying and building
+
+```
+cd godot-4.7.2-src
+git checkout ed1daf0 -- .          (a clean 4.7.2 tree)
+git apply ..\Godot\frame-ir\engine\godot-patches\fm3-local-4.7.2.patch
+```
+
+The normal DLL (VS 2022 Build Tools; run through `frame-ir\tools\bg_run.ps1`):
+
+```
+call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+py -m SCons platform=windows target=template_release library_type=shared_library accesskit=no d3d12=no ^
+    disable_path_overrides=no betsy_export_templates=yes "custom_modules=<Godot>\frame-ir\engine\modules" -j6
+copy bin\godot.windows.template_release.x86_64.dll <Godot>\godot.windows.template_release.x86_64.dll
+```
+
+The Tracy build: the same with `profiler=tracy "profiler_path=<tracy-0.14.1>"`, copied to `<Godot>\godot_tracy.dll`
+(a Tracy build and a normal build share `bin\obj`: rebuild the normal DLL after a Tracy one before installing it).
+`lto=full` builds too (~5 min) but gave nothing live (LIVE.md, 2026-12-07).
+
+When this diff changes, export it again: `git -C godot-4.7.2-src diff > frame-ir\engine\godot-patches\fm3-local-4.7.2.patch`.
