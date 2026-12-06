@@ -7270,6 +7270,13 @@ func _process_frame(_delta: float) -> bool:
 				for m_ in _merge_nodes:
 					if is_instance_valid(m_):
 						(m_ as Node3D).visible = _hyb_mode == 1
+			if _ev("FM3_SBFPS_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-06: the game's own race frame cap, 120 (mode 0) or 30 (1; FM3_SBFPS_LOW), in this process's
+				# environment: FM3's stage_b.cpp reads it 4 times a second and applies a change at once. How much the game's
+				# own frame (its simulation, HUD, post-processing) costs the viewer)
+				print("world_view: fps log: sbfps mode %d" % _sbfps_mode)
+				_sbfps_mode = 1 - _sbfps_mode
+				OS.set_environment("FM3_STAGE_B_FPS", (_ev("FM3_SBFPS_LOW") if _ev("FM3_SBFPS_LOW") != "" else "30") if _sbfps_mode == 1 else "120")
 			if _ev("FM3_PVS_TOGGLE") == "1" and not _pvs.is_empty():
 				# (same-boot A/B, 2026-12-06: the game's visibility cells hide the track's nodes (1) or not (0))
 				print("world_view: fps log: pvs mode %d (cell %d, %d hidden; %s)" % [1 if _pvs_on else 0, _pvs_cell, _pvs_hidden.size(), _pvs_dbg])
@@ -7666,6 +7673,7 @@ var _pvs_hidden: Array = []  # MeshInstance3D hidden now
 var _pvs_pt := 0
 var _pvs_frame := 0
 var _pvs_dbg := ""
+var _sbfps_mode := 0  # (FM3_SBFPS_TOGGLE)
 
 
 func _pvs_init(gltf_path: String, scene: Node) -> void:

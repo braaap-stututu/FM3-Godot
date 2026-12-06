@@ -3277,7 +3277,22 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   race's layout 02, one boot, FM3_PVS_TOGGLE): fps median 164 -> 169.5, mean 162.4 -> 172.5 (+6 %), draws 3,432 ->
   2,442 (-29 %), screens' 2,217 -> 1,636. live_compare -Cameras 2 with it on (default): grid 13.2 / 12.9 / 12.6, chase
   13.8 / 13.3 / 12.9, in-car 10.4 / 9.9 / 9.6 (this morning without: 13.4 / 13.2 / 13.0, 13.8 / 13.4 / 12.9, 10.3 / 9.8
-  / 9.6). Per layout (CrownJewel): 1,324..3,398 nodes by instances, a median 540..2,652 hidden. Opt-in for now; the
+  / 9.6).
+- **The game's own frame in a stage B race (2026-12-06 17:20-17:50):** what is left of item 6 of the list ("stage B,
+  ReGPU stops drawing what Godot draws"). FM3 now applies a change of `FM3_STAGE_B_FPS` during a race at once
+  (stage_b.cpp, FM3-ReGPU 8c0b402), and the viewer's `FM3_SBFPS_TOGGLE=1` flips the game's race cap in this process's
+  environment every 5 s (in-process only; `FM3_SBFPS_LOW`, default 30). Live, CrownJewel race, triple, one boot each:
+  **cap 30 vs 120: viewer fps median 206.5 vs 160 (+29 %), mean 212.6 vs 161.9**, same draws; cap 60 vs 120: median
+  178.5 vs 174 (+3 %), mean 186.4 vs 174.9 (+7 %). The game's perf lines in such a race: 1.8-2.4 ms of GPU a game frame
+  (240-560 draws), its draw thread 5-20 % busy: at 120 a second about a quarter of the GPU's time, on a picture nobody
+  sees but for menus. What it is (`tools\research\capconsts.ps1 -StageB`, a capture of a stage B pre-race frame,
+  CrownJewel): 296 draws: ~120 clear quads over the frame's EDRAM tiles, ~100 post-processing (exposure downsamples
+  at 640 / 320 / 160 wide, then a chain of full 2560x1440 passes: bloom, tone map), ~95 the HUD, one final pass, all on
+  an empty scene, at the game's 2560x1440 with 4x MSAA and FSR 1 (100 %). Levers: (a) a lower race cap (60: a few %;
+  30: +29 %, at the cost of the stream's rate: the viewer interpolates further behind); (b) skip the game's post chain
+  (and its clears) while stage B is active and the viewer draws its own HUD: needs the guest function that issues it
+  (not in mirror.cpp's scene steps; ReGPU's capture does not record callers); (c) the game's scene scale / MSAA only
+  while stage B is active (start-time settings now; the menus and the garage still need them). Per layout (CrownJewel): 1,324..3,398 nodes by instances, a median 540..2,652 hidden. Opt-in for now; the
   scenes need a rebuild with the new exporter for the sidecars (`out\world\crownjewel_pvs.gltf` has them; a scene
   under another name than `<track>.gltf` does not follow the race's layout: FM3_LAYOUT then).
 

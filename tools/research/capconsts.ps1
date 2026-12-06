@@ -1,4 +1,5 @@
-param([int]$Index = 8, [string]$Name = 'maplevalley', [string]$Out = '', [switch]$Vc, [int]$LookBackAt = 0, [int]$Rb = 0)
+param([int]$Index = 8, [string]$Name = 'maplevalley', [string]$Out = '', [switch]$Vc, [int]$LookBackAt = 0, [int]$Rb = 0, [switch]$StageB)
+# (-StageB, 2026-12-06: FM3_STAGE_B=1: what the game still draws in a stage B race frame)
 # (-LookBackAt s: FM3_LOOK_BACK_AT, the right stick held down from s seconds after the first pad read: the grid camera
 # looks back, e.g. at a sun behind the start; 120 lands in the pre-race menu)
 # (-Vc: the vertex constants too, REGPU_TRACE_VC: "vcN = ..." lines per draw; 2026-12-03, the sun sprite's placement)
@@ -14,6 +15,7 @@ Push-Location $r
 Pop-Location
 $bootEnv = @{ REGPU_NO_PACKED_CONSTANTS = '1' }
 if ($Vc) { $bootEnv['REGPU_TRACE_VC'] = '1' }
+if ($StageB) { $bootEnv['FM3_STAGE_B'] = '1' }
 if ($LookBackAt -gt 0) { $bootEnv['FM3_LOOK_BACK_AT'] = "$LookBackAt" }
 if (-not (Start-TourBoot $bootEnv)) { throw 'boot route failed' }
 for ($i = 0; $i -lt $Index; $i++) { Tour-Press RIGHT 0.9 }
