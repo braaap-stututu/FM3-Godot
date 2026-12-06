@@ -7230,8 +7230,8 @@ func _process_frame(_delta: float) -> bool:
 	_pvs_tick()
 	# (2026-12-05) the game's time for the crowd's animations (fm3_crowd.gdshader fm3_game_time): stops while the game is
 	# paused (its race clock standing for 0.3 s), runs otherwise
-	if not (_live_port > 0 and _race_clock >= 0.0 and Time.get_ticks_msec() - _race_clock_ms > 300):
-		_game_time += _delta
+	if not (_live_port > 0 and _race_clock >= 0.0 and Time.get_ticks_msec() - _race_clock_ms > 300) and _shot_i < 0:
+		_game_time += _delta  # ((not during the PVS shots: the crowd's animation would differ between their pictures)
 		RenderingServer.global_shader_parameter_set("fm3_game_time", _game_time)
 	if _sun_layers_on and _frames % 120 == 2:
 		_sun_layers()  # (cameras made later: each sees one sun)
@@ -7749,8 +7749,8 @@ func _pvs_tick() -> void:
 
 
 # The PVS check (2026-12-06, FM3_PVS_SHOTS=<file>: lines "fx,fy,fz tx,ty,tz name", glTF space; single view): each camera
-# drawn with the cells' hiding on, then off, <out dir>/<name>_on.png and _off.png; identical pictures = nothing seen was
-# hidden. Then quits.
+# drawn with the cells' hiding on, off, and on again, <out dir>/<name>_on.png, _off.png, _on2.png (the game time held:
+# on vs on2 = what differs anyway, e.g. waving trees); on vs off no more than that = nothing seen was hidden. Then quits.
 var _shots: Array = []
 var _shot_i := -1
 var _shot_phase := 0
@@ -7777,18 +7777,19 @@ func _pvs_shots_step() -> bool:
 		var a := f[0].split(",")
 		var b := f[1].split(",")
 		_cam.look_at_from_position(Vector3(float(a[0]), float(a[1]), float(a[2])), Vector3(float(b[0]), float(b[1]), float(b[2])), Vector3.UP)
-		_pvs_on = _shot_phase == 0
+		_pvs_on = _shot_phase != 1
 		_pvs_frame = 0  # (the next tick looks again)
 		_shot_wait = int(_ev("FM3_PVS_SHOT_WAIT")) if _ev("FM3_PVS_SHOT_WAIT").is_valid_int() else 30
 		return true
 	_shot_wait -= 1
 	if _shot_wait > 0:
 		return true
-	var path := _out.get_base_dir().path_join("%s_%s.png" % [f[2], "on" if _shot_phase == 0 else "off"])
+	var tag: String = ["on", "off", "on2"][_shot_phase]
+	var path := _out.get_base_dir().path_join("%s_%s.png" % [f[2], tag])
 	_root_picture().save_png(path)
-	print("world_view: pvs shot %s %s: cell %d, %d hidden" % [f[2], "on" if _shot_phase == 0 else "off", _pvs_cell, _pvs_hidden.size()])
+	print("world_view: pvs shot %s %s: cell %d, %d hidden" % [f[2], tag, _pvs_cell, _pvs_hidden.size()])
 	_shot_phase += 1
-	if _shot_phase == 2:
+	if _shot_phase == 3:
 		_shot_phase = 0
 		_shot_i += 1
 	_shot_wait = -1

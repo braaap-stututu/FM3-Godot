@@ -1,7 +1,7 @@
 """fm3_pvs_cells.py: the game's visibility cells for the viewer (2026-12-06, the PVS experiment; LIVE.md).
 
     python tools/fm3_pvs_cells.py <scene.gltf> <Media/Tracks/<Track>> <out/world/ailines.json> [--radius 25]
-        [--spread 1] [--max-spread 3] [--no-order] [--order-spread 2]
+        [--spread 1] [--max-spread 3] [--no-order] [--order-spread 2] [--behind-m 400]
 
 Reads <scene>_pvsnodes.json and <scene>_pvsboxes.json (fm3_track_export.py: per glTF node, per layout, the .pvs
 instances it holds, "always" for world-space files and crowds; per layout, each instance's x / z box from its placed
@@ -20,6 +20,8 @@ point's cell the previous one's or 1..2 further, the sequence holding the most o
 near instances no range of its cell holds (a layout passing the same hill twice: CrownJewel 02, 300 of 721 points)
 takes its cell +-2 (--order-spread): checked in pictures, what is near and not in the cell is not seen from there.
 --no-order: each point on its own, and such points off.
+Each range also keeps the cells covering --behind-m metres of the lap behind it, at most 1/12 of the cells (the mirrors,
+a look back: Le Mans' long straights lost a far row of trees in a backward view without it).
 """
 import glob
 import json
@@ -38,6 +40,7 @@ def main():
     spread = int(sys.argv[sys.argv.index('--spread') + 1]) if '--spread' in sys.argv else 1
     max_spread = int(sys.argv[sys.argv.index('--max-spread') + 1]) if '--max-spread' in sys.argv else 3
     order = '--no-order' not in sys.argv
+    behind_m = float(sys.argv[sys.argv.index('--behind-m') + 1]) if '--behind-m' in sys.argv else 400.0
     order_spread = int(sys.argv[sys.argv.index('--order-spread') + 1]) if '--order-spread' in sys.argv else 2
     base = os.path.splitext(scene)[0]
     pn = json.load(open(base + '_pvsnodes.json'))
@@ -45,7 +48,7 @@ def main():
     names = sorted(pn)
     lines = json.load(open(ail))
     track = os.path.basename(os.path.normpath(track_dir)).lower()
-    out = {'nodes': names, 'radius': radius, 'spread': spread, 'layouts': {}}
+    out = {'nodes': names, 'radius': radius, 'spread': spread, 'behind_m': behind_m, 'layouts': {}}
     for f in sorted(glob.glob(os.path.join(track_dir, 'Ribbon_*', '*.pvs'))):
         lay = int(os.path.basename(os.path.dirname(f)).split('_')[1])
         line = lines.get('%s_%02d' % (track, lay))
@@ -78,6 +81,10 @@ def main():
             B[int(k)] = b
         use = ~np.isnan(B[:, 0]) & ~M.all(0)
         A = np.array(line, float)
+        # (the cells' share of the lap behind the camera kept as well: what the mirrors and a look back see; Le Mans' long
+        # straights lost a far row of trees in a backward view without it)
+        lap_m = float(np.hypot(*np.diff(A, axis=0).T).sum())
+        behind = min(int(np.ceil(C * behind_m / max(lap_m, 1.0))), max(1, C // 12))  # (at most 1/12 of the lap: short laps)
         N = len(A)
         F = np.zeros((N, C))
         NEAR = []
@@ -132,7 +139,7 @@ def main():
             cell_of.append(key_of[k])
         hide = []
         for b, sp in keys:
-            vis = M[[(b + d) % C for d in range(-sp, sp + 1)]].any(0)
+            vis = M[[(b + d) % C for d in range(-sp - behind, sp + 1)]].any(0)  # (+ --behind cells: what a mirror sees)
             h = []
             for k, nm in enumerate(names):
                 e = pn[nm]
@@ -147,6 +154,7 @@ def main():
               'by instances; hidden per point median %d (%d..%d); cell ranges %s' % (
                   lay, C, len(A), n_off, n_trust, n_lay, np.median(hp), min(hp), max(hp),
                   sorted(set(sp for _, sp in keys))))
+        print('  (%d cells behind kept: up to %.0f m of a %.0f m lap, at most 1/12 of its cells)' % (behind, behind_m, lap_m))
         out['layouts'][str(lay)] = {'points': np.round(A, 2).tolist(), 'cell': cell_of, 'keys': keys, 'hide': hide}
     with open(base + '_pvs.json', 'w', newline='\n') as fo:
         json.dump(out, fo)
