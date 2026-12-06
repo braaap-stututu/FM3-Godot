@@ -3292,7 +3292,16 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   30: +29 %, at the cost of the stream's rate: the viewer interpolates further behind); (b) skip the game's post chain
   (and its clears) while stage B is active and the viewer draws its own HUD: needs the guest function that issues it
   (not in mirror.cpp's scene steps; ReGPU's capture does not record callers); (c) the game's scene scale / MSAA only
-  while stage B is active (start-time settings now; the menus and the garage still need them). Per layout (CrownJewel): 1,324..3,398 nodes by instances, a median 540..2,652 hidden. Opt-in for now; the
+  while stage B is active (start-time settings now; the menus and the garage still need them).
+  **Then the game at 1x MSAA** (`FM3_MSAA=1` at boot; in the one-window mode the game's frames reach the screen only
+  through the feed, at most 1280 wide, so its MSAA shows nowhere): four boots alternating, CrownJewel race, triple:
+  4x 175.5 / 181 fps (viewer race median), 1x 185.5 / 184.5 (~+4 %, both 1x boots above both 4x); the game's GPU a
+  frame 1.77 -> 1.62 ms. So the game's GPU passes are a small part of what the 30 cap saved; the rest scales with the
+  game's frame rate itself. Next lead (not built: it is ReGPU's presenter, and thirdparty\ReGPU carries the
+  uncommitted fir tap): the game still presents its own swapchain 120 times a second beside Godot's (Tracy put Godot's
+  present at 1.6 ms); skipping that present (and its acquire / blit) while stage B is active in the one-window mode.
+- **Sebring** rebuilt with the PVS sidecars too (it was left out of build_all3 / build_all4 as it had been built on
+  its own): the same 2,243 meshes / materials / 674 images as before, no material different; its cells written. Per layout (CrownJewel): 1,324..3,398 nodes by instances, a median 540..2,652 hidden. Opt-in for now; the
   scenes need a rebuild with the new exporter for the sidecars (`out\world\crownjewel_pvs.gltf` has them; a scene
   under another name than `<track>.gltf` does not follow the race's layout: FM3_LAYOUT then).
 

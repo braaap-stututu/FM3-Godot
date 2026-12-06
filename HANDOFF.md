@@ -9,7 +9,10 @@ opt-in. (4) **The game's PVS works**: exporter sidecars (`<scene>_pvsnodes.json`
 camera's cell does not see, **on by default live** (FM3_PVS=0 off; off offline, flying, and past 25 m from the AI
 line). Checked in pictures (on vs off in one run, layouts 02 / 04, 82 views: at most 0.047 % of a picture, one-pixel
 slivers); live +17 % median fps, -41 % screen draws (CrownJewel layout 02, one boot). Every track rebuilt for the
-sidecars (work\backup-2026-11-29\build_all4.log; Sebring skipped as in build_all3).
+sidecars (work\backup-2026-11-29\build_all4.log; Sebring skipped as in build_all3). (5) Stage B's leftover: the
+game's own frame (post chain, clears, HUD on an empty scene, ~2 ms GPU at 120 a second) costs the viewer up to ~29 %
+(FM3_SBFPS_TOGGLE: race cap 30 vs 120 within one boot; 60 vs 120: +3-7 %). Levers and the capture: LIVE.md last
+bullet; a cross-boot test of the game at 1x MSAA in stage B (its post passes pay 4x samples on ReGPU) followed.
 
 **2026-12-06 ~11:45:** the hybrid track merge was broken (the reflection cube drew its sources and
 their merged meshes); fixed and **on by default** with our Godot build (cube draws -31 %, 154 -> 159 fps in one boot;
