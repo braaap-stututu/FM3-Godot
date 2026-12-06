@@ -665,6 +665,7 @@ func _init() -> void:
 			elif mi2.has_meta("fm3_dyn"):
 				mi2.layers = DYNLIT_LAYER
 	_layouts_init(gltf_path)
+	_pvs_init(gltf_path, scene)
 	if id_mode:
 		var fa := FileAccess.open(_out + ".ids.txt", FileAccess.WRITE)
 		fa.store_string("
@@ -6142,11 +6143,17 @@ func _attach_cars() -> void:
 		print("world_view: (a car with no meshes: the game was not at the glTF's grid when the viewer started, or its model is missing)")
 
 
+var _view_xf := Transform3D()  # (the last view set: the game camera live; the PVS looks it up)
+var _view_set := false
+
+
 func _set_view(xf: Transform3D) -> void:
 	# (2026-12-05: also with triple screens, where the window's camera draws nothing: the sky dome, the exposure and
 	# others follow it; standing at the start, the dome cut through the track beside the moving car: a sky strip and a
 	# blurred panorama card in the triple views)
 	_cam.global_transform = xf
+	_view_xf = xf
+	_view_set = true
 	if not _screens.is_empty():
 		for scr in _screens:
 			var c: Camera3D = scr["camera"]
@@ -7220,6 +7227,7 @@ func _process(_delta: float) -> bool:
 func _process_frame(_delta: float) -> bool:
 	_frames += 1
 	_mv_sync()
+	_pvs_tick()
 	# (2026-12-05) the game's time for the crowd's animations (fm3_crowd.gdshader fm3_game_time): stops while the game is
 	# paused (its race clock standing for 0.3 s), runs otherwise
 	if not (_live_port > 0 and _race_clock >= 0.0 and Time.get_ticks_msec() - _race_clock_ms > 300):
@@ -7262,6 +7270,10 @@ func _process_frame(_delta: float) -> bool:
 				for m_ in _merge_nodes:
 					if is_instance_valid(m_):
 						(m_ as Node3D).visible = _hyb_mode == 1
+			if _ev("FM3_PVS_TOGGLE") == "1" and not _pvs.is_empty():
+				# (same-boot A/B, 2026-12-06: the game's visibility cells hide the track's nodes (1) or not (0))
+				print("world_view: fps log: pvs mode %d (cell %d, %d hidden; %s)" % [1 if _pvs_on else 0, _pvs_cell, _pvs_hidden.size(), _pvs_dbg])
+				_pvs_on = not _pvs_on
 			if _ev("FM3_MV_TOGGLE") == "1" and _mv_vp != null:
 				# (same-boot A/B, 2026-12-06: the triple screens as one multiview render (1) or three viewports (0))
 				print("world_view: fps log: mv mode %d" % (1 if _mv_on else 0))
@@ -7427,6 +7439,8 @@ func _process_frame(_delta: float) -> bool:
 		print("world_view: bench %d frames in %.3f s = %.1f fps (%s, %d draws visible to the renderer)" % [_bench, secs, _bench / secs,
 			"triple" if not _screens.is_empty() else "single", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 		quit(0)
+	if _pvs_shots_step():
+		return false
 	if _frames == 5 and _screens.is_empty():
 		var img := _root_picture()
 		img.save_png(_out)
@@ -7634,3 +7648,145 @@ func _mv_sync() -> void:
 	_mv_cam.near = c.near
 	_mv_cam.far = c.far
 	_mv_cam.global_transform = c.global_transform
+
+
+# The game's visibility cells (2026-12-06, FM3_PVS=1; tools/fm3_pvs_cells.py -> <scene>_pvs.json): the track's .pvs lists
+# per cell (a section of the lap) the instances seen from it; the camera's cell is the one of the nearest point of the
+# layout's AI line, and the nodes none of whose instances that cell (and its neighbours) sees are hidden from the views:
+# drawn as shadows only when they cast one (their shadows can fall where the camera looks), else their layer mask 0. At
+# the RenderingServer only, so the nodes' own visible / layers (layouts, the merge) stay as they are. Off (all shown)
+# when the camera is more than 40 m from the line (free cameras, photo mode).
+var _pvs := {}
+var _pvs_nodes: Array = []  # node index -> MeshInstance3D or null
+var _pvs_on := true
+var _pvs_cell := -1
+var _pvs_lay := -1
+var _pvs_hidden: Array = []  # MeshInstance3D hidden now
+var _pvs_pt := 0
+var _pvs_frame := 0
+var _pvs_dbg := ""
+
+
+func _pvs_init(gltf_path: String, scene: Node) -> void:
+	_pvs = {}
+	if _ev("FM3_PVS") != "1" and _ev("FM3_PVS_TOGGLE") != "1":
+		return
+	var jf := gltf_path.get_basename() + "_pvs.json"
+	if not FileAccess.file_exists(jf):
+		print("world_view: pvs: no %s" % jf)
+		return
+	var j = JSON.parse_string(FileAccess.get_file_as_string(jf))
+	if not j is Dictionary:
+		return
+	_pvs = j
+	var by_name := {}
+	for n in scene.find_children("*", "MeshInstance3D", true, false):
+		by_name[String(n.name)] = n
+	_pvs_nodes = []
+	var found := 0
+	for nm in j["nodes"]:
+		var mi = by_name.get(String(nm))
+		_pvs_nodes.append(mi)
+		found += int(mi != null)
+	print("world_view: pvs: %d of %d nodes found, layouts %s" % [found, _pvs_nodes.size(), str((j["layouts"] as Dictionary).keys())])
+
+
+func _pvs_show(mi: MeshInstance3D) -> void:
+	if is_instance_valid(mi):
+		RenderingServer.instance_geometry_set_cast_shadows_setting(mi.get_instance(), mi.cast_shadow as RenderingServer.ShadowCastingSetting)
+		RenderingServer.instance_set_layer_mask(mi.get_instance(), mi.layers)
+
+
+func _pvs_tick() -> void:
+	if _pvs.is_empty():
+		return
+	_pvs_frame += 1
+	if _pvs_frame % 4 != 1 and _pvs_cell != -2:
+		return
+	var cam: Camera3D = (_screens[1]["camera"] if _screens.size() == 3 else _cam)
+	var lay := str(_layout if _layout >= 0 else _layout_default)
+	var cell := -1
+	_pvs_dbg = "layout %s, camera %s" % [lay, str(cam != null)]
+	if _pvs_on and cam != null and (_pvs["layouts"] as Dictionary).has(lay):
+		var L: Dictionary = _pvs["layouts"][lay]
+		var pts: Array = L["points"]
+		var p := _view_xf.origin if _view_set else cam.global_position
+		var best := 1e18
+		var bi := -1
+		for i in pts.size():
+			var q: Array = pts[i]
+			var d := (p.x - float(q[0])) * (p.x - float(q[0])) + (p.z - float(q[1])) * (p.z - float(q[1]))
+			if d < best:
+				best = d
+				bi = i
+		_pvs_dbg = "camera %s, line %.0f m away, layout %s" % [str(p.round()), sqrt(best), lay]
+		if bi >= 0 and best < 40.0 * 40.0:
+			cell = int(L["cell"][bi])
+			_pvs_pt = bi
+	if cell == _pvs_cell and lay == str(_pvs_lay):
+		return
+	for mi in _pvs_hidden:
+		_pvs_show(mi)
+	_pvs_hidden = []
+	_pvs_cell = cell
+	_pvs_lay = int(lay)
+	if cell < 0:
+		return
+	for k in _pvs["layouts"][lay]["hide"][cell]:
+		var mi = _pvs_nodes[int(k)]
+		if mi == null or not is_instance_valid(mi) or not (mi as MeshInstance3D).visible:
+			continue
+		if (mi as MeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			RenderingServer.instance_geometry_set_cast_shadows_setting((mi as MeshInstance3D).get_instance(), RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+		else:
+			RenderingServer.instance_set_layer_mask((mi as MeshInstance3D).get_instance(), 0)
+		_pvs_hidden.append(mi)
+	if _ev("FM3_PVS_LOG") == "1":
+		print("world_view: pvs: layout %s cell %d (line point %d): %d nodes hidden" % [lay, cell, _pvs_pt, _pvs_hidden.size()])
+
+
+# The PVS check (2026-12-06, FM3_PVS_SHOTS=<file>: lines "fx,fy,fz tx,ty,tz name", glTF space; single view): each camera
+# drawn with the cells' hiding on, then off, <out dir>/<name>_on.png and _off.png; identical pictures = nothing seen was
+# hidden. Then quits.
+var _shots: Array = []
+var _shot_i := -1
+var _shot_phase := 0
+var _shot_wait := 0
+
+
+func _pvs_shots_step() -> bool:
+	if _ev("FM3_PVS_SHOTS") == "" or _pvs.is_empty() or not _screens.is_empty() or _frames < 5:
+		return false
+	if _shot_i < 0:
+		for ln in FileAccess.get_file_as_string(_ev("FM3_PVS_SHOTS")).split("\n", false):
+			var f := ln.strip_edges().split(" ", false)
+			if f.size() >= 3:
+				_shots.append(f)
+		_shot_i = 0
+		_shot_phase = 0
+		_shot_wait = -1
+	if _shot_i >= _shots.size():
+		print("world_view: pvs shots done: %d" % _shots.size())
+		quit(0)
+		return true
+	var f: PackedStringArray = _shots[_shot_i]
+	if _shot_wait < 0:
+		var a := f[0].split(",")
+		var b := f[1].split(",")
+		_cam.look_at_from_position(Vector3(float(a[0]), float(a[1]), float(a[2])), Vector3(float(b[0]), float(b[1]), float(b[2])), Vector3.UP)
+		_pvs_on = _shot_phase == 0
+		_pvs_frame = 0  # (the next tick looks again)
+		_shot_wait = int(_ev("FM3_PVS_SHOT_WAIT")) if _ev("FM3_PVS_SHOT_WAIT").is_valid_int() else 30
+		return true
+	_shot_wait -= 1
+	if _shot_wait > 0:
+		return true
+	var path := _out.get_base_dir().path_join("%s_%s.png" % [f[2], "on" if _shot_phase == 0 else "off"])
+	_root_picture().save_png(path)
+	print("world_view: pvs shot %s %s: cell %d, %d hidden" % [f[2], "on" if _shot_phase == 0 else "off", _pvs_cell, _pvs_hidden.size()])
+	_shot_phase += 1
+	if _shot_phase == 2:
+		_shot_phase = 0
+		_shot_i += 1
+	_shot_wait = -1
+	return true

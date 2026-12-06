@@ -1033,6 +1033,9 @@ def atlas_lightmaps(groups, tex_out, page=4096, pad=4):
     return out
 
 
+PART_PVS, PVS_NODES, INST_BOX = {}, {}, {}  # (2026-12-06, the PVS: node -> .pvs instances; per layout, instance -> x / z box)
+
+
 def main():
     if len(sys.argv) < 3:
         print(__doc__)
@@ -1079,6 +1082,7 @@ def main():
         lod_dropped = 0
         for n_, p_ in sorted(LAYOUTS.items(), key=lambda kv: (kv[0] != DEFAULT_LAYOUT, kv[0])):
             seen_ = {}
+            idx_ = {id(i): k for k, i in enumerate(p_['instances'])}  # (its index in this layout's .pvs: _pvsnodes.json)
             lod0_ = set(tuple(round(float(x), 1) for x in i['pos']) for i in p_['instances'] if (i['flags'] >> 12) & 3 == 0)
             for i in p_['instances']:
                 if (i['flags'] >> 12) & 3 and os.environ.get('FM3_LOD_ALL') != '1'                         and tuple(round(float(x), 1) for x in i['pos']) in lod0_:
@@ -1092,8 +1096,9 @@ def main():
                 lst_ = union_.setdefault(k_, [])
                 if j_ < len(lst_):
                     lst_[j_][1] |= 1 << n_
+                    lst_[j_][0]['pvs_ix'][n_] = idx_[id(i)]
                 else:
-                    lst_.append([dict(i, lightmap_entry=e_), 1 << n_])
+                    lst_.append([dict(i, lightmap_entry=e_, pvs_ix={n_: idx_[id(i)]}), 1 << n_])
         for lst_ in union_.values():
             for i, m_ in lst_:
                 by_model.setdefault(i['model'], []).append(dict(i, layouts=m_))
@@ -1408,9 +1413,9 @@ def main():
                     if sl and 0 <= sl[0] < n_sky:
                         mesh_tex[me_['index_offset']] = (ones[len(ones) - n_sky + sl[0]], 'sky_diff_1')
         # Placements: (3x3, translation, lightmap entry or None); world-space files once, as they are.
-        places = [(np.eye(3), np.zeros(3), None, 0, ALL_MASK)]
+        places = [(np.eye(3), np.zeros(3), None, 0, ALL_MASK, None)]
         if is_sky:
-            places = [(np.eye(3), sky_height, None, 0, ALL_MASK)]
+            places = [(np.eye(3), sky_height, None, 0, ALL_MASK, None)]
         if pv is not None and mm and int(mm.group(1)) in by_model:
             places = []
             for ins in by_model[int(mm.group(1))]:
@@ -1421,7 +1426,7 @@ def main():
                 dx_ = ins.get('data_x', 0.0)
                 pal_i = (ins['flags'] >> 9) & 31 if (os.environ.get('FM3_PAL_FLAGS') == '1' or not (0 <= dx_ < 32))                     else int(dx_)
                 places.append((F @ ins['rot'].T, F @ np.array(ins['pos']), e if (e and e['rect'][0] < 0.9) else None,
-                               pal_i, ins.get('layouts', ALL_MASK)))
+                               pal_i, ins.get('layouts', ALL_MASK), ins.get('pvs_ix')))
             placed += len(places)
         for me in model['meshes']:
             if me['indices'] is None:
@@ -1656,8 +1661,15 @@ def main():
                                   'lmsrc': uv_src(r_['lm']) if r_['lm'] is not None else None}
                         rec = {'factor': [1, 1, 1, 1], 'blend': False}
                         families_used[r_['mode']] = families_used.get(r_['mode'], 0) + 1
-            for M3, t, inst_lm, pal_idx, lay_mask in places:
+            for M3, t, inst_lm, pal_idx, lay_mask, pvs_i in places:
                 P = (P0 @ M3.T + t).astype(np.float32)
+                PART_PVS[id(P)] = pvs_i  # ({layout: its .pvs instance index}; None world-space: <scene>_pvsnodes.json)
+                if pvs_i and len(P):
+                    lo_, hi_ = P.min(0), P.max(0)
+                    for ln_, k_ in pvs_i.items():
+                        b_ = INST_BOX.setdefault(ln_, {}).get(k_)
+                        INST_BOX[ln_][k_] = [float(lo_[0]), float(lo_[2]), float(hi_[0]), float(hi_[2])] if b_ is None else [
+                            min(b_[0], float(lo_[0])), min(b_[1], float(lo_[2])), max(b_[2], float(hi_[0])), max(b_[3], float(hi_[2]))]
                 luv = lm_png = None
                 decal_drop = False  # (a decal whose one-texel lightmap is black in the file: lit from the shade map below)
                 if len(places) == 1 and inst_lm is None:  # captured lightmap fits are per file mesh (world-space)
@@ -2029,6 +2041,17 @@ def main():
             nodes.append({'mesh': len(meshes) - 1, 'name': f'sunflare_{name}__{len(meshes) - 1}'})
         else:
             nodes.append({'mesh': len(meshes) - 1, 'name': f'{name}__{len(meshes) - 1}'})  # unique (Godot renames duplicates)
+            # (the PVS: per layout the .pvs instances of its parts; "always" when a part is not an instance: world-space files,
+            # crowds; a layout absent = the node is not in that layout)
+            pv_ = {}
+            for q in parts:
+                ix_ = PART_PVS.get(id(q[0]))
+                if ix_ is None:
+                    pv_['always'] = 1
+                    break
+                for ln_, k_ in ix_.items():
+                    pv_.setdefault(str(ln_), set()).add(k_)
+            PVS_NODES[nodes[-1]['name']] = {k_: (sorted(v_) if k_ != 'always' else 1) for k_, v_ in pv_.items()}
         nv += len(P)
         nt += len(T)
     if pv is not None:
@@ -2139,6 +2162,11 @@ def main():
             json.dump({'default': DEFAULT_LAYOUT, 'layouts': sorted(LAYOUTS)}, f)
     elif os.path.exists(lay_json_):
         os.remove(lay_json_)
+    if PVS_NODES:
+        with open(os.path.splitext(out)[0] + '_pvsnodes.json', 'w', newline='\n') as f:
+            json.dump(PVS_NODES, f)
+        with open(os.path.splitext(out)[0] + '_pvsboxes.json', 'w', newline='\n') as f:
+            json.dump({str(ln_): {str(k_): [round(v_, 2) for v_ in b_] for k_, b_ in bs_.items()} for ln_, bs_ in INST_BOX.items()}, f)
     with open(os.path.splitext(out)[0] + '_needles.json', 'w', newline='\n') as f:
         json.dump(NEEDLES, f, indent=1)
     with open(os.path.splitext(out)[0] + '_carmaterials.json', 'w', newline='\n') as f:

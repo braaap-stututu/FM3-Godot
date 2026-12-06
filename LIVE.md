@@ -3243,4 +3243,27 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   5 s, 12 periods each, CrownJewel race): 139 vs 154 fps (-9 %). Why: every draw rasterizes into all three layers, so an
   object seen by one screen costs its vertices three times (6,600 draw-views instead of 2,665), more GPU time than the
   CPU saves. Stays opt-in (off by default); the engine patches are harmless when unused (the normal path is unchanged).
+- **The game's visibility cells (PVS)** (2026-12-06 15:40-16:15, `FM3_PVS=1`; FM3-FORMATS.md Visibility cells): each
+  layout's `.pvs` lists per cell (a section of the lap) the instances seen from it. (1) fm3_track_export.py writes
+  `<scene>_pvsnodes.json` (per glTF node, per layout, the .pvs instances it holds; "always" for world-space files and
+  crowds) and `<scene>_pvsboxes.json` (per layout each instance's x / z box from its placed geometry); (2)
+  `tools/fm3_pvs_cells.py <scene.gltf> <Media/Tracks/Track> out/world/ailines.json` -> `<scene>_pvs.json`: the file has
+  no cell positions, so each point of the layout's AI line gets the cell holding most of the instances whose boxes are
+  within 25 m, widened by neighbour cells (+-1..3) until it holds all of them (else that point is off); (3)
+  world_view.gd hides, while the camera (the game's, `_set_view`) is within 40 m of the line, the nodes none of whose
+  instances that cell range sees: shadows-only when they cast one, else layer mask 0, at the RenderingServer only (the
+  nodes' own visible / layers stay for the layouts and the merge). **Two things the first tries got wrong:** the road
+  is world-space pieces (instances at the origin), so positions say nothing: the geometry's boxes do; and an object's
+  levels of detail are instances at one place while the exporter keeps the nearest only, and a far cell lists the far
+  level: without counting the levels together, buildings and rocks across the valley went missing. **Check** (offline,
+  `FM3_PVS_SHOTS=<file>`: each camera drawn with the hiding on and off in one run, `FM3_EXPO_INSTANT=1`, 30 frames
+  each): layout 04, 32 views (16 points round the lap, forward and back) and layout 02, 22 views: at most 0.047 % of a
+  picture's pixels differ by > 16, one-pixel slivers of far kerbs; whole frames 1,705 and 1,026 pixels. (Without fixed
+  exposure the pairs differed by up to 40 % of the frame even with nothing hidden: the exposure settling.) **Speed**
+  (live, in-process, CrownJewel layout 02 race, triple, one boot, `FM3_PVS_TOGGLE=1` every 5 s, 11-12 periods each):
+  fps median 157 -> 183 (+17 %), mean 159.5 -> 171.1 (+7 %), screens' draws 2,010 -> 1,190 (-41 %); the cube's 801 ->
+  560 (its unmerged nodes). Layout 02's line has 307 of 721 points off (no range covers what is near), so more is
+  there. Per layout (CrownJewel): 1,324..3,398 nodes by instances, a median 540..2,652 hidden. Opt-in for now; the
+  scenes need a rebuild with the new exporter for the sidecars (`out\world\crownjewel_pvs.gltf` has them; a scene
+  under another name than `<track>.gltf` does not follow the race's layout: FM3_LAYOUT then).
 

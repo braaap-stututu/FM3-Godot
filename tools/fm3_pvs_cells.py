@@ -1,0 +1,121 @@
+"""fm3_pvs_cells.py: the game's visibility cells for the viewer (2026-12-06, the PVS experiment; LIVE.md).
+
+    python tools/fm3_pvs_cells.py <scene.gltf> <Media/Tracks/<Track>> <out/world/ailines.json> [--radius 25]
+        [--spread 1] [--max-spread 3]
+
+Reads <scene>_pvsnodes.json and <scene>_pvsboxes.json (fm3_track_export.py: per glTF node, per layout, the .pvs
+instances it holds, "always" for world-space files and crowds; per layout, each instance's x / z box from its placed
+geometry) and each layout's .pvs cells (fm3_pvs.py: per cell the instances visible from it), and writes
+<scene>_pvs.json for world_view.gd (FM3_PVS=1):
+  {"nodes": [names], "layouts": {"<NN>": {"points": [[x, z], ...], "cell": [key per point, -1 = off], "keys": [[cell,
+   spread], ...], "hide": [[node indices] per key]}}}
+The .pvs does not say where a cell is (FM3-FORMATS.md, Visibility cells). The cells follow the lap, so each point of the
+layout's AI line (fm3_ailines.py, glTF x / z) gets the cell holding the most of the instances whose boxes are within
+--radius m of it (instances in every cell left aside), widened by neighbours (--spread .. --max-spread, the lap wraps)
+until the range holds every one of them; a point no range covers is off (all shown). An object's levels of detail are
+instances at one place and the exporter keeps the nearest only, while a far cell lists the far level: each instance
+counts as seen in every cell that lists any level at its place (without that, far buildings went missing). hide[key]:
+the layout's nodes none of whose instances that range sees.
+"""
+import glob
+import json
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fm3_pvs  # noqa: E402
+
+
+def main():
+    scene, track_dir, ail = sys.argv[1], sys.argv[2], sys.argv[3]
+    radius = float(sys.argv[sys.argv.index('--radius') + 1]) if '--radius' in sys.argv else 25.0
+    spread = int(sys.argv[sys.argv.index('--spread') + 1]) if '--spread' in sys.argv else 1
+    max_spread = int(sys.argv[sys.argv.index('--max-spread') + 1]) if '--max-spread' in sys.argv else 3
+    base = os.path.splitext(scene)[0]
+    pn = json.load(open(base + '_pvsnodes.json'))
+    bx = json.load(open(base + '_pvsboxes.json'))
+    names = sorted(pn)
+    lines = json.load(open(ail))
+    track = os.path.basename(os.path.normpath(track_dir)).lower()
+    out = {'nodes': names, 'radius': radius, 'spread': spread, 'layouts': {}}
+    for f in sorted(glob.glob(os.path.join(track_dir, 'Ribbon_*', '*.pvs'))):
+        lay = int(os.path.basename(os.path.dirname(f)).split('_')[1])
+        line = lines.get('%s_%02d' % (track, lay))
+        if line is None:
+            print('layout %02d: no AI line, left out' % lay)
+            continue
+        p = fm3_pvs.parse(open(f, 'rb').read())
+        ins = p['instances']
+        C = len(p['cells'])
+        if C < 3:
+            print('layout %02d: %d cells, left out' % (lay, C))
+            continue
+        M = np.zeros((C, len(ins)), bool)
+        for c, cell in enumerate(p['cells']):
+            M[c, cell['instances']] = True
+        # An object's levels of detail are instances at one place (flags bits 12-13); the exporter keeps the nearest
+        # only, but a far cell lists the far level: each instance counts as seen where any level at its place is.
+        place = {}
+        for k, i in enumerate(ins):
+            place.setdefault(tuple(round(float(x), 1) for x in i['pos']), []).append(k)
+        n_lod = 0
+        for ks in place.values():
+            if len(ks) > 1 and len(set((ins[k]['flags'] >> 12) & 3 for k in ks)) > 1 and np.abs(ins[ks[0]]['pos']).sum() > 1e-3:
+                u = M[:, ks].any(1)
+                M[:, ks] = u[:, None]
+                n_lod += 1
+        boxes = bx.get(str(lay), {})
+        B = np.full((len(ins), 4), np.nan)
+        for k, b in boxes.items():
+            B[int(k)] = b
+        use = ~np.isnan(B[:, 0]) & ~M.all(0)
+        A = np.array(line, float)
+        keys, key_of, cell_of, cover, n_off = [], {}, [], [], 0
+        for q in A:
+            dx = np.maximum(np.maximum(B[:, 0] - q[0], q[0] - B[:, 2]), 0.0)
+            dz = np.maximum(np.maximum(B[:, 1] - q[1], q[1] - B[:, 3]), 0.0)
+            near = np.nonzero(use & (np.hypot(dx, dz) < radius))[0]
+            if len(near) == 0:
+                cell_of.append(cell_of[-1] if cell_of else -1)
+                continue
+            b = int(M[:, near].mean(1).argmax())
+            k = None
+            for sp in range(spread, max_spread + 1):
+                if M[[(b + d) % C for d in range(-sp, sp + 1)]][:, near].any(0).all():
+                    k = (b, sp)
+                    break
+            if k is None:
+                n_off += 1
+                cell_of.append(-1)
+                continue
+            if k not in key_of:
+                key_of[k] = len(keys)
+                keys.append(k)
+            cell_of.append(key_of[k])
+        hide = []
+        for b, sp in keys:
+            vis = M[[(b + d) % C for d in range(-sp, sp + 1)]].any(0)
+            h = []
+            for k, nm in enumerate(names):
+                e = pn[nm]
+                if 'always' in e or str(lay) not in e:
+                    continue
+                if not vis[e[str(lay)]].any():
+                    h.append(k)
+            hide.append(h)
+        n_lay = sum(1 for nm in names if str(lay) in pn[nm] and 'always' not in pn[nm])
+        hp = [len(hide[c]) if c >= 0 else 0 for c in cell_of]
+        print('layout %02d: %d cells, %d line points (%d with PVS off: no cell range covers what is near), %d of its nodes '
+              'by instances; hidden per point median %d (%d..%d); cell ranges %s' % (
+                  lay, C, len(A), n_off, n_lay, np.median(hp), min(hp), max(hp),
+                  sorted(set(sp for _, sp in keys))))
+        out['layouts'][str(lay)] = {'points': np.round(A, 2).tolist(), 'cell': cell_of, 'keys': keys, 'hide': hide}
+    with open(base + '_pvs.json', 'w', newline='\n') as fo:
+        json.dump(out, fo)
+    print('wrote', base + '_pvs.json')
+
+
+if __name__ == '__main__':
+    main()
