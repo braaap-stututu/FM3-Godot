@@ -1,5 +1,14 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-06 ~01:10 (where we stopped):** after the 12-05 late work below: (1) the slow car-parts mode found and fixed
+(a car without a library model, e.g. the DLC Volvo 242, made `_wheel_hub` rescan every part 16 times a frame: 1.1 ms;
+**fix not yet verified live**: run one boot with `FM3_LIB_SKIP_NTH=3` and check `cp_spin` ~0.05 in the fps log); it
+had also confounded several of the evening's cross-boot A/Bs. (2) The race HUD drawn only when its values change (0.63
+-> 0.16 ms a frame). (3) Local Tracy zones in godot-4.7.2-src (renderer, render graph, SceneTree::process; empty in
+normal builds) and the engine's frame split (LIVE.md last bullet). Live tests were stopped at ~00:55 because another
+program (GCC.exe, ~22-24 GB) left too little virtual memory: two boots died (0xc0000409). Before booting FM3, check
+free commit memory (fm3 needs ~16 GB).
+
 **2026-12-05 late (where we stopped, ~23:30):** performance work for the triple 7680x1440 goal, all measured with
 same-boot A/B switches (LIVE.md last bullets, TRACK-MERGE.md): occlusion culling, the full / hybrid track merge and a
 wheel-shadow trim all cut draws but none raises the live triple fps reliably (all off by default): draw count is no
