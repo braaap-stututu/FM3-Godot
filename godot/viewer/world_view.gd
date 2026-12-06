@@ -6779,6 +6779,9 @@ func _fm3_live():
 		if ClassDB.class_exists("FM3Live") and _ev("FM3_NATIVE") != "0":
 			_native = ClassDB.instantiate("FM3Live")
 			print("world_view: FM3Live (C++) places the cars' parts")
+			if _ev("FM3_PLACE_DIRECT") == "1" and _native.has_method("set_direct"):
+				_native.call("set_direct", true)  # (the plain parts' transforms straight to the RenderingServer; FM3_PLACE_TOGGLE)
+				print("world_view: FM3Live: plain parts placed directly in the RenderingServer")
 	return _native if _native else null
 
 
@@ -7258,6 +7261,12 @@ func _process_frame(_delta: float) -> bool:
 				for m_ in _merge_nodes:
 					if is_instance_valid(m_):
 						(m_ as Node3D).visible = _hyb_mode == 1
+			if _ev("FM3_PLACE_TOGGLE") == "1" and _fm3_live() != null and _fm3_live().has_method("set_direct"):
+				# (same-boot A/B, 2026-12-06: the plain car parts' transforms straight to the RenderingServer (1) or through
+				# their nodes (0))
+				var nl_ = _fm3_live()
+				print("world_view: fps log: place mode %d" % (1 if nl_.call("get_direct") else 0))
+				nl_.call("set_direct", not nl_.call("get_direct"))
 			if _ev("FM3_VSYNC_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-06: Tracy's live _execute_frame (submit / present) is 1.6 ms a frame against 0.66
 				# offline: the present mode of the 5 s just logged, then the next: 0 vsync on, 1 off, 2 mailbox)

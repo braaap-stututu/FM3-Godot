@@ -22,7 +22,9 @@ class FM3Live : public RefCounted {
 		Transform3D offset;
 		int wk = -1; // wheel index, -1 = the body
 		int blur = -1; // wheel blur kind: 0 = fades in with speed, 1 = fades out, else none
+		bool direct = false; // a plain mesh (no children, not a mirror): its transform may go straight to the rendering server
 	};
+	bool direct_mode = false;
 	LocalVector<Part> parts;
 
 protected:
@@ -37,6 +39,11 @@ public:
 	Dictionary sample(const Array &p_frames, double p_t, double p_car_lead, const Dictionary &p_car_inv, const Dictionary &p_wheel_inv,
 			bool p_attached);
 	int get_part_count() const { return (int)parts.size(); }
+	// (2026-12-06) direct: place() hands the plain mesh parts' transforms straight to the RenderingServer instead of
+	// set_global_transform (Godot's transform notifications cost ~0.24 ms a frame for ~270 parts live); their nodes'
+	// own transforms then stay where they were attached. Mirrors and parts with children always go through the node.
+	void set_direct(bool p_direct) { direct_mode = p_direct; }
+	bool get_direct() const { return direct_mode; }
 	// TRACK-MERGE.md step 1: the meshes' first surfaces in world space (their transforms) as one mesh: VERTEX, NORMAL, UV,
 	// UV2, INDEX, and per mesh 8 floats of p_params as CUSTOM0 / CUSTOM1 (RGBA half) on all its vertices.
 	Ref<ArrayMesh> merge(const Array &p_meshes, const Array &p_xforms, const PackedFloat32Array &p_params);

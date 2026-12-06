@@ -6,6 +6,7 @@
 #include "core/os/os.h"
 #include "scene/3d/node_3d.h"
 #include "scene/3d/visual_instance_3d.h"
+#include "servers/rendering/rendering_server.h"
 
 void FM3Live::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_parts", "nodes", "cars", "offsets", "wheel", "blur"), &FM3Live::set_parts);
@@ -13,6 +14,8 @@ void FM3Live::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_part_count"), &FM3Live::get_part_count);
 	ClassDB::bind_method(D_METHOD("sample", "frames", "t", "car_lead", "car_inv", "wheel_inv", "attached"), &FM3Live::sample);
 	ClassDB::bind_method(D_METHOD("merge", "meshes", "xforms", "params"), &FM3Live::merge);
+	ClassDB::bind_method(D_METHOD("set_direct", "direct"), &FM3Live::set_direct);
+	ClassDB::bind_method(D_METHOD("get_direct"), &FM3Live::get_direct);
 }
 
 Ref<ArrayMesh> FM3Live::merge(const Array &p_meshes, const Array &p_xforms, const PackedFloat32Array &p_params) {
@@ -202,6 +205,8 @@ void FM3Live::set_parts(const Array &p_nodes, const PackedInt64Array &p_cars, co
 		p.offset = p_offsets[i];
 		p.wk = p_wk[i];
 		p.blur = p_blur[i];
+		VisualInstance3D *vi = Object::cast_to<VisualInstance3D>(o);
+		p.direct = vi && vi->get_child_count() == 0 && !String(vi->get_name()).contains("mirror");
 		parts.push_back(p);
 	}
 }
@@ -237,14 +242,24 @@ int FM3Live::place(const Dictionary &p_moves, const Dictionary &p_wmoves, const 
 				}
 			}
 		}
+		Transform3D xf;
+		bool have = false;
 		if (p.wk >= 0 && wmove) {
 			const Array wm = *wmove;
 			if (p.wk < wm.size()) {
-				n->set_global_transform(Transform3D(wm[p.wk]) * p.offset);
-				placed++;
+				xf = Transform3D(wm[p.wk]) * p.offset;
+				have = true;
 			}
 		} else if (move) {
-			n->set_global_transform(Transform3D(*move) * p.offset);
+			xf = Transform3D(*move) * p.offset;
+			have = true;
+		}
+		if (have) {
+			if (direct_mode && p.direct && n->is_inside_tree()) {
+				RenderingServer::get_singleton()->instance_set_transform(static_cast<VisualInstance3D *>(n)->get_instance(), xf);
+			} else {
+				n->set_global_transform(xf);
+			}
 			placed++;
 		}
 	}

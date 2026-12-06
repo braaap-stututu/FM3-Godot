@@ -3211,4 +3211,15 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   cost (~0.13 ms each; the cube's 2 faces a frame), culling (threaded already), the present wait. **Present mode tested** (FM3_VSYNC_TOGGLE=1, one boot): vsync off 160.5 fps median,
   on 161.5; mailbox is not offered by this driver (Godot falls back to vsync on). So the 1.6 ms is the driver and the
   GPU shared with the game, not a present-mode wait; vsync stays off.
+- **2026-12-06 morning (the user: "keep optimizing"):** (1) **The hybrid merge fixed and on by default**
+  (TRACK-MERGE.md last section: the cube drew the 724 sources and their merged meshes; now the cube's draws 1,173 ->
+  805 a frame, 154 -> 159 fps within one boot, `FM3_HYB_TOGGLE=1`; offline screens identical but for reflection
+  specks). (2) The cube's faces a frame follow a refresh rate (`FM3_CUBE_HZ`, default 60, the game's ~60 cubes a
+  second): 2 at today's fps, 1 above ~240 fps. (3) **Direct placement** of the plain car parts into the RenderingServer
+  (FM3Live `set_direct`; `FM3_PLACE_DIRECT=1`, `FM3_PLACE_TOGGLE=1`): Tracy across two boots, transform flush 0.245 ->
+  0.210 ms, process 1.28 -> 1.20 ms: ~1 %, so opt-in only (mirrors and parts with children always go through their
+  nodes). (4) The test DLL beside the host (`..\godot.windows.template_release.x86_64.dll`) is the 2026-12-06 build now
+  (the 2026-12-05 21:05 one kept as `godot_lib_20261205.dll`). Seen in a race picture, not from these changes (an earlier
+  picture has the same): **a guardrail drawn untextured (flat brown)** on Montserrat's right verge late in the lap, and a
+  tan beam on the left of another spot: exporter groups without a texture; open.
 
