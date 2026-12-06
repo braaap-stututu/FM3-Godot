@@ -3208,6 +3208,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   game), our script 0.94, draw-list recording 0.81 (22 lists), culling 0.78 (82 chunks), the graph's command recording
   0.76 (84 calls), forward / scene setup 0.66 (5.1 scene renders: 3 screens + ~2 cube faces), scene update 0.31,
   transform notifications 0.24. Process 1.66 -> 1.18 ms (the HUD). Next lever candidates: the per-scene-render fixed
-  cost (~0.13 ms each; the cube's 2 faces a frame), culling (threaded already), the present wait (FM3_VSYNC_TOGGLE=1
-  cycles vsync on / off / mailbox in one boot).
+  cost (~0.13 ms each; the cube's 2 faces a frame), culling (threaded already), the present wait. **Present mode tested** (FM3_VSYNC_TOGGLE=1, one boot): vsync off 160.5 fps median,
+  on 161.5; mailbox is not offered by this driver (Godot falls back to vsync on). So the 1.6 ms is the driver and the
+  GPU shared with the game, not a present-mode wait; vsync stays off.
 
