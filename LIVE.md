@@ -3187,7 +3187,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
 - **Found: the slow car-parts mode** (2026-12-06 ~00:40). Every slow boot had a car without a library model in the
   race (the DLC Volvo 242 Turbo 83; none of the fast boots did). FM3_LIB_SKIP_NTH=<n> (test) treats the n-th queued car
   so: cp_spin 0.05 -> **1.14 ms**: _wheel_hub found no wheel parts for it, cached nothing, and scanned all ~2,000 car
-  parts 16 times a frame. Fixed (_hub_miss: the miss remembered until _parts_gen changes). **Not verified live yet**: the
+  parts 16 times a frame. Fixed (_hub_miss: the miss remembered until _parts_gen changes). **Verified live** at 01:12 (a boot with FM3_LIB_SKIP_NTH=3, the BMW 3.0 CSL model-less: cp_spin 0.05, cars_parts 0.13, hud_draw 0.15-0.19 ms). First the
   two verify boots died of low virtual memory (Windows' resource-exhaustion log: another program, GCC.exe, held ~24 GB,
   fm3.exe 15-17 GB; fm3 then failed with 0xc0000409). Live runs stopped for the night because of it.
 - **The engine's frame in detail** (2026-12-06 ~01:00; local Tracy zones in godot-4.7.2-src, empty in normal builds:

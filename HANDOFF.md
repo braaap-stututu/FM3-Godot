@@ -2,7 +2,7 @@
 
 **2026-12-06 ~01:10 (where we stopped):** after the 12-05 late work below: (1) the slow car-parts mode found and fixed
 (a car without a library model, e.g. the DLC Volvo 242, made `_wheel_hub` rescan every part 16 times a frame: 1.1 ms;
-**fix not yet verified live**: run one boot with `FM3_LIB_SKIP_NTH=3` and check `cp_spin` ~0.05 in the fps log); it
+verified live at 01:12: cp_spin 0.05 ms with a model-less car); it
 had also confounded several of the evening's cross-boot A/Bs. (2) The race HUD drawn only when its values change (0.63
 -> 0.16 ms a frame). (3) Local Tracy zones in godot-4.7.2-src (renderer, render graph, SceneTree::process; empty in
 normal builds) and the engine's frame split (LIVE.md last bullet). Live tests were stopped at ~00:55 because another
