@@ -11,6 +11,7 @@ var _wheel_log_ms := 0  # (FM3_WHEEL_LOG=1 debug)
 var _wheel_log_basis := Basis()
 var _sky_nodes := []  # the sky dome's meshes: kept on the camera (_process)
 var _flare_mats := []  # the sun glow's materials (fm3_sunflare.gdshader; _setup_sunflare)
+var _flare_nodes := []  # their meshes (_flare_cull)
 var _sky_dy := float(_ev("FM3_SKY_DY")) if _ev("FM3_SKY_DY") != "" else 0.0  # (tests: the dome moved up / down, m)
 var _triple_layout := ""  # --triple <layout.json>: three screens (core/triple_view layout), stitched side by side
 var _screens := []
@@ -5426,7 +5427,9 @@ func _game_feed_update() -> void:
 	_feed_us_max = maxi(_feed_us_max, dt)
 	_feed_us_n += 1
 	if Time.get_ticks_msec() - _feed_us_ms > 5000:
-		print("world_view: game feed: %.2f ms a read on average, %.2f ms at most (%d reads)" % [_feed_us_sum / 1000.0 / maxi(_feed_us_n, 1), _feed_us_max / 1000.0, _feed_us_n])
+		print("world_view: game feed: %.2f ms a read on average, %.2f ms at most (%d reads; header %.3f ms, header + picture %.3f ms a read)" % [_feed_us_sum / 1000.0 / maxi(_feed_us_n, 1), _feed_us_max / 1000.0, _feed_us_n,
+			_feed_split[0] / 1000.0 / maxi(_feed_us_n, 1), _feed_split[1] / 1000.0 / maxi(_feed_us_n, 1)])
+		_feed_split = [0, 0]
 		_feed_us_ms = Time.get_ticks_msec()
 		_feed_us_sum = 0
 		_feed_us_max = 0
@@ -5448,8 +5451,24 @@ func _race_running() -> bool:
 		and not (_lap_total > 0 and _race_laps > _lap_total)
 
 
+var _feed_split := [0, 0]  # (us: the header, the header and picture; the feed's log line)
+var _feed_file: FileAccess = null  # (kept open: opening it every frame was most of the feed's 0.3 ms a frame)
+var _feed_read_us := 0
+
+
 func _game_feed_read() -> void:
-	var f := FileAccess.open(_feed_path, FileAccess.READ)
+	# (2026-12-06) The feed comes at most 60 times a second: its header read at most every 4 ms, through one open handle
+	# (FM3_FEED_REOPEN=1: opened for every read, as before)
+	var now_us := Time.get_ticks_usec()
+	if now_us - _feed_read_us < 4000 and _ev("FM3_FEED_REOPEN") != "1":
+		return
+	_feed_read_us = now_us
+	if _feed_file == null or _ev("FM3_FEED_REOPEN") == "1":
+		_feed_file = FileAccess.open(_feed_path, FileAccess.READ)
+	var f := _feed_file
+	if f != null:
+		f.seek(0)
+	var tq0_ := Time.get_ticks_usec()
 	# (a read that catches the game mid-write, or no file, keeps what is shown: the menus' frames flickered to the
 	# viewer's own scene on every such read)
 	var show := _feed_mode == 1
@@ -5463,6 +5482,7 @@ func _game_feed_read() -> void:
 		var tag := f.get_32()
 		f.seek(40)
 		var fdraws := f.get_32()  # (ReGPU 2026-12-05: the game's draws a frame; 0 from older builds)
+		_feed_split[0] += Time.get_ticks_usec() - tq0_
 		if (tag & 0x200) != 0:
 			# (stage B held by the game for a moment (damage / parts probes): its frames show its own world, not a HUD
 			# over grey; the last overlay stays, also for 0.3 s after: the feed's copies lag a frame or two)
@@ -5526,6 +5546,7 @@ func _game_feed_read() -> void:
 			var gh_ := _ev("FM3_GAME_HUD")
 			overlay = _feed_tex != null and (_feed_tag & 0x80000000) != 0 and (_feed_tag & 0x100) != 0 \
 				and gh_ != "0" and (gh_ == "1" or not _race_running()) and Time.get_ticks_msec() - _feed_ms < 1000 and not world_
+	_feed_split[1] += Time.get_ticks_usec() - tq0_
 	if (show or overlay) and _feed_layer == null:
 		_feed_layer = CanvasLayer.new()
 		_feed_layer.layer = 200  # (over the exposure pass and the HUD)
@@ -7221,6 +7242,7 @@ func _setup_sunflare(mi: MeshInstance3D) -> void:
 	mi.extra_cull_margin = 16384.0  # (the vertex shader moves it: never frustum-culled by the quad's own box)
 	mi.layers = 2  # (not in the live reflection cube)
 	_flare_mats.append(sm)
+	_flare_nodes.append(mi)
 
 
 func _process(_delta: float) -> bool:
@@ -7234,6 +7256,7 @@ func _process_frame(_delta: float) -> bool:
 	_frames += 1
 	_mv_sync()
 	_pvs_tick()
+	_flare_cull()
 	# (2026-12-05) the game's time for the crowd's animations (fm3_crowd.gdshader fm3_game_time): stops while the game is
 	# paused (its race clock standing for 0.3 s), runs otherwise
 	if not (_live_port > 0 and _race_clock >= 0.0 and Time.get_ticks_msec() - _race_clock_ms > 300) and _shot_i < 0:
@@ -7284,6 +7307,18 @@ func _process_frame(_delta: float) -> bool:
 				print("world_view: fps log: tick mode %d" % _tick_mode)
 				_tick_mode = 1 - _tick_mode
 				OS.set_environment("FM3_LIVE_TICK", str(_tick_mode))
+			if _ev("FM3_MAXPERF_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-06: the options that change the picture or the stream together: the screens at MSAA 2x
+				# and the game's race cap at 30 (1), or as set (0))
+				print("world_view: fps log: maxperf mode %d" % _maxperf_mode)
+				_maxperf_mode = 1 - _maxperf_mode
+				if _gpu_msaa0 < 0:
+					_gpu_msaa0 = int((_screens[0]["viewport"] as Viewport).msaa_3d) if not _screens.is_empty() else int(root.msaa_3d)
+				if _ev("FM3_MAXPERF_MSAA") != "0":
+					for scr in _screens:
+						(scr["viewport"] as Viewport).msaa_3d = Viewport.MSAA_2X if _maxperf_mode == 1 else _gpu_msaa0
+				if _ev("FM3_MAXPERF_CAP") != "0":
+					OS.set_environment("FM3_STAGE_B_FPS", "30" if _maxperf_mode == 1 else "60")
 			if _ev("FM3_GPU_TOGGLE") == "1":
 				# (diagnostic same-boot A/B, 2026-12-06: what the GPU-bound frame pays for; the mode of the 5 s just logged,
 				# then the next: 0 as set, 1 the screens at MSAA 2x, 2 MSAA off, 3 the suns' shadows off)
@@ -7726,6 +7761,7 @@ var _tick_mode := -1  # (FM3_TICK_TOGGLE)
 var _skip_mode := 0  # (FM3_PRESENT_TOGGLE: the game presents by default)
 var _scale_mode := 0  # (FM3_SCALE_TOGGLE)
 var _gpu_mode := 0  # (FM3_GPU_TOGGLE)
+var _maxperf_mode := 0  # (FM3_MAXPERF_TOGGLE)
 var _gpu_msaa0 := -1
 
 
@@ -7870,3 +7906,37 @@ func _apply_aa_options(vp: Viewport) -> void:
 		vp.screen_space_aa = {"fxaa": Viewport.SCREEN_SPACE_AA_FXAA, "smaa": Viewport.SCREEN_SPACE_AA_SMAA}.get(_ev("FM3_SSAA"), Viewport.SCREEN_SPACE_AA_DISABLED)
 	if _frames <= 3:
 		print("world_view: 3D options: msaa %d, scaling mode %d at %.2f, screen-space aa %d" % [vp.msaa_3d, vp.scaling_3d_mode, vp.scaling_3d_scale, vp.screen_space_aa])
+
+
+# The sun glow left out of the frame while the sun's disc is on no screen (2026-12-06): its shader shows nothing then
+# (it needs 5 % of its samples over the disc on screen), but its depth read made Godot copy every screen's depth each
+# frame (0.23 ms of GPU a triple frame). At the RenderingServer only (the node's own visible stays the layouts').
+# FM3_FLARE_CULL=0: always drawn.
+func _flare_cull() -> void:
+	if _flare_nodes.is_empty() or _ev("FM3_FLARE_CULL") == "0":
+		return
+	var cams: Array = []
+	if _screens.is_empty():
+		cams.append(_cam)
+	else:
+		for scr in _screens:
+			cams.append(scr["camera"])
+	var d := _sun_to.normalized()
+	var r := d.cross(Vector3.UP if absf(d.y) < 0.999 else Vector3.RIGHT).normalized()
+	var u := r.cross(d)
+	var m := 0.0118 * 1.5  # (the disc's angular radius, with a margin)
+	var seen := false
+	for c in cams:
+		var cam := c as Camera3D
+		if cam == null:
+			continue
+		var o := cam.global_position
+		for off in [Vector2.ZERO, Vector2(m, 0), Vector2(-m, 0), Vector2(0, m), Vector2(0, -m)]:
+			if cam.is_position_in_frustum(o + (d + r * off.x + u * off.y) * 1000.0):
+				seen = true
+				break
+		if seen:
+			break
+	for n in _flare_nodes:
+		if is_instance_valid(n):
+			RenderingServer.instance_set_visible((n as MeshInstance3D).get_instance(), seen and (n as MeshInstance3D).is_visible_in_tree())

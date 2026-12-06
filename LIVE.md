@@ -3329,3 +3329,16 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   the GPU is MSAA's fill (opaque pass) and the transparent pass: the big levers there change the picture (2x MSAA
   +15 %, a lower 3D scale with an upscaler): the user's call. **Local Godot patches now** (godot-4.7.2-src, in no
   repo): MAX_RENDER_VIEWS 4 + the N-view camera (multiview), the depth-resolve skip, Tracy zones, parallel draw lists.
+- **GPU, 2026-12-06 21:00-22:45 (the user: "MSAA has to be kept"; GPU first):** (1) **32-bit colour buffers**: a local
+  engine patch (renderer_scene_render_rd.cpp `_render_buffers_get_preferred_color_format`): the 3D views render into
+  R11G11B10 float instead of RGBA16F (`FM3_GD_COLOR_FORMAT=rgba16f` the old; `=rgb10a2` clips above 1: 1.5 % of pixels
+  off). Offline triple, 4x MSAA, alternating twice: 334 -> 373 fps (+11.7 %); pictures: mean 0.29 levels, 0.3 % of
+  pixels > 2 levels apart (the bright ones: the blue's 5-bit mantissa), the darkest 0.04 %, 282 scattered pixels > 16.
+  Live in process, four boots alternating: 32-bit 223 / 253, 16-bit 215.5 / 215 fps median (race pictures normal).
+  (live_compare runs the official exe: not a test of this.) (2) **The sun glow hidden while the sun's disc is on no
+  screen** (world_view.gd `_flare_cull`, at the RenderingServer; its shader shows nothing then, but its depth read made
+  every screen copy its depth each frame): offline 372 -> 398 fps (+7 %), pictures equal (364 px > 16);
+  `FM3_FLARE_CULL=0` the old. (3) The car glass's screen read stays (its gamma-space blend is the game's look). (4) The
+  game's own frame no longer costs the viewer: cap 30 vs 60 within one boot 182 vs 180.5 fps. (5) The absolute offline
+  numbers rose between 20:45 and 22:00 with no build change (269.7 -> 334 for the same 16-bit setting): something else
+  used the GPU earlier; compare only within one run.
