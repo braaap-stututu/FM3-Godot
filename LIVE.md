@@ -3267,7 +3267,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   the previous one's or 1..2 further, dynamic programming over how many near instances each cell holds), a point no
   range covers taking its cell +-2: no point off on any CrownJewel layout; 28 views at layout 02's formerly-off points
   (~1,200 nodes hidden each): at most 0.041 % of a picture, dotted road-edge lines (decals' depth ties) and far
-  fragments, nothing missing by eye. **Every track (16:45-17:10):** all scenes rebuilt with the sidecars (workackup-2026-11-29uild_all4.log,
+  fragments, nothing missing by eye. **Every track (16:45-17:10):** all scenes rebuilt with the sidecars (work\backup-2026-11-29\build_all4.log,
   Sebring skipped as before), `tools\pvs_all.ps1` -> every layout with an AI line has cells, no point off. Checked in
   pictures with the game time held and a third picture (on, off, on again: the noise floor; tree cards and crowds move
   otherwise): Fujimi Kaido 00 (2,859 of 4,092 points by the lap order) 22 views 0 pixels; Amalfi 00 90 pixels beyond
