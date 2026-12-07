@@ -7505,6 +7505,30 @@ func _process_frame(_delta: float) -> bool:
 				var fh_ := OS.get_environment("FM3_FADE_HIDE") != "0"
 				print("world_view: fps log: fadehide mode %d" % (1 if fh_ else 0))
 				OS.set_environment("FM3_FADE_HIDE", "0" if fh_ else "1")
+			if _ev("FM3_SPROXY_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-07: the merged cars' shadows through one proxy per group (1) or every surface (0); paused:
+				# paired pictures)
+				print("world_view: fps log: sproxy mode %d" % (1 if _sproxy_on else 0))
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "sproxy"
+					_screens_picture().save_png(_wsab_path("sproxy_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_sproxy_on = not _sproxy_on
+				for car in _bmerge.keys():
+					_body_merge_free(car)
+				_body_merge_update(true)
+			if _ev("FM3_SHADOWOFF_TOGGLE") == "1":
+				# (diagnostic same-boot A/B, 2026-12-07: what the sun's shadows cost, CPU and GPU: off (1) or on (0); changes the
+				# picture)
+				var dls_ := root.find_children("*", "DirectionalLight3D", true, false)
+				if _shadowoff_lights.is_empty():
+					for l_ in dls_:
+						if (l_ as DirectionalLight3D).shadow_enabled:
+							_shadowoff_lights.append(l_)
+				print("world_view: fps log: shadowoff mode %d" % (1 if _shadowoff else 0))
+				_shadowoff = not _shadowoff
+				for l_ in _shadowoff_lights:
+					(l_ as DirectionalLight3D).shadow_enabled = not _shadowoff
 			if _ev("FM3_PMERGE_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-07: the player's car merged outside the in-car view (1) or its parts (0); paused: paired
 				# pictures)
@@ -8652,29 +8676,120 @@ func _body_merge_build(car, parts: Array) -> void:
 	var out := {"count": parts.size(), "groups": [], "parts": parts, "xf": Transform3D()}
 	var verts := 0
 	var surfs := 0
+	var proxy_on := _sproxy_on
+	var shadow_surfs := 0
 	for key in groups:
-		var am := ArrayMesh.new()
+		var casts := int(key[2]) != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var meshes := {"n": ArrayMesh.new(), "p": ArrayMesh.new()}
+		var shadow_parts := {}  # cull mode -> [arrays]
 		for mat in groups[key]:
 			var arr := _wheel_skin_arrays(groups[key][mat], false)
 			if arr.is_empty():
 				continue
+			var cull := _shadow_proxy_cull(mat) if (proxy_on and casts) else -1
+			var am: ArrayMesh = meshes["p" if cull >= 0 else "n"]
 			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 			am.surface_set_material(am.get_surface_count() - 1, mat)
 			verts += (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-		if am.get_surface_count() == 0:
-			continue
-		surfs += am.get_surface_count()
-		var inst := RenderingServer.instance_create2(am.get_rid(), scenario)
-		RenderingServer.instance_set_visible(inst, false)  # (shown by the first sync, in its place)
-		out["groups"].append({"inst": inst, "rep": reps[key], "mesh": am, "state": [], "wk": int(key[0]), "kind": int(key[1])})
+			if cull >= 0:
+				if not shadow_parts.has(cull):
+					shadow_parts[cull] = []
+				shadow_parts[cull].append(arr)
+		for role in ["n", "p"]:
+			var am: ArrayMesh = meshes[role]
+			if am.get_surface_count() == 0:
+				continue
+			surfs += am.get_surface_count()
+			var inst := RenderingServer.instance_create2(am.get_rid(), scenario)
+			RenderingServer.instance_set_visible(inst, false)  # (shown by the first sync, in its place)
+			out["groups"].append({"inst": inst, "rep": reps[key], "mesh": am, "state": [], "wk": int(key[0]), "kind": int(key[1]), "role": role})
+		if not shadow_parts.is_empty():
+			var sm := ArrayMesh.new()
+			for cull in shadow_parts:
+				sm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _shadow_proxy_arrays(shadow_parts[cull]))
+				sm.surface_set_material(sm.get_surface_count() - 1, _shadow_proxy_mat(int(cull)))
+			shadow_surfs += sm.get_surface_count()
+			var sinst := RenderingServer.instance_create2(sm.get_rid(), scenario)
+			RenderingServer.instance_set_visible(sinst, false)
+			out["groups"].append({"inst": sinst, "rep": reps[key], "mesh": sm, "state": [], "wk": int(key[0]), "kind": int(key[1]), "role": "s"})
 	_bmerge[car] = out
 	for part in parts:
 		var mi := part[0] as MeshInstance3D
 		mi.set_meta("fm3_bmerge_mesh", mi.mesh)
 		mi.mesh = null
 	_native_gen = -1
-	print("world_view: body merge %08X: %d parts -> %d instance(s), %d surfaces, %d vertices (%d ms)" % [car, parts.size(), out["groups"].size(), surfs, verts,
-		(Time.get_ticks_usec() - t0) / 1000])
+	print("world_view: body merge %08X: %d parts -> %d instance(s), %d surfaces (shadows: %d proxy surfaces), %d vertices (%d ms)" % [car, parts.size(), out["groups"].size(), surfs,
+		shadow_surfs, verts, (Time.get_ticks_usec() - t0) / 1000])
+
+
+# Shadow proxies (2026-12-07; FM3_SHADOW_PROXY=0 off): a merged group's opaque surfaces cast through one depth-only
+# surface per cull mode (Godot's shadow pass draws each surface of each caster in every cascade it falls in, ~340 draws a
+# frame); exact where the material neither moves vertices nor cuts out (its depth is its triangles', the normals kept for
+# the normal bias, its cull mode kept). Returns the cull mode (BaseMaterial3D.CullMode) or -1: the surface casts itself.
+var _proxy_cull_cache := {}  # Shader -> int (cull mode, -1 moves vertices or cuts out); per material: alpha_cut
+var _proxy_mats := {}  # cull mode -> ShaderMaterial
+var _sproxy_on := _ev("FM3_SHADOW_PROXY") != "0"  # (FM3_SPROXY_TOGGLE flips it)
+
+
+func _shadow_proxy_cull(mat: Material) -> int:
+	if mat is StandardMaterial3D:
+		var sm3 := mat as StandardMaterial3D
+		if sm3.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or sm3.grow or sm3.use_point_size or sm3.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:
+			return -1
+		return int(sm3.cull_mode)
+	if not (mat is ShaderMaterial) or (mat as ShaderMaterial).shader == null:
+		return -1
+	var sh: Shader = (mat as ShaderMaterial).shader
+	if not _proxy_cull_cache.has(sh):
+		var c := _shader_code_with_includes(sh.code, 0)
+		var moves_ := RegEx.create_from_string("\\b(VERTEX|POSITION)\\s*[-+*/]?=[^=]").search(c) != null or c.contains("discard")
+		var alpha_w := RegEx.create_from_string("\\bALPHA\\s*=[^=]").search(c) != null
+		var cull_ := 2 if c.contains("cull_disabled") else (1 if c.contains("cull_front") else 0)
+		_proxy_cull_cache[sh] = [-1 if moves_ else cull_, alpha_w]
+	var e: Array = _proxy_cull_cache[sh]
+	if int(e[0]) < 0:
+		return -1
+	if bool(e[1]):
+		# (writes ALPHA: exact only where it does not cut out, the car shaders' alpha_cut < 0)
+		var ac = (mat as ShaderMaterial).get_shader_parameter("alpha_cut")
+		if ac == null or float(ac) >= 0.0:
+			return -1
+	return int(e[0])
+
+
+func _shadow_proxy_mat(cull: int) -> ShaderMaterial:
+	if not _proxy_mats.has(cull):
+		var sh := Shader.new()
+		sh.code = "shader_type spatial;\nrender_mode unshaded, %s;\nvoid fragment() {\n\tALBEDO = vec3(0.0);\n}\n" % ["cull_back", "cull_front", "cull_disabled"][clampi(cull, 0, 2)]
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		_proxy_mats[cull] = m
+	return _proxy_mats[cull]
+
+
+# The proxy's surface: the surfaces' positions, normals and triangles, one after another.
+func _shadow_proxy_arrays(arrs: Array) -> Array:
+	var pos := PackedVector3Array()
+	var nrm := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for a in arrs:
+		var base := pos.size()
+		var p_: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		pos.append_array(p_)
+		if a[Mesh.ARRAY_NORMAL] != null:
+			nrm.append_array(a[Mesh.ARRAY_NORMAL])
+		else:
+			for i in p_.size():
+				nrm.append(Vector3.UP)
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for i in ix:
+			idx.append(base + i)
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = pos
+	out[Mesh.ARRAY_NORMAL] = nrm
+	out[Mesh.ARRAY_INDEX] = idx
+	return out
 
 
 # Each frame, after the parts' placement: each merged car's instances at the car's move, their state from a part each.
@@ -8708,7 +8823,20 @@ func _body_merge_sync(moves: Dictionary, wmoves: Dictionary = {}) -> void:
 			var tr := 0.0 if kind < 0 else ((1.0 - blur) if kind == 1 else blur)
 			var vis := mi.is_visible_in_tree() and (bool(s.get("placed", false)) if wk < 0 else bool(g.get("wplaced", false)))
 			var cast := int(mi.cast_shadow)
-			if fade_hide and tr >= 0.999:
+			var role: String = g.get("role", "n")
+			if role == "s":
+				# (the shadow proxy: the group's opaque surfaces' depth in one draw, whatever their fade)
+				tr = 0.0
+				if cast == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+					vis = false
+				else:
+					cast = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			elif role == "p":
+				# (drawn only: its shadow is the proxy's; faded out: nothing left to draw)
+				cast = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if fade_hide and tr >= 0.999:
+					vis = false
+			elif fade_hide and tr >= 0.999:
 				# (faded out: shadows only, the picture unchanged; hidden if it casts none)
 				if cast == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 					vis = false
@@ -8734,6 +8862,8 @@ var _gpuattr_i := -1  # index into the groups of the period now hidden (-1: none
 var _gpuattr_next := 0
 var _wsk_diag_hide := false
 var _carhide := false
+var _shadowoff := false
+var _shadowoff_lights: Array = []
 
 
 func _gpuattr_tick() -> void:

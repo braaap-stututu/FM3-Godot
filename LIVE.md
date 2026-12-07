@@ -3463,3 +3463,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   parts -> 10 instances, ~35 surfaces (75 ms, one car a frame). Same boot: **270 vs 250 fps median (+8 %), means 255.6
   vs 251.6**; both paired paused pictures (AI cars in view) byte-identical. Tyre fx script 0.13 -> 0.09 ms a frame
   (wheel inverses cached, switches read once, emitters left alone while off).
+  (7) The player's car merged too outside the in-car view (`FM3_PLAYER_MERGE=0` off; pictures identical; the test
+  race's view kept it as parts most of the time, so its gain is not measured). The sun's shadows altogether
+  (`FM3_SHADOWOFF_TOGGLE=1`, diagnostic): 281 vs 266 fps median (~6 %). **Shadow proxies for the merged groups**
+  (`FM3_SHADOW_PROXY=0` off, `FM3_SPROXY_TOGGLE=1` same boot with paired pictures): a group's opaque surfaces cast
+  through one depth-only surface per cull mode (exact where the material neither moves vertices nor cuts out: the car
+  shaders, alpha_cut < 0; normals kept for the normal bias), the drawn instance casts none: 253 vs 240 fps median, means
+  246.7 vs 243.1, pictures byte-identical. Not kept: trilinear instead of 16x anisotropic lightmaps (+0.7 % offline).
