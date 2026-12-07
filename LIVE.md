@@ -3501,3 +3501,12 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   PGO, 90 s races):** triple 3 x 2560 x 1440: 190.5 / 243 fps median (means 188.9 / 229.4) over two boots; single
   2560 x 1440: 378 / 404.5 median (means 359.3 / 387.6). The in-car picture checked. The PGO DLL is installed as the
   default since 22:55 (`..\godot_merged.dll` = the same sources without PGO).
+- **Single screen, cockpit cam, profiled (2026-12-08 ~00:55, the user; Tracy + Godot's GPU profile, CrownJewel 2560 x 1440
+  4x MSAA, out\live\tracy_single1):** 2.71 ms a frame with Tracy (~370 fps), **CPU-bound**: the GPU 60 % busy (dwm none
+  with a monitor-sized window), Godot's GPU frame 1.13 ms (opaque 0.60, transparent 0.29, canvas 0.07, shadows 0.05,
+  copy screen 0.03, resolves 0.05, tonemap 0.02: ~880 fps of GPU). CPU a frame: **our script 0.80** (live_step 0.59 =
+  cars 0.34 + packets / sampling / feed ~0.25; HUD 0.09), transform flush 0.14, viewport renders 0.69 (8 viewports,
+  2.1 scene renders: the view, the cube faces, the mirror), draw lists 0.30, graph recording 0.32, culling 0.21, scene
+  update 0.13, present 0.26, **_free_pending_resources 0.17** (0.02 in the triple chase-view capture: something in the
+  in-car view frees GPU resources every frame; to find). Shift engine's ~800 fps is a 1.25 ms frame: our script alone
+  is 0.8.
