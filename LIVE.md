@@ -3389,3 +3389,32 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   count as the queue being looked at. FM3's host loop (FM3 godot_window.cpp `RunGodotInProc`) now makes one unfiltered
   `PeekMessageW(..., PM_NOREMOVE)` before each Godot iteration (removes nothing): hung on 0 of 100 looks; race 208 fps
   median (220 the boot before: boots differ). `FM3_GODOT_PEEK=0`: without it.
+- **2026-12-07 afternoon: where the live frame goes, and the game's unused draws left out** (the user: "optimize
+  autonomously until 2 AM"). **The live triple race is GPU-bound**, not CPU-bound as thought: Tracy (with new zones
+  around Vulkan's submit / present / acquire in our Godot build) put **1.31 ms of the 4.19 ms frame in
+  `vkQueuePresentKHR`** (submit 0.05, acquire 0.04); presenting on a thread of its own (`FM3_GD_PRESENT_THREAD=1`, new,
+  engine/godot-patches) moved the wait, not removed it (the worker blocked 3.35 ms a present, the main thread then on
+  the frame fence 0.74 + the present 0.52; same boot 206 vs 213 fps): the driver throttles to the GPU. Windows' GPU
+  counters during the race: **3D engine 96 % busy: fm3.exe (Godot + the game) 83 %, dwm 13 %** (idle dwm < 0.3 %: it
+  is composing our 7680 x 1440 window at every present; offline 17 %; this PC has one 2560 x 1440 monitor at 360 Hz).
+  Godot's live GPU profile (`FM3_GODOT_PRE=--gpu-profile`, 66 racing samples): **3.36 ms a triple frame** (opaque
+  1.67, transparent 1.03, canvas 0.14, copy screen 0.11, resolve 0.10, shadows 0.10, MSAA resolve 0.09, tonemap 0.09)
+  against 2.2 offline. Tried, not kept: D3D12 (the official exe, offline triple: 249 vs Vulkan 279 fps, dwm 7-11 % vs
+  17 %); cut-out (alpha-to-coverage edge) materials drawn opaque with hardware alpha to coverage
+  (`FM3_GD_A2C_OPAQUE=1`, new in the patch: draws 2661 -> 2133 but 324 -> 318 fps; their ~0.6 ms is shading, not
+  sorting: in the transparent pass 0.80 -> 0.21 ms, opaque 1.38 -> 2.01). A per-shader GPU attribution toggle
+  (`FM3_GPUATTR_TOGGLE=1` with `--gpu-profile`, hides one shader's meshes every other 5 s) was too noisy in a moving
+  race to rank groups.
+  **Kept: the game's draws left out while the viewer's race runs** (FM3 `stage_b.cpp` + world_view.gd
+  `_game_draws_update`): in a stage B race the game still drew its HUD and post-processing (~1.7 ms of GPU a game
+  frame, ~10 % at 60 Hz) although the viewer neither shows nor reads that picture while racing (its own HUD; the
+  feed's header only). The viewer sets `FM3_GAME_DRAWS_UNUSED=1` in the process's environment while `_race_running()`
+  (0 when paused, before the start, after the finish); FM3 (read 4 times a second) sets ReGPU's `REGPU_NO_RENDER`
+  while stage B is active, in the one-window mode, not held for the damage probes. The viewer takes no feed picture
+  for 400 ms after the game draws again (its first frames may be undrawn). Measured first by the game's cap (30 vs 60
+  within one boot: 224 vs 211 fps), then the skip itself (`FM3_DRAWSKIP_TOGGLE=1`, one boot): **228.5 vs 201 fps
+  median (+13.7 %), means 230.9 vs 199.4 (+15.8 %)**; the pause menu still shows over the race. `FM3_DRAWS_SKIP=0`
+  (FM3's side): never.
+  **PVS hiding out of Godot's culling tree** (world_view.gd `_pvs_tick`: the cells' hidden non-casters by`n  `instance_set_visible(false)` instead of a layer mask of 0, which left them in every view's culling; `FM3_PVS_VIS=0`n  the old; `FM3_PVSVIS_TOGGLE=1` same boot): 246 vs 228 fps median, means 234.9 vs 232.9, draws a frame 2361 -> 2059:
+  kept. The installed LibGodot DLL is now the build with this patch (both new switches off by default; the previous
+  one kept as `godot_lib_20261206.dll`).

@@ -17,6 +17,230 @@ index 9320206..74193a2 100644
  
  // Memory allocation
  #ifdef GODOT_PROFILER_TRACK_MEMORY
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+index 4b1bd9f..a143112 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -33,6 +33,7 @@
+ #include "core/config/engine.h"
+ #include "core/config/project_settings.h"
+ #include "core/os/os.h"
++#include "core/profiling/profiling.h"
+ #include "core/templates/fixed_vector.h"
+ #include "drivers/vulkan/vulkan_hooks.h"
+ 
+@@ -3259,6 +3260,7 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+ 		submit_info.signalSemaphoreCount = signal_semaphores.size();
+ 		submit_info.pSignalSemaphores = signal_semaphores.ptr();
+ 
++		GodotProfileZone("VK vkQueueSubmit");
+ 		device_queue.submit_mutex.lock();
+ 		err = vkQueueSubmit(device_queue.queue, 1, &submit_info, vk_fence);
+ 		device_queue.submit_mutex.unlock();
+@@ -3286,6 +3288,30 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+ 		}
+ 	}
+ 
++	if (p_swap_chains.size() > 0 && _present_threaded()) {
++		// (FM3 local) handed to the present thread; this thread goes on with the next frame.
++		_present_wait();
++		present_job.queue = device_queue.queue;
++		present_job.submit_mutex = &device_queue.submit_mutex;
++		present_job.wait_semaphores = wait_semaphores;
++		present_job.swapchains.clear();
++		present_job.image_indices.clear();
++		present_job.surfaces.clear();
++		for (uint32_t i = 0; i < p_swap_chains.size(); i++) {
++			SwapChain *swap_chain = (SwapChain *)(p_swap_chains[i].id);
++			present_job.swapchains.push_back(swap_chain->vk_swapchain);
++			present_job.image_indices.push_back(swap_chain->image_index);
++			present_job.surfaces.push_back(swap_chain->surface);
++			swap_chain->image_index = UINT_MAX;
++		}
++		{
++			std::lock_guard<std::mutex> lock(present_mutex);
++			present_pending = true;
++		}
++		present_cv.notify_all();
++		return OK;
++	}
++
+ 	if (p_swap_chains.size() > 0) {
+ 		thread_local LocalVector<VkSwapchainKHR> swapchains;
+ 		thread_local LocalVector<uint32_t> image_indices;
+@@ -3311,6 +3337,7 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+ 		present_info.pImageIndices = image_indices.ptr();
+ 		present_info.pResults = results.ptr();
+ 
++		GodotProfileZone("VK vkQueuePresentKHR");
+ 		device_queue.submit_mutex.lock();
+ #if defined(SWAPPY_FRAME_PACING_ENABLED)
+ 		if (swappy_frame_pacer_enable) {
+@@ -3362,6 +3389,70 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+ 	return OK;
+ }
+ 
++bool RenderingDeviceDriverVulkan::_present_threaded() {
++	// (read again every 64 presents: a same-boot A/B flips it in the process's environment)
++	static uint32_t calls = 0;
++	if (present_thread_mode < 0 || (++calls & 63) == 0) {
++		const int mode = OS::get_singleton()->get_environment("FM3_GD_PRESENT_THREAD") == "1" ? 1 : 0;
++		if (mode != present_thread_mode) {
++			_present_wait();
++			present_thread_mode = mode;
++			if (mode == 1 && present_thread == nullptr) {
++				present_thread = new std::thread(&RenderingDeviceDriverVulkan::_present_thread_func, this);
++			}
++			print_line(vformat("FM3: Vulkan present %s", mode == 1 ? "on a thread of its own (FM3_GD_PRESENT_THREAD=1)" : "on the rendering thread"));
++		}
++	}
++	return present_thread_mode == 1;
++}
++
++void RenderingDeviceDriverVulkan::_present_wait() {
++	if (present_thread == nullptr) {
++		return;
++	}
++	GodotProfileZone("VK present wait");
++	std::unique_lock<std::mutex> lock(present_mutex);
++	present_cv.wait(lock, [this] { return !present_pending; });
++}
++
++void RenderingDeviceDriverVulkan::_present_thread_func() {
++	LocalVector<VkResult> results;
++	for (;;) {
++		{
++			std::unique_lock<std::mutex> lock(present_mutex);
++			present_cv.wait(lock, [this] { return present_pending || present_quit; });
++			if (present_quit && !present_pending) {
++				return;
++			}
++		}
++		{
++			GodotProfileZone("VK vkQueuePresentKHR (thread)");
++			results.resize(present_job.swapchains.size());
++			VkPresentInfoKHR present_info = {};
++			present_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
++			present_info.waitSemaphoreCount = present_job.wait_semaphores.size();
++			present_info.pWaitSemaphores = present_job.wait_semaphores.ptr();
++			present_info.swapchainCount = present_job.swapchains.size();
++			present_info.pSwapchains = present_job.swapchains.ptr();
++			present_info.pImageIndices = present_job.image_indices.ptr();
++			present_info.pResults = results.ptr();
++			present_job.submit_mutex->lock();
++			VkResult err = device_functions.QueuePresentKHR(present_job.queue, &present_info);
++			present_job.submit_mutex->unlock();
++			for (uint32_t i = 0; i < present_job.surfaces.size(); i++) {
++				if (results[i] == VK_ERROR_OUT_OF_DATE_KHR || err == VK_ERROR_OUT_OF_DATE_KHR) {
++					context_driver->surface_set_needs_resize(present_job.surfaces[i], true);
++				}
++			}
++		}
++		{
++			std::lock_guard<std::mutex> lock(present_mutex);
++			present_pending = false;
++		}
++		present_cv.notify_all();
++	}
++}
++
+ void RenderingDeviceDriverVulkan::command_queue_free(CommandQueueID p_cmd_queue) {
+ 	DEV_ASSERT(p_cmd_queue);
+ 
+@@ -3672,6 +3763,7 @@ Error RenderingDeviceDriverVulkan::swap_chain_resize(CommandQueueID p_cmd_queue,
+ 	DEV_ASSERT(p_cmd_queue.id != 0);
+ 	DEV_ASSERT(p_swap_chain.id != 0);
+ 
++	_present_wait();
+ 	CommandQueue *command_queue = (CommandQueue *)(p_cmd_queue.id);
+ 	SwapChain *swap_chain = (SwapChain *)(p_swap_chain.id);
+ 
+@@ -3989,6 +4081,7 @@ RDD::FramebufferID RenderingDeviceDriverVulkan::swap_chain_acquire_framebuffer(C
+ 	DEV_ASSERT(p_cmd_queue);
+ 	DEV_ASSERT(p_swap_chain);
+ 
++	_present_wait();
+ 	CommandQueue *command_queue = (CommandQueue *)(p_cmd_queue.id);
+ 	SwapChain *swap_chain = (SwapChain *)(p_swap_chain.id);
+ 	if ((swap_chain->vk_swapchain == VK_NULL_HANDLE) || context_driver->surface_get_needs_resize(swap_chain->surface)) {
+@@ -4023,6 +4116,7 @@ RDD::FramebufferID RenderingDeviceDriverVulkan::swap_chain_acquire_framebuffer(C
+ 	swap_chain->command_queues_acquired.push_back(command_queue);
+ 	swap_chain->command_queues_acquired_semaphores.push_back(semaphore_index);
+ 
++	GodotProfileZone("VK vkAcquireNextImageKHR");
+ 	err = device_functions.AcquireNextImageKHR(vk_device, swap_chain->vk_swapchain, UINT64_MAX, semaphore, VK_NULL_HANDLE, &swap_chain->image_index);
+ 	if (err == VK_ERROR_OUT_OF_DATE_KHR) {
+ 		// Out of date leaves the semaphore in a signaled state that will never finish, so it's necessary to recreate it.
+@@ -4166,6 +4260,7 @@ void RenderingDeviceDriverVulkan::swap_chain_set_max_fps(SwapChainID p_swap_chai
+ void RenderingDeviceDriverVulkan::swap_chain_free(SwapChainID p_swap_chain) {
+ 	DEV_ASSERT(p_swap_chain.id != 0);
+ 
++	_present_wait();
+ 	SwapChain *swap_chain = (SwapChain *)(p_swap_chain.id);
+ 	_swap_chain_release(swap_chain);
+ 
+@@ -7480,6 +7575,16 @@ RenderingDeviceDriverVulkan::RenderingDeviceDriverVulkan(RenderingContextDriverV
+ }
+ 
+ RenderingDeviceDriverVulkan::~RenderingDeviceDriverVulkan() {
++	if (present_thread != nullptr) {
++		{
++			std::lock_guard<std::mutex> lock(present_mutex);
++			present_quit = true;
++		}
++		present_cv.notify_all();
++		present_thread->join();
++		delete present_thread;
++		present_thread = nullptr;
++	}
+ #if defined(DEBUG_ENABLED) || defined(DEV_ENABLED)
+ 	if (breadcrumb_buffer != BufferID()) {
+ 		buffer_free(breadcrumb_buffer);
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.h b/drivers/vulkan/rendering_device_driver_vulkan.h
+index 6d17386..a465c5d 100644
+--- a/drivers/vulkan/rendering_device_driver_vulkan.h
++++ b/drivers/vulkan/rendering_device_driver_vulkan.h
+@@ -37,6 +37,10 @@
+ #include "drivers/vulkan/rendering_shader_container_vulkan.h"
+ #include "servers/rendering/rendering_device_driver.h"
+ 
++#include <condition_variable>
++#include <mutex>
++#include <thread>
++
+ #ifdef DEBUG_ENABLED
+ #ifndef _MSC_VER
+ #define _DEBUG
+@@ -823,6 +827,29 @@ private:
+ 			CommandBufferInfo>;
+ 	PagedAllocator<VersatileResource, true> resources_allocator;
+ 
++	/**** FM3 (local): presenting on a thread of its own, FM3_GD_PRESENT_THREAD=1 ****/
++	// vkQueuePresentKHR of the windowed triple swap chain took ~1.3 ms of the main thread a frame (Tracy, 2026-12-07);
++	// the worker presents while the next frame is built. The next acquire, a resize or a free of a swap chain waits for
++	// it first (a swap chain's host access must be externally synchronized), the queue by its submit_mutex.
++	struct PresentJob {
++		VkQueue queue = VK_NULL_HANDLE;
++		BinaryMutex *submit_mutex = nullptr;
++		LocalVector<VkSemaphore> wait_semaphores;
++		LocalVector<VkSwapchainKHR> swapchains;
++		LocalVector<uint32_t> image_indices;
++		LocalVector<RenderingContextDriver::SurfaceID> surfaces;
++	};
++	int present_thread_mode = -1; // (-1: the environment not read yet)
++	std::thread *present_thread = nullptr;
++	std::mutex present_mutex;
++	std::condition_variable present_cv;
++	bool present_pending = false;
++	bool present_quit = false;
++	PresentJob present_job;
++	bool _present_threaded();
++	void _present_wait();
++	void _present_thread_func();
++
+ 	/******************/
+ 
+ public:
 diff --git a/scene/main/scene_tree.cpp b/scene/main/scene_tree.cpp
 index dd92f0f..865e31c 100644
 --- a/scene/main/scene_tree.cpp
@@ -80,7 +304,7 @@ index dd92f0f..865e31c 100644
  #ifdef TOOLS_ENABLED
  #ifndef _3D_DISABLED
 diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
-index 370d3b6..2bad43a 100644
+index 370d3b6..a5ce270 100644
 --- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
 +++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
 @@ -28,9 +28,11 @@
@@ -165,6 +389,84 @@ index 370d3b6..2bad43a 100644
  	RD::get_singleton()->draw_command_begin_label("Shadow Render");
  
  	for (SceneState::ShadowPass &shadow_pass : scene_state.shadow_passes) {
+@@ -4196,7 +4215,9 @@ void RenderForwardClustered::_geometry_instance_add_surface_with_material(Geomet
+ 		}
+ 	} else {
+ 		flags |= GeometryInstanceSurfaceDataCache::FLAG_PASS_OPAQUE;
+-		flags |= GeometryInstanceSurfaceDataCache::FLAG_PASS_DEPTH;
++		if (!p_material->shader_data->fm3_a2c_opaque) { // (FM3 local: no depth pre-pass, scene_shader_forward_clustered.cpp)
++			flags |= GeometryInstanceSurfaceDataCache::FLAG_PASS_DEPTH;
++		}
+ 		flags |= GeometryInstanceSurfaceDataCache::FLAG_PASS_SHADOW;
+ 	}
+ 
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
+index 44a97f3..49a8129 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
+@@ -29,6 +29,7 @@
+ /**************************************************************************/
+ 
+ #include "scene_shader_forward_clustered.h"
++#include "core/os/os.h"
+ 
+ #include "core/config/project_settings.h"
+ #include "core/math/math_defs.h"
+@@ -245,6 +246,18 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
+ 	}
+ 
+ 	uses_blend_alpha = blend_mode_uses_blend_alpha(BlendMode(blend_mode));
++
++	// (FM3 local, 2026-12-07) A material that cuts out by ALPHA_SCISSOR_THRESHOLD and feathers its edge by
++	// ALPHA_ANTIALIASING_EDGE went to the transparent pass (sorted back to front, blended, one draw each): drawn in the
++	// opaque pass instead, its feathered alpha as hardware alpha to coverage (the Xbox 360's alpha to mask), its own
++	// depth test and write (no depth pre-pass). FM3_GD_A2C_OPAQUE=1.
++	static int fm3_a2c = -1;
++	if (fm3_a2c < 0) {
++		fm3_a2c = OS::get_singleton()->get_environment("FM3_GD_A2C_OPAQUE") == "1" ? 1 : 0;
++	}
++	fm3_a2c_opaque = fm3_a2c == 1 && uses_alpha_antialiasing && uses_alpha_clip && !uses_blend_alpha &&
++			!(uses_screen_texture || uses_depth_texture || uses_normal_texture) && depth_draw == DEPTH_DRAW_OPAQUE &&
++			depth_test == DEPTH_TEST_ENABLED && !stencil_enabled;
+ }
+ 
+ bool SceneShaderForwardClustered::ShaderData::is_animated() const {
+@@ -449,7 +462,10 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
+ 		} else {
+ 			blend_state = blend_state_color_opaque;
+ 
+-			if (depth_pre_pass_enabled) {
++			if (fm3_a2c_opaque) {
++				// (FM3 local) not in the depth pre-pass: its own depth test and write; coverage from its alpha.
++				multisample_state.enable_alpha_to_coverage = true;
++			} else if (depth_pre_pass_enabled) {
+ 				// We already have a depth from the depth pre-pass, there is no need to write it again.
+ 				// In addition we can use COMPARE_OP_EQUAL instead of COMPARE_OP_LESS_OR_EQUAL.
+ 				// This way we can use the early depth test to discard transparent fragments before the fragment shader even starts.
+diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h
+index a9d7889..ffb7737 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h
++++ b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h
+@@ -243,6 +243,9 @@ public:
+ 		bool uses_blend_alpha = false;
+ 		bool uses_alpha_clip = false;
+ 		bool uses_alpha_antialiasing = false;
++		// (FM3 local) alpha-scissor + edge-alpha materials drawn in the opaque pass with hardware alpha to coverage,
++		// FM3_GD_A2C_OPAQUE=1 (set_code)
++		bool fm3_a2c_opaque = false;
+ 		bool uses_depth_prepass_alpha = false;
+ 		bool uses_discard = false;
+ 		bool uses_roughness = false;
+@@ -280,6 +283,9 @@ public:
+ 		uint32_t index = 0;
+ 
+ 		_FORCE_INLINE_ bool uses_alpha_pass() const {
++			if (fm3_a2c_opaque) {
++				return false;
++			}
+ 			bool has_read_screen_alpha = uses_screen_texture || uses_depth_texture || uses_normal_texture;
+ 			bool has_base_alpha = (uses_alpha && (!uses_alpha_clip || uses_alpha_antialiasing)) || has_read_screen_alpha;
+ 			bool has_blend_alpha = uses_blend_alpha;
 diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
 index fb4d422..1ade6df 100644
 --- a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
