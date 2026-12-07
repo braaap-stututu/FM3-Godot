@@ -3382,3 +3382,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   GodotInstance::iteration does call process_events(); suspect Godot 4.7's Windows pump leaving WM_INPUT (raw mouse) in
   the queue for its buffered read, which in this in-process mode trips the hang detection (Windows may then show a
   frozen ghost of the window). Open: to fix before real use.
+- **Fixed (01:45): Godot's window "not responding" in process.** Reproduced on the hidden desktop too (a watcher over
+  EnumDesktopWindows("fm3bg") + IsHungAppWindow every 3 s: hung on 101 of 101 looks, from the menus on). The window's
+  thread is Godot's loop (the busiest thread, ~100 % of a core) and runs Godot's pump every frame, but Godot 4.7's pump
+  only peeks message ranges (WM_INPUT, WM_MOUSEMOVE, WM_NCMOUSEMOVE left to their own reads), which Windows does not
+  count as the queue being looked at. FM3's host loop (FM3 godot_window.cpp `RunGodotInProc`) now makes one unfiltered
+  `PeekMessageW(..., PM_NOREMOVE)` before each Godot iteration (removes nothing): hung on 0 of 100 looks; race 208 fps
+  median (220 the boot before: boots differ). `FM3_GODOT_PEEK=0`: without it.

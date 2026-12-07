@@ -10,8 +10,7 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 
 ## Start here (2026-12-07): the CPU side of the live triple frame (the user: MSAA 4x stays)
 
-**First: Godot's window is "not responding" in the in-process one-window mode** (seen in the user's visible test,
-LIVE.md last bullet): find why (Godot's raw-input pump, the thread, the game's window) and fix it before real use.
+(Done 2026-12-07: Godot's window "not responding" in process, fixed in FM3's host loop; LIVE.md.)
 
 The live triple race (CrownJewel, in process, stage B) runs ~240-250 fps and is CPU-bound (half resolution +9 %). Tracy
 (tools: scratchpad build_tracy_only.cmd -> ..\godot_tracy.dll, stageb_exit.ps1 -TracyCapture, tracy-csvexport -e):
