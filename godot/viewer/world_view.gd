@@ -4364,9 +4364,14 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 		var on: bool = _mirrors_on and in_car and mr["car"] == player and (mr["mesh"] as Node3D).visible
 		var mat := mr["mat"] as ShaderMaterial
 		if not on:
-			mat.set_shader_parameter("active", false)
+			if mr.get("active_set", true):  # (2026-12-07: once, not every frame: a set queues a uniform upload)
+				mat.set_shader_parameter("active", false)
+				mr["active_set"] = false
 			continue
 		any = true
+		if mr.get("active_set", false) and _mirror_game_vp != null:
+			continue  # (its parameters below are set already and do not change)
+		mr["active_set"] = true
 		if _mirror_game_vp == null:
 			var vp := SubViewport.new()
 			vp.size = MIRROR_GAME_SIZE
