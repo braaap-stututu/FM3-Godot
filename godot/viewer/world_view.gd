@@ -5456,6 +5456,27 @@ func _race_running() -> bool:
 		and not (_lap_total > 0 and _race_laps > _lap_total)
 
 
+# (2026-12-07) While the race runs with the viewer's HUD the game's frame is neither shown nor read (its header only):
+# FM3 (in this process, stage_b.cpp) then leaves out the game's draws, FM3_GAME_DRAWS_UNUSED=1 in the process's
+# environment (read there 4 times a second). Paused, before the start and after the finish it draws again; its first
+# frames after that may be undrawn, so pictures are taken again 400 ms after. FM3_DRAWS_SKIP=0 (FM3's side): never.
+var _game_draws_unused := false
+var _draws_resume_ms := -100000
+
+
+func _game_draws_update() -> void:
+	if _live_port <= 0:
+		return
+	var unused := _race_running() and _ev("FM3_GAME_HUD") != "1" and _ev("FM3_FEED_LIGHT") != "0"
+	if unused == _game_draws_unused:
+		return
+	_game_draws_unused = unused
+	OS.set_environment("FM3_GAME_DRAWS_UNUSED", "1" if unused else "0")
+	if not unused:
+		_draws_resume_ms = Time.get_ticks_msec()
+	print("world_view: the game's draws %s" % ("unused (left out by FM3)" if unused else "used again"))
+
+
 var _feed_split := [0, 0]  # (us: the header, the header and picture; the feed's log line)
 var _feed_file: FileAccess = null  # (kept open: opening it every frame was most of the feed's 0.3 ms a frame)
 var _feed_read_us := 0
@@ -5510,7 +5531,7 @@ func _game_feed_read() -> void:
 				_feed_ms = Time.get_ticks_msec()
 				_feed_tag = tag
 				_feed_draws = fdraws
-			elif seq != _feed_seq:
+			elif seq != _feed_seq and Time.get_ticks_msec() - _draws_resume_ms >= 400:
 				f.seek(64)
 				var px := f.get_buffer(w * h * 4)
 				f.seek(8)
@@ -5550,7 +5571,8 @@ func _game_feed_read() -> void:
 			# FM3_GAME_HUD=1: the game's frame always (as before), =0: never.
 			var gh_ := _ev("FM3_GAME_HUD")
 			overlay = _feed_tex != null and (_feed_tag & 0x80000000) != 0 and (_feed_tag & 0x100) != 0 \
-				and gh_ != "0" and (gh_ == "1" or not _race_running()) and Time.get_ticks_msec() - _feed_ms < 1000 and not world_
+				and gh_ != "0" and (gh_ == "1" or not _race_running()) and Time.get_ticks_msec() - _feed_ms < 1000 and not world_ \
+				and Time.get_ticks_msec() - _draws_resume_ms >= 400
 	_feed_split[1] += Time.get_ticks_usec() - tq0_
 	if (show or overlay) and _feed_layer == null:
 		_feed_layer = CanvasLayer.new()
@@ -7383,11 +7405,33 @@ func _process_frame(_delta: float) -> bool:
 				# own frame (its simulation, HUD, post-processing) costs the viewer)
 				print("world_view: fps log: sbfps mode %d" % _sbfps_mode)
 				_sbfps_mode = 1 - _sbfps_mode
-				OS.set_environment("FM3_STAGE_B_FPS", (_ev("FM3_SBFPS_LOW") if _ev("FM3_SBFPS_LOW") != "" else "30") if _sbfps_mode == 1 else "120")
+				OS.set_environment("FM3_STAGE_B_FPS", (_ev("FM3_SBFPS_LOW") if _ev("FM3_SBFPS_LOW") != "" else "30") if _sbfps_mode == 1 else (_ev("FM3_SBFPS_HIGH") if _ev("FM3_SBFPS_HIGH") != "" else "60"))
 			if _ev("FM3_PVS_TOGGLE") == "1" and not _pvs.is_empty():
 				# (same-boot A/B, 2026-12-06: the game's visibility cells hide the track's nodes (1) or not (0))
 				print("world_view: fps log: pvs mode %d (cell %d, %d hidden; %s)" % [1 if _pvs_on else 0, _pvs_cell, _pvs_hidden.size(), _pvs_dbg])
 				_pvs_on = not _pvs_on
+			if _ev("FM3_DRAWSKIP_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-07: FM3 leaving out the game's unused draws while the race runs (1) or drawing them (0);
+				# FM3's stage_b.cpp reads FM3_DRAWS_SKIP from this process's environment 4 times a second)
+				var dsk_ := OS.get_environment("FM3_DRAWS_SKIP") != "0"
+				print("world_view: fps log: drawskip mode %d (unused %s)" % [1 if dsk_ else 0, str(_game_draws_unused)])
+				OS.set_environment("FM3_DRAWS_SKIP", "0" if dsk_ else "1")
+			if _ev("FM3_GPUATTR_TOGGLE") == "1":
+				_gpuattr_tick()
+			if _ev("FM3_PTHREAD_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-07: our Godot build's Vulkan present on a thread of its own (1) or on the
+				# rendering thread (0); the driver reads FM3_GD_PRESENT_THREAD from this process's environment every 64 frames)
+				var pt_ := OS.get_environment("FM3_GD_PRESENT_THREAD") == "1"
+				print("world_view: fps log: pthread mode %d" % (1 if pt_ else 0))
+				OS.set_environment("FM3_GD_PRESENT_THREAD", "0" if pt_ else "1")
+			if _ev("FM3_PVSVIS_TOGGLE") == "1" and not _pvs.is_empty():
+				# (same-boot A/B, 2026-12-07: the cells' hidden nodes out of the culling tree (1) or masked by layer (0))
+				print("world_view: fps log: pvsvis mode %d (%d hidden)" % [1 if _pvs_vis else 0, _pvs_hidden.size()])
+				_pvs_vis = not _pvs_vis
+				for mi_ in _pvs_hidden:
+					_pvs_show(mi_)
+				_pvs_hidden = []
+				_pvs_cell = -3
 			if _ev("FM3_MV_TOGGLE") == "1" and _mv_vp != null:
 				# (same-boot A/B, 2026-12-06: the triple screens as one multiview render (1) or three viewports (0))
 				print("world_view: fps log: mv mode %d" % (1 if _mv_on else 0))
@@ -7470,6 +7514,7 @@ func _process_frame(_delta: float) -> bool:
 		_pf_frames += 1
 	if _frames == 3:
 		_crowd3d()
+	_game_draws_update()
 	var tp_ := Time.get_ticks_usec()
 	_water_step(_delta)
 	_crowd3d_update()
@@ -7792,6 +7837,7 @@ func _mv_sync() -> void:
 var _pvs := {}
 var _pvs_nodes: Array = []  # node index -> MeshInstance3D or null
 var _pvs_on := true
+var _pvs_vis := OS.get_environment("FM3_PVS_VIS") != "0"
 var _pvs_cell := -1
 var _pvs_lay := -1
 var _pvs_hidden: Array = []  # MeshInstance3D hidden now
@@ -7838,6 +7884,7 @@ func _pvs_show(mi: MeshInstance3D) -> void:
 	if is_instance_valid(mi):
 		RenderingServer.instance_geometry_set_cast_shadows_setting(mi.get_instance(), mi.cast_shadow as RenderingServer.ShadowCastingSetting)
 		RenderingServer.instance_set_layer_mask(mi.get_instance(), mi.layers)
+		RenderingServer.instance_set_visible(mi.get_instance(), mi.is_visible_in_tree())
 
 
 func _pvs_tick() -> void:
@@ -7881,6 +7928,10 @@ func _pvs_tick() -> void:
 			continue
 		if (mi as MeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			RenderingServer.instance_geometry_set_cast_shadows_setting((mi as MeshInstance3D).get_instance(), RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+		elif _pvs_vis:
+			# (2026-12-07) hidden from the RenderingServer: out of its culling tree (a layer mask of 0 left the node in the
+			# tree, tested by every view's culling each frame); FM3_PVS_VIS=0 the layer mask
+			RenderingServer.instance_set_visible((mi as MeshInstance3D).get_instance(), false)
 		else:
 			RenderingServer.instance_set_layer_mask((mi as MeshInstance3D).get_instance(), 0)
 		_pvs_hidden.append(mi)
@@ -8234,9 +8285,73 @@ func _wheel_skin_arrays(items: Array) -> Array:
 	return arr
 
 
+# GPU attribution (diagnostic, 2026-12-07; FM3_GPUATTR_TOGGLE=1 with FM3_GODOT_PRE=--gpu-profile): every other 5 s one
+# group of meshes is hidden (by shader; "wskin" = the wheel skins), in between none: the GPU profile's passes per group.
+# Changes the picture: measurement only.
+var _gpuattr_groups: Array = []  # [label, [MeshInstance3D]]
+var _gpuattr_i := -1  # index into the groups of the period now hidden (-1: none)
+var _gpuattr_next := 0
+var _wsk_diag_hide := false
+
+
+func _gpuattr_tick() -> void:
+	if _gpuattr_groups.is_empty() and not (_race_started and _car_attached and not _cars_pending()):
+		return  # (the cars first: groups made before they load leave them out)
+	if _gpuattr_groups.is_empty():
+		var by := {}
+		var stack: Array = [root]
+		while not stack.is_empty():
+			var n: Node = stack.pop_back()
+			for c in n.get_children():
+				stack.append(c)
+			if not (n is MeshInstance3D) or (n as MeshInstance3D).mesh == null:
+				continue
+			var mi := n as MeshInstance3D
+			var m: Material = mi.material_override if mi.material_override != null else mi.get_active_material(0)
+			var k := "none"
+			if m is ShaderMaterial and (m as ShaderMaterial).shader != null:
+				k = (m as ShaderMaterial).shader.resource_path.get_file().get_basename()
+			elif m != null:
+				k = m.get_class()
+			if not by.has(k):
+				by[k] = []
+			by[k].append(mi)
+		var keys := by.keys()
+		keys.sort_custom(func(a, b): return (by[a] as Array).size() > (by[b] as Array).size())
+		_gpuattr_groups.append(["wskin", []])
+		for k in keys:
+			_gpuattr_groups.append([k, by[k]])
+		print("world_view: gpuattr: %d groups: %s" % [_gpuattr_groups.size(), ", ".join(keys.map(func(k): return "%s %d" % [k, (by[k] as Array).size()]))])
+	# (the period just logged)
+	var label: String = "none" if _gpuattr_i < 0 else str(_gpuattr_groups[_gpuattr_i][0])
+	print("world_view: fps log: gpuattr mode %s" % label)
+	# restore, then the next period's group
+	if _gpuattr_i >= 0:
+		if _gpuattr_i == 0:
+			_wsk_diag_hide = false
+			for car in _wskins:
+				for g in _wskins[car]["groups"]:
+					g["state"] = []
+		for mi in _gpuattr_groups[_gpuattr_i][1]:
+			if is_instance_valid(mi) and not _pvs_hidden.has(mi):
+				RenderingServer.instance_set_visible((mi as MeshInstance3D).get_instance(), (mi as MeshInstance3D).is_visible_in_tree())
+		_gpuattr_i = -1
+	else:
+		_gpuattr_i = _gpuattr_next
+		_gpuattr_next = (_gpuattr_next + 1) % _gpuattr_groups.size()
+		if _gpuattr_i == 0:
+			_wsk_diag_hide = true
+			for car in _wskins:
+				for g in _wskins[car]["groups"]:
+					RenderingServer.instance_set_visible(g["inst"], false)
+		for mi in _gpuattr_groups[_gpuattr_i][1]:
+			if is_instance_valid(mi):
+				RenderingServer.instance_set_visible((mi as MeshInstance3D).get_instance(), false)
+
+
 # Each frame: the bones (the wheels' moves, spun as the parts were) and each group's per-instance state from its part.
 func _wheel_skins_sync(wmoves: Dictionary) -> void:
-	if _wskins.is_empty() or _wskin_off:
+	if _wskins.is_empty() or _wskin_off or _wsk_diag_hide:
 		return
 	for car in _wskins:
 		var s: Dictionary = _wskins[car]
