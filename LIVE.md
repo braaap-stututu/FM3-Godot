@@ -3372,3 +3372,13 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
 - **G: ran full (01:10)**: race pictures and the paired pictures were 0-byte files. Today's 178 test folders of
   out\live (18 GB of race pictures; their numbers are in this file) moved to `E:\fm3-test-archive\2026-12-06` (G: 12.7 GB
   free after). Each live race run writes ~200 MB of pictures.
+- **One visible race at High priority (the user's request, 2026-12-07 01:25):** the same in-process triple race on the
+  user's desktop, the game process (Godot inside it) at High, its window restored and in front (a scratch copy of
+  stageb_exit.ps1; the tour boot always starts minimized): race fps median **203** (17 periods; all periods over 100
+  fps: 224.5) against the hidden below-normal run of the same build minutes before, 220 (219). Not faster: the visible
+  window presents to the real monitor (7680 x 1440 on the user's screen, composited by Windows), and boots differ by up
+  to ~15 %. **Found: Windows marks Godot's window ("Frame IR Godot backend", class Engine) as hung** (IsHungAppWindow true,
+  the process responding, Godot drawing at ~190 fps): a problem only seen now, as every test ran on the hidden desktop.
+  GodotInstance::iteration does call process_events(); suspect Godot 4.7's Windows pump leaving WM_INPUT (raw mouse) in
+  the queue for its buffered read, which in this in-process mode trips the hang detection (Windows may then show a
+  frozen ghost of the window). Open: to fix before real use.
