@@ -7493,12 +7493,8 @@ func _process_frame(_delta: float) -> bool:
 						_pvs_show(mi_)
 					_pvs_hidden = []
 					_pvs_cell = -3
-				_bmerge_off = not _today_on
-				if _bmerge_off:
-					for car in _bmerge.keys():
-						_body_merge_free(car)
-				else:
-					_body_merge_update(true)
+				_body_merge_swap(not _today_on)  # (the merges swapped, not rebuilt: no rebuild hitch in the periods)
+				_cshadow_old = not _today_on
 			if _ev("FM3_CSHADOW_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-07: the track shaders' car-shadow loop skipped where the sun is not shadowed (1) or not (0))
 				print("world_view: fps log: cshadow mode %d" % (0 if _cshadow_old else 1))

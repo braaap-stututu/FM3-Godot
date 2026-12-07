@@ -3482,3 +3482,6 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   `FM3_BMERGE_TOGGLE` now swaps (parts' meshes back / merged instances hidden) instead of rebuilding every car at each
   switch. Same boot, 180 s race with damage: merged 272 vs parts 259 fps median, means 260.1 vs 260.2; script 0.59 vs
   0.55 ms; paired pictures across a switch 0.0 mean difference.
+  **The day's changes together again (20:45, `FM3_TODAY_TOGGLE=1`, the merges swapped not rebuilt, the car-shadow
+  shortcut included; 180 s race with damage, one boot): 246 vs 207 fps median (+19 %), means 235.2 vs 208.6 (+13 %),
+  draws a frame 3,075 -> 2,300.** The wheel skins' switch to opt-in comes on top (it cannot be toggled with them).
