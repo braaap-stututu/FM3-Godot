@@ -3744,6 +3744,9 @@ func _cars_gone_update() -> void:
 			print("world_view: car %08X %s" % [c, "gone (no stream for 4 s): hidden" if gone else "back: shown"])
 
 
+var _fx_wheel_off := {}  # car -> [its _wheel_inv array, the inverses of its entries]
+
+
 func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 	if _ev("FM3_FX") == "0" or not _fx_setup():
 		return
@@ -3760,15 +3763,27 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 		_fx_logmax.clear()
 	var lim := _ev("FM3_FX_SLIP").split_floats(",") if _ev("FM3_FX_SLIP") != "" else PackedFloat64Array([8.0, 23.0])
 	var now := Time.get_ticks_msec()
+	# (2026-12-07: the switches read once a call, the wheels' attach inverses inverted once a car, not per wheel a frame)
+	var fx_log := _ev("FM3_FX_LOG") == "1"
+	var fx_test := _ev("FM3_FX_TEST")
 	for car in wmoves:
 		if not moves.has(car) or not _wheel_inv.has(car):
 			continue
 		var body := moves[car] as Transform3D
 		var up := body.basis.y.normalized()
 		var ws: Array = wmoves[car]
+		var winv: Array = _wheel_inv[car]
+		var wo_ = _fx_wheel_off.get(car)
+		if wo_ == null or not is_same(wo_[0], winv):
+			var offs := []
+			for k_ in winv.size():
+				offs.append((winv[k_] as Transform3D).affine_inverse())
+			wo_ = [winv, offs]
+			_fx_wheel_off[car] = wo_
+		var woffs: Array = wo_[1]
 		for k in mini(ws.size(), 4):
 			var key: int = int(car) * 4 + k
-			var wt := (ws[k] as Transform3D) * ((_wheel_inv[car][k] as Transform3D).affine_inverse())
+			var wt := (ws[k] as Transform3D) * (woffs[k] as Transform3D)
 			var c := wt.origin
 			var slip := 0.0
 			var speed := 0.0
@@ -3783,12 +3798,12 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 					if speed > 5.0 and ax.length() > 1e-4:
 						slip = rad_to_deg(asin(clampf(absf(v.dot(ax.normalized())) / speed, 0.0, 1.0)))
 			_fx_prev[key] = [c, now]
-			if _ev("FM3_FX_LOG") == "1" and slip > float(_fx_logmax.get(car, -1.0)):
+			if fx_log and slip > float(_fx_logmax.get(car, -1.0)):
 				_fx_logmax[car] = slip
 			var a := clampf((slip - lim[0]) / maxf(lim[1] - lim[0], 0.1), 0.0, 1.0)
-			if _ev("FM3_FX_TEST") == "1":
+			if fx_test == "1":
 				a = 1.0  # (tests: every wheel smoking)
-			if _ev("FM3_FX_TEST") == "3" and k == 0 and now - int(_spark_test.get(car, 0)) > 1000:
+			if fx_test == "3" and k == 0 and now - int(_spark_test.get(car, 0)) > 1000:
 				_spark_test[car] = now
 				_spark_burst(c + up * 0.3, body.basis.z.normalized(), 1.0)  # (tests: sparks at each car's front wheel)
 			var contact := c - up * WHEEL_RADIUS
@@ -3805,9 +3820,16 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 				root.add_child(em)
 				_fx_emit[key] = em
 			if em != null:
-				em.global_position = contact + up * 0.15
-				em.emitting = a > 0.02
-				em.amount_ratio = maxf(a, 0.05)
+				# (2026-12-07: an emitter that is off is left alone: its particles are in world space, and its place and amount
+				# only matter for new ones; setting them every frame sent each wheel's emitters to the rendering server)
+				if a > 0.02:
+					em.global_position = contact + up * 0.15
+					if not em.emitting:
+						em.emitting = true
+					if em.amount_ratio != maxf(a, 0.05):
+						em.amount_ratio = maxf(a, 0.05)
+				elif em.emitting:
+					em.emitting = false
 			# off the road (2026-11-28): the wheel's surface byte ("FM3B" v3) picks the game's particles for that surface
 			# (surfaceTypes.xml SmokeType: dust on sand / shoulder, grass on grass, dirt on dirt / gravel); without the
 			# table, dust where the loose-surface value says so (the first version). More with speed.
@@ -3831,10 +3853,10 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 				var dl: PackedFloat32Array = _car_loose.get(car, PackedFloat32Array())
 				if dl.size() == 4 and dl[k] > 0.5:
 					kind = 1
-			if _ev("FM3_FX_TEST") == "2":
+			if fx_test == "2":
 				kind = 1  # (tests: every wheel in dust)
-			var dust := clampf(speed / 25.0, 0.15, 1.0) if kind > 0 and (speed > 3.0 or _ev("FM3_FX_TEST") == "2") else 0.0
-			if _ev("FM3_FX_TEST") == "2":
+			var dust := clampf(speed / 25.0, 0.15, 1.0) if kind > 0 and (speed > 3.0 or fx_test == "2") else 0.0
+			if fx_test == "2":
 				dust = 1.0
 			for kk in [1, 2, 3]:
 				var lk: int = key * 4 + int(kk)
@@ -3852,9 +3874,14 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 					root.add_child(de)
 					_fx_dust[lk] = de
 				if de != null:
-					de.global_position = contact + up * 0.1
-					de.emitting = on
-					de.amount_ratio = maxf(dust, 0.05)
+					if on:
+						de.global_position = contact + up * 0.1
+						if not de.emitting:
+							de.emitting = true
+						if de.amount_ratio != maxf(dust, 0.05):
+							de.amount_ratio = maxf(dust, 0.05)
+					elif de.emitting:
+						de.emitting = false
 			# skid marks: a strip of quads on the road while the wheel slides
 			if _skid_mm != null and a > 0.15 and dust == 0.0:
 				if _fx_last_mark.has(key):
