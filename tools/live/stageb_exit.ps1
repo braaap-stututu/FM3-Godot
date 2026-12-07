@@ -3,7 +3,7 @@
 # -Gltf, races Free Play environment -Index, then pauses, quits the race and goes on to the track select; at each step a
 # picture of the game and of the viewer (<Out>\<step>-game.png / -godot.png) and the viewer's log. Run through
 # tools\bg_run.ps1.  powershell -ExecutionPolicy Bypass -File frame-ir\tools\live\stageb_exit.ps1 -Index 16 -Gltf <abs>
-param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1', [switch]$Reverse, [switch]$Photo, [switch]$InProc, [string]$GodotExe = '', [string]$ViewerArgs = '', [string]$TracyCapture = '')
+param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1', [switch]$Reverse, [switch]$Photo, [switch]$InProc, [string]$GodotExe = '', [string]$ViewerArgs = '', [string]$TracyCapture = '', [int]$PauseSeconds = 0)
 $ErrorActionPreference = 'Continue'
 $g = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 $r = (Resolve-Path "$g\..\FM3-ReGPU recomp").Path
@@ -71,6 +71,8 @@ if ($RaceSeconds -gt 0) {
 }
 if (-not (Tour-Expect menu { Tour-Press START 2 } 3 "$Index-pause")) { 'pause not reached' }
 Snap '3-pause'
+# (-PauseSeconds, 2026-12-07: the pause held, e.g. for the viewer's GPU attribution over a frozen frame)
+if ($PauseSeconds -gt 0) { Start-Sleep $PauseSeconds; Snap '3b-pause-held' }
 if ($Photo) {
     # (-Photo, 2026-12-05, the user: "the mountain is see-through" in photo mode: pause -> PHOTO MODE, two pictures (the
     # second after the camera turned up), then the race is left as it is and the game closed)

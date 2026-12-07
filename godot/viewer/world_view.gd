@@ -8665,9 +8665,12 @@ func _gpuattr_tick() -> void:
 		var keys := by.keys()
 		keys.sort_custom(func(a, b): return (by[a] as Array).size() > (by[b] as Array).size())
 		_gpuattr_groups.append(["wskin", []])
+		_gpuattr_groups.append(["bmerge", []])
 		for k in keys:
 			_gpuattr_groups.append([k, by[k]])
 		print("world_view: gpuattr: %d groups: %s" % [_gpuattr_groups.size(), ", ".join(keys.map(func(k): return "%s %d" % [k, (by[k] as Array).size()]))])
+	if _race_running() and _gpuattr_i < 0:
+		return  # (2026-12-07: cycled only over a paused, frozen frame: in a moving race the groups' deltas drowned in noise)
 	# (the period just logged)
 	var label: String = "none" if _gpuattr_i < 0 else str(_gpuattr_groups[_gpuattr_i][0])
 	print("world_view: fps log: gpuattr mode %s" % label)
@@ -8678,6 +8681,10 @@ func _gpuattr_tick() -> void:
 			for car in _wskins:
 				for g in _wskins[car]["groups"]:
 					g["state"] = []
+		if str(_gpuattr_groups[_gpuattr_i][0]) == "bmerge":
+			for car in _bmerge:
+				for g in _bmerge[car]["groups"]:
+					g["state"] = []  # (the next sync shows them again)
 		for mi in _gpuattr_groups[_gpuattr_i][1]:
 			if is_instance_valid(mi) and not _pvs_hidden.has(mi):
 				RenderingServer.instance_set_visible((mi as MeshInstance3D).get_instance(), (mi as MeshInstance3D).is_visible_in_tree())
@@ -8689,6 +8696,10 @@ func _gpuattr_tick() -> void:
 			_wsk_diag_hide = true
 			for car in _wskins:
 				for g in _wskins[car]["groups"]:
+					RenderingServer.instance_set_visible(g["inst"], false)
+		if str(_gpuattr_groups[_gpuattr_i][0]) == "bmerge":
+			for car in _bmerge:
+				for g in _bmerge[car]["groups"]:
 					RenderingServer.instance_set_visible(g["inst"], false)
 		for mi in _gpuattr_groups[_gpuattr_i][1]:
 			if is_instance_valid(mi):

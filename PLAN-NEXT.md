@@ -10,6 +10,10 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 
 ## Start here (2026-12-07): the CPU side of the live triple frame (the user: MSAA 4x stays)
 
+(**Evening 2026-12-07, HANDOFF top / LIVE.md:** the race is GPU-bound after all (3D engine 92-96 %); kept: the game's
+unused draws skipped, PVS out of the culling tree, AI bodies merged, faded wheel parts shadows-only, wheel skins
+opt-in: +16 % median together within one boot. Left from the list below: PGO (a gamble), the rest of the script in
+C++ (~0.6 ms now), culling. New lead: the transparent pass, ~1.07 ms of Godot's ~3.5 ms GPU frame.)
 (Done 2026-12-07: Godot's window "not responding" in process, fixed in FM3's host loop; LIVE.md.)
 
 The live triple race (CrownJewel, in process, stage B) runs ~240-250 fps and is CPU-bound (half resolution +9 %). Tracy

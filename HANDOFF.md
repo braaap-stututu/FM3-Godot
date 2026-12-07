@@ -1,5 +1,19 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-07 evening (where we stopped; LIVE.md last bullets, the user: "optimize autonomously until 2 AM"):** the live
+triple race turned out **GPU-bound** (Windows' 3D engine 92-96 % busy: fm3 ~78 %, dwm ~15 % composing our 7680 x 1440
+window at every present; Tracy's 1.3 ms "present" is the driver waiting on the GPU, so a present thread in the engine
+gained nothing). Kept, all lossless, measured within one boot: **the game's draws left out while the viewer's race
+runs** (FM3 stage_b.cpp + world_view.gd: ReGPU's REGPU_NO_RENDER while the viewer sets FM3_GAME_DRAWS_UNUSED=1;
++14 % median), **PVS hiding out of Godot's culling tree** (+8 % median), **the AI cars' bodies merged per material**
+(+7 % median, paired paused pictures byte-identical), **fully faded wheel parts shadows-only** (FM3Live, +7 % median),
+wheel skins opt-in again (their compute skinning cost more than it saved, +2.4 %), lamp / glow material sets only on
+change. Together (`FM3_TODAY_TOGGLE=1`, one boot): **232 vs 199.5 fps median (+16 %)**. Tried, not kept: present on
+its own thread (`FM3_GD_PRESENT_THREAD=1`), cut-outs in the opaque pass with hardware alpha to coverage
+(`FM3_GD_A2C_OPAQUE=1`), D3D12, the full track merge, a half-rate cube. The installed LibGodot DLL carries the new
+engine switches (both off) and the FM3Live change (patch exported, engine/godot-patches/README.md). Next: the
+transparent pass (~1.07 ms of Godot's 3.5 ms GPU frame; a frozen-frame attribution is in LIVE.md once it ran),
+then PLAN-NEXT.md "Start here (2026-12-07)".
 **2026-12-07 ~00:15 (where we stopped):** the evening's performance work (LIVE.md last bullets; the user: MSAA stays,
 GPU first, then CPU). **Live triple race 196.5 -> 249.5 fps median** (same-boot tests, +27 %), all without a visible
 change: the procedural sky not drawn as the background; no depth resolve after the transparent pass (local engine
