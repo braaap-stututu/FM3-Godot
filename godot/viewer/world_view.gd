@@ -2872,6 +2872,7 @@ func _damage_ensure(car) -> bool:
 	_dmg_pending.erase(car)
 	if not is_instance_valid(pe[0]):
 		return false
+	_body_merge_free(car)  # (the damage data reads the parts' meshes)
 	var t0 := Time.get_ticks_usec()
 	_damage_parts_load(car, pe[0], String(pe[1]))
 	print("world_view: car %08X damage data loaded (%d ms)" % [car, (Time.get_ticks_usec() - t0) / 1000])
@@ -3084,6 +3085,7 @@ func _damage_start(car) -> void:
 			break
 	if not any and not _dmg_moved.has(car):
 		return  # (undamaged and never moved: nothing to do)
+	_body_merge_free(car)  # (the job deforms the parts' own meshes: they come back first)
 	if not _damage_ensure(car):
 		return
 	_dmg_moved[car] = true
@@ -6980,6 +6982,11 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 		_wskin_gen = _parts_gen
 		_wheel_skins_update()
 		_native_gen = -1  # (the baked parts leave the native list)
+	if _bmerge_gen != _parts_gen or _bmerge_pending or (_frames % 60 == 7 and _body_merge_on()):
+		# (when the parts change, and once a second: a car whose parts were not mergeable yet, e.g. before its lamps were
+		# registered, or that a toggle turned back on)
+		_bmerge_gen = _parts_gen
+		_body_merge_update()
 	var native_ = _fm3_live()
 	if native_ != null:
 		if _native_gen != _parts_gen:
@@ -6994,8 +7001,8 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 				if part[7] != null:
 					_native_single.append(part)
 					continue
-				if (part[0] as Node).has_meta("fm3_wskin_mesh") and (part[0] as MeshInstance3D).mesh == null:
-					continue  # (in its car's wheel skin)
+				if ((part[0] as Node).has_meta("fm3_wskin_mesh") or (part[0] as Node).has_meta("fm3_bmerge_mesh")) and (part[0] as MeshInstance3D).mesh == null:
+					continue  # (in its car's wheel skin or merged body)
 				ns_.append(part[0])
 				cs_.append(int(part[1]))
 				os_.append(part[2])
@@ -7010,12 +7017,14 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 				wm_eff[c_] = _spun[c_]
 		native_.call("place", moves, wm_eff, _car_speed)
 		tcp_ = _pf("cp_place", tcp_)
+		_body_merge_sync(moves)
 		_wheel_skins_sync(wmoves)
 		for part in _native_single:
 			if not (part[0] as Node3D).visible or not moves.has(part[1]):
 				continue
 			(part[0] as Node3D).global_transform = (moves[part[1]] as Transform3D) * needle_turn(part[7], part[1]) * (part[2] as Transform3D)
 	else:
+		_body_merge_sync(moves)
 		_wheel_skins_sync(wmoves)
 		for part in _car_parts:
 			if not (part[0] as Node3D).visible:
@@ -7418,6 +7427,34 @@ func _process_frame(_delta: float) -> bool:
 				OS.set_environment("FM3_DRAWS_SKIP", "0" if dsk_ else "1")
 			if _ev("FM3_GPUATTR_TOGGLE") == "1":
 				_gpuattr_tick()
+			if _ev("FM3_BMERGE_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-07: the AI cars' bodies merged (1) or their parts (0))
+				print("world_view: fps log: bmerge mode %d (%d cars merged)" % [0 if _bmerge_off else 1, _bmerge.size()])
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "bmerge"
+					_screens_picture().save_png(_wsab_path("bmerge_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_bmerge_off = not _bmerge_off
+				if _bmerge_off:
+					for car in _bmerge.keys():
+						_body_merge_free(car)
+				else:
+					_body_merge_update(true)
+			if _ev("FM3_CARHIDE_TOGGLE") == "1" and _race_started:
+				# (diagnostic same-boot A/B, 2026-12-07: what the AI cars cost: hidden (1) or drawn (0); changes the picture)
+				print("world_view: fps log: carhide mode %d" % (1 if _carhide else 0))
+				_carhide = not _carhide
+				_wsk_diag_hide = _carhide
+				for car in _wskins:
+					for g in _wskins[car]["groups"]:
+						g["state"] = []
+						if _carhide:
+							RenderingServer.instance_set_visible(g["inst"], false)
+				for part in _car_parts:
+					var gi_ = part[0]
+					if not is_instance_valid(gi_) or int(part[1]) == _live_player:
+						continue
+					RenderingServer.instance_set_visible((gi_ as GeometryInstance3D).get_instance(), false if _carhide else (gi_ as GeometryInstance3D).is_visible_in_tree())
 			if _ev("FM3_PTHREAD_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-07: our Godot build's Vulkan present on a thread of its own (1) or on the
 				# rendering thread (0); the driver reads FM3_GD_PRESENT_THREAD from this process's environment every 64 frames)
@@ -7732,9 +7769,9 @@ func _wsab_path(tag: String) -> String:
 
 func _wheel_shadow_ab_frame() -> void:
 	if _wsk_frame >= 0 and (_frames == _wsk_frame + 4 or _frames == _wsk_frame + 8):
-		_screens_picture().save_png(_wsab_path("wskin_%d_%s" % [_wsk_shots, "b" if _frames == _wsk_frame + 4 else "c"]))
+		_screens_picture().save_png(_wsab_path("%s_%d_%s" % [_ab_tag, _wsk_shots, "b" if _frames == _wsk_frame + 4 else "c"]))
 		if _frames == _wsk_frame + 8:
-			print("world_view: wheel skin A/B pictures %d saved (a: skin %s, b / c: skin %s)" % [_wsk_shots, str(_wskin_off), str(not _wskin_off)])
+			print("world_view: %s A/B pictures %d saved (a: before the switch, b / c: after; skins off %s, merge off %s)" % [_ab_tag, _wsk_shots, str(_wskin_off), str(_bmerge_off)])
 			_wsk_shots += 1
 			_wsk_frame = -1
 	if _wsab_frame < 0:
@@ -8090,7 +8127,10 @@ var _wskins := {}  # car -> {"count": wheel parts baked, "skel": RID, "groups": 
 
 
 func _wheel_skin_on() -> bool:
-	return _ev("FM3_WHEEL_SKIN") != "0"
+	# (opt-in since 2026-12-07 evening: with the live race GPU-bound, the skins' compute skinning (~100k wheel vertices a
+	# car, every frame) cost more than their ~440 draws saved: same boot 223.5 vs 229 fps median, parts faster. FM3_WSKIN_TOGGLE
+	# needs FM3_WHEEL_SKIN=1)
+	return _ev("FM3_WHEEL_SKIN") == "1"
 
 
 # (Re)builds the skin of every car whose wheel parts changed since its last build.
@@ -8195,7 +8235,7 @@ func _wheel_skin_build(car, parts: Array) -> void:
 
 # One surface from the parts' surfaces of one material: positions / normals / tangents into the wheel's attach frame,
 # bones = the wheel, weight 1; arrays a part lacks filled with defaults (so the layouts match).
-func _wheel_skin_arrays(items: Array) -> Array:
+func _wheel_skin_arrays(items: Array, skin := true) -> Array:
 	var has := {}
 	for it in items:
 		var a: Array = it[0]
@@ -8224,8 +8264,11 @@ func _wheel_skin_arrays(items: Array) -> Array:
 		if has.has(Mesh.ARRAY_NORMAL):
 			if a[Mesh.ARRAY_NORMAL] != null:
 				var src: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
-				for v in src:
-					nrm.append((nb * v).normalized())
+				if absf(absf(xf.basis.determinant()) - 1.0) < 1e-3:
+					nrm.append_array(Transform3D(nb, Vector3.ZERO) * src)  # (a rigid basis: lengths kept, one call)
+				else:
+					for v in src:
+						nrm.append((nb * v).normalized())
 			else:
 				for i in n:
 					nrm.append(Vector3.UP)
@@ -8261,9 +8304,10 @@ func _wheel_skin_arrays(items: Array) -> Array:
 		else:
 			for i in n:
 				idx.append(base + i)
-		for i in n:
-			bones.append_array([wk, 0, 0, 0])
-			wts.append_array([1.0, 0.0, 0.0, 0.0])
+		if skin:
+			for i in n:
+				bones.append_array([wk, 0, 0, 0])
+				wts.append_array([1.0, 0.0, 0.0, 0.0])
 	if pos.is_empty():
 		return []
 	var arr := []
@@ -8280,9 +8324,268 @@ func _wheel_skin_arrays(items: Array) -> Array:
 	if has.has(Mesh.ARRAY_TEX_UV2):
 		arr[Mesh.ARRAY_TEX_UV2] = uv2
 	arr[Mesh.ARRAY_INDEX] = idx
-	arr[Mesh.ARRAY_BONES] = bones
-	arr[Mesh.ARRAY_WEIGHTS] = wts
+	if skin:
+		arr[Mesh.ARRAY_BONES] = bones
+		arr[Mesh.ARRAY_WEIGHTS] = wts
 	return arr
+
+
+# Car bodies merged (2026-12-07; FM3_BODY_MERGE=0 off, FM3_BMERGE_TOGGLE=1 same-boot A/B): each AI car's rigid opaque
+# body parts baked in their place on the car (the offsets the C++ placement applies) into one RenderingServer instance
+# per (shadow casting, layers), one surface per material by content, moved with the car each frame. Hiding all AI cars
+# within one boot: +5 % median / +11 % mean fps, with no GPU time saved in Godot's profile: their ~70 draws and ~80
+# moving instances a car are CPU (culling, the BVH, draw lists). Left as parts: the player's car (in-car views, cockpit),
+# wheels, gauges, cockpit parts, lamps (their materials change every frame), see-through materials, parts with children
+# or overlays; a car's merge is undone at its first damage or loose part (the damage job deforms the part meshes).
+var _bmerge := {}  # car -> {"count": int, "groups": [{"inst": RID, "rep": MeshInstance3D, "mesh": ArrayMesh, "state": Array}], "parts": Array, "xf": Transform3D}
+var _bmerge_gen := -1
+var _bmerge_off := false  # (FM3_BMERGE_TOGGLE: the parts drawn instead)
+var _bmerge_logged := -100000
+var _bmerge_pending := false
+var _ab_tag := "wskin"  # (the paired paused pictures' name: wskin or bmerge)
+var _opaque_shader := {}  # Shader -> bool
+
+
+func _body_merge_on() -> bool:
+	return _ev("FM3_BODY_MERGE") != "0" and not _bmerge_off
+
+
+func _bmerge_blocked(car) -> bool:
+	return car == _live_player or _dmg_moved.has(car) or _dmg_groups.has(car) or _dmg_parts.has(car)
+
+
+func _part_material(mi: MeshInstance3D, mesh: Mesh, s: int) -> Material:
+	if mi.material_override != null:
+		return mi.material_override
+	return mi.get_surface_override_material(s) if mi.get_surface_override_material(s) != null else mesh.surface_get_material(s)
+
+
+func _opaque_material(mat: Material) -> bool:
+	if mat == null or mat.next_pass != null:
+		return false
+	if mat is StandardMaterial3D:
+		return (mat as StandardMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+	if not (mat is ShaderMaterial) or (mat as ShaderMaterial).shader == null:
+		return false
+	var sh: Shader = (mat as ShaderMaterial).shader
+	if not _opaque_shader.has(sh):
+		# (Godot's own rule, scene_shader_forward_clustered.h uses_alpha_pass: ALPHA written without a scissor threshold, or with
+		# edge antialiasing, a blend mode other than mix, depth_draw_never, a screen / depth texture read -> the transparent pass)
+		var c := _shader_code_with_includes(sh.code, 0)
+		var alpha_w := RegEx.create_from_string("\\bALPHA\\s*=[^=]").search(c) != null
+		var see := (alpha_w and (not c.contains("ALPHA_SCISSOR_THRESHOLD") or c.contains("ALPHA_ANTIALIASING_EDGE"))) \
+			or c.contains("blend_add") or c.contains("blend_sub") or c.contains("blend_mul") or c.contains("blend_premul") \
+			or c.contains("depth_draw_never") or c.contains("hint_screen_texture") or c.contains("hint_depth_texture") \
+			or c.contains("depth_test_disabled")
+		_opaque_shader[sh] = not see
+	return bool(_opaque_shader[sh])
+
+
+# A shader's code with its #include files' code appended (for the tests above; not compiled).
+func _shader_code_with_includes(code: String, depth: int) -> String:
+	var out := code
+	if depth > 4:
+		return out
+	for line in code.split("\n"):
+		var l := line.strip_edges()
+		if l.begins_with("#include"):
+			var path := l.get_slice("\"", 1)
+			var inc = load(path) if path != "" and ResourceLoader.exists(path) else null
+			if inc is ShaderInclude:
+				out += "\n" + _shader_code_with_includes((inc as ShaderInclude).code, depth + 1)
+			else:
+				out += "\nALPHA"  # (unreadable: treated as see-through)
+	return out
+
+
+func _body_mergeable(part: Array, lamp_mats: Dictionary) -> bool:
+	if int(part[3]) >= 0 or part[7] != null or bool(part[5]):
+		return false
+	if not (part[0] is MeshInstance3D) or not is_instance_valid(part[0]):
+		return false
+	var mi := part[0] as MeshInstance3D
+	var mesh: Mesh = mi.get_meta("fm3_bmerge_mesh") if mi.has_meta("fm3_bmerge_mesh") else mi.mesh
+	if mesh == null or mi.has_meta("fm3_wskin_mesh"):
+		return false
+	if not mi.get_children().is_empty() or mi.material_overlay != null or mi.transparency > 0.0 or mi.has_meta("fm3_hidden"):
+		return false
+	for s in mesh.get_surface_count():
+		var mat := _part_material(mi, mesh, s)
+		if lamp_mats.has(mat) or not _opaque_material(mat):
+			return false
+	return true
+
+
+func _body_merge_update(all := false) -> void:
+	if not _body_merge_on():
+		return
+	_bmerge_pending = false
+	var by_car := {}
+	var lamps := {}
+	for part in _car_parts:
+		var car = part[1]
+		if _bmerge_blocked(car):
+			continue
+		if not lamps.has(car):
+			var lm := {}
+			for e in _light_mats.get(car, []):
+				lm[e[0]] = true
+				if e[0] is Material and (e[0] as Material).next_pass != null:
+					lm[(e[0] as Material).next_pass] = true
+			lamps[car] = lm
+		if _body_mergeable(part, lamps[car]):
+			if not by_car.has(car):
+				by_car[car] = []
+			by_car[car].append(part)
+	if _ev("FM3_BMERGE_LOG") == "1" and _frames - _bmerge_logged > 600:
+		# (diagnosis: why parts stay parts)
+		_bmerge_logged = _frames
+		var why := {}
+		for part in _car_parts:
+			var car = part[1]
+			var r := "ok"
+			if car == _live_player:
+				r = "player"
+			elif _dmg_moved.has(car):
+				r = "damage moved"
+			elif _dmg_groups.has(car):
+				r = "damage groups"
+			elif int(part[3]) >= 0:
+				r = "wheel"
+			elif part[7] != null:
+				r = "gauge"
+			elif bool(part[5]):
+				r = "cockpit"
+			elif not (part[0] is MeshInstance3D):
+				r = "not a mesh"
+			else:
+				var mi := part[0] as MeshInstance3D
+				var mesh: Mesh = mi.get_meta("fm3_bmerge_mesh") if mi.has_meta("fm3_bmerge_mesh") else mi.mesh
+				if mesh == null:
+					r = "no mesh"
+				elif not mi.get_children().is_empty() or mi.material_overlay != null:
+					r = "children / overlay"
+				elif mi.transparency > 0.0 or mi.has_meta("fm3_hidden"):
+					r = "transparency / hidden"
+				else:
+					for s_ in mesh.get_surface_count():
+						var mat := _part_material(mi, mesh, s_)
+						if lamps.has(car) and (lamps[car] as Dictionary).has(mat):
+							r = "lamp"
+						elif not _opaque_material(mat):
+							r = "see-through: " + ((mat as ShaderMaterial).shader.resource_path.get_file() if mat is ShaderMaterial and (mat as ShaderMaterial).shader != null else str(mat))
+			why[r] = int(why.get(r, 0)) + 1
+		print("world_view: body merge: parts by reason: ", why, ", cars merged ", _bmerge.size())
+	for car in _bmerge.keys():
+		if not by_car.has(car):
+			_body_merge_free(car)
+	var built_ := false
+	for car in by_car:
+		var parts: Array = by_car[car]
+		if parts.size() < 2 or (_bmerge.has(car) and int(_bmerge[car]["count"]) == parts.size()):
+			continue
+		if built_ and not all:
+			_bmerge_pending = true  # (one car a frame: ~50 ms each)
+			break
+		_body_merge_free(car)
+		_body_merge_build(car, parts)
+		built_ = true
+
+
+func _body_merge_free(car) -> void:
+	if not _bmerge.has(car):
+		return
+	for g in _bmerge[car]["groups"]:
+		RenderingServer.free_rid(g["inst"])
+	for part in _bmerge[car]["parts"]:
+		var mi = part[0]
+		if is_instance_valid(mi) and (mi as Node).has_meta("fm3_bmerge_mesh"):
+			(mi as MeshInstance3D).mesh = (mi as Node).get_meta("fm3_bmerge_mesh")
+			(mi as Node).remove_meta("fm3_bmerge_mesh")
+	_bmerge.erase(car)
+	_native_gen = -1  # (the parts back in the native placement)
+
+
+func _body_merge_build(car, parts: Array) -> void:
+	var t0 := Time.get_ticks_usec()
+	var groups := {}  # [cast, layers] -> {material -> [[arrays, offset, -1], ...]}
+	var sigs := {}
+	var reps := {}
+	var scenario := RID()
+	for part in parts:
+		var mi := part[0] as MeshInstance3D
+		var mesh: Mesh = mi.mesh
+		if not scenario.is_valid() and mi.is_inside_tree():
+			scenario = mi.get_world_3d().scenario
+		var key := [int(mi.cast_shadow), int(mi.layers)]
+		if not groups.has(key):
+			groups[key] = {}
+			reps[key] = mi
+		for s in mesh.get_surface_count():
+			var sig := _material_sig(_part_material(mi, mesh, s))
+			if not sigs.has(sig):
+				sigs[sig] = _part_material(mi, mesh, s)
+			var mat: Material = sigs[sig]
+			if not groups[key].has(mat):
+				groups[key][mat] = []
+			groups[key][mat].append([mesh.surface_get_arrays(s), part[2] as Transform3D, -1])
+	if not scenario.is_valid():
+		return
+	var out := {"count": parts.size(), "groups": [], "parts": parts, "xf": Transform3D()}
+	var verts := 0
+	var surfs := 0
+	for key in groups:
+		var am := ArrayMesh.new()
+		for mat in groups[key]:
+			var arr := _wheel_skin_arrays(groups[key][mat], false)
+			if arr.is_empty():
+				continue
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			am.surface_set_material(am.get_surface_count() - 1, mat)
+			verts += (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		if am.get_surface_count() == 0:
+			continue
+		surfs += am.get_surface_count()
+		var inst := RenderingServer.instance_create2(am.get_rid(), scenario)
+		RenderingServer.instance_set_visible(inst, false)  # (shown by the first sync, in its place)
+		out["groups"].append({"inst": inst, "rep": reps[key], "mesh": am, "state": []})
+	_bmerge[car] = out
+	for part in parts:
+		var mi := part[0] as MeshInstance3D
+		mi.set_meta("fm3_bmerge_mesh", mi.mesh)
+		mi.mesh = null
+	_native_gen = -1
+	print("world_view: body merge %08X: %d parts -> %d instance(s), %d surfaces, %d vertices (%d ms)" % [car, parts.size(), out["groups"].size(), surfs, verts,
+		(Time.get_ticks_usec() - t0) / 1000])
+
+
+# Each frame, after the parts' placement: each merged car's instances at the car's move, their state from a part each.
+func _body_merge_sync(moves: Dictionary) -> void:
+	for car in _bmerge.keys():
+		if _bmerge_blocked(car) or not _body_merge_on():
+			_body_merge_free(car)
+			continue
+		var s: Dictionary = _bmerge[car]
+		var moved := moves.has(car) and (not bool(s.get("placed", false)) or (moves[car] as Transform3D) != (s["xf"] as Transform3D))
+		if moved:
+			s["xf"] = moves[car]
+			s["placed"] = true
+		for g in s["groups"]:
+			var rep = g["rep"]
+			if not is_instance_valid(rep):
+				continue
+			var mi := rep as MeshInstance3D
+			if moved:
+				RenderingServer.instance_set_transform(g["inst"], s["xf"])
+			var st := [mi.is_visible_in_tree() and bool(s.get("placed", false)), int(mi.cast_shadow), int(mi.layers), mi.get_instance_shader_parameter(&"track_shade")]
+			if st == g["state"]:
+				continue
+			RenderingServer.instance_set_visible(g["inst"], st[0])
+			RenderingServer.instance_geometry_set_cast_shadows_setting(g["inst"], st[1])
+			RenderingServer.instance_set_layer_mask(g["inst"], st[2])
+			if st[3] != null:
+				RenderingServer.instance_geometry_set_shader_parameter(g["inst"], &"track_shade", st[3])
+			g["state"] = st
 
 
 # GPU attribution (diagnostic, 2026-12-07; FM3_GPUATTR_TOGGLE=1 with FM3_GODOT_PRE=--gpu-profile): every other 5 s one
@@ -8292,6 +8595,7 @@ var _gpuattr_groups: Array = []  # [label, [MeshInstance3D]]
 var _gpuattr_i := -1  # index into the groups of the period now hidden (-1: none)
 var _gpuattr_next := 0
 var _wsk_diag_hide := false
+var _carhide := false
 
 
 func _gpuattr_tick() -> void:

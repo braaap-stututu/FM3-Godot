@@ -3420,3 +3420,20 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   the old; `FM3_PVSVIS_TOGGLE=1` same boot): 246 vs 228 fps median, means 234.9 vs 232.9, draws a frame 2361 -> 2059:
   kept. The installed LibGodot DLL is now the build with this patch (both new switches off by default; the previous
   one kept as `godot_lib_20261206.dll`).
+- **2026-12-07 evening: the AI cars' bodies merged, the wheel skins opt-in.** With the game's draws skipped the frame is
+  about balanced (Tracy: ~3.1 ms of CPU work, present 1.1; Godot's GPU profile 3.1 ms; the 3D engine still 94 % busy:
+  fm3 79 %, dwm 15 %). Hiding every AI car within one boot (`FM3_CARHIDE_TOGGLE=1`, diagnostic): +5 % median / +11 %
+  mean fps but no GPU time saved in Godot's profile: their cost is CPU (~70 draws and ~80 moving instances a car).
+  (1) **The wheel skins are opt-in now** (`FM3_WHEEL_SKIN=1`): GPU-bound, their compute skinning (~100k wheel vertices
+  a car every frame) cost more than the ~440 draws they saved (same boot 223.5 vs 229 fps median, the parts faster).
+  The four wheels are not shared copies (left / right mirrored meshes, front / rear brakes differ): no MultiMesh.
+  (2) **Each AI car's body merged** (world_view.gd `_body_merge_*`, `FM3_BODY_MERGE=0` off, `FM3_BMERGE_TOGGLE=1` same
+  boot with paired paused pictures, `FM3_BMERGE_LOG=1` why parts stay parts): its rigid opaque body parts baked in their
+  place on the car into one RenderingServer instance per (shadow casting, layers), one surface per material by content,
+  moved with the car each frame; ~33 parts -> 18 surfaces in 2 instances (40-60 ms a car, one car a frame). Left as
+  parts: the player's car, wheels, gauges, cockpit parts, lamps whose glow changes (`_light_mats`), see-through
+  materials (Godot's own rule: ALPHA without a scissor threshold, blend modes, screen / depth reads; fm3_carsolid and
+  fm3_lamp_game are alpha-tested, so opaque), parts with children or overlays; a car's merge is undone at its first
+  damage or loose part (the damage job deforms the part meshes). Same boot: **248 vs 231 fps median (+7.4 %), means
+  237.3 vs 229.1 (+3.6 %)**; two paired paused pictures (six AI cars in view) byte-identical before and after the
+  switch.
