@@ -3370,5 +3370,5 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   (the skinning's compute pass costs some GPU). Pictures: the race pictures show the wheels in their arches; the paired
   paused pictures came out empty (see below), so spin and the blur fade are not checked by eye yet.
 - **G: ran full (01:10)**: race pictures and the paired pictures were 0-byte files. Today's 178 test folders of
-  out\live (18 GB of race pictures; their numbers are in this file) moved to `E:m3-test-archive6-12-06` (G: 12.7 GB
+  out\live (18 GB of race pictures; their numbers are in this file) moved to `E:\fm3-test-archive\2026-12-06` (G: 12.7 GB
   free after). Each live race run writes ~200 MB of pictures.
