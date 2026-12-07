@@ -220,7 +220,16 @@ int FM3Live::place(const Dictionary &p_moves, const Dictionary &p_wmoves, const 
 	const Variant *move = nullptr;
 	const Variant *wmove = nullptr;
 	float blur = 0.0f;
-	for (const Part &p : parts) {
+	// (2026-12-07) A wheel part faded out completely (the sharp rims at speed, the blurred ones standing still) is left out
+	// of the rendering server: at transparency 1 it was still drawn, in the transparent pass, for every car and view.
+	// FM3_FADE_HIDE=0: drawn as before (read every 64 calls: a same-boot A/B flips it).
+	static int fade_calls = 0;
+	static bool fade_hide = true;
+	if ((fade_calls++ & 63) == 0) {
+		fade_hide = OS::get_singleton()->get_environment("FM3_FADE_HIDE") != "0";
+	}
+	RenderingServer *rs = RenderingServer::get_singleton();
+	for (Part &p : parts) {
 		Node3D *n = Object::cast_to<Node3D>(ObjectDB::get_instance(p.node));
 		if (!n || !n->is_visible()) {
 			continue;
@@ -239,6 +248,25 @@ int FM3Live::place(const Dictionary &p_moves, const Dictionary &p_wmoves, const 
 				const float tr = p.blur == 1 ? 1.0f - blur : blur;
 				if (Math::abs(gi->get_transparency() - tr) > 0.0f) {
 					gi->set_transparency(tr);
+				}
+				if (gi->is_inside_tree()) {
+					// faded out: no colour pass but its shadow kept (the shadow pass ignores transparency, so the picture stays
+					// the same), or hidden if it casts none; applied when the state changes (a parent's visibility change, which
+					// resets the server's visibility, is a change too)
+					const bool faded = fade_hide && tr >= 0.999f;
+					const bool vis = gi->is_visible_in_tree();
+					const GeometryInstance3D::ShadowCastingSetting own = gi->get_cast_shadows_setting();
+					const int8_t st = int8_t((faded ? 1 : 0) | (vis ? 2 : 0) | (int(own) << 2));
+					if (st != p.fade_state) {
+						p.fade_state = st;
+						const RID inst = gi->get_instance();
+						if (faded && own == GeometryInstance3D::SHADOW_CASTING_SETTING_OFF) {
+							rs->instance_set_visible(inst, false);
+						} else {
+							rs->instance_set_visible(inst, vis);
+							rs->instance_geometry_set_cast_shadows_setting(inst, faded ? RSE::SHADOW_CASTING_SETTING_SHADOWS_ONLY : RSE::ShadowCastingSetting(own));
+						}
+					}
 				}
 			}
 		}

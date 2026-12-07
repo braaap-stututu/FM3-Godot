@@ -7427,6 +7427,12 @@ func _process_frame(_delta: float) -> bool:
 				OS.set_environment("FM3_DRAWS_SKIP", "0" if dsk_ else "1")
 			if _ev("FM3_GPUATTR_TOGGLE") == "1":
 				_gpuattr_tick()
+			if _ev("FM3_FADEHIDE_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-07: fully faded wheel blur parts left out (1) or drawn at transparency 1 (0); our build's
+				# FM3Live.place reads FM3_FADE_HIDE every 64 calls)
+				var fh_ := OS.get_environment("FM3_FADE_HIDE") != "0"
+				print("world_view: fps log: fadehide mode %d" % (1 if fh_ else 0))
+				OS.set_environment("FM3_FADE_HIDE", "0" if fh_ else "1")
 			if _ev("FM3_BMERGE_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-07: the AI cars' bodies merged (1) or their parts (0))
 				print("world_view: fps log: bmerge mode %d (%d cars merged)" % [0 if _bmerge_off else 1, _bmerge.size()])

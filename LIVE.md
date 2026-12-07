@@ -3437,3 +3437,11 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   damage or loose part (the damage job deforms the part meshes). Same boot: **248 vs 231 fps median (+7.4 %), means
   237.3 vs 229.1 (+3.6 %)**; two paired paused pictures (six AI cars in view) byte-identical before and after the
   switch.
+  (3) **Fully faded wheel parts out of the colour pass** (FM3Live.place, engine/modules/fm3live; `FM3_FADE_HIDE=0` off,
+  `FM3_FADEHIDE_TOGGLE=1` same boot): the wheels' sharp and blurred meshes cross-fade with speed by instance
+  transparency, and at transparency 1 Godot still drew them (in the transparent pass, for every car and view). Faded
+  out now = shadows-only (Godot's shadow pass ignores transparency, so the picture is unchanged), or hidden if the part
+  casts none; set when its state changes. Same boot: **253 vs 236 fps median (+7.2 %), means 245.4 vs 239.9**, draws
+  2355 -> 2119. The installed DLL has it (`..\godot_fade.dll` the same build). Not kept: the full track merge for the
+  screens (`FM3_MERGE_BAKED=1`, same boot 223.5 vs 237: slower, coarser culling); the cube at half refresh (no
+  measurable difference, 230.5 vs 243 median, means 234 vs 230).

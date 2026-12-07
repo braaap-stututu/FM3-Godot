@@ -22,6 +22,7 @@ class FM3Live : public RefCounted {
 		Transform3D offset;
 		int wk = -1; // wheel index, -1 = the body
 		int blur = -1; // wheel blur kind: 0 = fades in with speed, 1 = fades out, else none
+		int8_t fade_state = -1; // (place: the faded / visible / own shadow state last applied to the rendering server)
 		bool direct = false; // a plain mesh (no children, not a mirror): its transform may go straight to the rendering server
 	};
 	bool direct_mode = false;
