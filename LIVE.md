@@ -3497,3 +3497,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   reversed when det < 0), the player's merge following `_live_player` / `_was_in_car` which can lag (now this frame's
   player and view), one stale frame on an undo inside the sync (this frame's moves stored first); no script errors in
   the six boots after the fixes. `stageb_exit.ps1 -InCar`: the in-car view (RB twice) for the racing seconds.
+  **Cockpit cam (the user's question, 22:27-22:53; `stageb_exit.ps1 -InCar`, CrownJewel, 4x MSAA, today's build before
+  PGO, 90 s races):** triple 3 x 2560 x 1440: 190.5 / 243 fps median (means 188.9 / 229.4) over two boots; single
+  2560 x 1440: 378 / 404.5 median (means 359.3 / 387.6). The in-car picture checked. The PGO DLL is installed as the
+  default since 22:55 (`..\godot_merged.dll` = the same sources without PGO).
