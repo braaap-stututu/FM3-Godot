@@ -3456,3 +3456,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   set once instead of every frame. A frozen-frame GPU attribution (`stageb_exit.ps1 -PauseSeconds`,
   `FM3_GPUATTR_TOGGLE=1` cycling only while paused) needs longer holds: 1-2 samples a group in 330 s, and hiding an
   opaque group exposes what is behind it (the transparent pass grows), so per-group totals stayed noisy.
+  (6) **The AI cars' wheels merged too** (world_view.gd `_body_merge_*`, `FM3_WHEEL_MERGE=0` off, `FM3_WMERGE_TOGGLE=1`
+  same boot with paired paused pictures): each wheel's parts in one instance per (wheel, blur kind, shadow, layers),
+  moved with that wheel's move (spun in stage B), the blur fade and the faded-out shadows-only state set per instance as
+  FM3Live.place does for parts; the hubs computed before the parts' meshes are taken (as for the skins). A car 61-66
+  parts -> 10 instances, ~35 surfaces (75 ms, one car a frame). Same boot: **270 vs 250 fps median (+8 %), means 255.6
+  vs 251.6**; both paired paused pictures (AI cars in view) byte-identical. Tyre fx script 0.13 -> 0.09 ms a frame
+  (wheel inverses cached, switches read once, emitters left alone while off).
