@@ -3358,3 +3358,17 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   read fails there: "can only be called from the render thread"). **LTO** (`lto=full`, ..\godot_lto2.dll, picked
   with `FM3_LIBGODOT`, loaded as logged): four boots alternating, 244.5 / 218 vs the normal build 248 / 218: no gain;
   not kept. Next: PLAN-NEXT.md "Start here (2026-12-07)".
+- **Wheels as one skinned mesh per car (2026-12-07 00:30-01:30; the user: "do 1 and 2")** (`world_view.gd`
+  `_wheel_skin_*`, default on, `FM3_WHEEL_SKIN=0` the separate parts; `FM3_WSKIN_TOGGLE=1` flips every 5 s): each car's
+  wheel parts (wheel index >= 0: tyre, rims, blur meshes, discs; the calipers are body parts) baked in their attach-time
+  pose into RenderingServer instances with a 4-bone skeleton, one instance per (blur kind, shadow casting, layers), one
+  surface per material **by content** (each part had its own copy of its material: by object nothing merged), the bones
+  = the spun wheel moves the parts got; visibility, shadow casting, layers, track_shade and the blur fade copied from a
+  part each frame; the parts lose their meshes (meta `fm3_wskin_mesh`) and leave the C++ placement. 32-40 wheel parts a
+  car -> 5 surfaces. Live (one boot each, three runs): screens' draws ~1,570 -> ~1,455, their shadow draws ~340 -> ~200;
+  fps median 229 / 206 / 212 (parts) vs 226 / 222 / 206 (skin), means 223 / 204 / 204 vs 235 / 227 / 209: a few %, noisy
+  (the skinning's compute pass costs some GPU). Pictures: the race pictures show the wheels in their arches; the paired
+  paused pictures came out empty (see below), so spin and the blur fade are not checked by eye yet.
+- **G: ran full (01:10)**: race pictures and the paired pictures were 0-byte files. Today's 178 test folders of
+  out\live (18 GB of race pictures; their numbers are in this file) moved to `E:m3-test-archive6-12-06` (G: 12.7 GB
+  free after). Each live race run writes ~200 MB of pictures.

@@ -6954,6 +6954,10 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 	# (2026-12-05, script cost) With our Godot build's FM3Live module (frame-ir engine/modules/fm3live) the parts are
 	# placed in C++: handed over when they change, one place() a frame; the turning gauges (needles, the cockpit's
 	# steering) stay here. The official exe (no module) or FM3_NATIVE=0: the GDScript loop below.
+	if _wskin_gen != _parts_gen:
+		_wskin_gen = _parts_gen
+		_wheel_skins_update()
+		_native_gen = -1  # (the baked parts leave the native list)
 	var native_ = _fm3_live()
 	if native_ != null:
 		if _native_gen != _parts_gen:
@@ -6968,6 +6972,8 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 				if part[7] != null:
 					_native_single.append(part)
 					continue
+				if (part[0] as Node).has_meta("fm3_wskin_mesh") and (part[0] as MeshInstance3D).mesh == null:
+					continue  # (in its car's wheel skin)
 				ns_.append(part[0])
 				cs_.append(int(part[1]))
 				os_.append(part[2])
@@ -6982,11 +6988,13 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 				wm_eff[c_] = _spun[c_]
 		native_.call("place", moves, wm_eff, _car_speed)
 		tcp_ = _pf("cp_place", tcp_)
+		_wheel_skins_sync(wmoves)
 		for part in _native_single:
 			if not (part[0] as Node3D).visible or not moves.has(part[1]):
 				continue
 			(part[0] as Node3D).global_transform = (moves[part[1]] as Transform3D) * needle_turn(part[7], part[1]) * (part[2] as Transform3D)
 	else:
+		_wheel_skins_sync(wmoves)
 		for part in _car_parts:
 			if not (part[0] as Node3D).visible:
 				continue  # (hidden: the cockpits outside the in-car view, ~half the parts; placed again once shown, the state above
@@ -7313,6 +7321,14 @@ func _process_frame(_delta: float) -> bool:
 				print("world_view: fps log: tick mode %d" % _tick_mode)
 				_tick_mode = 1 - _tick_mode
 				OS.set_environment("FM3_LIVE_TICK", str(_tick_mode))
+			if _ev("FM3_WSKIN_TOGGLE") == "1" and not _wskins.is_empty():
+				# (same-boot A/B, 2026-12-07: the wheels as one skinned mesh per car (1) or their separate parts (0))
+				print("world_view: fps log: wskin mode %d (%d cars)" % [0 if _wskin_off else 1, _wskins.size()])
+				# (paused: a picture before the switch and two after, the stream standing still: the wheels compared)
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_screens_picture().save_png(_wsab_path("wskin_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_wheel_skins_enable(_wskin_off)
 			if _ev("FM3_CUBEHZ_TOGGLE") == "1":
 				# (same-boot measurement, 2026-12-06: the live cube at its refresh (0) or half of it (1): its CPU share)
 				print("world_view: fps log: cubehz mode %d" % _cubehz_mode)
@@ -7664,6 +7680,12 @@ func _wsab_path(tag: String) -> String:
 
 
 func _wheel_shadow_ab_frame() -> void:
+	if _wsk_frame >= 0 and (_frames == _wsk_frame + 4 or _frames == _wsk_frame + 8):
+		_screens_picture().save_png(_wsab_path("wskin_%d_%s" % [_wsk_shots, "b" if _frames == _wsk_frame + 4 else "c"]))
+		if _frames == _wsk_frame + 8:
+			print("world_view: wheel skin A/B pictures %d saved (a: skin %s, b / c: skin %s)" % [_wsk_shots, str(_wskin_off), str(not _wskin_off)])
+			_wsk_shots += 1
+			_wsk_frame = -1
 	if _wsab_frame < 0:
 		return
 	if _frames == _wsab_frame + 4:
@@ -7992,3 +8014,301 @@ func _expo_sync() -> void:
 		var v = _expo_mat.get_shader_parameter(n)
 		for m in _expo_screen_mats:
 			(m as ShaderMaterial).set_shader_parameter(n, v)
+
+
+# The wheels as one skinned mesh per car (2026-12-07, the user: "do 2"; FM3_WHEEL_SKIN=0: the separate parts as before).
+# A car's wheels were ~44 separate draws (4 wheels x ~11 parts: tyre, rims, blur meshes, discs), in every screen, the
+# cube's faces and the shadow passes. Now each car's wheel parts (wheel index >= 0) are baked, in their attach-time pose
+# (the part's offset), into one mesh per group, one surface per material, each vertex bound to its wheel's bone; the
+# groups split what is per instance: the speed blur's fade (blur meshes in, the sharp rims out), the shadow casting and
+# the render layers at attach time. Four bones a car follow the same spun wheel moves the parts did (_wheel_skins_sync).
+# The parts stay in _car_parts (their nodes keep everything else working) but lose their meshes (kept in meta
+# "fm3_wskin_mesh") and leave the placement; each group copies, every frame, the visibility, shadow casting, layers and
+# track_shade of one of its parts.
+var _wskin_gen := -1
+var _wskin_off := false  # (FM3_WSKIN_TOGGLE: the parts drawn instead, for now)
+var _wsk_shots := 0
+var _wsk_frame := -1
+var _wskins := {}  # car -> {"count": wheel parts baked, "skel": RID, "groups": [{"inst": RID, "rep": MeshInstance3D, "kind": int, "mesh": ArrayMesh, "state": Array}]}
+
+
+func _wheel_skin_on() -> bool:
+	return _ev("FM3_WHEEL_SKIN") != "0"
+
+
+# (Re)builds the skin of every car whose wheel parts changed since its last build.
+func _wheel_skins_update() -> void:
+	if not _wheel_skin_on():
+		return
+	var by_car := {}
+	for part in _car_parts:
+		if int(part[3]) < 0 or part[7] != null or not (part[0] is MeshInstance3D) or not is_instance_valid(part[0]):
+			continue
+		var mi := part[0] as MeshInstance3D
+		if mi.mesh == null and not mi.has_meta("fm3_wskin_mesh"):
+			continue
+		if not mi.get_children().is_empty() or mi.material_overlay != null:
+			continue  # (kept apart: children follow the node, an overlay is per node)
+		if not by_car.has(part[1]):
+			by_car[part[1]] = []
+		by_car[part[1]].append(part)
+	for car in _wskins.keys():
+		if not by_car.has(car):
+			_wheel_skin_free(car)
+	for car in by_car:
+		var parts: Array = by_car[car]
+		if _wskins.has(car) and int(_wskins[car]["count"]) == parts.size():
+			continue
+		_wheel_skin_free(car)
+		_wheel_skin_build(car, parts)
+
+
+func _wheel_skin_free(car) -> void:
+	if not _wskins.has(car):
+		return
+	var s: Dictionary = _wskins[car]
+	for g in s["groups"]:
+		RenderingServer.free_rid(g["inst"])
+	RenderingServer.free_rid(s["skel"])
+	_wskins.erase(car)
+
+
+func _wheel_skin_build(car, parts: Array) -> void:
+	# (the hubs first: _wheel_hub reads the parts' meshes once and keeps the result)
+	if _wheel_inv.has(car):
+		for k in 4:
+			_wheel_hub(car, k, Vector3.ZERO)
+	var groups := {}  # [kind, cast, layers] -> {material -> [[arrays, offset, wk], ...]}
+	var sigs := {}  # material content -> the first material with it
+	var reps := {}
+	var scenario := RID()
+	for part in parts:
+		var mi := part[0] as MeshInstance3D
+		var mesh: Mesh = mi.get_meta("fm3_wskin_mesh") if mi.has_meta("fm3_wskin_mesh") else mi.mesh
+		if mesh == null:
+			continue
+		if not scenario.is_valid() and mi.is_inside_tree():
+			scenario = mi.get_world_3d().scenario
+		var kind := int(part[4]) if int(part[4]) >= 0 and int(part[4]) < 2 else -1
+		var key := [kind, int(part[6]), int(mi.layers)]
+		if not groups.has(key):
+			groups[key] = {}
+			reps[key] = mi
+		for s in mesh.get_surface_count():
+			var mat: Material = mi.material_override if mi.material_override != null else (mi.get_surface_override_material(s) if mi.get_surface_override_material(s) != null else mesh.surface_get_material(s))
+			# (by content, not by object: each part has its own copy of its material, the four tyres alike)
+			var sig := _material_sig(mat)
+			if not sigs.has(sig):
+				sigs[sig] = mat
+			mat = sigs[sig]
+			if not groups[key].has(mat):
+				groups[key][mat] = []
+			groups[key][mat].append([mesh.surface_get_arrays(s), part[2] as Transform3D, int(part[3])])
+	if not scenario.is_valid():
+		return
+	var skel := RenderingServer.skeleton_create()
+	RenderingServer.skeleton_allocate_data(skel, 4)
+	var out := {"count": parts.size(), "skel": skel, "groups": []}
+	var verts := 0
+	for key in groups:
+		var am := ArrayMesh.new()
+		for mat in groups[key]:
+			var arr := _wheel_skin_arrays(groups[key][mat])
+			if arr.is_empty():
+				continue
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			am.surface_set_material(am.get_surface_count() - 1, mat)
+			verts += (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		if am.get_surface_count() == 0:
+			continue
+		var inst := RenderingServer.instance_create2(am.get_rid(), scenario)
+		RenderingServer.instance_attach_skeleton(inst, skel)
+		out["groups"].append({"inst": inst, "rep": reps[key], "kind": int(key[0]), "mesh": am, "state": []})
+	_wskins[car] = out
+	for part in parts:
+		var mi := part[0] as MeshInstance3D
+		if not mi.has_meta("fm3_wskin_mesh"):
+			mi.set_meta("fm3_wskin_mesh", mi.mesh)
+		mi.mesh = null
+	var draws := 0
+	for g in out["groups"]:
+		draws += (g["mesh"] as ArrayMesh).get_surface_count()
+	print("world_view: wheel skin %08X: %d parts -> %d instance(s), %d surfaces, %d vertices" % [car, parts.size(), out["groups"].size(), draws, verts])
+
+
+# One surface from the parts' surfaces of one material: positions / normals / tangents into the wheel's attach frame,
+# bones = the wheel, weight 1; arrays a part lacks filled with defaults (so the layouts match).
+func _wheel_skin_arrays(items: Array) -> Array:
+	var has := {}
+	for it in items:
+		var a: Array = it[0]
+		for t in [Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+			if a[t] != null:
+				has[t] = true
+	var pos := PackedVector3Array()
+	var nrm := PackedVector3Array()
+	var tan := PackedFloat32Array()
+	var col := PackedColorArray()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var bones := PackedInt32Array()
+	var wts := PackedFloat32Array()
+	for it in items:
+		var a: Array = it[0]
+		var xf: Transform3D = it[1]
+		var wk: int = it[2]
+		var p: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var n := p.size()
+		var base := pos.size()
+		pos.append_array(xf * p)
+		var nb := xf.basis.inverse().transposed()
+		var flip := xf.basis.determinant() < 0.0
+		if has.has(Mesh.ARRAY_NORMAL):
+			if a[Mesh.ARRAY_NORMAL] != null:
+				var src: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+				for v in src:
+					nrm.append((nb * v).normalized())
+			else:
+				for i in n:
+					nrm.append(Vector3.UP)
+		if has.has(Mesh.ARRAY_TANGENT):
+			if a[Mesh.ARRAY_TANGENT] != null:
+				var src: PackedFloat32Array = a[Mesh.ARRAY_TANGENT]
+				for i in n:
+					var t := (xf.basis * Vector3(src[i * 4], src[i * 4 + 1], src[i * 4 + 2])).normalized()
+					tan.append_array([t.x, t.y, t.z, -src[i * 4 + 3] if flip else src[i * 4 + 3]])
+			else:
+				for i in n:
+					tan.append_array([1.0, 0.0, 0.0, 1.0])
+		if has.has(Mesh.ARRAY_COLOR):
+			if a[Mesh.ARRAY_COLOR] != null:
+				col.append_array(a[Mesh.ARRAY_COLOR])
+			else:
+				for i in n:
+					col.append(Color.WHITE)
+		if has.has(Mesh.ARRAY_TEX_UV):
+			if a[Mesh.ARRAY_TEX_UV] != null:
+				uv.append_array(a[Mesh.ARRAY_TEX_UV])
+			else:
+				uv.resize(uv.size() + n)
+		if has.has(Mesh.ARRAY_TEX_UV2):
+			if a[Mesh.ARRAY_TEX_UV2] != null:
+				uv2.append_array(a[Mesh.ARRAY_TEX_UV2])
+			else:
+				uv2.resize(uv2.size() + n)
+		if a[Mesh.ARRAY_INDEX] != null:
+			var src_i: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			for i in src_i:
+				idx.append(base + i)
+		else:
+			for i in n:
+				idx.append(base + i)
+		for i in n:
+			bones.append_array([wk, 0, 0, 0])
+			wts.append_array([1.0, 0.0, 0.0, 0.0])
+	if pos.is_empty():
+		return []
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = pos
+	if has.has(Mesh.ARRAY_NORMAL):
+		arr[Mesh.ARRAY_NORMAL] = nrm
+	if has.has(Mesh.ARRAY_TANGENT):
+		arr[Mesh.ARRAY_TANGENT] = tan
+	if has.has(Mesh.ARRAY_COLOR):
+		arr[Mesh.ARRAY_COLOR] = col
+	if has.has(Mesh.ARRAY_TEX_UV):
+		arr[Mesh.ARRAY_TEX_UV] = uv
+	if has.has(Mesh.ARRAY_TEX_UV2):
+		arr[Mesh.ARRAY_TEX_UV2] = uv2
+	arr[Mesh.ARRAY_INDEX] = idx
+	arr[Mesh.ARRAY_BONES] = bones
+	arr[Mesh.ARRAY_WEIGHTS] = wts
+	return arr
+
+
+# Each frame: the bones (the wheels' moves, spun as the parts were) and each group's per-instance state from its part.
+func _wheel_skins_sync(wmoves: Dictionary) -> void:
+	if _wskins.is_empty() or _wskin_off:
+		return
+	for car in _wskins:
+		var s: Dictionary = _wskins[car]
+		var wm = _spun[car] if _spun.has(car) else wmoves.get(car)
+		if wm != null:
+			for k in mini(4, (wm as Array).size()):
+				RenderingServer.skeleton_bone_set_transform(s["skel"], k, wm[k])
+		var blur := smoothstep(4.0, 14.0, float(_car_speed.get(car, 0.0)))
+		for g in s["groups"]:
+			var rep = g["rep"]
+			if not is_instance_valid(rep):
+				continue
+			var mi := rep as MeshInstance3D
+			var kind: int = g["kind"]
+			var tr := (1.0 - blur) if kind == 1 else (blur if kind == 0 else 0.0)
+			var st := [mi.is_visible_in_tree(), int(mi.cast_shadow), int(mi.layers), mi.get_instance_shader_parameter(&"track_shade"), tr]
+			if st == g["state"]:
+				continue
+			var inst: RID = g["inst"]
+			RenderingServer.instance_set_visible(inst, st[0])
+			RenderingServer.instance_geometry_set_cast_shadows_setting(inst, st[1])
+			RenderingServer.instance_set_layer_mask(inst, st[2])
+			if st[3] != null:
+				RenderingServer.instance_geometry_set_shader_parameter(inst, &"track_shade", st[3])
+			RenderingServer.instance_geometry_set_transparency(inst, st[4])
+			g["state"] = st
+
+
+# FM3_WSKIN_TOGGLE: the skins on (the parts' meshes taken) or off (the parts' meshes back, the skins hidden).
+func _wheel_skins_enable(on: bool) -> void:
+	_wskin_off = not on
+	for part in _car_parts:
+		var mi = part[0]
+		if not is_instance_valid(mi) or not (mi as Node).has_meta("fm3_wskin_mesh") or not _wskins.has(part[1]):
+			continue
+		(mi as MeshInstance3D).mesh = null if on else (mi as Node).get_meta("fm3_wskin_mesh")
+	for car in _wskins:
+		for g in _wskins[car]["groups"]:
+			g["state"] = []
+			if not on:
+				RenderingServer.instance_set_visible(g["inst"], false)
+	_native_gen = -1  # (the native list again: the parts in or out)
+
+
+# A material's content: its class, shader and every stored property / shader parameter (resources by their RID), so
+# equal copies compare equal (_wheel_skin_build).
+static func _material_sig(m: Material) -> String:
+	if m == null:
+		return "null"
+	var parts := [m.get_class()]
+	if m is ShaderMaterial:
+		var sm := m as ShaderMaterial
+		parts.append(str(sm.shader.get_rid()) if sm.shader != null else "-")
+		if sm.shader != null:
+			for u in sm.shader.get_shader_uniform_list():
+				var v = sm.get_shader_parameter(u["name"])
+				parts.append("%s=%s" % [u["name"], str(v.get_rid()) if v is Resource else str(v)])
+	else:
+		for pr in m.get_property_list():
+			if (int(pr["usage"]) & PROPERTY_USAGE_STORAGE) == 0 or String(pr["name"]).begins_with("resource_"):
+				continue
+			var v = m.get(pr["name"])
+			parts.append("%s=%s" % [pr["name"], str(v.get_rid()) if v is Resource else str(v)])
+	parts.append("next[" + _material_sig(m.next_pass) + "]" if m.next_pass != null else "-")
+	parts.append(str(m.render_priority))
+	return "|".join(parts)
+
+
+# The three screens side by side from their viewports (before the window's canvas: the exposure pass and the HUD left
+# out); the window's picture when there are no screens. (In the one-window mode the window's own picture reads empty.)
+func _screens_picture() -> Image:
+	if _screens.is_empty():
+		return _root_picture()
+	var out := Image.create(_screen_size.x * 3, _screen_size.y, false, Image.FORMAT_RGBA8)
+	for k in 3:
+		var im: Image = _screens[k]["viewport"].get_texture().get_image()
+		if im == null:
+			continue
+		im.convert(Image.FORMAT_RGBA8)
+		out.blit_rect(im, Rect2i(Vector2i.ZERO, _screen_size), Vector2i(_screen_size.x * k, 0))
+	return out
