@@ -7559,6 +7559,12 @@ func _process_frame(_delta: float) -> bool:
 		print("world_view: bench %d frames in %.3f s = %.1f fps (%s, %d draws visible to the renderer)" % [_bench, secs, _bench / secs,
 			"triple" if not _screens.is_empty() else "single", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 		quit(0)
+	if _ev("FM3_VRAM_LOG") == "1" and (_frames == 10 or _frames == 150):
+		# (2026-12-07: Godot's own video memory by kind, MB)
+		print("world_view: vram frame %d: total %.0f MB, textures %.0f, buffers %.0f (Performance monitors)" % [_frames,
+			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+			Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0,
+			Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0])
 	if _pvs_shots_step():
 		return false
 	if _frames == 5 and _screens.is_empty():
