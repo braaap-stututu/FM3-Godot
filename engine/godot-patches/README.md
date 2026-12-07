@@ -42,3 +42,21 @@ The Tracy build: the same with `profiler=tracy "profiler_path=<tracy-0.14.1>"`, 
 `lto=full` builds too (~5 min) but gave nothing live (LIVE.md, 2026-12-07).
 
 When this diff changes, export it again: `git -C godot-4.7.2-src diff > frame-ir\engine\godot-patches\fm3-local-4.7.2.patch`.
+
+## PGO build (2026-12-07: kept, live +5.5 % median / +5.8 % mean over three boot pairs)
+
+MSVC profile-guided optimization of the LibGodot DLL. The build links two binaries (the DLL and a small console exe)
+with the same linker flags, so build the DLL target alone, or the exe overwrites the profile database. The SCons option
+is lowercase `linkflags` (and a path without spaces: SCons splits it).
+
+1. Instrumented: the normal command plus `lto=full "linkflags=/GENPROFILE:PGD=E:\pgo2\fm3.pgd"
+   bin\godot.windows.template_release.x86_64.dll`; copy the DLL beside the .pgd.
+2. Training: a live in-process race with `FM3_LIBGODOT=<that DLL>` and the MSVC `bin\Hostx64\x64` folder (pgort140.dll)
+   on PATH; the instrumented DLL starts in ~70 s. The test scripts kill the game at the end, and the counts are written
+   only at a normal unload: dump them while it runs with `pgosweep.exe godot.windows.template_release.x86_64.dll
+   E:\pgo2\fm3!1.pgc` (after the racing step, again after the post-race; scratchpad pgo_train2.ps1 did both).
+3. Optimized: the same command with `/USEPROFILE:PGD=E:\pgo2\fm3.pgd` (the linker merges the fm3!N.pgc beside the
+   .pgd; ~8 min); 56.6 MB, 151 hot functions for speed, the rest for size.
+
+A later engine or module change needs the three steps again (or the DLL built without PGO). Normal and LTO / PGO builds
+share bin\obj: building one after the other recompiles everything (~5 min).

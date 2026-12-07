@@ -3490,3 +3490,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   244.5 vs 261 fps median, means 249.1 vs 245.1, draws -13 %; pictures 0.3-0.6 apart (the same as two frames of the
   paused scene apart). Smaller track-merge cells: not tried again (TRACK-MERGE.md: 1 m cells cost as much as 256 m, the
   merged meshes' texture-array shader is the cost).
+  **PGO build of Godot (22:30): kept.** Three alternating boot pairs (today's build vs PGO, 90 s races, CrownJewel triple):
+  medians 242.5 / 225 / 248 vs 250 / 248 / 257 (+5.5 % average), means 227.7 vs 240.9 average (+5.8 %); PGO ahead in
+  every pair on the median. Procedure in engine/godot-patches/README.md (DLL target alone, pgosweep while the game runs).
+  A review of the merge code (a subagent) found: mirrored part offsets would bake inside-out triangles (winding now
+  reversed when det < 0), the player's merge following `_live_player` / `_was_in_car` which can lag (now this frame's
+  player and view), one stale frame on an undo inside the sync (this frame's moves stored first); no script errors in
+  the six boots after the fixes. `stageb_exit.ps1 -InCar`: the in-car view (RB twice) for the racing seconds.

@@ -3,7 +3,7 @@
 # -Gltf, races Free Play environment -Index, then pauses, quits the race and goes on to the track select; at each step a
 # picture of the game and of the viewer (<Out>\<step>-game.png / -godot.png) and the viewer's log. Run through
 # tools\bg_run.ps1.  powershell -ExecutionPolicy Bypass -File frame-ir\tools\live\stageb_exit.ps1 -Index 16 -Gltf <abs>
-param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1', [switch]$Reverse, [switch]$Photo, [switch]$InProc, [string]$GodotExe = '', [string]$ViewerArgs = '', [string]$TracyCapture = '', [int]$PauseSeconds = 0)
+param([int]$Index = 16, [string]$Gltf = '', [string]$Out = '', [int]$RaceSeconds = 0, [string]$StageB = '1', [switch]$Reverse, [switch]$Photo, [switch]$InProc, [string]$GodotExe = '', [string]$ViewerArgs = '', [string]$TracyCapture = '', [int]$PauseSeconds = 0, [switch]$InCar)
 $ErrorActionPreference = 'Continue'
 $g = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 $r = (Resolve-Path "$g\..\FM3-ReGPU recomp").Path
@@ -55,6 +55,13 @@ if ($Reverse) {
     Fm3 'trigger l 255 1500' | Out-Null; Start-Sleep 2
     Fm3 'trigger l 255 9000' | Out-Null
     for ($k = 1; $k -le 8; $k++) { Start-Sleep 1; Snap "2r-reverse$k" }
+}
+if ($InCar) {
+    # (-InCar, 2026-12-07: the in-car view (cockpit cam) for the racing seconds: RB twice from the race's default view, as
+    # live_steer.ps1 does)
+    Fm3 'press RB 500' | Out-Null; Start-Sleep 3
+    Fm3 'press RB 500' | Out-Null; Start-Sleep 3
+    Snap '2i-incar'
 }
 if ($RaceSeconds -gt 0) {
     # (-RaceSeconds: the race runs that long first; the game's perf lines and the viewer's fps log cover it)
