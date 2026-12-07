@@ -3470,3 +3470,15 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   through one depth-only surface per cull mode (exact where the material neither moves vertices nor cuts out: the car
   shaders, alpha_cut < 0; normals kept for the normal bias), the drawn instance casts none: 253 vs 240 fps median, means
   246.7 vs 243.1, pictures byte-identical. Not kept: trilinear instead of 16x anisotropic lightmaps (+0.7 % offline).
+  (8) **The merges survive damage now.** Found with the merge log: late in a race no car was merged (every car had
+  some damage, and a car's merge was undone for good at its first). Now a car is unmerged while its damage changes (the
+  damage job, a part coming off) and merged again from its deformed parts 2 s after the last change; the paint's damage
+  amounts (CUSTOM0) are carried into the merged meshes; a part coming off frees the merge first (the cut rewrites the
+  parts' own meshes). **Fixed: unmerged parts showed at stale places for a few frames** (paired paused pictures: two AI
+  cars missing 4 frames after the switch) - the parts are now put where the merged instance drew them. The player's car
+  is merged in the in-car view too (cockpit included; gauges, mirrors and what the view hides left out; rebuilt when the
+  view changes). The merged groups' transforms are placed in C++ (FM3Live.set_merged / place_merged; the per-group
+  GDScript sync cost ~0.2 ms a frame with ~20 groups a car) and their state set only when the car's state changes.
+  `FM3_BMERGE_TOGGLE` now swaps (parts' meshes back / merged instances hidden) instead of rebuilding every car at each
+  switch. Same boot, 180 s race with damage: merged 272 vs parts 259 fps median, means 260.1 vs 260.2; script 0.59 vs
+  0.55 ms; paired pictures across a switch 0.0 mean difference.

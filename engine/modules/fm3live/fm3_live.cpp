@@ -12,6 +12,8 @@ void FM3Live::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_parts", "nodes", "cars", "offsets", "wheel", "blur"), &FM3Live::set_parts);
 	ClassDB::bind_method(D_METHOD("place", "moves", "wheel_moves", "speeds"), &FM3Live::place);
 	ClassDB::bind_method(D_METHOD("get_part_count"), &FM3Live::get_part_count);
+	ClassDB::bind_method(D_METHOD("set_merged", "cars", "instances", "wheel"), &FM3Live::set_merged);
+	ClassDB::bind_method(D_METHOD("place_merged", "moves", "wheel_moves"), &FM3Live::place_merged);
 	ClassDB::bind_method(D_METHOD("sample", "frames", "t", "car_lead", "car_inv", "wheel_inv", "attached"), &FM3Live::sample);
 	ClassDB::bind_method(D_METHOD("merge", "meshes", "xforms", "params"), &FM3Live::merge);
 	ClassDB::bind_method(D_METHOD("set_direct", "direct"), &FM3Live::set_direct);
@@ -288,6 +290,50 @@ int FM3Live::place(const Dictionary &p_moves, const Dictionary &p_wmoves, const 
 			} else {
 				n->set_global_transform(xf);
 			}
+			placed++;
+		}
+	}
+	return placed;
+}
+
+void FM3Live::set_merged(const PackedInt64Array &p_cars, const Array &p_insts, const PackedInt32Array &p_wk) {
+	merged.clear();
+	const int n = p_cars.size();
+	ERR_FAIL_COND(p_insts.size() != n || p_wk.size() != n);
+	merged.reserve(n);
+	for (int i = 0; i < n; i++) {
+		Merged m;
+		m.car = p_cars[i];
+		m.inst = p_insts[i];
+		m.wk = p_wk[i];
+		merged.push_back(m);
+	}
+}
+
+// Every merged instance at its car's move (wk -1) or its wheel's move this frame; a car or wheel without one this frame
+// keeps its last place. Returns the instances placed.
+int FM3Live::place_merged(const Dictionary &p_moves, const Dictionary &p_wmoves) {
+	RenderingServer *rs = RenderingServer::get_singleton();
+	int placed = 0;
+	int64_t last_car = INT64_MIN;
+	const Variant *move = nullptr;
+	const Variant *wmove = nullptr;
+	Array wm;
+	for (const Merged &m : merged) {
+		if (m.car != last_car) {
+			last_car = m.car;
+			const Variant key = m.car;
+			move = p_moves.getptr(key);
+			wmove = p_wmoves.getptr(key);
+			wm = wmove ? Array(*wmove) : Array();
+		}
+		if (m.wk < 0) {
+			if (move) {
+				rs->instance_set_transform(m.inst, Transform3D(*move));
+				placed++;
+			}
+		} else if (m.wk < wm.size()) {
+			rs->instance_set_transform(m.inst, Transform3D(wm[m.wk]));
 			placed++;
 		}
 	}

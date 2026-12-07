@@ -27,6 +27,14 @@ class FM3Live : public RefCounted {
 	};
 	bool direct_mode = false;
 	LocalVector<Part> parts;
+	// (2026-12-07) the viewer's merged car groups (world_view.gd _body_merge_*): their RenderingServer instances, placed
+	// every frame at their car's move (wk -1) or their wheel's move
+	struct Merged {
+		int64_t car = 0;
+		RID inst;
+		int wk = -1;
+	};
+	LocalVector<Merged> merged;
 
 protected:
 	static void _bind_methods();
@@ -40,6 +48,8 @@ public:
 	Dictionary sample(const Array &p_frames, double p_t, double p_car_lead, const Dictionary &p_car_inv, const Dictionary &p_wheel_inv,
 			bool p_attached);
 	int get_part_count() const { return (int)parts.size(); }
+	void set_merged(const PackedInt64Array &p_cars, const Array &p_insts, const PackedInt32Array &p_wk);
+	int place_merged(const Dictionary &p_moves, const Dictionary &p_wmoves);
 	// (2026-12-06) direct: place() hands the plain mesh parts' transforms straight to the RenderingServer instead of
 	// set_global_transform (Godot's transform notifications cost ~0.24 ms a frame for ~270 parts live); their nodes'
 	// own transforms then stay where they were attached. Mirrors and parts with children always go through the node.
