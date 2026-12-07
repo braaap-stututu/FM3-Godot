@@ -6943,6 +6943,8 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 	# (the parts' in-car state only changes with the player, the view, the steering mode or new parts: set then, not
 	# every frame; ~800 parts with string tests and a shadow-setting call each, RENDERER-OPTIMIZATION.md 7)
 	var parts_key := [player, in_car, _steer_mode, _parts_gen]
+	_merge_player = player  # (the merges follow the player and view of this frame, _body_merge_sync)
+	_merge_in_car = in_car
 	var parts_dirty := parts_key != _parts_key
 	_parts_key = parts_key
 	var no_body_shadow := _ev("FM3_INCAR_BODY_SHADOW") == "0"
@@ -8451,12 +8453,20 @@ func _wheel_skin_arrays(items: Array, skin := true) -> Array:
 				uv2.append_array(a[Mesh.ARRAY_TEX_UV2])
 			else:
 				uv2.resize(uv2.size() + n)
-		if a[Mesh.ARRAY_INDEX] != null:
-			var src_i: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-			for i in src_i:
-				idx.append(base + i)
-		else:
+		# (2026-12-07 review: a mirrored offset (det < 0) turns the baked triangles inside out; Godot had drawn the part with
+		# its winding flipped for the mirrored transform, so each triangle's order is reversed here to match)
+		var src_i: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if src_i.is_empty():
+			src_i.resize(n)
 			for i in n:
+				src_i[i] = i
+		if flip:
+			for ti in range(0, src_i.size() - 2, 3):
+				idx.append(base + src_i[ti])
+				idx.append(base + src_i[ti + 2])
+				idx.append(base + src_i[ti + 1])
+		else:
+			for i in src_i:
 				idx.append(base + i)
 		if skin:
 			for i in n:
@@ -8500,6 +8510,8 @@ var _bmerge_logged := -100000
 var _player_merge_on := _ev("FM3_PLAYER_MERGE") != "0"
 var _wheel_merge_on := _ev("FM3_WHEEL_MERGE") != "0"  # (the wheels merged too, per wheel: rigid, no skinning)
 var _bmerge_pending := false
+var _merge_player = -1
+var _merge_in_car := false
 var _bmerge_gen_count := 0  # (bumped when the merges change: FM3Live's list follows, _bmerge_native_gen)
 var _bmerge_native_gen := -1
 var _bmerge_init_gen := 0  # (bumped to make every car's groups apply their state again)
@@ -8517,7 +8529,7 @@ func _bmerge_blocked(car) -> bool:
 	# FM3_PLAYER_MERGE=0: never)
 	# (damage: while its job deforms the parts, and until 2 s after the last change (deformation, a part off); then merged
 	# again from the deformed parts. Before 2026-12-07 evening for good, so late in a race no car was merged)
-	return (car == _live_player and not _player_merge_on) or _dmg_job.get("car") == car \
+	return (car == _merge_player and not _player_merge_on) or _dmg_job.get("car") == car \
 		or Time.get_ticks_msec() - int(_bmerge_dmg_ms.get(car, -100000)) < 2000
 
 
@@ -8721,7 +8733,7 @@ func _body_merge_build(car, parts: Array) -> void:
 			groups[key][mat].append([mesh.surface_get_arrays(s), part[2] as Transform3D, -1])
 	if not scenario.is_valid():
 		return
-	var out := {"count": parts.size(), "groups": [], "parts": parts, "xf": Transform3D(), "in_car": _was_in_car}
+	var out := {"count": parts.size(), "groups": [], "parts": parts, "xf": Transform3D(), "in_car": _merge_in_car, "as_player": car == _merge_player}
 	var verts := 0
 	var surfs := 0
 	var proxy_on := _sproxy_on
@@ -8894,8 +8906,16 @@ func _body_merge_sync(moves: Dictionary, wmoves: Dictionary = {}) -> void:
 		var s: Dictionary = _bmerge[car]
 		if _bmerge_swapped:
 			continue
-		if car == _live_player and bool(s.get("in_car", false)) != _was_in_car:
-			_body_merge_free(car)  # (the view changed: the parts' visibility and shadows with it; built again next frame)
+		# (this frame's moves first: an undo below puts the parts there, not a frame behind)
+		if moves.has(car):
+			s["xf"] = moves[car]
+			s["placed"] = true
+		var wm0 = _spun[car] if _spun.has(car) else wmoves.get(car)
+		if wm0 != null:
+			s["wm"] = wm0
+		var is_player: bool = car == _merge_player
+		if is_player != bool(s.get("as_player", false)) or (is_player and bool(s.get("in_car", false)) != _merge_in_car):
+			_body_merge_free(car)  # (the player or the view changed: the parts' visibility and shadows with it; built again)
 			_bmerge_pending = true
 			continue
 		var groups: Array = s["groups"]
