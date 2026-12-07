@@ -3416,7 +3416,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   median (+13.7 %), means 230.9 vs 199.4 (+15.8 %)**; the pause menu still shows over the race. `FM3_DRAWS_SKIP=0`
   (FM3's side): never.
   **PVS hiding out of Godot's culling tree** (world_view.gd `_pvs_tick`: the cells' hidden non-casters by
-  `instance_set_visible(false)` instead of a layer mask of 0, which left them in every view's culling; `FM3_PVS_VIS=0
+  `instance_set_visible(false)` instead of a layer mask of 0, which left them in every view's culling; `FM3_PVS_VIS=0`
   the old; `FM3_PVSVIS_TOGGLE=1` same boot): 246 vs 228 fps median, means 234.9 vs 232.9, draws a frame 2361 -> 2059:
   kept. The installed LibGodot DLL is now the build with this patch (both new switches off by default; the previous
   one kept as `godot_lib_20261206.dll`).
