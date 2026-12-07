@@ -2801,6 +2801,10 @@ func _update_engine_audio(player, moves: Dictionary) -> void:
 		_engine_audio.set("throttle", _engine_throttle)
 
 
+var _lights_set := {}  # car -> Vector2(brake shown, reversing) last applied
+var _flare_sun_set := Vector3.INF  # (the sun glow's sun_dir last set)
+
+
 func _update_lights(player) -> void:
 	for car in _light_mats:
 		# The game's brake lights are on or off (its own shots, 2026-11-27: the CR-X's lamps fully lit at a 7% brake,
@@ -2817,6 +2821,12 @@ func _update_lights(player) -> void:
 		var shown := on
 		_car_lit[car] = shown
 		var back := bool(_car_back.get(car, false))
+		# (2026-12-07: set only when it changes: a material parameter set marks the material for a uniform upload each time,
+		# ~50 lamp materials a frame before)
+		var lkey := Vector2(shown, 1.0 if back else 0.0)
+		if _lights_set.get(car) == lkey:
+			continue
+		_lights_set[car] = lkey
 		for e in _light_mats[car]:
 			if e[1] == "lens":
 				(e[0] as ShaderMaterial).set_shader_parameter("glow", shown)
@@ -4153,6 +4163,7 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 				if not _light_mats.has(car):
 					_light_mats[car] = []
 				_light_mats[car].append([gl_, "lens"])
+				_lights_set.erase(car)  # (new lamp materials: applied again)
 	if kind_ != "":
 		for si_ in m.get_surface_override_material_count():
 			var lm_ = m.get_surface_override_material(si_)
@@ -4161,6 +4172,7 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 				if not _light_mats.has(car):
 					_light_mats[car] = []
 				_light_mats[car].append([lm_, kind_ + "_lamp"])
+				_lights_set.erase(car)  # (new lamp materials: applied again)
 				continue
 			if lm_ is BaseMaterial3D and (lm_ as BaseMaterial3D).albedo_texture != null:
 				var bm_ := lm_ as BaseMaterial3D
@@ -4172,6 +4184,7 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 				if not _light_mats.has(car):
 					_light_mats[car] = []
 				_light_mats[car].append([bm_, kind_])
+				_lights_set.erase(car)  # (new lamp materials: applied again)
 
 
 # Cars the glTF does not hold (any track but the capture's grid, or a car not in it): built from the car library
@@ -7286,6 +7299,7 @@ func _setup_sunflare(mi: MeshInstance3D) -> void:
 	mi.extra_cull_margin = 16384.0  # (the vertex shader moves it: never frustum-culled by the quad's own box)
 	mi.layers = 2  # (not in the live reflection cube)
 	_flare_mats.append(sm)
+	_flare_sun_set = Vector3.INF  # (a new glow material: sun_dir set again)
 	_flare_nodes.append(mi)
 
 
@@ -7572,8 +7586,10 @@ func _process_frame(_delta: float) -> bool:
 	if _cam != null and _cam.is_inside_tree():
 		for sk in _sky_nodes:
 			(sk as Node3D).global_position = _cam.global_position + Vector3(0, _sky_dy, 0)
-		for fm in _flare_mats:
-			(fm as ShaderMaterial).set_shader_parameter("sun_dir", _sun_to)
+		if _sun_to != _flare_sun_set:  # (2026-12-07: when it changes; a material set re-uploads its uniforms)
+			_flare_sun_set = _sun_to
+			for fm in _flare_mats:
+				(fm as ShaderMaterial).set_shader_parameter("sun_dir", _sun_to)
 	if _live_port > 0 and _frames > 3:
 		tp_ = Time.get_ticks_usec()
 		_live_step()
