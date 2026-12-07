@@ -7495,6 +7495,19 @@ func _process_frame(_delta: float) -> bool:
 					_pvs_cell = -3
 				_body_merge_swap(not _today_on)  # (the merges swapped, not rebuilt: no rebuild hitch in the periods)
 				_cshadow_old = not _today_on
+			if _ev("FM3_A2C_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-07: the cut-outs (fm3_baked_cut, its array variant) drawn opaque with hardware alpha to
+				# coverage (1, our build's FM3_GD_A2C_OPAQUE) or blended in the transparent pass (0): the engine reads the switch
+				# when a shader compiles, so the two shaders are compiled again; paused: paired pictures)
+				var a2c_ := OS.get_environment("FM3_GD_A2C_OPAQUE") == "1"
+				print("world_view: fps log: a2c mode %d" % (1 if a2c_ else 0))
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "a2c"
+					_screens_picture().save_png(_wsab_path("a2c_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				OS.set_environment("FM3_GD_A2C_OPAQUE", "0" if a2c_ else "1")
+				for sh_ in [BAKED_CUT_SHADER, BAKED_ARRAY1_CUT_SHADER]:
+					(sh_ as Shader).code = (sh_ as Shader).code  # (Shader.set_code preprocesses the includes and compiles again)
 			if _ev("FM3_CSHADOW_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-07: the track shaders' car-shadow loop skipped where the sun is not shadowed (1) or not (0))
 				print("world_view: fps log: cshadow mode %d" % (0 if _cshadow_old else 1))

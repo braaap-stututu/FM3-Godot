@@ -3485,3 +3485,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   **The day's changes together again (20:45, `FM3_TODAY_TOGGLE=1`, the merges swapped not rebuilt, the car-shadow
   shortcut included; 180 s race with damage, one boot): 246 vs 207 fps median (+19 %), means 235.2 vs 208.6 (+13 %),
   draws a frame 3,075 -> 2,300.** The wheel skins' switch to opt-in comes on top (it cannot be toggled with them).
+  Not kept: the cut-outs (fm3_baked_cut and its array variant) drawn opaque with hardware alpha to coverage live
+  (`FM3_A2C_TOGGLE=1`: the engine switch is read at each shader compile and the two shaders compiled again; one boot):
+  244.5 vs 261 fps median, means 249.1 vs 245.1, draws -13 %; pictures 0.3-0.6 apart (the same as two frames of the
+  paused scene apart). Smaller track-merge cells: not tried again (TRACK-MERGE.md: 1 m cells cost as much as 256 m, the
+  merged meshes' texture-array shader is the cost).
