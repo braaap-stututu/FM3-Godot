@@ -2804,6 +2804,7 @@ func _update_engine_audio(player, moves: Dictionary) -> void:
 var _lights_set := {}  # car -> Vector2(brake shown, reversing) last applied
 var _flare_sun_set := Vector3.INF  # (the sun glow's sun_dir last set)
 var _today_on := true  # (FM3_TODAY_TOGGLE)
+var _cshadow_old := false  # (FM3_CSHADOW_TOGGLE: the car-shadow loop for every pixel, as before)
 
 
 func _update_lights(player) -> void:
@@ -7256,7 +7257,8 @@ func _update_car_shadow_tex() -> void:
 		_car_shadow_img.set_pixel(n, 0, Color(o.x, o.z, 0.0, 1.0))
 		n += 1
 	_car_shadow_tex.update(_car_shadow_img)
-	RenderingServer.global_shader_parameter_set("fm3_car_k", Vector4(n, r.x, r.y, 1.0))
+	# (w 2: the shaders skip the cars' loop where the sun is not shadowed; 1 without, FM3_CSHADOW_TOGGLE)
+	RenderingServer.global_shader_parameter_set("fm3_car_k", Vector4(n, r.x, r.y, 1.0 if _cshadow_old else 2.0))
 
 
 var _fps_log_ms := 0
@@ -7466,6 +7468,10 @@ func _process_frame(_delta: float) -> bool:
 						_body_merge_free(car)
 				else:
 					_body_merge_update(true)
+			if _ev("FM3_CSHADOW_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-07: the track shaders' car-shadow loop skipped where the sun is not shadowed (1) or not (0))
+				print("world_view: fps log: cshadow mode %d" % (0 if _cshadow_old else 1))
+				_cshadow_old = not _cshadow_old
 			if _ev("FM3_FADEHIDE_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-07: fully faded wheel blur parts left out (1) or drawn at transparency 1 (0); our build's
 				# FM3Live.place reads FM3_FADE_HIDE every 64 calls)

@@ -3449,3 +3449,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   materials a frame before). **All of the day's lossless changes together** (`FM3_TODAY_TOGGLE=1`, one boot, 180 s of
   race: the game's draws left out, PVS out of the culling tree, AI bodies merged, faded wheel parts shadows-only):
   **232 vs 199.5 fps median (+16 %), means 222.2 vs 197.9 (+12 %)**; the wheel skins' switch to opt-in comes on top.
+  (5) **The track shaders' car-shadow loop skipped where the sun is not shadowed** (fm3_carshadow.gdshaderinc: every
+  track pixel looped over the cars, a texel fetch each, to limit Godot's sun shadow to near the cars; where the sun's
+  attenuation is 1 the result is 1 whatever the loop finds, so it is left out: exact). `fm3_car_k.w` 2 with it, 1
+  without (`FM3_CSHADOW_TOGGLE=1`, one boot): 238 vs 224 fps median, means 236.1 vs 233.3. Mirror material parameters
+  set once instead of every frame. A frozen-frame GPU attribution (`stageb_exit.ps1 -PauseSeconds`,
+  `FM3_GPUATTR_TOGGLE=1` cycling only while paused) needs longer holds: 1-2 samples a group in 330 s, and hiding an
+  opaque group exposes what is behind it (the transparent pass grows), so per-group totals stayed noisy.

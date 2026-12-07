@@ -9,7 +9,10 @@ global uniform vec4 fm3_car_k;
 varying vec3 fm3_wpos;
 
 float fm3_car_shadow(float att) {
-	if (fm3_car_k.w < 0.5) {
+	// (att 1, unshadowed, as most pixels are: mix(1, att, w) is 1 whatever the cars' weight w, so the loop over the cars
+	// is left out; 2026-12-07)
+	// (fm3_car_k.w 2: with this shortcut, 1: without, world_view.gd FM3_CSHADOW_TOGGLE)
+	if (fm3_car_k.w < 0.5 || (fm3_car_k.w > 1.5 && att >= 1.0)) {
 		return att;
 	}
 	float w = 0.0;
