@@ -7505,6 +7505,19 @@ func _process_frame(_delta: float) -> bool:
 				var fh_ := OS.get_environment("FM3_FADE_HIDE") != "0"
 				print("world_view: fps log: fadehide mode %d" % (1 if fh_ else 0))
 				OS.set_environment("FM3_FADE_HIDE", "0" if fh_ else "1")
+			if _ev("FM3_PMERGE_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-07: the player's car merged outside the in-car view (1) or its parts (0); paused: paired
+				# pictures)
+				print("world_view: fps log: pmerge mode %d (player merged %s)" % [1 if _player_merge_on else 0, str(_bmerge.has(_live_player))])
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "pmerge"
+					_screens_picture().save_png(_wsab_path("pmerge_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_player_merge_on = not _player_merge_on
+				if not _player_merge_on:
+					_body_merge_free(_live_player)
+				else:
+					_body_merge_update(true)
 			if _ev("FM3_WMERGE_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-07: the AI cars' wheels merged per wheel (1) or their parts (0), the bodies merged either
 				# way; paused: paired pictures as for the body merge)
@@ -8433,6 +8446,7 @@ var _bmerge := {}  # car -> {"count": int, "groups": [{"inst": RID, "rep": MeshI
 var _bmerge_gen := -1
 var _bmerge_off := false  # (FM3_BMERGE_TOGGLE: the parts drawn instead)
 var _bmerge_logged := -100000
+var _player_merge_on := _ev("FM3_PLAYER_MERGE") != "0"
 var _wheel_merge_on := _ev("FM3_WHEEL_MERGE") != "0"  # (the wheels merged too, per wheel: rigid, no skinning)
 var _bmerge_pending := false
 var _ab_tag := "wskin"  # (the paired paused pictures' name: wskin or bmerge)
@@ -8444,7 +8458,9 @@ func _body_merge_on() -> bool:
 
 
 func _bmerge_blocked(car) -> bool:
-	return car == _live_player or _dmg_moved.has(car) or _dmg_groups.has(car) or _dmg_parts.has(car)
+	# (the player's car merged only outside the in-car view, where its cockpit and its parts' in-car shadow rules apply;
+	# FM3_PLAYER_MERGE=0: never)
+	return (car == _live_player and (_was_in_car or not _player_merge_on)) or _dmg_moved.has(car) or _dmg_groups.has(car) or _dmg_parts.has(car)
 
 
 func _part_material(mi: MeshInstance3D, mesh: Mesh, s: int) -> Material:
