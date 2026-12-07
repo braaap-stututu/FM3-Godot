@@ -2803,6 +2803,7 @@ func _update_engine_audio(player, moves: Dictionary) -> void:
 
 var _lights_set := {}  # car -> Vector2(brake shown, reversing) last applied
 var _flare_sun_set := Vector3.INF  # (the sun glow's sun_dir last set)
+var _today_on := true  # (FM3_TODAY_TOGGLE)
 
 
 func _update_lights(player) -> void:
@@ -7441,6 +7442,25 @@ func _process_frame(_delta: float) -> bool:
 				OS.set_environment("FM3_DRAWS_SKIP", "0" if dsk_ else "1")
 			if _ev("FM3_GPUATTR_TOGGLE") == "1":
 				_gpuattr_tick()
+			if _ev("FM3_TODAY_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-07: the day's lossless changes together, on (1) or off (0): the game's draws left out,
+				# the PVS out of the culling tree, the AI bodies merged, faded wheel parts shadows-only)
+				print("world_view: fps log: today mode %d" % (1 if _today_on else 0))
+				_today_on = not _today_on
+				OS.set_environment("FM3_DRAWS_SKIP", "1" if _today_on else "0")
+				OS.set_environment("FM3_FADE_HIDE", "1" if _today_on else "0")
+				if _pvs_vis != _today_on and not _pvs.is_empty():
+					_pvs_vis = _today_on
+					for mi_ in _pvs_hidden:
+						_pvs_show(mi_)
+					_pvs_hidden = []
+					_pvs_cell = -3
+				_bmerge_off = not _today_on
+				if _bmerge_off:
+					for car in _bmerge.keys():
+						_body_merge_free(car)
+				else:
+					_body_merge_update(true)
 			if _ev("FM3_FADEHIDE_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-07: fully faded wheel blur parts left out (1) or drawn at transparency 1 (0); our build's
 				# FM3Live.place reads FM3_FADE_HIDE every 64 calls)

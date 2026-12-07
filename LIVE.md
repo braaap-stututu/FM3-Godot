@@ -3445,3 +3445,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   2355 -> 2119. The installed DLL has it (`..\godot_fade.dll` the same build). Not kept: the full track merge for the
   screens (`FM3_MERGE_BAKED=1`, same boot 223.5 vs 237: slower, coarser culling); the cube at half refresh (no
   measurable difference, 230.5 vs 243 median, means 234 vs 230).
+  (4) Lamp and sun-glow material parameters set only when they change (each set queued a uniform upload; ~50 lamp
+  materials a frame before). **All of the day's lossless changes together** (`FM3_TODAY_TOGGLE=1`, one boot, 180 s of
+  race: the game's draws left out, PVS out of the culling tree, AI bodies merged, faded wheel parts shadows-only):
+  **232 vs 199.5 fps median (+16 %), means 222.2 vs 197.9 (+12 %)**; the wheel skins' switch to opt-in comes on top.
