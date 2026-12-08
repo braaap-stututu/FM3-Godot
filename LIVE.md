@@ -3575,7 +3575,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   **idle dust emitters skipped** in `_fx_update` (looked at only while dust is on or one still emits) and **the cars'
   track shade sampled at most every 8 ms** (`_shade_update`, 9 lightmap cells a car). The script 0.68 -> 0.58 ms a
   frame racing (`update_cars` 0.34 -> 0.25), single cockpit 435.5 fps median without PGO (419 before). Tracy (single
-  cockpit, today's sources, out\live	racy_single3): 2.52 ms a frame (2.71 last night), script 0.68 (0.80), the rest
+  cockpit, today's sources, out\live\tracy_single3): 2.52 ms a frame (2.71 last night), script 0.68 (0.80), the rest
   Godot's: draw-list recording ~0.55, culling 0.21, scene update 0.13, present 0.40. Draw calls by pass (fps log):
   the main view 300-2,200 (fps follows it: ~2,800 draws ~350-385 fps, ~600-900 ~450-480), shadows 10-270, the
   reflection cube ~500-840 a frame (2 of 6 faces). **Triple cockpit with the PGO DLL: 209 fps median** (GPU-bound;
