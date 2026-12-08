@@ -3553,3 +3553,19 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   and the sparks), "any damage" by `PackedFloat32Array.count`; the damage job's budget 1 ms a frame (was 3: a job's
   ~5 ms over ~5 frames instead of 3 ms frame-time spikes). Checked in a race (`FM3_DMG_VERIFY=1`): the C++ swap equal on
   18 of 18 tables, the deformation on 101 parts.
+- **2026-12-08 ~15:30-16:30: the stall frames named and the in-race ones removed.** The fps log now prints real frame
+  times (`frame ms median / p99 / max`, from the clock: Godot's `_delta` is smoothed) and a **slow-frame logger** (a
+  frame over 30 ms: the script's sections in it), with timing per packet type (`pk_damage`, `pk_parts`, `pk_track`),
+  `_show_drawn` and `_attach_cars`. Single cockpit races showed three kinds: (1) **540-690 ms frames = the test's own
+  screenshot saves** (each right after "saved viewer.png": `_root_picture().save_png`, not in play); (2) **a car's
+  damage data at its first contact, ~125 ms on the main thread** (a stall per car, several in a race): now the file
+  and the damage texture (decoded, mipmaps) are read on a worker at the car's attach (`_damage_prefetch`,
+  `FM3_DMG_PREFETCH=0` off) and the directions matched to the parts' vertices in C++ (`FM3Live.damage_match_all`: each
+  part group's position table built once; per part it rebuilt the body's table, ~60 ms): **~20 ms a car**, the same
+  matches (0 vertices missed on every car, as before); (3) library cars attached at the race start, 100-260 ms each:
+  their base-texture PNGs now decoded on the library worker (`_lib_pre_images`, `FM3_LIB_PRE_TEX=0` off), the
+  "meshes" step 67-82 -> 52-54 ms a car (the rest: ~160 meshes' set-up, the merge ~25 ms; race start only). Twelve
+  more `surface_get_arrays` read-backs go through the per-mesh cache (`_surface_arrays`). Single cockpit (godot_bake.dll,
+  ft9): **416 fps median, frame p99 median 5.09 ms, max median 7.11 ms** (ft4 before: 407, 5.43, 19.36).
+  **The PGO DLL rebuilt with these module changes and installed as the default** (engine/godot-patches/README.md):
+  single cockpit 473 / 452.5 fps median vs 419 for the same sources without PGO (frame p99 median 4.85 vs 5.34 ms).

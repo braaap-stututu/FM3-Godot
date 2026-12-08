@@ -1,5 +1,10 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-08 evening (where we stopped; LIVE.md last bullets, the user: "continue until 23:00"):** the afternoon's
+hitches removed: the merges' rebuilds off the main thread (C++ bake), the damage deformation / byte loops in C++, a
+car's damage data prefetched at attach and matched in C++ (~125 -> ~20 ms at a first contact), library textures
+decoded on the worker; real frame-time percentiles and a slow-frame logger in the fps log. Single cockpit ~416 fps
+median, frame p99 ~5.1 ms. A PGO DLL with these module changes is the default once built (see below / README).
 **2026-12-08 ~01:45 (where we stopped; LIVE.md last bullets):** after the evening below: the AI cars' wheels merged,
 shadow proxies, merges kept through damage (re-merged 2 s after the last change; a stale-place bug on unmerging found
 and fixed), the player's car merged in-car too, merged groups placed in C++ (FM3Live.place_merged), a code review's

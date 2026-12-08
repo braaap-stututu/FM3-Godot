@@ -58,5 +58,11 @@ is lowercase `linkflags` (and a path without spaces: SCons splits it).
 3. Optimized: the same command with `/USEPROFILE:PGD=E:\pgo2\fm3.pgd` (the linker merges the fm3!N.pgc beside the
    .pgd; ~8 min); 56.6 MB, 151 hot functions for speed, the rest for size.
 
+**Rebuilt 2026-12-08 ~16:30** with the day's FM3Live additions (bake_arrays, damage_deform, set_parts_from, be_floats,
+damage_match_all): trained on a triple race with the in-car camera (`-InCar`, scratchpad pgo_train3.ps1; old profile
+data in `E:\pgo2\old-1207`). Installed as `..\godot.windows.template_release.x86_64.dll` (= `..\godot_pgo.dll`;
+yesterday's PGO DLL kept as `..\godot_pgo_1207.dll`, the same sources without PGO as `..\godot_bake.dll`). Single
+cockpit races, PGO vs not: 473 / 452.5 vs 262 / 419 fps median (the 262 race an outlier; the clean pair +8 %).
+
 A later engine or module change needs the three steps again (or the DLL built without PGO). Normal and LTO / PGO builds
 share bin\obj: building one after the other recompiles everything (~5 min).
