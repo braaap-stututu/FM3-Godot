@@ -422,9 +422,15 @@ func _draw_game() -> void:
 	# (the game's panels are plain black over the scene, fitted 2026-11-28 on its HUD-on grid shot against ours: a
 	# multiplicative darkening, equal in r, g and b; the place panel ~0.26 fading out to the right, the laps panel
 	# fading in from its left to ~0.33, the race-time row ~0.2-0.42 then 0.64)
+	# (2026-12-08: no polygons: Godot's 2D renderer made a vertex and an index buffer for each draw_polygon at every redraw
+	# and freed them after. A flat strip is a rectangle; a gradient one a 2-texel texture sampled from texel centre to
+	# texel centre over the same rectangle: the same linear blend the vertex colours gave)
 	var hgrad := func(x0: float, x1: float, y0: float, y1: float, a0: float, a1: float) -> void:
-		var q := PackedVector2Array([P.call(x0, y0), P.call(x1, y0), P.call(x1, y1), P.call(x0, y1)])
-		draw_polygon(q, PackedColorArray([Color(0, 0, 0, a0), Color(0, 0, 0, a1), Color(0, 0, 0, a1), Color(0, 0, 0, a0)]))
+		var r := Rect2(P.call(x0, y0), P.call(x1, y1) - P.call(x0, y0))
+		if a0 == a1:
+			draw_rect(r, Color(0, 0, 0, a0))
+		else:
+			draw_texture_rect_region(_grad_tex(a0, a1), r, Rect2(0.5, 0.0, 1.0, 1.0))
 	var e := _el("place")
 	if not e.is_empty():
 		hgrad.call(60, 215, 33, 77, 0.26, 0.26)
@@ -531,20 +537,113 @@ func _draw_map(ci: CanvasItem) -> void:
 		if _map_bg == null or ci == self:
 			ci.draw_polyline(pts, Color(0.8, 0.8, 0.8, 0.45), 7.0 * u)
 			ci.draw_polyline(pts, Color(0.88, 0.88, 0.88, 0.3), 3.0 * u)
-		for car in cars:
-			if car != player:
-				ci.draw_circle(to.call(cars[car]), 3.0 * u, Color(0.9, 0.9, 0.9))
-		if cars.has(player):
-			var pp: Vector2 = to.call(cars[player])
-			var dir := Vector2(0, -1)
-			if _trail.size() > 2:
-				dir = ((_trail[-1] as Vector2) - (_trail[-2] as Vector2)).normalized()
-				dir = -dir  # (the map's turn)
-			var n := Vector2(-dir.y, dir.x)
-			var tri := PackedVector2Array([pp + dir * 16.0 * u, pp - dir * 9.0 * u + n * 8.0 * u, pp - dir * 9.0 * u - n * 8.0 * u])
-			ci.draw_colored_polygon(tri, Color(0.1, 0.85, 0.15))
-			tri.append(tri[0])
-			ci.draw_polyline(tri, Color(0, 0, 0, 0.5), 1.5 * u)
+		if ci != self:
+			# (2026-12-08: the dots and the arrow as nodes made once and moved: drawn here, each draw_circle / polygon /
+			# polyline made a vertex and an index buffer every frame (Godot's 2D polygons), ~9 a frame)
+			_map_markers(ci, cars, to, u)
+		else:
+			for car in cars:
+				if car != player:
+					ci.draw_circle(to.call(cars[car]), 3.0 * u, Color(0.9, 0.9, 0.9))
+			if cars.has(player):
+				var pp: Vector2 = to.call(cars[player])
+				var dir := _map_dir()
+				var n := Vector2(-dir.y, dir.x)
+				var tri := PackedVector2Array([pp + dir * 16.0 * u, pp - dir * 9.0 * u + n * 8.0 * u, pp - dir * 9.0 * u - n * 8.0 * u])
+				ci.draw_colored_polygon(tri, Color(0.1, 0.85, 0.15))
+				tri.append(tri[0])
+				ci.draw_polyline(tri, Color(0, 0, 0, 0.5), 1.5 * u)
+	elif ci != self:
+		_map_markers(ci, {}, Callable(), u)
+
+
+# The player's heading on the map (the map is turned against the world: the trail's last step, reversed).
+func _map_dir() -> Vector2:
+	var dir := Vector2(0, -1)
+	if _trail.size() > 2:
+		dir = ((_trail[-1] as Vector2) - (_trail[-2] as Vector2)).normalized()
+		dir = -dir  # (the map's turn)
+	return dir
+
+
+var _dot_nodes: Array = []  # Polygon2D, one per other car
+var _dot_r := -1.0
+var _arrow: Polygon2D = null
+var _arrow_line: Line2D = null
+var _arrow_u := -1.0
+var _grad_cache := {}  # Vector2(a0, a1) -> ImageTexture
+
+
+# A 2 x 1 texture, black with alpha a0 then a1 (linear filtering: drawn over texel centre 0 .. 1, the strip's blend).
+func _grad_tex(a0: float, a1: float) -> Texture2D:
+	var k := Vector2(a0, a1)
+	if not _grad_cache.has(k):
+		var im := Image.create(2, 1, false, Image.FORMAT_RGBAF)
+		im.set_pixel(0, 0, Color(0, 0, 0, a0))
+		im.set_pixel(1, 0, Color(0, 0, 0, a1))
+		_grad_cache[k] = ImageTexture.create_from_image(im)
+	return _grad_cache[k]
+
+
+func _map_markers(ci: CanvasItem, cars_: Dictionary, to: Callable, u: float) -> void:
+	# the other cars' dots: the 64-point circle draw_circle draws, radius 3 u
+	var r := 3.0 * u
+	if r != _dot_r:
+		_dot_r = r
+		var circ := PackedVector2Array()
+		for i in 64:
+			var a := TAU * float(i) / 64.0
+			circ.append(Vector2(cos(a), sin(a)) * r)
+		for d in _dot_nodes:
+			(d as Polygon2D).polygon = circ
+	var n_ := 0
+	for car in cars_:
+		if car == player:
+			continue
+		if n_ >= _dot_nodes.size():
+			var d := Polygon2D.new()
+			d.color = Color(0.9, 0.9, 0.9)
+			var circ2 := PackedVector2Array()
+			for i in 64:
+				var a := TAU * float(i) / 64.0
+				circ2.append(Vector2(cos(a), sin(a)) * r)
+			d.polygon = circ2
+			ci.add_child(d)
+			_dot_nodes.append(d)
+		var dn := _dot_nodes[n_] as Polygon2D
+		dn.position = to.call(cars_[car])
+		dn.visible = true
+		n_ += 1
+	for i in range(n_, _dot_nodes.size()):
+		(_dot_nodes[i] as Polygon2D).visible = false
+	# the player's arrow: its triangle and outline in the arrow's own frame (pointing up), turned and moved
+	if _arrow == null:
+		_arrow = Polygon2D.new()
+		_arrow.color = Color(0.1, 0.85, 0.15)
+		_arrow_line = Line2D.new()
+		_arrow_line.default_color = Color(0, 0, 0, 0.5)
+		_arrow_line.joint_mode = Line2D.LINE_JOINT_SHARP
+		ci.add_child(_arrow)
+		ci.add_child(_arrow_line)
+	if u != _arrow_u:
+		_arrow_u = u
+		var d0 := Vector2(0, -1)
+		var n0 := Vector2(-d0.y, d0.x)
+		var tri := PackedVector2Array([d0 * 16.0 * u, -d0 * 9.0 * u + n0 * 8.0 * u, -d0 * 9.0 * u - n0 * 8.0 * u])
+		_arrow.polygon = tri
+		tri.append(tri[0])
+		_arrow_line.points = tri
+		_arrow_line.width = 1.5 * u
+	var on := cars_.has(player)
+	_arrow.visible = on
+	_arrow_line.visible = on
+	if on:
+		var pp: Vector2 = to.call(cars_[player])
+		var rot := Vector2(0, -1).angle_to(_map_dir())
+		_arrow.position = pp
+		_arrow.rotation = rot
+		_arrow_line.position = pp
+		_arrow_line.rotation = rot
 
 
 func _draw_map_bg() -> void:
