@@ -3607,7 +3607,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   (the mirror's view would step at the game's own 60 Hz).
 - **2026-12-08 ~20:40-21:10, the user: "make the mirror thing an option, maybe also the HUD at 60 Hz":** the viewer's
   options file: `res://viewer/options_default.json`, overridden key by key by `user://fm3_options.json` (on this PC
-  `%APPDATA%\Godotpp_userdata\Frame IR Godot backendm3_options.json`; the log names it at start: "world_view:
+  `%APPDATA%\Godot\app_userdata\Frame IR Godot backend\fm3_options.json`; the log names it at start: "world_view:
   options"), an environment variable winning for tests. `"mirror_hz"`: the in-car mirror's view at most n times a
   second (0 every frame, the default; 60 as the game: in-car +10.7 %, its view stepping at 60 Hz; `FM3_MIRROR_HZ`).
   `"hud_hz"`: the HUD (gauges, map, name tags) fed and redrawn at most n times a second (0 every frame; `FM3_HUD_HZ`;
