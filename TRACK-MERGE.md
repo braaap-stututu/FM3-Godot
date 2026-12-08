@@ -182,3 +182,10 @@ toggles, Tracy):**
 
 **Expected:** the main view's track draws from ~300-2,000 to ~100-300 and the cube's by about half; single cockpit
 toward ~500 fps if the per-draw cost holds. The triple gains little unless phase 3 removes the GPU cost.
+
+**Phase 1, the census (2026-12-08 21:20; live_census1, single cockpit in-car forced, CrownJewel, 63 samples, visible
+nodes in the window's frustum after the PVS, an upper bound without Godot's culling of LOD / ranges):** 1,217 surfaces
+median (241-2,500): the track's **fm3_blend 266** (max 581), **fm3_baked_cut 197** (410), **fm3_baked 136** (415),
+StandardMaterial3D 65, fm3_blend_alpha 31, fm3_glass 26, fm3_baked_blend 12; the crowd's multimesh 122; each car's
+glass 12-21 (the car bodies are merged). So the track's opaque / cut-out families are ~600 of ~1,200 (about half each
+for step 1's baked family and the fm3_blend recipes), the rest small groups.
