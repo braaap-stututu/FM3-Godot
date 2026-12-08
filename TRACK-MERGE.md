@@ -189,3 +189,12 @@ median (241-2,500): the track's **fm3_blend 266** (max 581), **fm3_baked_cut 197
 StandardMaterial3D 65, fm3_blend_alpha 31, fm3_glass 26, fm3_baked_blend 12; the crowd's multimesh 122; each car's
 glass 12-21 (the car bodies are merged). So the track's opaque / cut-out families are ~600 of ~1,200 (about half each
 for step 1's baked family and the fm3_blend recipes), the rest small groups.
+
+**Phase 2, sizing (2026-12-08 21:30; out/world/crownjewel_pvs.json, 5,055 nodes):** per layout, the nodes the PVS ever
+hides and their distinct "hidden in" cell sets: layout 2 (the race above): 75 cells, **3,371 nodes never hidden**
+(one set: merged freely), 1,684 hidden in 499 distinct sets (the largest 29 nodes, 203 singletons); layout 0: 18
+cells, 3,966 never hidden, 1,089 in 133 sets; layout 9: 147 cells, 1,698 never hidden, 3,357 in 1,250 sets. So exact
+sets keep two thirds of the nodes fully mergeable and split the rest finely. Planned: cluster the hidden nodes by
+similar sets within a 256 m cell and hide a merged group only in the cells where **all** its members are hidden (the
+intersection: never hides anything visible; some of the PVS saving given up where sets differ), the cluster size
+chosen by measuring draws against PVS-hidden surfaces.
