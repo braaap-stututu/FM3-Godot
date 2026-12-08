@@ -2897,6 +2897,9 @@ func _damage_ensure(car) -> bool:
 		return true
 	if not _dmg_pending.has(car):
 		return false
+	if _dmg_load_frame == _frames and _ev("FM3_DMG_ONE_A_FRAME") != "0":
+		return false  # (2026-12-08: one car's load a frame, ~20 ms; three cars hit together made an 83 ms frame)
+	_dmg_load_frame = _frames
 	var pe: Array = _dmg_pending[car]
 	_dmg_pending.erase(car)
 	if not is_instance_valid(pe[0]):
@@ -2917,6 +2920,7 @@ func _damage_ensure(car) -> bool:
 # (2026-12-08) A car's damage file and its damage texture (decoded, with mipmaps) read on a worker at the car's attach:
 # at its first contact the load took ~120 ms on the main thread (~50 of it the texture), a stall per car in a race.
 var _dmg_fetch := {}  # car -> {task, f: the file's bytes, img: the damage texture's image}
+var _dmg_load_frame := -1  # (the frame of the last load: one a frame)
 
 
 func _damage_prefetch(car, path: String) -> void:
@@ -2975,9 +2979,11 @@ func _damage_packet(b: PackedByteArray) -> void:
 	# (sparks from every new table as it arrives, up to 4 a second: a scrape along a wall grinds the damage up a little
 	# at a time; 2026-11-28, before only at the deformation, twice a second at most)
 	if chunk == 3 and _spark_changed.has(car) and int(_dmg_chunks[car]) == 15:
-		_spark_changed.erase(car)
 		if _damage_ensure(car):
+			_spark_changed.erase(car)
 			_sparks_from_damage(car, _be_floats(raw))
+		elif not _dmg_pending.has(car):
+			_spark_changed.erase(car)  # (no damage data; otherwise loaded a frame later, the next table's sparks)
 
 
 func _damage_parts_load(car, scene_: Node, path: String, job: Dictionary = {}) -> void:
@@ -3157,7 +3163,7 @@ func _damage_update() -> void:
 		if _dmg_job.is_empty():
 			var start = null
 			for car in _dmg_dirty.keys():
-				if (_dmg_parts.has(car) or _dmg_pending.has(car)) and (not _dmg_applied.has(car) or now - int(_dmg_applied[car]) >= 500):
+				if (_dmg_parts.has(car) or (_dmg_pending.has(car) and _dmg_load_frame != _frames)) and (not _dmg_applied.has(car) or now - int(_dmg_applied[car]) >= 500):
 					start = car
 					break
 			if start == null:
@@ -3200,6 +3206,9 @@ func _damage_start(car) -> void:
 	_bmerge_dmg_ms[car] = Time.get_ticks_msec()
 	_bmerge_recheck_ms = Time.get_ticks_msec() + 4100
 	if not _damage_ensure(car):
+		if _dmg_pending.has(car):
+			_dmg_dirty[car] = true  # (its load waits a frame: one a frame)
+			_dmg_applied.erase(car)
 		return
 	_dmg_moved[car] = true
 	var lat: Array = _dmg_lat[car]
