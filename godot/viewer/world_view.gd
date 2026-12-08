@@ -6181,6 +6181,7 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 	if nd is Dictionary:
 		_attach_driver(scene_, base, nd)
 	tt_.append(Time.get_ticks_usec())
+	var _mt_ := [0, 0]  # (FM3_ATTACH_TIMING: the meshes step's materials / register, usec)
 	var proxy_on := _ev("FM3_CAR_SHADOW_PROXY") == "1" and not _drop_shadows()
 	var proxy := [PackedVector3Array(), PackedInt32Array()]
 	var n := 0
@@ -6204,7 +6205,10 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 					tex_ = _load_tex(path, tdir + stem + ".png")
 				if tex_ != null:
 					bm.albedo_texture = tex_
+		var tm0_ := Time.get_ticks_usec()
 		_setup_library_mesh(m, cm if cm is Dictionary else {}, paint_col, metal)
+		var tm1_ := Time.get_ticks_usec()
+		_mt_[0] += tm1_ - tm0_
 		# The paint's base layer by its alpha, as the game's paint draw does (2026-11-30): mix(colour, t.rgb, t.a) on
 		# the raw nodamage_lod0 (RGBA). The library's paint texture is that layer composited over white and multiplied
 		# by the colour, which painted the Mini Cooper S's light-grey roof panel (alpha 1) in the body colour: black on
@@ -6262,8 +6266,10 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 			_wheel_minor_parts.append(m)
 			if _wheel_shadow_mode == 1:
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var tm2_ := Time.get_ticks_usec()
 		_register_part(m, car, off, wk, needle)
 		m.global_transform = off  # (now: offline renders; live moves it)
+		_mt_[1] += Time.get_ticks_usec() - tm2_
 		n += 1
 	if proxy_on and not (proxy[1] as PackedInt32Array).is_empty():
 		# one shadow caster for the whole body (RENDERER-OPTIMIZATION.md 3): every opaque body part drawn once per
@@ -6304,7 +6310,8 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 		var ds := []
 		for k in range(1, tt_.size()):
 			ds.append("%d" % ((int(tt_[k]) - int(tt_[k - 1])) / 1000))
-		print("world_view: car %08X attach ms: load %s, textures %s, scene %s, set-up %s, merge %s, driver %s, meshes %s" % ([car] + ds))
+		print("world_view: car %08X attach ms: load %s, textures %s, scene %s, set-up %s, merge %s, driver %s, meshes %s (of it: materials %d (paint %d, glass %d, lamp / solid %d, reflector %d), register %d)" % ([car] + ds + [_mt_[0] / 1000, _smt[0] / 1000, _smt[1] / 1000, _smt[2] / 1000, _smt[3] / 1000, _mt_[1] / 1000]))
+		_smt = [0, 0, 0, 0]
 
 
 # Debug (offline, the grid scene): --library-swap <car>:<colour>:<metallic 0|1> hides the scene's (captured) copy of a
@@ -6366,12 +6373,18 @@ func _library_swap_test(spec: String) -> void:
 
 # A library car mesh's materials, as the scene's cars get them in the loader: paint (the game's colour), glass / lens
 # (the game's settings), gauges, plain parts (vertex brightness, chrome and rim levels).
+var _merge_skip_re: RegEx = null
+var _smt := [0, 0, 0, 0]  # (FM3_ATTACH_TIMING: usec in the paint, glass, lamp + solid materials, the rest)
+
+
 func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, metal: float) -> void:
 	mi.layers = 2
 	var nm := String(mi.name)
 	# (optimizing, 2026-11-27: lamps, glass, lenses, gauges, mirrors, badges and reflectors cast no sun shadow: their
 	# shadows are hidden in the body's; each shadow-casting mesh is drawn again per cascade. FM3_CAR_SMALL_SHADOWS=1 keeps them)
-	if nm.begins_with("carbin_") and _ev("FM3_CAR_SMALL_SHADOWS") != "1" and RegEx.create_from_string(CAR_MERGE_SKIP).search(nm) != null:
+	if _merge_skip_re == null:
+		_merge_skip_re = RegEx.create_from_string(CAR_MERGE_SKIP)  # (2026-12-08: compiled once, was per mesh)
+	if nm.begins_with("carbin_") and _ev("FM3_CAR_SMALL_SHADOWS") != "1" and _merge_skip_re.search(nm) != null:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# (tests: FM3_HIDE_PARTS=<name part>,... hides library meshes whose names contain one, to find which part draws what)
 	for h in _ev("FM3_HIDE_PARTS").split(",", false):
@@ -6386,6 +6399,7 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 		if m.roughness_texture != null and m.albedo_texture != null:
 			m.albedo_color = paint_col
 			m.metallic = metal
+			var ts0_ := Time.get_ticks_usec()
 			var pm := _car_material(CARPAINT_SHADER, m, _gltf_path, "FM3_CARPAINT",
 				["refl_gain", "refl_f0", "spec_gain", "spec_power", "shadow_strength", "refl_metal"])
 			pm.set_shader_parameter("sun_dir", _sun_to)
@@ -6393,8 +6407,10 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 			if _ev("FM3_HDR_CLAMP") != "":
 				pm.set_shader_parameter("hdr_clamp", float(_ev("FM3_HDR_CLAMP")))
 			mi.set_surface_override_material(s, pm)
+			_smt[0] += Time.get_ticks_usec() - ts0_
 			continue
 		if _blended(m) and m.roughness < 0.1 and m.albedo_texture == null:
+			var ts1_ := Time.get_ticks_usec()
 			var lens := nm.contains("detail_glass") or nm.contains("red_glass")
 			var gm := _car_material(_lens_shader() if lens else CARGLASS_SHADER, m, _gltf_path, "FM3_CARGLASS",
 				["env_scale", "fresnel_min", "fresnel_power", "max_opacity"])
@@ -6436,6 +6452,7 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 			if _ev("FM3_PLAYER_CAR") != "" and nm.contains(_ev("FM3_PLAYER_CAR")):
 				gm.set_shader_parameter("player_glass", true)
 			mi.set_surface_override_material(s, gm)
+			_smt[1] += Time.get_ticks_usec() - ts1_
 			continue
 		if nm.contains("gauge") and m.albedo_texture != null and not (nm.contains("gauge_emissive") and nm.begins_with("cockpit_") and _ev("FM3_GAUGE_LIT") == "1"):
 			var gg := ShaderMaterial.new()
@@ -6467,16 +6484,22 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 			m.albedo_color = Color(m.albedo_color.r * pk_, m.albedo_color.g * pk_, m.albedo_color.b * pk_, m.albedo_color.a)
 			if _ev("FM3_PLASTIC_ROUGH") != "":
 				m.roughness = float(_ev("FM3_PLASTIC_ROUGH"))
+		var ts2_ := Time.get_ticks_usec()
 		var lamp_ := _lamp_material(m, nm, _gltf_path)
 		if lamp_ != null:
 			mi.set_surface_override_material(s, lamp_)
+			_smt[2] += Time.get_ticks_usec() - ts2_
 			continue
 		var solid_ := _car_solid_material(m, nm, mi.mesh, s)
 		if solid_ != null:
 			mi.set_surface_override_material(s, solid_)
+			_smt[2] += Time.get_ticks_usec() - ts2_
 			continue
+		_smt[2] += Time.get_ticks_usec() - ts2_
+		var ts3_ := Time.get_ticks_usec()
 		_add_reflector_pass(m, nm, _gltf_path)
 		mi.set_surface_override_material(s, m)
+		_smt[3] += Time.get_ticks_usec() - ts3_
 
 
 func _attach_cars() -> void:
