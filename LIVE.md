@@ -3617,3 +3617,12 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   every frame (`fm3_hud.gd feed_tags`), only the gauges and map at the option's rate; **F5** switches the mirror and
   **F6** the HUD between every frame and 60 Hz, saved to `user://fm3_options.json` (F8 / F12 are ReGPU's, F10 Windows'
   menu key). Checked in a race through a test hook (on, off, saved; removed after).
+- **2026-12-08 ~22:40-23:00: AMD's Radeon GPU Profiler, captured hidden.** The Radeon Developer Tool Suite
+  (2026-10-02, from gpuopen.com, every exe AMD-signed) in `G:\claude code projects\tools-amd\rdts`. A capture from the
+  hidden desktop works with **RadeonDeveloperPanelCLI alone** (`-m profiling -p fm3 -o <file>.rgp`, its stdin given
+  "c" once the race is in-car; scratchpad rgp_capture2.ps1); started together with RadeonDeveloperServiceCLI it failed
+  ("Failed to create router"). First capture: `out\live\rgp\triple_incar.rgp` (357 MB, triple in-car race). **Open:**
+  the process has two Vulkan devices (ReGPU's and Godot's) and the trace came from the first to connect ("client
+  7736"), probably ReGPU's: check in RGP's GUI which device it is (the CLI has no device choice). Reading an .rgp needs
+  RadeonGPUProfiler.exe's GUI (no command-line export). ETW is not set up (`scripts\AddUserToGroup.bat` as
+  administrator; only for DX12 / memory naming).
