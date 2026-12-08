@@ -64,5 +64,9 @@ data in `E:\pgo2\old-1207`). Installed as `..\godot.windows.template_release.x86
 yesterday's PGO DLL kept as `..\godot_pgo_1207.dll`, the same sources without PGO as `..\godot_bake.dll`). Single
 cockpit races, PGO vs not: 473 / 452.5 vs 262 / 419 fps median (the 262 race an outlier; the clean pair +8 %).
 
+**Again 2026-12-08 ~17:55** with `spin_wheels` (installed; the 16:30 DLL kept as `..\godot_pgo_1208a.dll`, this one also as
+`..\godot_pgo_1208b.dll`). A retrain at 19:15 without the in-car error spam (see LIVE.md) measured the same in-car
+(379 / 384 vs 386 / 383 fps median): not installed.
+
 A later engine or module change needs the three steps again (or the DLL built without PGO). Normal and LTO / PGO builds
 share bin\obj: building one after the other recompiles everything (~5 min).

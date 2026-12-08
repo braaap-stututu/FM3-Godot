@@ -8,6 +8,22 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 (c) the driver's hands (3: dump the Granny files through the recomp); (d) done 2026-11-27: RoadAtlanta's exposure;
 (e) done: lamps / lenses on the live cube; (f) slip telemetry (8); (g) the menus (6, 7). Ask the user which first.
 
+## Start here (2026-12-08 evening): where performance stands, what is left (ask the user)
+
+Measured with the in-car view forced (`stageb_exit.ps1 -InCar` now presses until the viewer says in-car; the fps log
+splits in-car / chase), PGO DLL, CrownJewel 2560 x 1440 4x MSAA: **single cockpit ~383 fps median** (chase ~430-460;
+Catalunya in-car 339), **triple cockpit 226** (GPU-bound). Tracy in-car: 2.88 ms a frame = script 0.66, Godot's
+rendering ~2.2 (draw-list recording ~0.73, culling 0.24, present 0.42, scene update 0.12). The stall frames left are
+a car's damage load at its first contact (~30 ms, one a frame) and the library cars' attach at the race start
+(~80-130 ms each); the 0.5-2.4 s ones in test races are the tests' own screenshots. Options for the user:
+1. The in-car mirror at 60 Hz (`FM3_MIRROR_HZ=60`, as the game draws it; measured +5.6 % in-car): a look change
+   (its view steps at 60 Hz), so the user's call.
+2. The rest of the script in C++ (`update_cars` 0.25, `feed` 0.06, `sample` 0.06 ms): a few % each.
+3. The draw count (fps follows it: the main view 300-2,200 draws, the reflection cube ~500-840): the GPU-driven /
+   merged track renderer is the big lever (TRACK-MERGE.md for what was tried).
+4. After any change: grep the race log for repeated `ERROR` lines (an engine error a frame costs ~0.1 ms and hides
+   from the section timers; 17 a frame cost the in-car view 38 % for a day).
+
 ## Start here (2026-12-07): the CPU side of the live triple frame (the user: MSAA 4x stays)
 
 (**Evening 2026-12-07, HANDOFF top / LIVE.md:** the race is GPU-bound after all (3D engine 92-96 %); kept: the game's
