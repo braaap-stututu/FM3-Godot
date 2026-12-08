@@ -2459,12 +2459,24 @@ var _tex_cache := {}
 func _load_tex(gltf_path: String, rel: String) -> Texture2D:
 	var p := gltf_path.get_base_dir().path_join(rel)
 	if not _tex_cache.has(p):
-		var img := Image.load_from_file(p)
+		var img: Image = null
+		_lib_mutex.lock()
+		var pre_ = _img_pre.get(p)
+		_img_pre.erase(p)
+		_lib_mutex.unlock()
+		if pre_ is Image:
+			_tex_cache[p] = ImageTexture.create_from_image(pre_)  # (decoded with mipmaps on the library worker)
+			return _tex_cache[p]
+		img = Image.load_from_file(p)
 		if img == null:
 			_tex_cache[p] = null
 		else:
 			img.generate_mipmaps()
 			_tex_cache[p] = ImageTexture.create_from_image(img)
+	elif not _img_pre.is_empty():
+		_lib_mutex.lock()
+		_img_pre.erase(p)
+		_lib_mutex.unlock()
 	return _tex_cache[p]
 
 
@@ -5909,7 +5921,38 @@ var _lib_done := {}  # car -> [scene Node, GLTFState] (set by the worker)
 var _lib_mutex := Mutex.new()
 
 
-func _lib_load(car, path: String) -> void:
+# (2026-12-08) The car's base-texture PNGs decoded (with mipmaps) on the library worker too, for _load_tex: decoded
+# on the main thread at the attach they made most of the attach's ~70-150 ms "meshes" step, a hitch per car.
+var _img_pre := {}  # path -> Image (under _lib_mutex)
+
+
+func _lib_pre_images(path: String, info: Dictionary) -> void:
+	var base := path.get_basename()
+	var key := str(int(info.get("color", 0)))
+	var bt = JSON.parse_string(FileAccess.get_file_as_string(base + "_basetex.json")) if FileAccess.file_exists(base + "_basetex.json") else {}
+	var stem := String(bt.get(key, "")) if bt is Dictionary else ""
+	var tdir := path.get_base_dir().path_join(String(info.get("name", "")).to_lower() + "_tex/")
+	var want := [tdir + (stem + "_lod0.png" if stem != "" else "nodamage_lod0.png")]
+	if stem != "":
+		want.append_array([tdir + "paint_over_white_" + stem + ".png", tdir + stem + ".png"])
+	for p in want:
+		_lib_mutex.lock()
+		var have_ := _img_pre.has(p)  # (not _tex_cache: the main thread's; _load_tex drops a decode it no longer needs)
+		_lib_mutex.unlock()
+		if have_ or not FileAccess.file_exists(p):
+			continue
+		var img := Image.load_from_file(p)
+		if img == null:
+			continue
+		img.generate_mipmaps()
+		_lib_mutex.lock()
+		_img_pre[p] = img
+		_lib_mutex.unlock()
+
+
+func _lib_load(car, path: String, info: Dictionary = {}) -> void:
+	if _ev("FM3_LIB_PRE_TEX") != "0":
+		_lib_pre_images(path, info)
 	var doc := GLTFDocument.new()
 	var st := GLTFState.new()
 	st.handle_binary_image = 0
@@ -5952,7 +5995,7 @@ func _library_step() -> void:
 		if info.is_empty() or not FileAccess.file_exists(path):
 			_attach_library_car(car)  # (it reports why not)
 			continue
-		_lib_tasks[car] = WorkerThreadPool.add_task(_lib_load.bind(car, path), false, "library car")
+		_lib_tasks[car] = WorkerThreadPool.add_task(_lib_load.bind(car, path, info.duplicate()), false, "library car")
 
 
 func _attach_library_car(car, loaded: Node = null) -> void:
