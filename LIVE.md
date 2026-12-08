@@ -3580,3 +3580,17 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   the main view 300-2,200 (fps follows it: ~2,800 draws ~350-385 fps, ~600-900 ~450-480), shadows 10-270, the
   reflection cube ~500-840 a frame (2 of 6 faces). **Triple cockpit with the PGO DLL: 209 fps median** (GPU-bound;
   its 1.2-2.4 s frames are the test's 7680-pixel screenshot saves).
+- **2026-12-08 ~18:00-18:55: the real cockpit numbers, and the in-car +38 %.** (1) **The tests' in-car switch was
+  unreliable:** the game keeps its last camera across boots, and `stageb_exit.ps1 -InCar` pressed RB twice, landing on
+  the chase view in about half of the day's boots, so earlier "single cockpit" figures (~400-470) were partly chase-view
+  races; the real in-car was **273-281 fps** (chase ~435). Now the viewer writes the view's kind to `<out>.view`
+  (and prints "view in-car") and `-InCar` presses RB until it reads 1; the fps log's lines carry "in-car N%" and the
+  scratchpad's race_fps.py splits racing windows into in-car / chase. (2) **Tracy found the in-car cost** outside the
+  script's own section timers: its script zone 2.06 ms a frame against 0.68 in `process_all`. The log held 155,520
+  `ERROR: Condition "mesh.is_null()"` from `set_blend_shape_value`: the player's first-person arms, posed by the
+  steering through blend shapes every frame (`_update_fp_steer`), had been merged into the in-car body merge (since
+  the morning), their meshes taken; ~17 failing calls a frame, each printing an engine error. **Fixed**: meshes with
+  blend shapes are not mergeable (`_body_mergeable`), `_update_fp_steer` skips a part without a mesh. Single cockpit
+  (PGO DLL, two races): **in-car 382.5 / 384 fps median** (273 / 281 before), 0 errors; **triple in-car 226 fps
+  median** (209 before, GPU-bound). Lesson: grep the race log for repeated ERROR lines after a change (an engine
+  error a frame costs ~0.1 ms and hides from the section timers).
