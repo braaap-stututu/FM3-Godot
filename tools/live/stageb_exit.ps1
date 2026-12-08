@@ -59,8 +59,15 @@ if ($Reverse) {
 if ($InCar) {
     # (-InCar, 2026-12-07: the in-car view (cockpit cam) for the racing seconds: RB twice from the race's default view, as
     # live_steer.ps1 does)
-    Fm3 'press RB 500' | Out-Null; Start-Sleep 3
-    Fm3 'press RB 500' | Out-Null; Start-Sleep 3
+    # (2026-12-08: the game keeps its last camera across boots, so two presses landed on the chase view in about half the
+    # boots: RB until the viewer's <out>.view reads 1 (world_view.gd writes it at each change of view), at most 8 presses)
+    $vf = Join-Path $Out 'viewer.png.view'
+    for ($k = 0; $k -lt 8; $k++) {
+        Fm3 'press RB 500' | Out-Null; Start-Sleep 2
+        if ((Test-Path $vf) -and (Get-Content $vf -Raw) -eq '1') { break }
+    }
+    Write-Host ("in-car view: " + $(if ((Test-Path $vf) -and (Get-Content $vf -Raw) -eq '1') { "yes after $($k + 1) presses" } else { 'NOT reached' }))
+    Start-Sleep 1
     Snap '2i-incar'
 }
 if ($RaceSeconds -gt 0) {

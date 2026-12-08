@@ -7189,6 +7189,16 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 		if _cam_near_base < 0.0:
 			_cam_near_base = _cam.near
 		_cam.near = 0.05 if in_car else _cam_near_base
+	if in_car != _view_in_car_said:
+		# (2026-12-08: the view's kind for the tests: <out>.view holds 1 in-car, 0 not (stageb_exit.ps1 -InCar presses RB
+		# until it reads 1: the game keeps its last camera across boots, so a fixed two presses landed on either))
+		_view_in_car_said = in_car
+		print("world_view: view in-car %s" % str(in_car))
+		if _out != "":
+			var vf_ := FileAccess.open(_out + ".view", FileAccess.WRITE)
+			if vf_ != null:
+				vf_.store_string("1" if in_car else "0")
+				vf_.close()
 	if in_car != _was_in_car and _world_env != null:
 		_was_in_car = in_car
 		_world_env.environment.tonemap_exposure = _base_exposure * (_in_car_exposure() if in_car else 1.0)
@@ -7620,12 +7630,19 @@ func _setup_sunflare(mi: MeshInstance3D) -> void:
 	_flare_nodes.append(mi)
 
 
+var _view_in_car_said = null  # (the last view kind printed / written to <out>.view)
+var _incar_n := 0  # (fps log: frames in-car / all since the last line)
+var _incar_all := 0
+
+
 func _process(_delta: float) -> bool:
 	var tw0_ := Time.get_ticks_usec()
 	var before_ := _pf_sum.duplicate() if _fps_log_on else {}
 	var r_ := _process_frame(_delta)
 	_pf("process_all", tw0_)
 	if _fps_log_on:
+		_incar_all += 1
+		_incar_n += int(_merge_in_car)
 		# (2026-12-08: a frame whose script took over 30 ms: its steps, and the frame before it in real time)
 		var took_ := Time.get_ticks_usec() - tw0_
 		if took_ > 30000:
@@ -7939,10 +7956,14 @@ func _process_frame(_delta: float) -> bool:
 				print("world_view: fps log: frame ms median %.2f p99 %.2f max %.2f (%d process calls, %d frames drawn)" % [fs_[fs_.size() / 2], fs_[int(fs_.size() * 0.99)], fs_[fs_.size() - 1], fs_.size(), drawn_])
 			_ft_drawn0 = Engine.get_frames_drawn()
 			_ft_samples = PackedFloat32Array()
-			print("world_view: fps log: %.1f fps, %d draw calls, %.2f M primitives, process %.2f ms" % [Engine.get_frames_per_second(),
+			# (2026-12-08: the share of frames in-car: the tests' in-car switch lands at different times, and chase and
+			# cockpit differ by ~40 % in fps)
+			print("world_view: fps log: %.1f fps, %d draw calls, %.2f M primitives, process %.2f ms, in-car %d%%" % [Engine.get_frames_per_second(),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6,
-				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 100 * _incar_n / maxi(_incar_all, 1)])
+			_incar_n = 0
+			_incar_all = 0
 			# (draw calls by pass: the main view's objects / its shadows, and the live cube's viewports together)
 			var vpm: Viewport = root
 			var cube_v := 0
