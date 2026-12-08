@@ -49,6 +49,13 @@ public:
 	Array set_parts_from(const Array &p_car_parts);
 	// (2026-12-08) big-endian 32-bit floats to host floats (the damage tables).
 	PackedFloat32Array be_floats(const PackedByteArray &p_raw);
+	// (2026-12-08) The damage directions matched to a mesh's vertices by position (world_view.gd _damage_parts_load):
+	// p_sources = [[positions, directions] (PackedFloat32Array, xyz each), ...]; the first source wins a shared key, a
+	// later vertex within one source wins; an exact key first, then its 26 neighbours. Returns [directions, missed].
+	Array damage_match(const Array &p_sources, const PackedVector3Array &p_verts);
+	// (2026-12-08) All of a car's parts in one call, each source's table built once: p_part_sources[i] = the source indices
+	// of part i (PackedInt32Array, first wins), p_verts[i] its vertices. Returns [[directions, missed], ...].
+	Array damage_match_all(const Array &p_sources, const Array &p_part_sources, const Array &p_verts);
 	// world_view.gd _sample(t): the game at time t (INF = the newest frame) from the streamed frames, step for step:
 	// {cam, fov, moves, wmoves}.
 	Dictionary sample(const Array &p_frames, double p_t, double p_car_lead, const Dictionary &p_car_inv, const Dictionary &p_wheel_inv,

@@ -4,6 +4,7 @@
 #include "core/math/math_funcs.h"
 #include "core/object/class_db.h"
 #include "core/os/os.h"
+#include "core/templates/hash_map.h"
 #include "scene/3d/mesh_instance_3d.h"
 #include "scene/3d/node_3d.h"
 #include "scene/3d/visual_instance_3d.h"
@@ -14,6 +15,8 @@ void FM3Live::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("place", "moves", "wheel_moves", "speeds"), &FM3Live::place);
 	ClassDB::bind_method(D_METHOD("set_parts_from", "car_parts"), &FM3Live::set_parts_from);
 	ClassDB::bind_method(D_METHOD("be_floats", "raw"), &FM3Live::be_floats);
+	ClassDB::bind_method(D_METHOD("damage_match", "sources", "verts"), &FM3Live::damage_match);
+	ClassDB::bind_method(D_METHOD("damage_match_all", "sources", "part_sources", "verts"), &FM3Live::damage_match_all);
 	ClassDB::bind_method(D_METHOD("get_part_count"), &FM3Live::get_part_count);
 	ClassDB::bind_method(D_METHOD("set_merged", "cars", "instances", "wheel"), &FM3Live::set_merged);
 	ClassDB::bind_method(D_METHOD("place_merged", "moves", "wheel_moves"), &FM3Live::place_merged);
@@ -618,6 +621,130 @@ PackedFloat32Array FM3Live::be_floats(const PackedByteArray &p_raw) {
 	for (int i = 0; i < n; i++) {
 		const uint32_t v = (uint32_t(s[i * 4]) << 24) | (uint32_t(s[i * 4 + 1]) << 16) | (uint32_t(s[i * 4 + 2]) << 8) | uint32_t(s[i * 4 + 3]);
 		memcpy(&o[i], &v, 4);
+	}
+	return out;
+}
+
+static inline Vector3i fm3_dmg_key(double x, double y, double z) {
+	return Vector3i((int)Math::round(x * 2000.0), (int)Math::round(y * 2000.0), (int)Math::round(z * 2000.0));
+}
+
+Array FM3Live::damage_match(const Array &p_sources, const PackedVector3Array &p_verts) {
+	HashMap<Vector3i, Vector3> lut;
+	// (sources last to first, each overwriting: the first source wins; within one, the later vertex wins, as GDScript's
+	// dictionary assignment and Dictionary.merge without overwrite did)
+	for (int s = p_sources.size() - 1; s >= 0; s--) {
+		const Array src = p_sources[s];
+		const PackedFloat32Array pos = src[0];
+		const PackedFloat32Array dir = src[1];
+		const int n = MIN(pos.size(), dir.size()) / 3;
+		const float *pp = pos.ptr();
+		const float *dp = dir.ptr();
+		HashMap<Vector3i, Vector3> one;
+		for (int i = 0; i < n; i++) {
+			one[fm3_dmg_key(pp[3 * i], pp[3 * i + 1], pp[3 * i + 2])] = Vector3(dp[3 * i], dp[3 * i + 1], dp[3 * i + 2]);
+		}
+		for (const KeyValue<Vector3i, Vector3> &kv : one) {
+			lut[kv.key] = kv.value;
+		}
+	}
+	PackedFloat32Array dirs;
+	dirs.resize(3 * p_verts.size());
+	float *o = dirs.ptrw();
+	int missed = 0;
+	const Vector3 *v = p_verts.ptr();
+	for (int i = 0; i < p_verts.size(); i++) {
+		const Vector3i k = fm3_dmg_key(v[i].x, v[i].y, v[i].z);
+		const Vector3 *d = lut.getptr(k);
+		for (int dz = -1; dz <= 1 && d == nullptr; dz++) {
+			for (int dy = -1; dy <= 1 && d == nullptr; dy++) {
+				for (int dx = -1; dx <= 1 && d == nullptr; dx++) {
+					d = lut.getptr(k + Vector3i(dx, dy, dz));
+				}
+			}
+		}
+		if (d == nullptr) {
+			missed++;
+			o[3 * i] = 0.0f;
+			o[3 * i + 1] = 0.0f;
+			o[3 * i + 2] = 0.0f;
+			continue;
+		}
+		o[3 * i] = d->x;
+		o[3 * i + 1] = d->y;
+		o[3 * i + 2] = d->z;
+	}
+	Array out;
+	out.push_back(dirs);
+	out.push_back(missed);
+	return out;
+}
+
+Array FM3Live::damage_match_all(const Array &p_sources, const Array &p_part_sources, const Array &p_verts) {
+	LocalVector<HashMap<Vector3i, Vector3>> maps;
+	maps.resize(p_sources.size());
+	for (int s = 0; s < p_sources.size(); s++) {
+		const Array src = p_sources[s];
+		const PackedFloat32Array pos = src[0];
+		const PackedFloat32Array dir = src[1];
+		const int n = MIN(pos.size(), dir.size()) / 3;
+		const float *pp = pos.ptr();
+		const float *dp = dir.ptr();
+		maps[s].reserve(n);
+		for (int i = 0; i < n; i++) {
+			maps[s][fm3_dmg_key(pp[3 * i], pp[3 * i + 1], pp[3 * i + 2])] = Vector3(dp[3 * i], dp[3 * i + 1], dp[3 * i + 2]);
+		}
+	}
+	Array out;
+	for (int pi = 0; pi < p_verts.size(); pi++) {
+		const PackedVector3Array verts = p_verts[pi];
+		const PackedInt32Array srcs = p_part_sources[pi];
+		LocalVector<const HashMap<Vector3i, Vector3> *> ms;
+		for (int k = 0; k < srcs.size(); k++) {
+			if (srcs[k] >= 0 && srcs[k] < (int)maps.size()) {
+				ms.push_back(&maps[srcs[k]]);
+			}
+		}
+		// (one key looked up in the sources in order: the first source wins, as the merged dictionary did)
+		auto find = [&ms](const Vector3i &k) -> const Vector3 * {
+			for (const HashMap<Vector3i, Vector3> *m : ms) {
+				const Vector3 *d = m->getptr(k);
+				if (d != nullptr) {
+					return d;
+				}
+			}
+			return nullptr;
+		};
+		PackedFloat32Array dirs;
+		dirs.resize(3 * verts.size());
+		float *o = dirs.ptrw();
+		int missed = 0;
+		const Vector3 *v = verts.ptr();
+		for (int i = 0; i < verts.size(); i++) {
+			const Vector3i k = fm3_dmg_key(v[i].x, v[i].y, v[i].z);
+			const Vector3 *d = find(k);
+			for (int dz = -1; dz <= 1 && d == nullptr; dz++) {
+				for (int dy = -1; dy <= 1 && d == nullptr; dy++) {
+					for (int dx = -1; dx <= 1 && d == nullptr; dx++) {
+						d = find(k + Vector3i(dx, dy, dz));
+					}
+				}
+			}
+			if (d == nullptr) {
+				missed++;
+				o[3 * i] = 0.0f;
+				o[3 * i + 1] = 0.0f;
+				o[3 * i + 2] = 0.0f;
+				continue;
+			}
+			o[3 * i] = d->x;
+			o[3 * i + 1] = d->y;
+			o[3 * i + 2] = d->z;
+		}
+		Array r;
+		r.push_back(dirs);
+		r.push_back(missed);
+		out.push_back(r);
 	}
 	return out;
 }

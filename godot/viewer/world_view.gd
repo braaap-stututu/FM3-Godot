@@ -2264,7 +2264,7 @@ func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
 			var src: ArrayMesh = meshes_[part]
 			if src == null or src.get_surface_count() == 0:
 				continue
-			var arrays := src.surface_get_arrays(0)
+			var arrays := _surface_arrays(src, 0)
 			var pv: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			for i in pv.size():
 				pv[i] += t
@@ -2337,7 +2337,7 @@ func _merge_car_body(scene_: Node, car) -> void:
 		var base_ := 0
 		for mm in ms:
 			var m := mm as MeshInstance3D
-			var a := m.mesh.surface_get_arrays(0)
+			var a := _surface_arrays(m.mesh, 0)
 			var nv := (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 			for t in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
 				if a[t] == null:
@@ -2387,7 +2387,7 @@ func _proxy_take(proxy: Array, mesh: Mesh) -> bool:
 	var vs: PackedVector3Array = proxy[0]
 	var ix: PackedInt32Array = proxy[1]
 	for si in mesh.get_surface_count():
-		var a := mesh.surface_get_arrays(si)
+		var a := _surface_arrays(mesh, si)
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var base_ := vs.size()
 		vs.append_array(v)
@@ -2806,6 +2806,9 @@ func _update_engine_audio(player, moves: Dictionary) -> void:
 var _lights_set := {}  # car -> Vector2(brake shown, reversing) last applied
 var _flare_sun_set := Vector3.INF  # (the sun glow's sun_dir last set)
 var _today_on := true  # (FM3_TODAY_TOGGLE)
+var _ft_samples := PackedFloat32Array()  # (the fps log's frame times)
+var _ft_last_us := 0
+var _ft_drawn0 := 0
 var _cshadow_old := false  # (FM3_CSHADOW_TOGGLE: the car-shadow loop for every pixel, as before)
 
 
@@ -2890,9 +2893,38 @@ func _damage_ensure(car) -> bool:
 	_bmerge_dmg_ms[car] = Time.get_ticks_msec()
 	_bmerge_recheck_ms = Time.get_ticks_msec() + 4100
 	var t0 := Time.get_ticks_usec()
-	_damage_parts_load(car, pe[0], String(pe[1]))
-	print("world_view: car %08X damage data loaded (%d ms)" % [car, (Time.get_ticks_usec() - t0) / 1000])
+	var job_: Dictionary = _dmg_fetch.get(car, {})
+	_dmg_fetch.erase(car)
+	if not job_.is_empty():
+		WorkerThreadPool.wait_for_task_completion(int(job_["task"]))  # (long done: it started at the car's attach)
+	_damage_parts_load(car, pe[0], String(pe[1]), job_)
+	print("world_view: car %08X damage data loaded (%d ms%s)" % [car, (Time.get_ticks_usec() - t0) / 1000, ", prefetched" if not job_.is_empty() else ""])
 	return _dmg_parts.has(car)
+
+
+# (2026-12-08) A car's damage file and its damage texture (decoded, with mipmaps) read on a worker at the car's attach:
+# at its first contact the load took ~120 ms on the main thread (~50 of it the texture), a stall per car in a race.
+var _dmg_fetch := {}  # car -> {task, f: the file's bytes, img: the damage texture's image}
+
+
+func _damage_prefetch(car, path: String) -> void:
+	if not _dmg_on or _dmg_fetch.has(car) or _ev("FM3_DMG_PREFETCH") == "0":
+		return
+	var job := {"path": path}
+	job["task"] = WorkerThreadPool.add_task(_damage_fetch_task.bind(job), false, "fm3 damage data")
+	_dmg_fetch[car] = job
+
+
+static func _damage_fetch_task(job: Dictionary) -> void:
+	var path: String = job["path"]
+	if FileAccess.file_exists(path):
+		job["f"] = FileAccess.get_file_as_bytes(path)
+	var dpath := path.get_basename().trim_suffix("_damage") + "_tex/damage_lod0.png"
+	if FileAccess.file_exists(dpath):
+		var img := Image.load_from_file(dpath)
+		if img != null:
+			img.generate_mipmaps()
+			job["img"] = img
 
 
 func _damage_any(car) -> bool:
@@ -2936,17 +2968,27 @@ func _damage_packet(b: PackedByteArray) -> void:
 			_sparks_from_damage(car, _be_floats(raw))
 
 
-func _damage_parts_load(car, scene_: Node, path: String) -> void:
+func _damage_parts_load(car, scene_: Node, path: String, job: Dictionary = {}) -> void:
 	if not _dmg_on or not FileAccess.file_exists(path):
 		return
-	var f := FileAccess.get_file_as_bytes(path)
+	var tq_ := [Time.get_ticks_usec()]
+	var f: PackedByteArray = job["f"] if job.has("f") else FileAccess.get_file_as_bytes(path)
 	if f.size() < 12 or f.slice(0, 4).get_string_from_ascii() != "FM3d":
 		return
 	var ver := int(f.decode_u32(4))
 	if ver != 2 and ver != 3:
 		return
 	# (Godot's glTF import drops a mesh's unused vertices: the directions are matched by position, per part)
-	var by_mesh := {}  # glTF mesh index -> {position: direction} of its part
+	# (2026-12-08: matched in C++ with our build, FM3Live.damage_match: the GDScript dictionaries took ~150 ms a car, a
+	# stall at a car's first contact)
+	var nat_ = _fm3_live()
+	if nat_ != null and not nat_.has_method("damage_match_all"):
+		nat_ = null
+	var by_mesh := {}  # glTF mesh index -> {position: direction} of its part (natively: its index in nsrc_)
+	var nsrc_ := []  # (natively: [positions, directions] per part group)
+	var nparts_ := []  # (natively: [MeshInstance3D, vertices] matched in one call)
+	var npsrc_ := []
+	var nverts_ := []
 	var groups_ := []  # [vertices, [glTF mesh index, ...]] per part (FM3P: which parts are still on the car)
 	var o := 12
 	for _g in int(f.decode_u32(8)):
@@ -2969,20 +3011,45 @@ func _damage_parts_load(car, scene_: Node, path: String) -> void:
 		var pos := f.slice(o, o + 12 * nv).to_float32_array()
 		var dir := f.slice(o + 12 * nv, o + 24 * nv).to_float32_array()
 		o += 24 * nv
-		var lut := {}
-		for i in nv:
-			lut[_dmg_key(Vector3(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]))] = Vector3(dir[3 * i], dir[3 * i + 1], dir[3 * i + 2])
-		for mi_ in ms:
-			by_mesh[mi_] = lut
+		if nat_ != null:
+			for mi_ in ms:
+				by_mesh[mi_] = nsrc_.size()  # (matched natively below: the source's index)
+			nsrc_.append([pos, dir])
+		else:
+			var lut := {}
+			for i in nv:
+				lut[_dmg_key(Vector3(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]))] = Vector3(dir[3 * i], dir[3 * i + 1], dir[3 * i + 2])
+			for mi_ in ms:
+				by_mesh[mi_] = lut
 		groups_.append([psz, ms])
 	var parts := []
 	var missed := 0
 	var total := 0
+	tq_.append(Time.get_ticks_usec())
+	var tsa_ := 0
+	var tmt_ := 0
 	for mi in scene_.find_children("carbin_*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		var nm_ := String(m.name)
 		var idx := int(nm_.get_slice("_", nm_.get_slice_count("_") - 1))
 		if m.mesh == null or m.mesh.get_surface_count() != 1:
+			continue
+		if nat_ != null:
+			var srcs_ := PackedInt32Array()
+			if m.has_meta("dmg_src"):
+				for si in (m.get_meta("dmg_src") as PackedInt32Array):
+					if by_mesh.has(si):
+						srcs_.append(int(by_mesh[si]))
+			elif by_mesh.has(idx):
+				srcs_.append(int(by_mesh[idx]))
+			if srcs_.is_empty():
+				continue
+			var t1_ := Time.get_ticks_usec()
+			var vv_: PackedVector3Array = _surface_arrays(m.mesh, 0)[Mesh.ARRAY_VERTEX]
+			tsa_ += Time.get_ticks_usec() - t1_
+			nparts_.append(m)
+			npsrc_.append(srcs_)
+			nverts_.append(vv_)
 			continue
 		var lut := {}
 		if m.has_meta("dmg_src"):
@@ -2994,7 +3061,7 @@ func _damage_parts_load(car, scene_: Node, path: String) -> void:
 			lut = by_mesh[idx]
 		if lut.is_empty():
 			continue
-		var verts: PackedVector3Array = m.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var verts: PackedVector3Array = _surface_arrays(m.mesh, 0)[Mesh.ARRAY_VERTEX]
 		var dirs := PackedFloat32Array()
 		dirs.resize(3 * verts.size())
 		for i in verts.size():
@@ -3015,14 +3082,25 @@ func _damage_parts_load(car, scene_: Node, path: String) -> void:
 			dirs[3 * i + 2] = d.z
 		total += verts.size()
 		parts.append([m, verts, dirs])
+	if nat_ != null and not nparts_.is_empty():
+		var t2_ := Time.get_ticks_usec()
+		var rs_: Array = nat_.call("damage_match_all", nsrc_, npsrc_, nverts_)
+		tmt_ += Time.get_ticks_usec() - t2_
+		for k_ in nparts_.size():
+			missed += int(rs_[k_][1])
+			total += (nverts_[k_] as PackedVector3Array).size()
+			parts.append([nparts_[k_], nverts_[k_], rs_[k_][0]])
+	tq_.append(Time.get_ticks_usec())
 	_dmg_parts[car] = parts
 	_dmg_groups[car] = groups_
 	# the car's damage texture on its paint (tools/fm3_car_damage_tex.py)
 	var dpath := path.get_basename().trim_suffix("_damage") + "_tex/damage_lod0.png"
 	if FileAccess.file_exists(dpath):
-		var dimg := Image.load_from_file(dpath)
-		if dimg != null:
+		var tdt_ := Time.get_ticks_usec()
+		var dimg: Image = job["img"] if job.has("img") else Image.load_from_file(dpath)
+		if dimg != null and not job.has("img"):
 			dimg.generate_mipmaps()
+		if dimg != null:
 			var dtex := ImageTexture.create_from_image(dimg)
 			var np_ := 0
 			for p in parts:
@@ -3032,8 +3110,9 @@ func _damage_parts_load(car, scene_: Node, path: String) -> void:
 					if sm != null and sm.shader == CARPAINT_SHADER:
 						sm.set_shader_parameter("damage_tex", dtex)  # (has_damage once its mesh carries the amounts)
 						np_ += 1
-			print("world_view: car %08X damage texture on %d paint surfaces" % [car, np_])
-	print("world_view: car %08X damage directions on %d meshes (%d of %d vertices not found by position)" % [car, parts.size(), missed, total])
+			print("world_view: car %08X damage texture on %d paint surfaces (%d ms)" % [car, np_, (Time.get_ticks_usec() - tdt_) / 1000])
+	print("world_view: car %08X damage directions on %d meshes (%d of %d vertices not found by position; ms: parse %d, parts %d (arrays %d, match %d), texture %d)" % [
+		car, parts.size(), missed, total, (tq_[1] - tq_[0]) / 1000, (tq_[2] - tq_[1]) / 1000, tsa_ / 1000, tmt_ / 1000, (Time.get_ticks_usec() - tq_[2]) / 1000])
 
 
 # One surface from arrays (with the damage amounts in CUSTOM0 as one float when present) and its material.
@@ -3044,6 +3123,7 @@ static func _surface_mesh(prim: int, arrays: Array, mat: Material) -> ArrayMesh:
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(prim, arrays, [], {}, flags)
 	am.surface_set_material(0, mat)
+	am.set_meta("fm3_sa", [arrays])  # (2026-12-08: _surface_arrays reads these, no GPU read-back)
 	return am
 
 
@@ -3274,7 +3354,7 @@ func _damage_step() -> void:
 	if pre_all[i] == null:
 		pre_all[i] = _damage_prepare(car, p)
 		var am0 := m.mesh as ArrayMesh
-		pre_all[i].append_array([am0.surface_get_arrays(0), am0.surface_get_material(0), am0.surface_get_primitive_type(0)])
+		pre_all[i].append_array([_surface_arrays(am0, 0), am0.surface_get_material(0), am0.surface_get_primitive_type(0)])
 	var pre: Array = pre_all[i]
 	var orig: PackedVector3Array = p[1]
 	var out := orig
@@ -3381,7 +3461,7 @@ func _parts_debris(car, debris: Array) -> void:
 			if not is_instance_valid(m) or not (m.mesh is ArrayMesh):
 				continue
 			var am := m.mesh as ArrayMesh
-			var arrays := am.surface_get_arrays(0)
+			var arrays := _surface_arrays(am, 0)
 			var nm_ := String(m.name)
 			if m.has_meta("src_ranges"):
 				var rg: PackedInt32Array = m.get_meta("src_ranges")
@@ -3425,7 +3505,7 @@ func _loose_on_car(car, mesh_ids, xf: Transform3D) -> bool:
 		var m := p[0] as MeshInstance3D
 		if not is_instance_valid(m) or not (m.mesh is ArrayMesh):
 			continue
-		var verts: PackedVector3Array = (m.mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var verts: PackedVector3Array = _surface_arrays((m.mesh as ArrayMesh), 0)[Mesh.ARRAY_VERTEX]
 		var c := Vector3.ZERO
 		var n := 0
 		if m.has_meta("src_ranges"):
@@ -3565,7 +3645,7 @@ func _parts_packet(b: PackedByteArray) -> void:
 		if am == null:
 			continue
 		if not m.has_meta("idx0"):
-			m.set_meta("idx0", am.surface_get_arrays(0)[Mesh.ARRAY_INDEX])
+			m.set_meta("idx0", _surface_arrays(am, 0)[Mesh.ARRAY_INDEX])
 		var idx0: PackedInt32Array = m.get_meta("idx0")
 		var rg: PackedInt32Array = m.get_meta("src_ranges")
 		var cut := []
@@ -3587,7 +3667,7 @@ func _parts_packet(b: PackedByteArray) -> void:
 					idx.append(idx0[t + 1])
 					idx.append(idx0[t + 2])
 		m.set_meta("idx_now", idx)
-		var arrays := am.surface_get_arrays(0)
+		var arrays := _surface_arrays(am, 0)
 		arrays[Mesh.ARRAY_INDEX] = idx
 		m.mesh = _surface_mesh(am.surface_get_primitive_type(0), arrays, am.surface_get_material(0))
 		n += 1
@@ -4313,7 +4393,7 @@ func _cockpit_material(bm: BaseMaterial3D) -> ShaderMaterial:
 
 
 func _add_mirror(m: MeshInstance3D, car) -> void:
-	var arr = m.mesh.surface_get_arrays(0)
+	var arr = _surface_arrays(m.mesh, 0)
 	var pall: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 	# (only the vertices its triangles use: a library mesh carries its whole part's vertex buffer, the CR-X's middle
 	# mirror 23,687 vertices over the cabin)
@@ -4641,7 +4721,7 @@ func _build_occluders() -> void:
 		var bb := mi.global_transform * mi.mesh.get_aabb()
 		if bb.size.length() < min_size:
 			continue
-		var arr := mi.mesh.surface_get_arrays(0)
+		var arr := _surface_arrays(mi.mesh, 0)
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var ix = arr[Mesh.ARRAY_INDEX]
 		if v.is_empty():
@@ -6045,6 +6125,7 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 	if _drop_shadows():
 		_add_drop_shadow(scene_, car, a_att, w_att)
 	_dmg_pending[car] = [scene_, base + "_damage.bin"]  # (loaded once the car is damaged: ~0.27 s a car, _damage_ensure)
+	_damage_prefetch(car, base + "_damage.bin")
 	_car_scene[car] = scene_
 	if _ev("FM3_SCUFF_TEST") != "":
 		# (tests: the damage texture on every paint surface at one amount, to look at the scuffs without a crash)
@@ -6395,14 +6476,20 @@ func _live_step() -> void:
 				_car_steer[c_] = b.decode_float(o_ + 12)
 			continue
 		if b.size() == 2068 and mg_ == "FM3P" and b.decode_u32(4) == 3:
+			var tpp_ := Time.get_ticks_usec()
 			_parts_packet(b)
+			_pf("pk_parts", tpp_)
 			continue
 		if b.size() == 8080 and mg_ == "FM3D" and b.decode_u32(4) == 1:
+			var tpd_ := Time.get_ticks_usec()
 			_damage_packet(b)
+			_pf("pk_damage", tpd_)
 			continue
 		if b.size() == 56 and mg_ == "FM3T":
+			var tpt_ := Time.get_ticks_usec()
 			_live_track(b.slice(8, 40).get_string_from_ascii(), b.slice(40, 48).get_string_from_ascii())
 			_lap_total_for(b.slice(8, 40).get_string_from_ascii(), b.slice(40, 48).get_string_from_ascii())
+			_pf("pk_track", tpt_)
 			continue
 		if (b.size() == 72 or b.size() >= 104) and mg_ == "FM3N":
 			# which car (media name, Combo_Colors colour, paint type): cars the glTF lacks come from the car library;
@@ -6580,10 +6667,14 @@ func _live_step() -> void:
 	_poll_liveries()
 	tlb_ = _pf("lib_liveries", tlb_)
 	if not _car_attached and _car_first_ms > 0 and Time.get_ticks_msec() - _car_first_ms > 500:
+		var tat_ := Time.get_ticks_usec()
 		_attach_cars()
+		_pf("attach_cars", tat_)
 	var main_view := _live_dirs.is_empty() or _live_director == _live_dirs[0]
 	if _live_has_drawn and main_view and not _live_frames.is_empty():
+		var tsd_ := Time.get_ticks_usec()
 		_show_drawn(now)
+		_pf("show_drawn", tsd_)
 	else:
 		# No drawn frames (an older game build), or another director (Tab: the mirror): its hand-off, newest only.
 		if latest.is_empty():
@@ -7414,8 +7505,21 @@ func _setup_sunflare(mi: MeshInstance3D) -> void:
 
 func _process(_delta: float) -> bool:
 	var tw0_ := Time.get_ticks_usec()
+	var before_ := _pf_sum.duplicate() if _fps_log_on else {}
 	var r_ := _process_frame(_delta)
 	_pf("process_all", tw0_)
+	if _fps_log_on:
+		# (2026-12-08: a frame whose script took over 30 ms: its steps, and the frame before it in real time)
+		var took_ := Time.get_ticks_usec() - tw0_
+		if took_ > 30000:
+			var parts_ := []
+			for k_ in _pf_sum:
+				var d_ := int(_pf_sum[k_]) - int(before_.get(k_, 0))
+				if d_ > 2000 and k_ != "packets_n":
+					parts_.append("%s %d" % [k_, d_ / 1000])
+			print("world_view: slow frame: script %d ms (%s)" % [took_ / 1000, ", ".join(parts_)])
+		if _ft_samples.size() > 0 and _ft_samples[_ft_samples.size() - 1] > 30.0:
+			print("world_view: slow frame: %.0f ms since the last (this frame's script %.1f ms)" % [_ft_samples[_ft_samples.size() - 1], took_ / 1000.0])
 	return r_
 
 
@@ -7436,6 +7540,11 @@ func _process_frame(_delta: float) -> bool:
 		_sun_layers()  # (cameras made later: each sees one sun)
 	_fps_log_on = _ev("FM3_FPS_LOG") == "1"
 	if _fps_log_on:
+		# (2026-12-08: the real time between process calls (_delta is smoothed by Godot), for their median / p99 / max)
+		var now_us_ := Time.get_ticks_usec()
+		if _ft_last_us > 0:
+			_ft_samples.append((now_us_ - _ft_last_us) / 1000.0)
+		_ft_last_us = now_us_
 		# (measuring: frames a second, draw calls, primitives and the CPU's process time, every 5 s; FM3_NO_VSYNC=1 with it)
 		_wheel_shadow_ab_frame()
 		if _frames == 2 and _ev("FM3_NO_VSYNC") == "1":
@@ -7706,6 +7815,13 @@ func _process_frame(_delta: float) -> bool:
 				for s_ in _merge_sources:
 					if is_instance_valid(s_):
 						(s_ as Node3D).visible = _merge_mode == 0
+			if _ft_samples.size() > 10:
+				var fs_ := _ft_samples.duplicate()
+				fs_.sort()
+				var drawn_ := Engine.get_frames_drawn() - _ft_drawn0
+				print("world_view: fps log: frame ms median %.2f p99 %.2f max %.2f (%d process calls, %d frames drawn)" % [fs_[fs_.size() / 2], fs_[int(fs_.size() * 0.99)], fs_[fs_.size() - 1], fs_.size(), drawn_])
+			_ft_drawn0 = Engine.get_frames_drawn()
+			_ft_samples = PackedFloat32Array()
 			print("world_view: fps log: %.1f fps, %d draw calls, %.2f M primitives, process %.2f ms" % [Engine.get_frames_per_second(),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6,
@@ -7830,7 +7946,7 @@ func _process_frame(_delta: float) -> bool:
 		var first := _scene.find_child("draw723", true, false) as Node3D
 		if first:
 			var mi := first as MeshInstance3D
-			var v0: Vector3 = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX][0] if mi and mi.mesh else Vector3.ZERO
+			var v0: Vector3 = _surface_arrays(mi.mesh, 0)[Mesh.ARRAY_VERTEX][0] if mi and mi.mesh else Vector3.ZERO
 			print("world_view: draw723 ", first.global_transform, " v0 ", v0, " world ", first.global_transform * v0, " screen ", _cam.unproject_position(first.global_transform * v0))
 		print("world_view: camera ", _cam.global_transform)
 	if _frames == 8 and not _screens.is_empty() and _live_port <= 0:  # (live: the three screens run on; 2026-12-05)
@@ -8969,7 +9085,8 @@ func _shadow_proxy_mat(cull: int) -> ShaderMaterial:
 	return _proxy_mats[cull]
 
 
-# A mesh's surface arrays, kept on the mesh (2026-12-08): surface_get_arrays reads the mesh back from the GPU (a stall),
+# A mesh's surface arrays, kept on the mesh (2026-12-08): surface_get_arrays reads the mesh back from the GPU (a stall: the
+# damage, debris and cut code read every part's mesh this way, frames of 100-1000 ms in a race with contact),
 # and the merges are built again after every damage change; a damaged or cut part gets a new mesh, so the copy follows.
 static func _surface_arrays(mesh: Mesh, s: int) -> Array:
 	var c: Array = mesh.get_meta("fm3_sa", []) if mesh.has_meta("fm3_sa") else []
