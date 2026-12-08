@@ -3605,3 +3605,11 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   **The in-car mirror at 60 Hz, measured in-car** (`FM3_MIRRORHZ_TOGGLE=1`, one boot, 17 of 21 racing windows in-car):
   **433 vs 391 fps median (+10.7 %)**, draws 1,181 vs 1,630: still opt-in (`FM3_MIRROR_HZ=60`), the user's call
   (the mirror's view would step at the game's own 60 Hz).
+- **2026-12-08 ~20:40-21:10, the user: "make the mirror thing an option, maybe also the HUD at 60 Hz":** the viewer's
+  options file: `res://viewer/options_default.json`, overridden key by key by `user://fm3_options.json` (on this PC
+  `%APPDATA%\Godotpp_userdata\Frame IR Godot backendm3_options.json`; the log names it at start: "world_view:
+  options"), an environment variable winning for tests. `"mirror_hz"`: the in-car mirror's view at most n times a
+  second (0 every frame, the default; 60 as the game: in-car +10.7 %, its view stepping at 60 Hz; `FM3_MIRROR_HZ`).
+  `"hud_hz"`: the HUD (gauges, map, name tags) fed and redrawn at most n times a second (0 every frame; `FM3_HUD_HZ`;
+  `FM3_HUDHZ_TOGGLE=1` a same-boot A/B): in-car one boot 443 vs 422 fps median (+5 %, means 444 vs 454: small, noisy),
+  ~490 fewer draws a frame (the HUD's 2D draws). At 60 Hz the name tags trail their cars slightly (asked the user).

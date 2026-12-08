@@ -53,6 +53,30 @@ var _car_attached := false
 static var _ev_cache := {}
 
 
+# The user's options (2026-12-08): res://viewer/options_default.json, overridden key by key by user://fm3_options.json
+# (the user data folder the log names at start); an environment variable, where one is named, wins (tests).
+#   mirror_hz: the in-car mirror's view drawn at most n times a second (0: every frame; 60: as the game draws it, in-car
+#              +10.7 % fps measured; its view then steps at 60 Hz). FM3_MIRROR_HZ.
+#   hud_hz:    the HUD (gauges, map, name tags) updated at most n times a second (0: every frame). FM3_HUD_HZ.
+static var _opts_cache := {}
+
+
+static func _opt(k: String, env_: String = "") -> Variant:
+	if env_ != "" and _ev(env_) != "":
+		return _ev(env_)
+	if _opts_cache.is_empty():
+		_opts_cache["_loaded"] = true
+		for p in ["res://viewer/options_default.json", "user://fm3_options.json"]:
+			if FileAccess.file_exists(p):
+				var o = JSON.parse_string(FileAccess.get_file_as_string(p))
+				if o is Dictionary:
+					_opts_cache.merge(o, true)
+		var shown_ := _opts_cache.duplicate()
+		shown_.erase("_loaded")
+		print("world_view: options %s (yours: %s)" % [str(shown_), ProjectSettings.globalize_path("user://fm3_options.json")])
+	return _opts_cache.get(k)
+
+
 static func _ev(k: String) -> String:
 	var v = _ev_cache.get(k)
 	if v == null:
@@ -1841,9 +1865,20 @@ const TAG_RANGE := 250.0
 var _car_top := {}  # car -> its library body's top (car space, metres)
 var _tag_logged := {}
 # The race HUD (fm3_hud.gd): made on the first live frame, fed the stream's telemetry and the cars' positions.
+var _hud_last_us := -1000000
+var _hud_hz_override := -1  # (FM3_HUDHZ_TOGGLE)
+
+
 func _hud_feed(player: int, moves: Dictionary) -> void:
 	if _ev("FM3_HUD") == "0":
 		return
+	# (2026-12-08: the hud_hz option: fed and redrawn at most n times a second, the last picture kept between)
+	var hhz_ := _hud_hz_override if _hud_hz_override >= 0 else int(_opt("hud_hz", "FM3_HUD_HZ"))
+	if hhz_ > 0 and _hud != null:
+		var now_us_ := Time.get_ticks_usec()
+		if now_us_ - _hud_last_us < 1000000 / hhz_:
+			return
+		_hud_last_us = now_us_
 	if _hud == null:
 		var layer := CanvasLayer.new()
 		layer.layer = 100  # (over the exposure pass, layer 90: the HUD is not exposed)
@@ -4700,7 +4735,7 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 		return
 	# (2026-12-08: FM3_MIRROR_HZ=<n>: the mirror's view rendered at most n times a second (the game redraws its mirror at its
 	# own 60 Hz); 0 / unset: every frame. FM3_MIRRORHZ_TOGGLE flips every frame / 60 for a same-boot A/B)
-	var mhz_ := _mirror_hz_override if _mirror_hz_override >= 0 else (int(_ev("FM3_MIRROR_HZ")) if _ev("FM3_MIRROR_HZ") != "" else 0)
+	var mhz_ := _mirror_hz_override if _mirror_hz_override >= 0 else int(_opt("mirror_hz", "FM3_MIRROR_HZ"))
 	if any and mhz_ > 0:
 		var now_ms_ := Time.get_ticks_usec()
 		if now_ms_ - _mirror_last_us >= 1000000 / mhz_:
@@ -7903,6 +7938,10 @@ func _process_frame(_delta: float) -> bool:
 					_wsk_frame = _frames
 				_mirror_merged = not _mirror_merged
 				_mirror_mask_apply()
+			if _ev("FM3_HUDHZ_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-08: the HUD every frame (0) or at most 60 times a second (1))
+				print("world_view: fps log: hudhz mode %d" % (1 if _hud_hz_override == 60 else 0))
+				_hud_hz_override = 0 if _hud_hz_override == 60 else 60
 			if _ev("FM3_MIRRORHZ_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-08: the in-car mirror's view every frame (0) or at most 60 times a second (1))
 				print("world_view: fps log: mirrorhz mode %d" % (1 if _mirror_hz_override == 60 else 0))
