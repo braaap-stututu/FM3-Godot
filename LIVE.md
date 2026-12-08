@@ -3600,3 +3600,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   match runs on a worker, a later frame applies it, 4-9 ms; a race: 0 damage frames over 30 ms, 7 before; the same
   matches); the library attach's mesh step timed by kind (`FM3_ATTACH_TIMING=1`: materials 34-46 ms a car, glass
   10-14, plain surfaces 9-17; race start only) and its RegEx compiled once.
+  Then (20:10-20:20): **the mirror through the merged track meshes** (`FM3_MIRROR_MERGED=1`, opt-in;
+  `FM3_MIRRORMERGE_TOGGLE=1`): one boot in-car 385.5 vs 386 fps median, draws 1,927 vs 1,823: no gain, off.
+  **The in-car mirror at 60 Hz, measured in-car** (`FM3_MIRRORHZ_TOGGLE=1`, one boot, 17 of 21 racing windows in-car):
+  **433 vs 391 fps median (+10.7 %)**, draws 1,181 vs 1,630: still opt-in (`FM3_MIRROR_HZ=60`), the user's call
+  (the mirror's view would step at the game's own 60 Hz).
