@@ -3548,3 +3548,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   mean**, the script 0.81 ms. **The in-car mirror at most 60 times a second** (`FM3_MIRROR_HZ=60`, opt-in: the game
   redraws its mirror at its own 60 Hz; ours drew it every frame, a whole scene render; `FM3_MIRRORHZ_TOGGLE=1`): same
   boot 265.5 vs 251.5 fps median, means 282 vs 274, draws -238 (single cockpit).
+  Damage packets without GDScript byte loops: each changed 8000-byte chunk spliced in natively (was 8000 byte writes),
+  the big-endian table to floats in C++ (FM3Live.be_floats; ~1-2 ms in GDScript, twice per new table: the deformation
+  and the sparks), "any damage" by `PackedFloat32Array.count`; the damage job's budget 1 ms a frame (was 3: a job's
+  ~5 ms over ~5 frames instead of 3 ms frame-time spikes). Checked in a race (`FM3_DMG_VERIFY=1`): the C++ swap equal on
+  18 of 18 tables, the deformation on 101 parts.

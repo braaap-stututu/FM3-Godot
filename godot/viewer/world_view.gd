@@ -2921,8 +2921,9 @@ func _damage_packet(b: PackedByteArray) -> void:
 		Vector3(b.decode_float(32), b.decode_float(36), b.decode_float(40)), b.decode_float(64), b.decode_float(68)]
 	var had := int(_dmg_chunks[car])
 	if raw.slice(chunk * 8000, chunk * 8000 + 8000) != data or (had & (1 << chunk)) == 0:
-		for i in 8000:
-			raw[chunk * 8000 + i] = data[i]
+		# (2026-12-08: spliced in natively, not 8000 GDScript byte writes)
+		raw = raw.slice(0, chunk * 8000) + data + raw.slice(chunk * 8000 + 8000)
+		_dmg_raw[car] = raw
 		_dmg_chunks[car] = had | (1 << chunk)
 		if int(_dmg_chunks[car]) == 15:
 			_dmg_dirty[car] = true
@@ -2932,14 +2933,7 @@ func _damage_packet(b: PackedByteArray) -> void:
 	if chunk == 3 and _spark_changed.has(car) and int(_dmg_chunks[car]) == 15:
 		_spark_changed.erase(car)
 		if _damage_ensure(car):
-			var sw := PackedByteArray()
-			sw.resize(32000)
-			for i in range(0, 32000, 4):
-				sw[i] = raw[i + 3]
-				sw[i + 1] = raw[i + 2]
-				sw[i + 2] = raw[i + 1]
-				sw[i + 3] = raw[i]
-			_sparks_from_damage(car, sw.to_float32_array())
+			_sparks_from_damage(car, _be_floats(raw))
 
 
 func _damage_parts_load(car, scene_: Node, path: String) -> void:
@@ -3066,7 +3060,7 @@ func _damage_update() -> void:
 			parts_.append("%08X %d pk mask %d%s%s" % [c, _dmg_count[c], int(_dmg_chunks.get(c, 0)), " dirty" if _dmg_dirty.has(c) else "", " parts" if _dmg_parts.has(c) else ""])
 		print("world_view: damage packets: " + ", ".join(parts_))
 	# (the work is spread over frames: about 3 ms a frame, a part's mesh at a time)
-	var t_end := Time.get_ticks_usec() + 3000
+	var t_end := Time.get_ticks_usec() + 1000  # (2026-12-08: 1 ms a frame, was 3: a job's ~5 ms over ~5 frames, no frame-time spikes)
 	while Time.get_ticks_usec() < t_end:
 		if _dmg_job.is_empty():
 			var start = null
@@ -3083,22 +3077,31 @@ func _damage_update() -> void:
 		_damage_step()
 
 
-# A car's new table: big-endian floats to host, and the job over its parts (none if it is undamaged and never moved).
-func _damage_start(car) -> void:
-	var raw: PackedByteArray = _dmg_raw[car]
+# Big-endian floats to host (2026-12-08: in C++ with our build, FM3Live.be_floats; the GDScript byte loop took ~1-2 ms
+# for a 32000-byte table, twice for each new table: the deformation and the sparks).
+func _be_floats(raw: PackedByteArray) -> PackedFloat32Array:
+	var nat_ = _fm3_live()
+	if nat_ != null and nat_.has_method("be_floats") and _ev("FM3_DMG_VERIFY") != "1":
+		return nat_.call("be_floats", raw)
 	var sw := PackedByteArray()
-	sw.resize(32000)
-	for i in range(0, 32000, 4):
+	sw.resize(raw.size())
+	for i in range(0, raw.size() - 3, 4):
 		sw[i] = raw[i + 3]
 		sw[i + 1] = raw[i + 2]
 		sw[i + 2] = raw[i + 1]
 		sw[i + 3] = raw[i]
-	var tab := sw.to_float32_array()
-	var any := false
-	for v in tab:
-		if v != 0.0:
-			any = true
-			break
+	var gd_ := sw.to_float32_array()
+	if nat_ != null and nat_.has_method("be_floats"):
+		# (FM3_DMG_VERIFY=1: the C++ swap against this one)
+		var cpp_: PackedFloat32Array = nat_.call("be_floats", raw)
+		print("world_view: damage verify be_floats: %s (%d floats)" % ["same" if cpp_ == gd_ else "DIFFERENT", gd_.size()])
+	return gd_
+
+
+# A car's new table: big-endian floats to host, and the job over its parts (none if it is undamaged and never moved).
+func _damage_start(car) -> void:
+	var tab := _be_floats(_dmg_raw[car])
+	var any := tab.count(0.0) != tab.size()  # (2026-12-08: natively)
 	if not any and not _dmg_moved.has(car):
 		return  # (undamaged and never moved: nothing to do)
 	_body_merge_free(car)  # (the job deforms the parts' own meshes: they come back first)

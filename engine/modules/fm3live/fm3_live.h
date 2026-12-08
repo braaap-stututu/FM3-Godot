@@ -47,6 +47,8 @@ public:
 	// the parts in a wheel skin or a merged body (their meta and no mesh) left out; returns the gauge parts (placed in
 	// GDScript). The GDScript loop ran at every merge change.
 	Array set_parts_from(const Array &p_car_parts);
+	// (2026-12-08) big-endian 32-bit floats to host floats (the damage tables).
+	PackedFloat32Array be_floats(const PackedByteArray &p_raw);
 	// world_view.gd _sample(t): the game at time t (INF = the newest frame) from the streamed frames, step for step:
 	// {cam, fov, moves, wmoves}.
 	Dictionary sample(const Array &p_frames, double p_t, double p_car_lead, const Dictionary &p_car_inv, const Dictionary &p_wheel_inv,

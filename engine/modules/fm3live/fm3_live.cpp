@@ -13,6 +13,7 @@ void FM3Live::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_parts", "nodes", "cars", "offsets", "wheel", "blur"), &FM3Live::set_parts);
 	ClassDB::bind_method(D_METHOD("place", "moves", "wheel_moves", "speeds"), &FM3Live::place);
 	ClassDB::bind_method(D_METHOD("set_parts_from", "car_parts"), &FM3Live::set_parts_from);
+	ClassDB::bind_method(D_METHOD("be_floats", "raw"), &FM3Live::be_floats);
 	ClassDB::bind_method(D_METHOD("get_part_count"), &FM3Live::get_part_count);
 	ClassDB::bind_method(D_METHOD("set_merged", "cars", "instances", "wheel"), &FM3Live::set_merged);
 	ClassDB::bind_method(D_METHOD("place_merged", "moves", "wheel_moves"), &FM3Live::place_merged);
@@ -606,4 +607,17 @@ Array FM3Live::set_parts_from(const Array &p_car_parts) {
 		parts.push_back(p);
 	}
 	return singles;
+}
+
+PackedFloat32Array FM3Live::be_floats(const PackedByteArray &p_raw) {
+	PackedFloat32Array out;
+	const int n = p_raw.size() / 4;
+	out.resize(n);
+	const uint8_t *s = p_raw.ptr();
+	float *o = out.ptrw();
+	for (int i = 0; i < n; i++) {
+		const uint32_t v = (uint32_t(s[i * 4]) << 24) | (uint32_t(s[i * 4 + 1]) << 16) | (uint32_t(s[i * 4 + 2]) << 8) | uint32_t(s[i * 4 + 3]);
+		memcpy(&o[i], &v, 4);
+	}
+	return out;
 }
