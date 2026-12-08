@@ -148,3 +148,37 @@ hybrid against no merge: 368 of 11 M pixels differ (70 by more than 8), all spec
 reflection). **Default now** with our Godot build (`_merge_setting()`; `FM3_MERGE_BAKED=0` off, `=1` the full merge).
 The earlier hybrid numbers (2026-12-05) were measured with the broken layers.
 
+
+## Step 2: the plan (2026-12-08 evening, the user: "start with the big one"; runs over several days)
+
+**Where it stands.** Single cockpit (in-car forced) ~383 fps median, CPU-bound: Tracy 2.88 ms a frame = script 0.66,
+Godot's rendering ~2.2 (draw-list recording ~0.73, culling 0.24, scene update 0.12, present 0.42). The fps follows
+the draw count (fps log: the main view 300-2,200 draws, the reflection cube ~500-840 a frame, shadows 10-270): ~2,800
+draws ran ~350-385 fps, ~600-900 ~450-480. Triple cockpit 226, GPU-bound (Godot's GPU frame ~3.4 ms: opaque 1.67,
+transparent 1.03): the merge helps only its CPU part, and step 1 cost the GPU ~4 % offline at 7680 x 1440, so for
+the triple the merge is chosen per view by A/B (on where the view is CPU-bound: the window, the cube, the mirror,
+the shadow casters; the triple screens only if it measures better).
+
+**Phases (each measured before the next: offline pictures with compare.gd, paired paused live pictures, same-boot
+toggles, Tracy):**
+1. A fresh census of the single cockpit's draws by family (`FM3_DRAW_CENSUS=1`, in-car forced) and of what the PVS
+   hides, to size each phase.
+2. **Keep the PVS working with merged meshes.** The game's PVS (on live since 2026-12-06: +17 %, -41 % draws) hides
+   nodes by cell; a merged mesh spanning cells cannot be hidden. Merge only meshes with the same PVS visibility set
+   (the same cells see them) within a 256 m cell, so each merged group is hidden as a whole: the PVS saving stays and
+   the merge works within it.
+3. **Find step 1's GPU cost** (~4 % triple offline: the extra vertex data ~2 %, the array shader ~2.5 %): per-group
+   uniforms instead of per-vertex values where the merge groups allow, compressed attributes, the array sampling
+   without a per-pixel class switch. Goal: the merged picture within filtering noise and no GPU cost, so the merge can
+   be on in every view.
+4. **The fm3_blend recipe family** (blend, palette, mix, edge, road, curb, paint4: the other half of the track's
+   draws): their textures and constants into arrays / per-group uniforms, one shader variant per mode; the blended
+   road decals (rdline2, ...) merged per cell in their original order (coplanar on the road, drawn after the opaque
+   road), the truly see-through ones left as they are.
+5. **Layouts in the shader** (the planned per-vertex layout mask; today the merge is redone after a layout change).
+6. **The shadow casters and the cube from the same merged meshes** (the cube already uses step 1's).
+7. Only if culling / recording still dominate after 2-6: a GPU-driven path in our Godot build (one multi-draw-indirect
+   per merged family, culled per cluster in a compute pass); a local engine patch, much larger.
+
+**Expected:** the main view's track draws from ~300-2,000 to ~100-300 and the cube's by about half; single cockpit
+toward ~500 fps if the per-draw cost holds. The triple gains little unless phase 3 removes the GPU cost.

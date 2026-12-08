@@ -21,7 +21,8 @@ a car's damage load at its first contact (~30 ms, one a frame) and the library c
    (its view steps at 60 Hz), so the user's call.
 2. The rest of the script in C++ (`update_cars` 0.25, `feed` 0.06, `sample` 0.06 ms): a few % each.
 3. The draw count (fps follows it: the main view 300-2,200 draws, the reflection cube ~500-840): the GPU-driven /
-   merged track renderer is the big lever (TRACK-MERGE.md for what was tried).
+   merged track renderer is the big lever. **The user chose it (2026-12-08 evening; several days of running later this
+   week): the plan is TRACK-MERGE.md "Step 2", started with phase 1 (the census).**
 4. After any change: grep the race log for repeated `ERROR` lines (an engine error a frame costs ~0.1 ms and hides
    from the section timers; 17 a frame cost the in-car view 38 % for a day).
 
