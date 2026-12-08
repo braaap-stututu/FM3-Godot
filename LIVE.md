@@ -3532,3 +3532,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   (`_body_merge_build` collects, a WorkerThreadPool task groups / bakes / makes the meshes, `_body_merge_poll` applies
   it unless the car's parts changed meanwhile; one at a time): main thread 0 ms median per build (37 at most: a car's
   first, its meshes read back once), the worker ~20 ms. Paired paused pictures across the merge switch: 0.0 (4 of 4).
+  **Damage deformation's vertex loop in C++** (FM3Live.damage_deform, the same arithmetic): a race with much contact
+  showed `cars_state` at 0.94 ms a frame (270 fps single cockpit; 0.04-0.06 in a cleaner race): the damage job (up to
+  3 ms a frame, a part's mesh at a time, again at every new damage table) ran its per-vertex lattice interpolation in
+  GDScript. Checked against the GDScript on the same inputs (`FM3_DMG_VERIFY=1`, 188 parts): positions identical,
+  amounts within 7e-9. A car's damage application 30+ ms of work -> ~5.5 ms; `cars_state` below 0.07 ms.

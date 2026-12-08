@@ -3271,7 +3271,36 @@ func _damage_step() -> void:
 	var moved := 0
 	var amts := PackedFloat32Array()
 	amts.resize(orig.size())
-	if bool(j["any"]):
+	var nat_dm = _fm3_live()
+	if nat_dm != null and nat_dm.has_method("damage_deform"):
+		# (2026-12-08: the per-vertex loop below in C++, the same arithmetic: most of the job's up to 3 ms a frame)
+		var lat_: Array = _dmg_lat[car]
+		var hi_ := float(lat_[3])
+		if hi_ <= float(lat_[2]):
+			hi_ = 1.0
+		var r_: Array = nat_dm.call("damage_deform", orig, pre[0], pre[1], pre[2], pre[3], j["tab"], float(lat_[2]), hi_, bool(j["any"]))
+		out = r_[0]
+		amts = r_[1]
+		moved = int(r_[2])
+		if _ev("FM3_DMG_VERIFY") == "1" and bool(j["any"]):
+			# (test: the GDScript loop on the same inputs; the largest difference in position and amount)
+			var tab_v: PackedFloat32Array = j["tab"]
+			var dp_ := 0.0
+			var da_ := 0.0
+			for k in (pre[0] as PackedInt32Array).size():
+				var c: int = pre[1][k]
+				var f: Vector3 = pre[2][k]
+				var l0 := lerpf(tab_v[c + 4], tab_v[c], f.y)
+				var l1 := lerpf(tab_v[c + 5], tab_v[c + 1], f.y)
+				var l2 := lerpf(tab_v[c + 6], tab_v[c + 2], f.y)
+				var l3 := lerpf(tab_v[c + 7], tab_v[c + 3], f.y)
+				var amt := clampf(clampf(lerpf(lerpf(l0, l3, f.z), lerpf(l1, l2, f.z), f.x), 0.0, 1.0), float(lat_[2]), hi_)
+				var vv: int = pre[0][k]
+				da_ = maxf(da_, absf(amt - amts[vv]) if amt != 0.0 else 0.0)
+				if amt != 0.0 and pre[3][k] != Vector3.ZERO:
+					dp_ = maxf(dp_, (orig[vv] + pre[3][k] * amt).distance_to(out[vv]))
+			print("world_view: damage verify %08X part %d: max position difference %.9f, amount %.9f" % [car, i, dp_, da_])
+	elif bool(j["any"]):
 		out = orig.duplicate()
 		var tab: PackedFloat32Array = j["tab"]
 		var lat: Array = _dmg_lat[car]
@@ -7078,6 +7107,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 		native_.call("place", moves, wm_eff, _car_speed)
 		tcp_ = _pf("cp_place", tcp_)
 		_body_merge_sync(moves, wmoves)
+		tcp_ = _pf("cp_merge", tcp_)
 		_wheel_skins_sync(wmoves)
 		for part in _native_single:
 			if not (part[0] as Node3D).visible or not moves.has(part[1]):

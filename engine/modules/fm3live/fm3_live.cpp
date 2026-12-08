@@ -15,6 +15,7 @@ void FM3Live::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_merged", "cars", "instances", "wheel"), &FM3Live::set_merged);
 	ClassDB::bind_method(D_METHOD("place_merged", "moves", "wheel_moves"), &FM3Live::place_merged);
 	ClassDB::bind_method(D_METHOD("bake_arrays", "items", "skin"), &FM3Live::bake_arrays);
+	ClassDB::bind_method(D_METHOD("damage_deform", "orig", "vi", "cell", "fr", "dv", "tab", "lo", "hi", "any"), &FM3Live::damage_deform);
 	ClassDB::bind_method(D_METHOD("sample", "frames", "t", "car_lead", "car_inv", "wheel_inv", "attached"), &FM3Live::sample);
 	ClassDB::bind_method(D_METHOD("merge", "meshes", "xforms", "params"), &FM3Live::merge);
 	ClassDB::bind_method(D_METHOD("set_direct", "direct"), &FM3Live::set_direct);
@@ -519,4 +520,52 @@ Array FM3Live::bake_arrays(const Array &p_items, bool p_skin) {
 		arr[Mesh::ARRAY_WEIGHTS] = wts;
 	}
 	return arr;
+}
+
+static inline double fm3_lerp(double a, double b, double t) {
+	return a + (b - a) * t;
+}
+
+Array FM3Live::damage_deform(const PackedVector3Array &p_orig, const PackedInt32Array &p_vi, const PackedInt32Array &p_cell,
+		const PackedVector3Array &p_fr, const PackedVector3Array &p_dv, const PackedFloat32Array &p_tab, double p_lo, double p_hi, bool p_any) {
+	PackedVector3Array out = p_orig;
+	PackedFloat32Array amts;
+	amts.resize(p_orig.size());
+	amts.fill(0.0f);
+	int moved = 0;
+	if (p_any) {
+		const int n = MIN(MIN(p_vi.size(), p_cell.size()), MIN(p_fr.size(), p_dv.size()));
+		const float *tab = p_tab.ptr();
+		const int ntab = p_tab.size();
+		Vector3 *o = out.ptrw();
+		float *am = amts.ptrw();
+		const Vector3 *src = p_orig.ptr();
+		for (int k = 0; k < n; k++) {
+			const int c = p_cell[k];
+			if (c < 0 || c + 7 >= ntab) {
+				continue;
+			}
+			const Vector3 f = p_fr[k];
+			// (first float4 = the cell's corners at y + 1, second at y; components (x0 z0), (x1 z0), (x1 z1), (x0 z1))
+			const double l0 = fm3_lerp(tab[c + 4], tab[c], f.y);
+			const double l1 = fm3_lerp(tab[c + 5], tab[c + 1], f.y);
+			const double l2 = fm3_lerp(tab[c + 6], tab[c + 2], f.y);
+			const double l3 = fm3_lerp(tab[c + 7], tab[c + 3], f.y);
+			const double amt = CLAMP(CLAMP(fm3_lerp(fm3_lerp(l0, l3, f.z), fm3_lerp(l1, l2, f.z), f.x), 0.0, 1.0), p_lo, p_hi);
+			if (amt != 0.0) {
+				const int v = p_vi[k];
+				am[v] = (float)amt;
+				const Vector3 d = p_dv[k];
+				if (d != Vector3()) {
+					o[v] = src[v] + d * (real_t)amt;
+					moved++;
+				}
+			}
+		}
+	}
+	Array res;
+	res.push_back(out);
+	res.push_back(amts);
+	res.push_back(moved);
+	return res;
 }

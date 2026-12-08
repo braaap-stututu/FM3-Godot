@@ -54,6 +54,11 @@ public:
 	// (positions / normals / tangents through the offsets, colours / UV / UV2 / CUSTOM0 carried, indices offset and their
 	// winding reversed for a mirrored offset; bones and weights for a skin). The GDScript took 60-80 ms a car.
 	Array bake_arrays(const Array &p_items, bool p_skin);
+	// (2026-12-08) world_view.gd _damage_step's per-vertex loop in C++: the damage table's lattice interpolated at each
+	// prepared vertex (cell, fractions), the amount clamped, the vertex moved by its direction x amount. Returns
+	// [positions, amounts (CUSTOM0), moved]. The GDScript loop was most of the damage job's 3 ms a frame.
+	Array damage_deform(const PackedVector3Array &p_orig, const PackedInt32Array &p_vi, const PackedInt32Array &p_cell,
+			const PackedVector3Array &p_fr, const PackedVector3Array &p_dv, const PackedFloat32Array &p_tab, double p_lo, double p_hi, bool p_any);
 	// (2026-12-06) direct: place() hands the plain mesh parts' transforms straight to the RenderingServer instead of
 	// set_global_transform (Godot's transform notifications cost ~0.24 ms a frame for ~270 parts live); their nodes'
 	// own transforms then stay where they were attached. Mirrors and parts with children always go through the node.
