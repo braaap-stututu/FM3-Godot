@@ -77,6 +77,31 @@ static func _opt(k: String, env_: String = "") -> Variant:
 	return _opts_cache.get(k)
 
 
+var _f5 := false
+var _f6 := false
+
+
+# An option between every frame (0) and 60 Hz, kept in user://fm3_options.json with the user's other keys.
+func _opt_toggle_hz(k: String) -> void:
+	_opt(k)  # (loads the options once)
+	var v := 0 if int(_opts_cache.get(k, 0)) > 0 else 60
+	_opts_cache[k] = v
+	var mine := {}
+	if FileAccess.file_exists("user://fm3_options.json"):
+		var o = JSON.parse_string(FileAccess.get_file_as_string("user://fm3_options.json"))
+		if o is Dictionary:
+			mine = o
+	mine[k] = v
+	var f := FileAccess.open("user://fm3_options.json", FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(mine, "  "))
+		f.close()
+	_mirror_last_us = 0
+	_hud_last_us = -1000000
+	print("world_view: option %s = %d (%s; saved to %s)" % [k, v, "every frame" if v == 0 else "at most 60 times a second",
+		ProjectSettings.globalize_path("user://fm3_options.json")])
+
+
 static func _ev(k: String) -> String:
 	var v = _ev_cache.get(k)
 	if v == null:
@@ -1867,18 +1892,12 @@ var _tag_logged := {}
 # The race HUD (fm3_hud.gd): made on the first live frame, fed the stream's telemetry and the cars' positions.
 var _hud_last_us := -1000000
 var _hud_hz_override := -1  # (FM3_HUDHZ_TOGGLE)
+var _hud_tags_shown := false
 
 
 func _hud_feed(player: int, moves: Dictionary) -> void:
 	if _ev("FM3_HUD") == "0":
 		return
-	# (2026-12-08: the hud_hz option: fed and redrawn at most n times a second, the last picture kept between)
-	var hhz_ := _hud_hz_override if _hud_hz_override >= 0 else int(_opt("hud_hz", "FM3_HUD_HZ"))
-	if hhz_ > 0 and _hud != null:
-		var now_us_ := Time.get_ticks_usec()
-		if now_us_ - _hud_last_us < 1000000 / hhz_:
-			return
-		_hud_last_us = now_us_
 	if _hud == null:
 		var layer := CanvasLayer.new()
 		layer.layer = 100  # (over the exposure pass, layer 90: the HUD is not exposed)
@@ -1911,6 +1930,18 @@ func _hud_feed(player: int, moves: Dictionary) -> void:
 				print("world_view: name tag %s on %s at %.1f m" % [_car_names[car]["driver"], _car_names[car]["name"], d])
 			tags.append([cam3.unproject_position(w3), String(_car_names[car]["driver"]), clampf(TAG_A + TAG_B / maxf(d, 1.0), TAG_MIN, TAG_MAX) * vh / 1440.0, d])
 		tags.sort_custom(func(a, b): return float(a[3]) > float(b[3]))  # (far first, the near ones on top)
+	# (2026-12-08: the hud_hz option: the gauges and map fed and redrawn at most n times a second, the last picture kept
+	# between; the name tags every frame (the user: they follow their cars at the full rate))
+	var hhz_ := _hud_hz_override if _hud_hz_override >= 0 else int(_opt("hud_hz", "FM3_HUD_HZ"))
+	if hhz_ > 0:
+		var now_us_ := Time.get_ticks_usec()
+		if now_us_ - _hud_last_us < 1000000 / hhz_:
+			if not tags.is_empty() or _hud_tags_shown:
+				_hud.call("feed_tags", tags)
+			_hud_tags_shown = not tags.is_empty()
+			return
+		_hud_last_us = now_us_
+	_hud_tags_shown = not tags.is_empty()
 	_hud.call("feed", {"speed": _player_speed, "rpm": _engine_rpm, "redline": _engine_redline, "gear": _player_gear,
 		"throttle": maxf(_player_throttle, 0.0), "brake": maxf(_player_brake, 0.0), "cars": pos, "player": player,
 		"info": "game frames every %.1f ms" % (_frame_dt * 1000.0),
@@ -6642,6 +6673,16 @@ func _live_step() -> void:
 	if Input.is_key_pressed(KEY_ESCAPE):
 		quit(0)
 		return
+	# (2026-12-08) F5: the in-car mirror every frame / 60 times a second; F6: the HUD (gauges, map) likewise. Saved to
+	# user://fm3_options.json (mirror_hz, hud_hz). (F8 and F12 are ReGPU's, F10 Windows' menu key.)
+	var f5 := Input.is_key_pressed(KEY_F5)
+	if f5 and not _f5:
+		_opt_toggle_hz("mirror_hz")
+	_f5 = f5
+	var f6 := Input.is_key_pressed(KEY_F6)
+	if f6 and not _f6:
+		_opt_toggle_hz("hud_hz")
+	_f6 = f6
 	var f7 := Input.is_key_pressed(KEY_F7)
 	if f7 and not _f7:
 		_steer_mode = STEER_MODES[(STEER_MODES.find(_steer_mode) + 1) % STEER_MODES.size()]

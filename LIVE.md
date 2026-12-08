@@ -3613,3 +3613,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   `"hud_hz"`: the HUD (gauges, map, name tags) fed and redrawn at most n times a second (0 every frame; `FM3_HUD_HZ`;
   `FM3_HUDHZ_TOGGLE=1` a same-boot A/B): in-car one boot 443 vs 422 fps median (+5 %, means 444 vs 454: small, noisy),
   ~490 fewer draws a frame (the HUD's 2D draws). At 60 Hz the name tags trail their cars slightly (asked the user).
+  Then (the user: name tags at the full rate; a key in the viewer): with `hud_hz` set, the name tags are still fed
+  every frame (`fm3_hud.gd feed_tags`), only the gauges and map at the option's rate; **F5** switches the mirror and
+  **F6** the HUD between every frame and 60 Hz, saved to `user://fm3_options.json` (F8 / F12 are ReGPU's, F10 Windows'
+  menu key). Checked in a race through a test hook (on, off, saved; removed after).

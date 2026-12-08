@@ -201,6 +201,15 @@ func _unhandled_input(e: InputEvent) -> void:
 		visible = not visible
 
 
+# (2026-12-08) The name tags alone, every frame while the rest is fed at the hud_hz option's rate (world_view.gd).
+func feed_tags(t: Array) -> void:
+	tags = t
+	if _dyn != null and String(cfg.get("style", "game")) == "game":
+		_dyn.queue_redraw()
+	else:
+		queue_redraw()
+
+
 func feed(d: Dictionary) -> void:
 	speed_ms = d.get("speed", speed_ms)
 	rpm = d.get("rpm", rpm)
