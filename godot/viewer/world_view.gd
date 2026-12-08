@@ -163,6 +163,8 @@ const MIRROR_U := {"mirrorLeft": Vector2(0.0, 0.3), "mirrorMiddle": Vector2(0.0,
 var _mirror_game_vp: SubViewport = null
 var _mirror_game_cam: Camera3D = null
 var _mirror_game_logged := false
+var _mirror_last_us := 0
+var _mirror_hz_override := -1  # (FM3_MIRRORHZ_TOGGLE)
 var _mirror_cam_off := Vector3.INF  # (from the player's middle mirror; INF: MIRROR_GAME_OFFSET, the CR-X's)
 # (the rear camera's height over the eye: the CR-X 0.184, the RSX 0.044, not following the glass (0.063 / 0.083): their
 # mean; 7 cm off on either, little at a mirror's distances)
@@ -3106,7 +3108,10 @@ func _damage_start(car) -> void:
 		return
 	_dmg_moved[car] = true
 	var lat: Array = _dmg_lat[car]
-	var key := str(lat)
+	# (2026-12-08: keyed by the lattice's origin and extent only: the preparation (_damage_prepare) uses nothing else, and
+	# lat[2] / lat[3] (the amounts' clamps) change with the damage, which threw the prepared parts away at every new table:
+	# each job prepared every part again (per-vertex GDScript and a GPU read-back of its mesh), cars_state ~1.1 ms a frame)
+	var key := str([lat[0], lat[1]])
 	if not _dmg_pre.has(car) or String(_dmg_pre[car][0]) != key:
 		_dmg_pre[car] = [key, []]
 	_dmg_job = {"car": car, "tab": tab, "any": any, "i": 0, "moved": 0, "nv": 0, "t0": Time.get_ticks_usec(), "us": 0}
@@ -4479,7 +4484,18 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 				_mirror_game_logged = true
 	if _mirror_game_vp == null:
 		return
-	_mirror_game_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if any else SubViewport.UPDATE_DISABLED
+	# (2026-12-08: FM3_MIRROR_HZ=<n>: the mirror's view rendered at most n times a second (the game redraws its mirror at its
+	# own 60 Hz); 0 / unset: every frame. FM3_MIRRORHZ_TOGGLE flips every frame / 60 for a same-boot A/B)
+	var mhz_ := _mirror_hz_override if _mirror_hz_override >= 0 else (int(_ev("FM3_MIRROR_HZ")) if _ev("FM3_MIRROR_HZ") != "" else 0)
+	if any and mhz_ > 0:
+		var now_ms_ := Time.get_ticks_usec()
+		if now_ms_ - _mirror_last_us >= 1000000 / mhz_:
+			_mirror_last_us = now_ms_
+			_mirror_game_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		elif _mirror_game_vp.render_target_update_mode == SubViewport.UPDATE_ALWAYS:
+			_mirror_game_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	else:
+		_mirror_game_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if any else SubViewport.UPDATE_DISABLED
 	if any:
 		var off := _mirror_cam_off if _mirror_cam_off != Vector3.INF else MIRROR_GAME_OFFSET
 		if _ev("FM3_MIRROR_OFFSET") != "":
@@ -7546,6 +7562,10 @@ func _process_frame(_delta: float) -> bool:
 					_pvs_cell = -3
 				_body_merge_swap(not _today_on)  # (the merges swapped, not rebuilt: no rebuild hitch in the periods)
 				_cshadow_old = not _today_on
+			if _ev("FM3_MIRRORHZ_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-08: the in-car mirror's view every frame (0) or at most 60 times a second (1))
+				print("world_view: fps log: mirrorhz mode %d" % (1 if _mirror_hz_override == 60 else 0))
+				_mirror_hz_override = 0 if _mirror_hz_override == 60 else 60
 			if _ev("FM3_A2C_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-07: the cut-outs (fm3_baked_cut, its array variant) drawn opaque with hardware alpha to
 				# coverage (1, our build's FM3_GD_A2C_OPAQUE) or blended in the transparent pass (0): the engine reads the switch

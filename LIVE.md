@@ -3541,3 +3541,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   when something changed (a part change, a build pending, a damaged car's 4 s wait ending; every 600 frames as a
   fallback; it ran every 60): `cp_setparts` 0.066 -> 0.029 ms, the script 0.805 -> 0.743 ms a frame while racing
   (single cockpit, 400 fps median, 135 merge builds off the main thread in that race).
+  **The damage preparation kept** (`_damage_start`: the prepared parts were keyed by the whole lattice record, whose
+  amount clamps change with the damage: every job prepared every part again, per-vertex GDScript and a GPU read-back
+  of its mesh; `cars_state` 1.1 ms a frame in a race with contact): keyed by the lattice's origin and extent, the only
+  inputs of the preparation. Next race (single cockpit, 9 damage jobs): `cars_state` 0.14 ms, **429 fps median, 421.5
+  mean**, the script 0.81 ms. **The in-car mirror at most 60 times a second** (`FM3_MIRROR_HZ=60`, opt-in: the game
+  redraws its mirror at its own 60 Hz; ours drew it every frame, a whole scene render; `FM3_MIRRORHZ_TOGGLE=1`): same
+  boot 265.5 vs 251.5 fps median, means 282 vs 274, draws -238 (single cockpit).
