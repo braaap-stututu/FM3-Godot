@@ -657,7 +657,7 @@ index 4270249..0fbf415 100644
  
  	/* Geometry Instance */
 diff --git a/servers/rendering/rendering_device.cpp b/servers/rendering/rendering_device.cpp
-index 7574038..9801b53 100644
+index 7574038..7e57b6b 100644
 --- a/servers/rendering/rendering_device.cpp
 +++ b/servers/rendering/rendering_device.cpp
 @@ -151,7 +151,7 @@ static RD::HitShaderBindingTableRange _encode_hit_sbt_range(uint32_t p_offset, u
@@ -669,6 +669,99 @@ index 7574038..9801b53 100644
  
  RenderingDevice *RenderingDevice::singleton = nullptr;
  
+@@ -7607,6 +7607,12 @@ void RenderingDevice::free_rid(RID p_rid) {
+ 	_free_internal(p_rid);
+ }
+ 
++// (FM3 local, 2026-12-08: buffers freed by type and size, FM3_RD_FREE_LOG=1, printed with the frame counts)
++static HashMap<String, int> fm3_free_hist;
++static void fm3_note_free(const char *p_type, uint64_t p_size) {
++	fm3_free_hist[vformat("%s %d", p_type, p_size)] += 1;
++}
++
+ void RenderingDevice::_free_internal(RID p_id) {
+ #ifdef DEV_ENABLED
+ 	String resource_name;
+@@ -7662,6 +7668,7 @@ void RenderingDevice::_free_internal(RID p_id) {
+ 		_check_transfer_worker_buffer(vertex_buffer);
+ 
+ 		RDG::resource_tracker_free(vertex_buffer->draw_tracker);
++		fm3_note_free("vertex", vertex_buffer->size);
+ 		frames[frame].buffers_to_dispose_of.push_back(*vertex_buffer);
+ 		vertex_buffer_owner.free(p_id);
+ 	} else if (vertex_array_owner.owns(p_id)) {
+@@ -7671,6 +7678,7 @@ void RenderingDevice::_free_internal(RID p_id) {
+ 		_check_transfer_worker_buffer(index_buffer);
+ 
+ 		RDG::resource_tracker_free(index_buffer->draw_tracker);
++		fm3_note_free("index", index_buffer->size);
+ 		frames[frame].buffers_to_dispose_of.push_back(*index_buffer);
+ 		index_buffer_owner.free(p_id);
+ 	} else if (index_array_owner.owns(p_id)) {
+@@ -7686,6 +7694,7 @@ void RenderingDevice::_free_internal(RID p_id) {
+ 		_check_transfer_worker_buffer(uniform_buffer);
+ 
+ 		RDG::resource_tracker_free(uniform_buffer->draw_tracker);
++		fm3_note_free("uniform", uniform_buffer->size);
+ 		frames[frame].buffers_to_dispose_of.push_back(*uniform_buffer);
+ 		uniform_buffer_owner.free(p_id);
+ 	} else if (texture_buffer_owner.owns(p_id)) {
+@@ -7693,6 +7702,7 @@ void RenderingDevice::_free_internal(RID p_id) {
+ 		_check_transfer_worker_buffer(texture_buffer);
+ 
+ 		RDG::resource_tracker_free(texture_buffer->draw_tracker);
++		fm3_note_free("texbuf", texture_buffer->size);
+ 		frames[frame].buffers_to_dispose_of.push_back(*texture_buffer);
+ 		texture_buffer_owner.free(p_id);
+ 	} else if (storage_buffer_owner.owns(p_id)) {
+@@ -7700,6 +7710,7 @@ void RenderingDevice::_free_internal(RID p_id) {
+ 		_check_transfer_worker_buffer(storage_buffer);
+ 
+ 		RDG::resource_tracker_free(storage_buffer->draw_tracker);
++		fm3_note_free("storage", storage_buffer->size);
+ 		frames[frame].buffers_to_dispose_of.push_back(*storage_buffer);
+ 		storage_buffer_owner.free(p_id);
+ 	} else if (uniform_set_owner.owns(p_id)) {
+@@ -7901,6 +7912,39 @@ void RenderingDevice::sync() {
+ }
+ 
+ void RenderingDevice::_free_pending_resources(int p_frame) {
++	// (FM3 local, 2026-12-08: what is freed each frame, FM3_RD_FREE_LOG=1: totals over 1000 frames)
++	{
++		static int log_on = -1;
++		if (log_on < 0) {
++			log_on = OS::get_singleton()->get_environment("FM3_RD_FREE_LOG") == "1" ? 1 : 0;
++		}
++		if (log_on == 1) {
++			static uint64_t n[8] = {};
++			static uint32_t calls = 0;
++			n[0] += frames[p_frame].render_pipelines_to_dispose_of.size();
++			n[1] += frames[p_frame].compute_pipelines_to_dispose_of.size();
++			n[2] += frames[p_frame].uniform_sets_to_dispose_of.size();
++			n[3] += frames[p_frame].shaders_to_dispose_of.size();
++			n[4] += frames[p_frame].samplers_to_dispose_of.size();
++			n[5] += frames[p_frame].framebuffers_to_dispose_of.size();
++			n[6] += frames[p_frame].textures_to_dispose_of.size();
++			n[7] += frames[p_frame].buffers_to_dispose_of.size();
++			if (++calls == 1000) {
++				print_line(vformat("FM3 RD frees in 1000 frames: render pipelines %d, compute pipelines %d, uniform sets %d, shaders %d, samplers %d, framebuffers %d, textures %d, buffers %d",
++						n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7]));
++				calls = 0;
++				for (uint64_t &v : n) {
++					v = 0;
++				}
++				String h;
++				for (const KeyValue<String, int> &kv : fm3_free_hist) {
++					h += vformat("[%s: %d] ", kv.key, kv.value);
++				}
++				print_line("FM3 RD buffer frees by type and size: " + h);
++				fm3_free_hist.clear();
++			}
++		}
++	}
+ 	// Free in dependency usage order, so nothing weird happens.
+ 	// Pipelines.
+ 	while (frames[p_frame].render_pipelines_to_dispose_of.front()) {
 diff --git a/servers/rendering/rendering_device_graph.cpp b/servers/rendering/rendering_device_graph.cpp
 index fc17ed3..5f76de1 100644
 --- a/servers/rendering/rendering_device_graph.cpp
