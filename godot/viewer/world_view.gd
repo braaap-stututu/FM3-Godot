@@ -2168,7 +2168,7 @@ func _update_fp_steer() -> void:
 	var s := clampf(_steer, -1.0, 1.0)
 	for e in _fp_steer_parts:
 		var mi := e[0] as MeshInstance3D
-		if not is_instance_valid(mi) or not mi.is_visible_in_tree():
+		if not is_instance_valid(mi) or not mi.is_visible_in_tree() or mi.mesh == null:
 			continue
 		var vals: Array = e[1]
 		var knots: Array = vals.duplicate()
@@ -8922,6 +8922,11 @@ func _body_mergeable(part: Array, lamp_mats: Dictionary) -> bool:
 		return false
 	var mesh: Mesh = mi.get_meta("fm3_bmerge_mesh") if mi.has_meta("fm3_bmerge_mesh") else mi.mesh
 	if mesh == null or mi.has_meta("fm3_wskin_mesh"):
+		return false
+	# (2026-12-08: nor meshes with blend shapes: the player's first-person arms, posed by the steering every frame
+	# (_update_fp_steer). Merged in-car since the morning, their meshes were taken: each frame ~17 set_blend_shape_value
+	# errors ("mesh.is_null()", ~1.4 ms a frame of error printing in-car) and arms frozen in one pose)
+	if mesh is ArrayMesh and (mesh as ArrayMesh).get_blend_shape_count() > 0:
 		return false
 	# (a wheel's blur parts fade by instance transparency: the merged instance takes it over, _body_merge_sync)
 	var fades := wheel and int(part[4]) >= 0 and int(part[4]) < 2
