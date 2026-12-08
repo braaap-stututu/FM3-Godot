@@ -43,6 +43,10 @@ public:
 	void set_parts(const Array &p_nodes, const PackedInt64Array &p_cars, const Array &p_offsets, const PackedInt32Array &p_wk,
 			const PackedInt32Array &p_blur);
 	int place(const Dictionary &p_moves, const Dictionary &p_wmoves, const Dictionary &p_speeds);
+	// (2026-12-08) set_parts straight from world_view.gd's _car_parts ([node, car, offset, wheel, blur, cockpit, cast, gauge]):
+	// the parts in a wheel skin or a merged body (their meta and no mesh) left out; returns the gauge parts (placed in
+	// GDScript). The GDScript loop ran at every merge change.
+	Array set_parts_from(const Array &p_car_parts);
 	// world_view.gd _sample(t): the game at time t (INF = the newest frame) from the streamed frames, step for step:
 	// {cam, fov, moves, wmoves}.
 	Dictionary sample(const Array &p_frames, double p_t, double p_car_lead, const Dictionary &p_car_inv, const Dictionary &p_wheel_inv,

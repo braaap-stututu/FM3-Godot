@@ -2886,6 +2886,7 @@ func _damage_ensure(car) -> bool:
 		return false
 	_body_merge_free(car)  # (the damage data reads the parts' meshes)
 	_bmerge_dmg_ms[car] = Time.get_ticks_msec()
+	_bmerge_recheck_ms = Time.get_ticks_msec() + 4100
 	var t0 := Time.get_ticks_usec()
 	_damage_parts_load(car, pe[0], String(pe[1]))
 	print("world_view: car %08X damage data loaded (%d ms)" % [car, (Time.get_ticks_usec() - t0) / 1000])
@@ -3100,6 +3101,7 @@ func _damage_start(car) -> void:
 		return  # (undamaged and never moved: nothing to do)
 	_body_merge_free(car)  # (the job deforms the parts' own meshes: they come back first)
 	_bmerge_dmg_ms[car] = Time.get_ticks_msec()
+	_bmerge_recheck_ms = Time.get_ticks_msec() + 4100
 	if not _damage_ensure(car):
 		return
 	_dmg_moved[car] = true
@@ -3536,6 +3538,7 @@ func _parts_packet(b: PackedByteArray) -> void:
 		return
 	_body_merge_free(car)  # (the cut below rewrites the parts' own meshes and their visibility)
 	_bmerge_dmg_ms[car] = Time.get_ticks_msec()
+	_bmerge_recheck_ms = Time.get_ticks_msec() + 4100
 	_parts_hidden[car] = hidden
 	var n := 0
 	for p in _dmg_parts.get(car, []):
@@ -7071,14 +7074,23 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 		_wheel_skins_update()
 		_native_gen = -1  # (the baked parts leave the native list)
 	_body_merge_poll()
-	if _bmerge_gen != _parts_gen or _bmerge_pending or (_frames % 60 == 7 and _body_merge_on()):
+	# (2026-12-08: the full scan of the parts when something changed, when a damaged car's wait ends, and every 600 frames;
+	# every 60 frames it was ~0.05 ms a frame on average)
+	var recheck_ := _bmerge_recheck_ms > 0 and Time.get_ticks_msec() >= _bmerge_recheck_ms
+	if recheck_:
+		_bmerge_recheck_ms = 0
+	if _bmerge_gen != _parts_gen or _bmerge_pending or recheck_ or (_frames % 600 == 7 and _body_merge_on()):
 		# (when the parts change, and once a second: a car whose parts were not mergeable yet, e.g. before its lamps were
 		# registered, or that a toggle turned back on)
 		_bmerge_gen = _parts_gen
 		_body_merge_update()
 	var native_ = _fm3_live()
 	if native_ != null:
-		if _native_gen != _parts_gen:
+		if _native_gen != _parts_gen and native_.has_method("set_parts_from"):
+			# (2026-12-08: the list built in C++, the gauge parts returned)
+			_native_gen = _parts_gen
+			_native_single = native_.call("set_parts_from", _car_parts)
+		elif _native_gen != _parts_gen:
 			_native_gen = _parts_gen
 			var ns_ := []
 			var cs_ := PackedInt64Array()
@@ -8558,6 +8570,7 @@ var _bmerge_gen_count := 0  # (bumped when the merges change: FM3Live's list fol
 var _bmerge_native_gen := -1
 var _bmerge_init_gen := 0  # (bumped to make every car's groups apply their state again)
 var _bmerge_dmg_ms := {}  # car -> msec of its last damage change (_bmerge_blocked)
+var _bmerge_recheck_ms := 0  # (when a damaged car's wait ends: the merges looked at again)
 var _ab_tag := "wskin"  # (the paired paused pictures' name: wskin or bmerge)
 var _opaque_shader := {}  # Shader -> bool
 

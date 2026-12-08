@@ -3537,3 +3537,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   3 ms a frame, a part's mesh at a time, again at every new damage table) ran its per-vertex lattice interpolation in
   GDScript. Checked against the GDScript on the same inputs (`FM3_DMG_VERIFY=1`, 188 parts): positions identical,
   amounts within 7e-9. A car's damage application 30+ ms of work -> ~5.5 ms; `cars_state` below 0.07 ms.
+  The C++ part list straight from `_car_parts` (FM3Live.set_parts_from) and the merges' full scan of the parts only
+  when something changed (a part change, a build pending, a damaged car's 4 s wait ending; every 600 frames as a
+  fallback; it ran every 60): `cp_setparts` 0.066 -> 0.029 ms, the script 0.805 -> 0.743 ms a frame while racing
+  (single cockpit, 400 fps median, 135 merge builds off the main thread in that race).

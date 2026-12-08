@@ -4,6 +4,7 @@
 #include "core/math/math_funcs.h"
 #include "core/object/class_db.h"
 #include "core/os/os.h"
+#include "scene/3d/mesh_instance_3d.h"
 #include "scene/3d/node_3d.h"
 #include "scene/3d/visual_instance_3d.h"
 #include "servers/rendering/rendering_server.h"
@@ -11,6 +12,7 @@
 void FM3Live::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_parts", "nodes", "cars", "offsets", "wheel", "blur"), &FM3Live::set_parts);
 	ClassDB::bind_method(D_METHOD("place", "moves", "wheel_moves", "speeds"), &FM3Live::place);
+	ClassDB::bind_method(D_METHOD("set_parts_from", "car_parts"), &FM3Live::set_parts_from);
 	ClassDB::bind_method(D_METHOD("get_part_count"), &FM3Live::get_part_count);
 	ClassDB::bind_method(D_METHOD("set_merged", "cars", "instances", "wheel"), &FM3Live::set_merged);
 	ClassDB::bind_method(D_METHOD("place_merged", "moves", "wheel_moves"), &FM3Live::place_merged);
@@ -568,4 +570,40 @@ Array FM3Live::damage_deform(const PackedVector3Array &p_orig, const PackedInt32
 	res.push_back(amts);
 	res.push_back(moved);
 	return res;
+}
+
+Array FM3Live::set_parts_from(const Array &p_car_parts) {
+	static const StringName s_wskin("fm3_wskin_mesh");
+	static const StringName s_bmerge("fm3_bmerge_mesh");
+	parts.clear();
+	Array singles;
+	for (int i = 0; i < p_car_parts.size(); i++) {
+		const Array part = p_car_parts[i];
+		if (part.size() < 8) {
+			continue;
+		}
+		if (part[7].get_type() != Variant::NIL) {
+			singles.push_back(part);
+			continue;
+		}
+		Object *o = part[0];
+		if (!o) {
+			continue;
+		}
+		MeshInstance3D *mi = Object::cast_to<MeshInstance3D>(o);
+		if ((o->has_meta(s_wskin) || o->has_meta(s_bmerge)) && mi && mi->get_mesh().is_null()) {
+			continue; // (in its car's wheel skin or merged body)
+		}
+		Part p;
+		p.node = o->get_instance_id();
+		p.car = part[1];
+		p.offset = part[2];
+		p.wk = part[3];
+		const int b = part[4];
+		p.blur = (b >= 0 && b < 2) ? b : -1;
+		VisualInstance3D *vi = Object::cast_to<VisualInstance3D>(o);
+		p.direct = vi && vi->get_child_count() == 0 && !String(vi->get_name()).contains("mirror");
+		parts.push_back(p);
+	}
+	return singles;
 }
