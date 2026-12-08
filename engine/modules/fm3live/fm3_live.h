@@ -50,6 +50,10 @@ public:
 	int get_part_count() const { return (int)parts.size(); }
 	void set_merged(const PackedInt64Array &p_cars, const Array &p_insts, const PackedInt32Array &p_wk);
 	int place_merged(const Dictionary &p_moves, const Dictionary &p_wmoves);
+	// (2026-12-08) world_view.gd _wheel_skin_arrays in C++: parts' surface arrays [arrays, offset, wheel] into one surface
+	// (positions / normals / tangents through the offsets, colours / UV / UV2 / CUSTOM0 carried, indices offset and their
+	// winding reversed for a mirrored offset; bones and weights for a skin). The GDScript took 60-80 ms a car.
+	Array bake_arrays(const Array &p_items, bool p_skin);
 	// (2026-12-06) direct: place() hands the plain mesh parts' transforms straight to the RenderingServer instead of
 	// set_global_transform (Godot's transform notifications cost ~0.24 ms a frame for ~270 parts live); their nodes'
 	// own transforms then stay where they were attached. Mirrors and parts with children always go through the node.

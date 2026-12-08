@@ -3522,3 +3522,13 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   -> 0.737, rendering 1.733 -> 1.662. The 0.17 ms of Tracy's `_free_pending_resources` zone stayed: the grouped zone
   also covers the GPU timestamps' read-back, which only runs while profiling (`--gpu-profile`, and the fps log's
   measured viewports) - a profiling artefact, not in normal play.
+- **2026-12-08 afternoon (the user: "continue until 23:00"): the merges' rebuild hitches removed.** A single-screen
+  cockpit race (PGO build, the HUD fix): **425 fps median, 410 mean**. Its script split showed the car merges rebuilt
+  ~70 times a race (every car again 2 s after each damage change), **60-80 ms each on the main thread: a stutter at
+  every rebuild**, and each one rebuilding the C++ part list (`cp_setparts` 0.15 ms a frame on average). Now: the
+  arrays baked in C++ (FM3Live.bake_arrays, the GDScript's steps; 60-80 -> ~20 ms), each mesh's surface arrays kept on
+  the mesh (surface_get_arrays reads it back from the GPU), the shaders' uniform names cached for the material
+  signatures, a damaged car merged again 4 s (not 2) after its last change, and **the build off the main thread**
+  (`_body_merge_build` collects, a WorkerThreadPool task groups / bakes / makes the meshes, `_body_merge_poll` applies
+  it unless the car's parts changed meanwhile; one at a time): main thread 0 ms median per build (37 at most: a car's
+  first, its meshes read back once), the worker ~20 ms. Paired paused pictures across the merge switch: 0.0 (4 of 4).

@@ -14,6 +14,7 @@ void FM3Live::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_part_count"), &FM3Live::get_part_count);
 	ClassDB::bind_method(D_METHOD("set_merged", "cars", "instances", "wheel"), &FM3Live::set_merged);
 	ClassDB::bind_method(D_METHOD("place_merged", "moves", "wheel_moves"), &FM3Live::place_merged);
+	ClassDB::bind_method(D_METHOD("bake_arrays", "items", "skin"), &FM3Live::bake_arrays);
 	ClassDB::bind_method(D_METHOD("sample", "frames", "t", "car_lead", "car_inv", "wheel_inv", "attached"), &FM3Live::sample);
 	ClassDB::bind_method(D_METHOD("merge", "meshes", "xforms", "params"), &FM3Live::merge);
 	ClassDB::bind_method(D_METHOD("set_direct", "direct"), &FM3Live::set_direct);
@@ -338,4 +339,184 @@ int FM3Live::place_merged(const Dictionary &p_moves, const Dictionary &p_wmoves)
 		}
 	}
 	return placed;
+}
+
+static bool fm3_has(const Array &p_a, int p_i) {
+	return p_a.size() > p_i && p_a[p_i].get_type() != Variant::NIL;
+}
+
+Array FM3Live::bake_arrays(const Array &p_items, bool p_skin) {
+	bool has_n = false, has_t = false, has_c = false, has_uv = false, has_uv2 = false, has_c0 = false;
+	for (int k = 0; k < p_items.size(); k++) {
+		const Array it = p_items[k];
+		const Array a = it[0];
+		has_n = has_n || fm3_has(a, Mesh::ARRAY_NORMAL);
+		has_t = has_t || fm3_has(a, Mesh::ARRAY_TANGENT);
+		has_c = has_c || fm3_has(a, Mesh::ARRAY_COLOR);
+		has_uv = has_uv || fm3_has(a, Mesh::ARRAY_TEX_UV);
+		has_uv2 = has_uv2 || fm3_has(a, Mesh::ARRAY_TEX_UV2);
+		has_c0 = has_c0 || fm3_has(a, Mesh::ARRAY_CUSTOM0);
+	}
+	PackedVector3Array pos, nrm;
+	PackedFloat32Array tan, wts, c0;
+	PackedColorArray col;
+	PackedVector2Array uv, uv2;
+	PackedInt32Array idx, bones;
+	for (int k = 0; k < p_items.size(); k++) {
+		const Array it = p_items[k];
+		const Array a = it[0];
+		const Transform3D xf = it[1];
+		const int wk = it[2];
+		const PackedVector3Array p = a[Mesh::ARRAY_VERTEX];
+		const int n = p.size();
+		const int base = pos.size();
+		const real_t det = xf.basis.determinant();
+		const bool flip = det < 0.0;
+		const bool rigid = Math::abs(Math::abs(det) - 1.0) < 1e-3;
+		const Basis nb = xf.basis.inverse().transposed();
+		pos.resize(base + n);
+		for (int i = 0; i < n; i++) {
+			pos.set(base + i, xf.xform(p[i]));
+		}
+		if (has_c0) {
+			const int c0b = c0.size();
+			c0.resize(c0b + n);
+			PackedFloat32Array src;
+			if (fm3_has(a, Mesh::ARRAY_CUSTOM0) && a[Mesh::ARRAY_CUSTOM0].get_type() == Variant::PACKED_FLOAT32_ARRAY) {
+				src = a[Mesh::ARRAY_CUSTOM0];
+			}
+			for (int i = 0; i < n; i++) {
+				c0.set(c0b + i, src.size() == n ? src[i] : 0.0f);
+			}
+		}
+		if (has_n) {
+			const int nbs = nrm.size();
+			nrm.resize(nbs + n);
+			if (fm3_has(a, Mesh::ARRAY_NORMAL)) {
+				const PackedVector3Array src = a[Mesh::ARRAY_NORMAL];
+				for (int i = 0; i < n; i++) {
+					const Vector3 v = nb.xform(src[i]);
+					nrm.set(nbs + i, rigid ? v : v.normalized());
+				}
+			} else {
+				for (int i = 0; i < n; i++) {
+					nrm.set(nbs + i, Vector3(0, 1, 0));
+				}
+			}
+		}
+		if (has_t) {
+			const int tb = tan.size();
+			tan.resize(tb + n * 4);
+			if (fm3_has(a, Mesh::ARRAY_TANGENT)) {
+				const PackedFloat32Array src = a[Mesh::ARRAY_TANGENT];
+				for (int i = 0; i < n; i++) {
+					const Vector3 tv = xf.basis.xform(Vector3(src[i * 4], src[i * 4 + 1], src[i * 4 + 2])).normalized();
+					tan.set(tb + i * 4, tv.x);
+					tan.set(tb + i * 4 + 1, tv.y);
+					tan.set(tb + i * 4 + 2, tv.z);
+					tan.set(tb + i * 4 + 3, flip ? -src[i * 4 + 3] : src[i * 4 + 3]);
+				}
+			} else {
+				for (int i = 0; i < n; i++) {
+					tan.set(tb + i * 4, 1.0f);
+					tan.set(tb + i * 4 + 1, 0.0f);
+					tan.set(tb + i * 4 + 2, 0.0f);
+					tan.set(tb + i * 4 + 3, 1.0f);
+				}
+			}
+		}
+		if (has_c) {
+			if (fm3_has(a, Mesh::ARRAY_COLOR)) {
+				col.append_array(PackedColorArray(a[Mesh::ARRAY_COLOR]));
+			} else {
+				const int cb = col.size();
+				col.resize(cb + n);
+				for (int i = 0; i < n; i++) {
+					col.set(cb + i, Color(1, 1, 1, 1));
+				}
+			}
+		}
+		if (has_uv) {
+			if (fm3_has(a, Mesh::ARRAY_TEX_UV)) {
+				uv.append_array(PackedVector2Array(a[Mesh::ARRAY_TEX_UV]));
+			} else {
+				const int ub = uv.size();
+				uv.resize(ub + n);
+				for (int i = 0; i < n; i++) {
+					uv.set(ub + i, Vector2());
+				}
+			}
+		}
+		if (has_uv2) {
+			if (fm3_has(a, Mesh::ARRAY_TEX_UV2)) {
+				uv2.append_array(PackedVector2Array(a[Mesh::ARRAY_TEX_UV2]));
+			} else {
+				const int ub = uv2.size();
+				uv2.resize(ub + n);
+				for (int i = 0; i < n; i++) {
+					uv2.set(ub + i, Vector2());
+				}
+			}
+		}
+		// (a mirrored offset reverses each triangle's winding, as the GDScript did)
+		PackedInt32Array src_i;
+		if (fm3_has(a, Mesh::ARRAY_INDEX)) {
+			src_i = a[Mesh::ARRAY_INDEX];
+		}
+		const int ni = src_i.is_empty() ? n : src_i.size();
+		const int ib = idx.size();
+		idx.resize(ib + ni);
+		for (int i = 0; i < ni; i++) {
+			int s = i;
+			if (flip && i % 3 != 0 && (i - i % 3) + 2 < ni) {
+				s = (i % 3 == 1) ? i + 1 : i - 1;
+			}
+			idx.set(ib + i, base + (src_i.is_empty() ? s : src_i[s]));
+		}
+		if (p_skin) {
+			const int bb = bones.size();
+			bones.resize(bb + n * 4);
+			wts.resize(bb + n * 4);
+			for (int i = 0; i < n; i++) {
+				bones.set(bb + i * 4, wk);
+				bones.set(bb + i * 4 + 1, 0);
+				bones.set(bb + i * 4 + 2, 0);
+				bones.set(bb + i * 4 + 3, 0);
+				wts.set(bb + i * 4, 1.0f);
+				wts.set(bb + i * 4 + 1, 0.0f);
+				wts.set(bb + i * 4 + 2, 0.0f);
+				wts.set(bb + i * 4 + 3, 0.0f);
+			}
+		}
+	}
+	if (pos.is_empty()) {
+		return Array();
+	}
+	Array arr;
+	arr.resize(Mesh::ARRAY_MAX);
+	arr[Mesh::ARRAY_VERTEX] = pos;
+	if (has_n) {
+		arr[Mesh::ARRAY_NORMAL] = nrm;
+	}
+	if (has_t) {
+		arr[Mesh::ARRAY_TANGENT] = tan;
+	}
+	if (has_c) {
+		arr[Mesh::ARRAY_COLOR] = col;
+	}
+	if (has_uv) {
+		arr[Mesh::ARRAY_TEX_UV] = uv;
+	}
+	if (has_uv2) {
+		arr[Mesh::ARRAY_TEX_UV2] = uv2;
+	}
+	arr[Mesh::ARRAY_INDEX] = idx;
+	if (has_c0) {
+		arr[Mesh::ARRAY_CUSTOM0] = c0;
+	}
+	if (p_skin) {
+		arr[Mesh::ARRAY_BONES] = bones;
+		arr[Mesh::ARRAY_WEIGHTS] = wts;
+	}
+	return arr;
 }

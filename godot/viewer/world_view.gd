@@ -6521,11 +6521,13 @@ func _live_step() -> void:
 	_pf("packets", tpk_)
 	if _fps_log_on:
 		_pf_sum["packets_n"] = int(_pf_sum.get("packets_n", 0)) + (4000 - budget) * 1000
+	var tlb_ := Time.get_ticks_usec()
 	if _car_attached and _ev("FM3_LIB_THREAD") != "0":
 		_library_step()
 	elif not _library_queue.is_empty() and _car_attached:
 		_attach_library_car(_library_queue.pop_front())
 	_poll_liveries()
+	tlb_ = _pf("lib_liveries", tlb_)
 	if not _car_attached and _car_first_ms > 0 and Time.get_ticks_msec() - _car_first_ms > 500:
 		_attach_cars()
 	var main_view := _live_dirs.is_empty() or _live_director == _live_dirs[0]
@@ -6588,6 +6590,7 @@ func _live_step() -> void:
 # latency seen), blending camera, field of view and every car between the two frames around it, so the viewer's own
 # frame rate never has to match the game's. --live-raw shows the newest frame as it is.
 func _show_drawn(now: float) -> void:
+	var tsm_ := Time.get_ticks_usec()
 	var s: Dictionary
 	if _live_raw or _live_frames.size() < 2:
 		s = _sample(INF)
@@ -6615,6 +6618,8 @@ func _show_drawn(now: float) -> void:
 				"fov": 0.5 * (float(a["fov"]) + float(b["fov"])), "moves": mv, "wmoves": wv}
 		else:
 			s = _sample(t)
+	_pf("sample", tsm_)
+	var tvw_ := Time.get_ticks_usec()
 	var cam: Transform3D = s["cam"]
 	var moves: Dictionary = s["moves"]
 	var own := _game_cam(cam, moves) if _game_cam_mode != "" else {}
@@ -6623,6 +6628,7 @@ func _show_drawn(now: float) -> void:
 	_set_view(cam)
 	if _screens.is_empty():
 		_cam.fov = float(own["fov"]) if not own.is_empty() else rad_to_deg(float(s["fov"]))
+	_pf("set_view", tvw_)
 	if not _car_attached:
 		return
 	var tuc_ := Time.get_ticks_usec()
@@ -7035,6 +7041,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 		_wskin_gen = _parts_gen
 		_wheel_skins_update()
 		_native_gen = -1  # (the baked parts leave the native list)
+	_body_merge_poll()
 	if _bmerge_gen != _parts_gen or _bmerge_pending or (_frames % 60 == 7 and _body_merge_on()):
 		# (when the parts change, and once a second: a car whose parts were not mergeable yet, e.g. before its lamps were
 		# registered, or that a toggle turned back on)
@@ -8341,7 +8348,7 @@ func _wheel_skin_build(car, parts: Array) -> void:
 			mat = sigs[sig]
 			if not groups[key].has(mat):
 				groups[key][mat] = []
-			groups[key][mat].append([mesh.surface_get_arrays(s), part[2] as Transform3D, int(part[3])])
+			groups[key][mat].append([_surface_arrays(mesh, s), part[2] as Transform3D, int(part[3])])
 	if not scenario.is_valid():
 		return
 	var skel := RenderingServer.skeleton_create()
@@ -8377,6 +8384,11 @@ func _wheel_skin_build(car, parts: Array) -> void:
 # One surface from the parts' surfaces of one material: positions / normals / tangents into the wheel's attach frame,
 # bones = the wheel, weight 1; arrays a part lacks filled with defaults (so the layouts match).
 func _wheel_skin_arrays(items: Array, skin := true) -> Array:
+	# (2026-12-08: in C++ with our build (FM3Live.bake_arrays, the same steps): this loop took 60-80 ms a car, a hitch at
+	# every merge build, ~70 a race with the merges rebuilt after damage)
+	var nat_ = _fm3_live()
+	if nat_ != null and nat_.has_method("bake_arrays"):
+		return nat_.call("bake_arrays", items, skin)
 	var has := {}
 	for it in items:
 		var a: Array = it[0]
@@ -8530,7 +8542,7 @@ func _bmerge_blocked(car) -> bool:
 	# (damage: while its job deforms the parts, and until 2 s after the last change (deformation, a part off); then merged
 	# again from the deformed parts. Before 2026-12-07 evening for good, so late in a race no car was merged)
 	return (car == _merge_player and not _player_merge_on) or _dmg_job.get("car") == car \
-		or Time.get_ticks_msec() - int(_bmerge_dmg_ms.get(car, -100000)) < 2000
+		or Time.get_ticks_msec() - int(_bmerge_dmg_ms.get(car, -100000)) < 4000  # (4 s: cars in repeated contact rebuilt less often)
 
 
 func _part_material(mi: MeshInstance3D, mesh: Mesh, s: int) -> Material:
@@ -8702,41 +8714,68 @@ func _body_merge_free(car) -> void:
 	_native_gen = -1  # (the parts back in the native placement)
 
 
+# (2026-12-08) Built off the main thread: here the parts' surfaces are collected (their arrays from the per-mesh cache,
+# materials, keys, offsets); a worker groups them by material content, bakes them (FM3Live.bake_arrays) and makes the
+# meshes (as Godot's loader threads make meshes); _body_merge_poll applies the result on the main thread (the instances,
+# the parts' meshes taken) unless the car's parts changed meanwhile. One build at a time. On the main thread a build took
+# ~20 ms (60-80 before the C++ bake): a hitch at each, ~70 a race with the cars merged again after damage.
+var _bmerge_job := {}  # the build running: car, parts, their meshes, the task, the result
+
+
 func _body_merge_build(car, parts: Array) -> void:
+	if not _bmerge_job.is_empty():
+		_bmerge_pending = true
+		return
 	var t0 := Time.get_ticks_usec()
 	# (the wheels' hubs first: _wheel_hub reads the parts' meshes once and keeps the result, as for the skins)
 	if _wheel_inv.has(car):
 		for k_ in 4:
 			_wheel_hub(car, k_, Vector3.ZERO)
-	var groups := {}  # [wheel, blur kind, cast, layers] -> {material -> [[arrays, offset, -1], ...]}
-	var sigs := {}
-	var reps := {}
+	for c_ in 3:
+		_shadow_proxy_mat(c_)  # (made here, not in the worker)
 	var scenario := RID()
-	for part in parts:
+	var items := []  # [key, material, arrays, offset, part index]
+	var meshes := []
+	for pi in parts.size():
+		var part: Array = parts[pi]
 		var mi := part[0] as MeshInstance3D
 		var mesh: Mesh = mi.mesh
+		meshes.append(mesh)
 		if not scenario.is_valid() and mi.is_inside_tree():
 			scenario = mi.get_world_3d().scenario
 		var wk_ := int(part[3])
 		var kind_ := int(part[4]) if wk_ >= 0 and int(part[4]) >= 0 and int(part[4]) < 2 else -1
 		var key := [wk_, kind_, int(mi.cast_shadow), int(mi.layers)]
-		if not groups.has(key):
-			groups[key] = {}
-			reps[key] = mi
 		for s in mesh.get_surface_count():
-			var sig := _material_sig(_part_material(mi, mesh, s))
-			if not sigs.has(sig):
-				sigs[sig] = _part_material(mi, mesh, s)
-			var mat: Material = sigs[sig]
-			if not groups[key].has(mat):
-				groups[key][mat] = []
-			groups[key][mat].append([mesh.surface_get_arrays(s), part[2] as Transform3D, -1])
+			items.append([key, _part_material(mi, mesh, s), _surface_arrays(mesh, s), part[2] as Transform3D, pi])
 	if not scenario.is_valid():
 		return
-	var out := {"count": parts.size(), "groups": [], "parts": parts, "xf": Transform3D(), "in_car": _merge_in_car, "as_player": car == _merge_player}
+	var job := {"car": car, "parts": parts, "meshes": meshes, "items": items, "proxy_on": _sproxy_on, "in_car": _merge_in_car,
+		"as_player": car == _merge_player, "scenario": scenario, "t_main": Time.get_ticks_usec() - t0, "res": null}
+	job["task"] = WorkerThreadPool.add_task(_body_merge_task.bind(job), false, "fm3 car merge")
+	_bmerge_job = job
+
+
+# The worker: grouped by material content, baked, the meshes made.
+func _body_merge_task(job: Dictionary) -> void:
+	var t0 := Time.get_ticks_usec()
+	var groups := {}  # key -> {material -> [[arrays, offset, -1], ...]}
+	var reps := {}  # key -> part index
+	var sigs := {}
+	for it in job["items"]:
+		var key: Array = it[0]
+		if not groups.has(key):
+			groups[key] = {}
+			reps[key] = it[4]
+		var sig := _material_sig(it[1])
+		if not sigs.has(sig):
+			sigs[sig] = it[1]
+		var mat: Material = sigs[sig]
+		if not groups[key].has(mat):
+			groups[key][mat] = []
+		groups[key][mat].append([it[2], it[3], -1])
+	var res := []  # [key, role, mesh, rep part index]
 	var verts := 0
-	var surfs := 0
-	var proxy_on := _sproxy_on
 	var shadow_surfs := 0
 	for key in groups:
 		var casts := int(key[2]) != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -8747,7 +8786,7 @@ func _body_merge_build(car, parts: Array) -> void:
 			if arr.is_empty():
 				continue
 			# (a shadows-only group, the player's body seen from in-car, is never drawn: no split, it casts as it is)
-			var cull := _shadow_proxy_cull(mat) if (proxy_on and casts and int(key[2]) != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY) else -1
+			var cull := _shadow_proxy_cull(mat) if (bool(job["proxy_on"]) and casts and int(key[2]) != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY) else -1
 			var am: ArrayMesh = meshes["p" if cull >= 0 else "n"]
 			var fl_ := (Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) if arr[Mesh.ARRAY_CUSTOM0] != null else 0
 			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fl_)
@@ -8759,23 +8798,54 @@ func _body_merge_build(car, parts: Array) -> void:
 				shadow_parts[cull].append(arr)
 		for role in ["n", "p"]:
 			var am: ArrayMesh = meshes[role]
-			if am.get_surface_count() == 0:
-				continue
-			surfs += am.get_surface_count()
-			var inst := RenderingServer.instance_create2(am.get_rid(), scenario)
-			RenderingServer.instance_set_visible(inst, false)  # (shown by the first sync, in its place)
-			out["groups"].append({"inst": inst, "rep": reps[key], "mesh": am, "state": [], "wk": int(key[0]), "kind": int(key[1]), "role": role,
-				"cast_base": int(key[2]), "layers": int(key[3])})
+			if am.get_surface_count() > 0:
+				res.append([key, role, am, reps[key]])
 		if not shadow_parts.is_empty():
 			var sm := ArrayMesh.new()
 			for cull in shadow_parts:
 				sm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _shadow_proxy_arrays(shadow_parts[cull]))
-				sm.surface_set_material(sm.get_surface_count() - 1, _shadow_proxy_mat(int(cull)))
+				sm.surface_set_material(sm.get_surface_count() - 1, _proxy_mats[int(cull)])
 			shadow_surfs += sm.get_surface_count()
-			var sinst := RenderingServer.instance_create2(sm.get_rid(), scenario)
-			RenderingServer.instance_set_visible(sinst, false)
-			out["groups"].append({"inst": sinst, "rep": reps[key], "mesh": sm, "state": [], "wk": int(key[0]), "kind": int(key[1]), "role": "s",
-				"cast_base": int(key[2]), "layers": int(key[3])})
+			res.append([key, "s", sm, reps[key]])
+	job["verts"] = verts
+	job["shadow_surfs"] = shadow_surfs
+	job["t_task"] = Time.get_ticks_usec() - t0
+	job["res"] = res
+
+
+# Each frame: a finished build applied on the main thread, unless the car's parts changed while it ran (then built
+# again from the parts as they are).
+func _body_merge_poll() -> void:
+	if _bmerge_job.is_empty() or not WorkerThreadPool.is_task_completed(int(_bmerge_job["task"])):
+		return
+	var job := _bmerge_job
+	_bmerge_job = {}
+	WorkerThreadPool.wait_for_task_completion(int(job["task"]))
+	var t0 := Time.get_ticks_usec()
+	var car = job["car"]
+	var parts: Array = job["parts"]
+	var ok: bool = job["res"] != null and not _bmerge_blocked(car) and _body_merge_on() and not _bmerge_swapped and not _bmerge.has(car)
+	if ok:
+		for pi in parts.size():
+			var mi = parts[pi][0]
+			if not is_instance_valid(mi) or (mi as MeshInstance3D).mesh != job["meshes"][pi] or not (mi as Node3D).is_visible_in_tree():
+				ok = false
+				break
+	if not ok:
+		_bmerge_pending = true
+		return
+	var scenario: RID = job["scenario"]
+	var out := {"count": parts.size(), "groups": [], "parts": parts, "xf": Transform3D(), "in_car": job["in_car"], "as_player": job["as_player"]}
+	var surfs := 0
+	for r in job["res"]:
+		var key: Array = r[0]
+		var am: ArrayMesh = r[2]
+		var inst := RenderingServer.instance_create2(am.get_rid(), scenario)
+		RenderingServer.instance_set_visible(inst, false)  # (shown by the first sync, in its place)
+		out["groups"].append({"inst": inst, "rep": parts[int(r[3])][0], "mesh": am, "state": [], "wk": int(key[0]), "kind": int(key[1]),
+			"role": r[1], "cast_base": int(key[2]), "layers": int(key[3])})
+		if r[1] != "s":
+			surfs += am.get_surface_count()
 	_bmerge[car] = out
 	_bmerge_gen_count += 1
 	for part in parts:
@@ -8783,8 +8853,9 @@ func _body_merge_build(car, parts: Array) -> void:
 		mi.set_meta("fm3_bmerge_mesh", mi.mesh)
 		mi.mesh = null
 	_native_gen = -1
-	print("world_view: body merge %08X: %d parts -> %d instance(s), %d surfaces (shadows: %d proxy surfaces), %d vertices (%d ms)" % [car, parts.size(), out["groups"].size(), surfs,
-		shadow_surfs, verts, (Time.get_ticks_usec() - t0) / 1000])
+	print("world_view: body merge %08X: %d parts -> %d instance(s), %d surfaces (shadows: %d proxy surfaces), %d vertices (main %d + %d ms, worker %d ms)" % [
+		car, parts.size(), out["groups"].size(), surfs, int(job["shadow_surfs"]), int(job["verts"]), int(job["t_main"]) / 1000,
+		(Time.get_ticks_usec() - t0) / 1000, int(job["t_task"]) / 1000])
 
 
 # Shadow proxies (2026-12-07; FM3_SHADOW_PROXY=0 off): a merged group's opaque surfaces cast through one depth-only
@@ -8832,8 +8903,38 @@ func _shadow_proxy_mat(cull: int) -> ShaderMaterial:
 	return _proxy_mats[cull]
 
 
+# A mesh's surface arrays, kept on the mesh (2026-12-08): surface_get_arrays reads the mesh back from the GPU (a stall),
+# and the merges are built again after every damage change; a damaged or cut part gets a new mesh, so the copy follows.
+static func _surface_arrays(mesh: Mesh, s: int) -> Array:
+	var c: Array = mesh.get_meta("fm3_sa", []) if mesh.has_meta("fm3_sa") else []
+	if c.size() != mesh.get_surface_count():
+		c = []
+		for i in mesh.get_surface_count():
+			c.append(mesh.surface_get_arrays(i))
+		mesh.set_meta("fm3_sa", c)
+	return c[s]
+
+
 # The proxy's surface: the surfaces' positions, normals and triangles, one after another.
 func _shadow_proxy_arrays(arrs: Array) -> Array:
+	var nat_ = _fm3_live()
+	if nat_ != null and nat_.has_method("bake_arrays"):
+		var items := []
+		for a in arrs:
+			var b := []
+			b.resize(Mesh.ARRAY_MAX)
+			b[Mesh.ARRAY_VERTEX] = a[Mesh.ARRAY_VERTEX]
+			b[Mesh.ARRAY_NORMAL] = a[Mesh.ARRAY_NORMAL]
+			b[Mesh.ARRAY_INDEX] = a[Mesh.ARRAY_INDEX]
+			items.append([b, Transform3D(), -1])
+		var out_ = nat_.call("bake_arrays", items, false)
+		if out_ is Array and not (out_ as Array).is_empty():
+			if (out_ as Array)[Mesh.ARRAY_NORMAL] == null:
+				var nn := PackedVector3Array()
+				nn.resize(((out_ as Array)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+				nn.fill(Vector3.UP)
+				(out_ as Array)[Mesh.ARRAY_NORMAL] = nn
+			return out_
 	var pos := PackedVector3Array()
 	var nrm := PackedVector3Array()
 	var idx := PackedInt32Array()
@@ -9140,6 +9241,9 @@ func _wheel_skins_enable(on: bool) -> void:
 
 # A material's content: its class, shader and every stored property / shader parameter (resources by their RID), so
 # equal copies compare equal (_wheel_skin_build).
+static var _sig_unames := {}  # Shader -> PackedStringArray of its uniform names (_material_sig)
+
+
 static func _material_sig(m: Material) -> String:
 	if m == null:
 		return "null"
@@ -9148,9 +9252,16 @@ static func _material_sig(m: Material) -> String:
 		var sm := m as ShaderMaterial
 		parts.append(str(sm.shader.get_rid()) if sm.shader != null else "-")
 		if sm.shader != null:
-			for u in sm.shader.get_shader_uniform_list():
-				var v = sm.get_shader_parameter(u["name"])
-				parts.append("%s=%s" % [u["name"], str(v.get_rid()) if v is Resource else str(v)])
+			# (2026-12-08: the uniform names kept per shader: get_shader_uniform_list builds its whole list of dictionaries at
+			# every call, most of a merge build's 10-14 ms of grouping)
+			var names_: PackedStringArray = _sig_unames.get(sm.shader, PackedStringArray())
+			if not _sig_unames.has(sm.shader):
+				for u in sm.shader.get_shader_uniform_list():
+					names_.append(String(u["name"]))
+				_sig_unames[sm.shader] = names_
+			for un in names_:
+				var v = sm.get_shader_parameter(un)
+				parts.append("%s=%s" % [un, str(v.get_rid()) if v is Resource else str(v)])
 	else:
 		for pr in m.get_property_list():
 			if (int(pr["usage"]) & PROPERTY_USAGE_STORAGE) == 0 or String(pr["name"]).begins_with("resource_"):
