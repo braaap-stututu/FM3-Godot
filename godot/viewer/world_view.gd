@@ -2904,6 +2904,16 @@ var _dmg_zero := PackedByteArray()  # (32,000 zero bytes: an undamaged table)
 func _damage_ensure(car) -> bool:
 	if _dmg_parts.has(car):
 		return true
+	if _dmg_match.has(car):
+		var st_: Dictionary = _dmg_match[car]
+		if not WorkerThreadPool.is_task_completed(int(st_["task"])):
+			return false
+		WorkerThreadPool.wait_for_task_completion(int(st_["task"]))
+		_dmg_match.erase(car)
+		var tf_ := Time.get_ticks_usec()
+		_damage_parts_finish(st_)
+		print("world_view: car %08X damage data applied (%d ms; matched on a worker in %d ms)" % [car, (Time.get_ticks_usec() - tf_) / 1000, int(st_["tmt"]) / 1000])
+		return _dmg_parts.has(car)
 	if not _dmg_pending.has(car):
 		return false
 	if _dmg_load_frame == _frames and _ev("FM3_DMG_ONE_A_FRAME") != "0":
@@ -2922,7 +2932,8 @@ func _damage_ensure(car) -> bool:
 	if not job_.is_empty():
 		WorkerThreadPool.wait_for_task_completion(int(job_["task"]))  # (long done: it started at the car's attach)
 	_damage_parts_load(car, pe[0], String(pe[1]), job_)
-	print("world_view: car %08X damage data loaded (%d ms%s)" % [car, (Time.get_ticks_usec() - t0) / 1000, ", prefetched" if not job_.is_empty() else ""])
+	print("world_view: car %08X damage data %s (%d ms%s)" % [car, "collected, its match on a worker" if _dmg_match.has(car) else "loaded",
+		(Time.get_ticks_usec() - t0) / 1000, ", prefetched" if not job_.is_empty() else ""])
 	return _dmg_parts.has(car)
 
 
@@ -2930,6 +2941,7 @@ func _damage_ensure(car) -> bool:
 # at its first contact the load took ~120 ms on the main thread (~50 of it the texture), a stall per car in a race.
 var _dmg_fetch := {}  # car -> {task, f: the file's bytes, img: the damage texture's image}
 var _dmg_load_frame := -1  # (the frame of the last load: one a frame)
+var _dmg_match := {}  # car -> its damage data's match running on a worker (_damage_parts_load / _damage_parts_finish)
 
 
 func _damage_prefetch(car, path: String) -> void:
@@ -2991,7 +3003,7 @@ func _damage_packet(b: PackedByteArray) -> void:
 		if _damage_ensure(car):
 			_spark_changed.erase(car)
 			_sparks_from_damage(car, _be_floats(raw))
-		elif not _dmg_pending.has(car):
+		elif not _dmg_pending.has(car) and not _dmg_match.has(car):
 			_spark_changed.erase(car)  # (no damage data; otherwise loaded a frame later, the next table's sparks)
 
 
@@ -3109,14 +3121,44 @@ func _damage_parts_load(car, scene_: Node, path: String, job: Dictionary = {}) -
 			dirs[3 * i + 2] = d.z
 		total += verts.size()
 		parts.append([m, verts, dirs])
+	var st_ := {"car": car, "parts": parts, "groups": groups_, "path": path, "job": job, "missed": missed, "total": total,
+		"tq": tq_, "tsa": tsa_, "tmt": tmt_, "nsrc": nsrc_, "npsrc": npsrc_, "nverts": nverts_, "nparts": nparts_, "nat": nat_}
 	if nat_ != null and not nparts_.is_empty():
-		var t2_ := Time.get_ticks_usec()
-		var rs_: Array = nat_.call("damage_match_all", nsrc_, npsrc_, nverts_)
-		tmt_ += Time.get_ticks_usec() - t2_
-		for k_ in nparts_.size():
-			missed += int(rs_[k_][1])
-			total += (nverts_[k_] as PackedVector3Array).size()
-			parts.append([nparts_[k_], nverts_[k_], rs_[k_][0]])
+		# (2026-12-08: the match on a worker (FM3_DMG_ASYNC=0: here): its ~12-17 ms were most of a first contact's frame;
+		# _damage_ensure applies the result on a later frame, _damage_parts_finish)
+		if _ev("FM3_DMG_ASYNC") != "0" and _ev("FM3_SCUFF_TEST") == "":
+			st_["task"] = WorkerThreadPool.add_task(_damage_match_task.bind(st_), false, "fm3 damage match")
+			_dmg_match[car] = st_
+			return
+		_damage_match_task(st_)
+	_damage_parts_finish(st_)
+
+
+static func _damage_match_task(st: Dictionary) -> void:
+	var t0 := Time.get_ticks_usec()
+	st["rs"] = (st["nat"] as Object).call("damage_match_all", st["nsrc"], st["npsrc"], st["nverts"])
+	st["tmt"] = int(st["tmt"]) + Time.get_ticks_usec() - t0
+
+
+# The damage data's last steps, on the main thread: the matched parts kept, the damage texture on the paint.
+func _damage_parts_finish(st: Dictionary) -> void:
+	var car = st["car"]
+	var parts: Array = st["parts"]
+	var groups_: Array = st["groups"]
+	var path: String = st["path"]
+	var job: Dictionary = st["job"]
+	var missed: int = st["missed"]
+	var total: int = st["total"]
+	var tq_: Array = st["tq"]
+	var tsa_: int = st["tsa"]
+	var tmt_: int = st["tmt"]
+	var rs_: Array = st.get("rs", [])
+	for k_ in rs_.size():
+		if not is_instance_valid(st["nparts"][k_]):
+			continue
+		missed += int(rs_[k_][1])
+		total += (st["nverts"][k_] as PackedVector3Array).size()
+		parts.append([st["nparts"][k_], st["nverts"][k_], rs_[k_][0]])
 	tq_.append(Time.get_ticks_usec())
 	_dmg_parts[car] = parts
 	_dmg_groups[car] = groups_
@@ -3172,7 +3214,9 @@ func _damage_update() -> void:
 		if _dmg_job.is_empty():
 			var start = null
 			for car in _dmg_dirty.keys():
-				if (_dmg_parts.has(car) or (_dmg_pending.has(car) and _dmg_load_frame != _frames)) and (not _dmg_applied.has(car) or now - int(_dmg_applied[car]) >= 500):
+				var ready_ := _dmg_parts.has(car) or (_dmg_pending.has(car) and _dmg_load_frame != _frames) \
+						or (_dmg_match.has(car) and WorkerThreadPool.is_task_completed(int(_dmg_match[car]["task"])))
+				if ready_ and (not _dmg_applied.has(car) or now - int(_dmg_applied[car]) >= 500):
 					start = car
 					break
 			if start == null:
@@ -3215,7 +3259,7 @@ func _damage_start(car) -> void:
 	_bmerge_dmg_ms[car] = Time.get_ticks_msec()
 	_bmerge_recheck_ms = Time.get_ticks_msec() + 4100
 	if not _damage_ensure(car):
-		if _dmg_pending.has(car):
+		if _dmg_pending.has(car) or _dmg_match.has(car):
 			_dmg_dirty[car] = true  # (its load waits a frame: one a frame)
 			_dmg_applied.erase(car)
 		return
