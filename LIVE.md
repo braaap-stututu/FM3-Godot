@@ -3594,3 +3594,9 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   (PGO DLL, two races): **in-car 382.5 / 384 fps median** (273 / 281 before), 0 errors; **triple in-car 226 fps
   median** (209 before, GPU-bound). Lesson: grep the race log for repeated ERROR lines after a change (an engine
   error a frame costs ~0.1 ms and hides from the section timers).
+  Then (19:15-20:05): the PGO DLL retrained without the error spam measured the same in-car (379 / 384 vs 386 / 383
+  fps median: the installed one stays); Catalunya in-car 339 fps median with no repeated engine errors; **a car's
+  damage match on a worker** (`FM3_DMG_ASYNC=0` off: the first contact collects the parts' vertices, 5-10 ms, the C++
+  match runs on a worker, a later frame applies it, 4-9 ms; a race: 0 damage frames over 30 ms, 7 before; the same
+  matches); the library attach's mesh step timed by kind (`FM3_ATTACH_TIMING=1`: materials 34-46 ms a car, glass
+  10-14, plain surfaces 9-17; race start only) and its RegEx compiled once.
