@@ -1505,14 +1505,23 @@ func _shade_is_low(p: Vector3) -> bool:
 	return th != -32768 and lh != -32768 and p.y < float(th) / 10.0 - 1.5
 
 
+var _shade_t := {}  # car -> usec of its last shade sample
+
+
 func _shade_update(moves: Dictionary, player = -1) -> void:
 	if not _shade_loaded:
 		_shade_load(_gltf_path)
 	if _shade_tiles.is_empty():
 		return
+	# (2026-12-08: each car's 9 lightmap samples at most every 8 ms (125 times a second, the game's cars move 60): every
+	# frame they were ~0.03 ms of the single-screen frame)
+	var now_us_ := Time.get_ticks_usec()
 	for car in moves:
 		if not _car_inv.has(car):
 			continue
+		if now_us_ - int(_shade_t.get(car, -100000)) < 8000:
+			continue
+		_shade_t[car] = now_us_
 		var o: Vector3 = (moves[car] as Transform3D) * ((_car_inv[car] as Transform3D).affine_inverse().origin)
 		var sum := 0.0
 		var n := 0
@@ -3892,6 +3901,9 @@ func _cars_gone_update() -> void:
 var _fx_wheel_off := {}  # car -> [its _wheel_inv array, the inverses of its entries]
 
 
+var _fx_dust_on := {}  # wheel key -> true: one of its dust emitters is emitting
+
+
 func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 	if _ev("FM3_FX") == "0" or not _fx_setup():
 		return
@@ -4003,7 +4015,10 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 			var dust := clampf(speed / 25.0, 0.15, 1.0) if kind > 0 and (speed > 3.0 or fx_test == "2") else 0.0
 			if fx_test == "2":
 				dust = 1.0
-			for kk in [1, 2, 3]:
+			# (2026-12-08: the three kinds' emitters looked at only while one may be on: dust now, or one still emitting;
+			# 96 lookups a frame for 8 cars on the road)
+			var any_dust_ := false
+			for kk in ([1, 2, 3] if (dust > 0.0 or _fx_dust_on.has(key)) else []):
 				var lk: int = key * 4 + int(kk)
 				var de: GPUParticles3D = _fx_dust.get(lk)
 				var on: bool = dust > 0.0 and kk == kind
@@ -4027,6 +4042,12 @@ func _fx_update(moves: Dictionary, wmoves: Dictionary) -> void:
 							de.amount_ratio = maxf(dust, 0.05)
 					elif de.emitting:
 						de.emitting = false
+					if de.emitting:
+						any_dust_ = true
+			if any_dust_:
+				_fx_dust_on[key] = true
+			else:
+				_fx_dust_on.erase(key)
 			# skid marks: a strip of quads on the road while the wheel slides
 			if _skid_mm != null and a > 0.15 and dust == 0.0:
 				if _fx_last_mark.has(key):
