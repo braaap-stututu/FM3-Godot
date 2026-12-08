@@ -17,6 +17,7 @@ void FM3Live::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("be_floats", "raw"), &FM3Live::be_floats);
 	ClassDB::bind_method(D_METHOD("damage_match", "sources", "verts"), &FM3Live::damage_match);
 	ClassDB::bind_method(D_METHOD("damage_match_all", "sources", "part_sources", "verts"), &FM3Live::damage_match_all);
+	ClassDB::bind_method(D_METHOD("spin_wheels", "moves", "wheel_moves", "car_inv", "wheel_inv", "hubs", "radius"), &FM3Live::spin_wheels);
 	ClassDB::bind_method(D_METHOD("get_part_count"), &FM3Live::get_part_count);
 	ClassDB::bind_method(D_METHOD("set_merged", "cars", "instances", "wheel"), &FM3Live::set_merged);
 	ClassDB::bind_method(D_METHOD("place_merged", "moves", "wheel_moves"), &FM3Live::place_merged);
@@ -745,6 +746,70 @@ Array FM3Live::damage_match_all(const Array &p_sources, const Array &p_part_sour
 		r.push_back(dirs);
 		r.push_back(missed);
 		out.push_back(r);
+	}
+	return out;
+}
+
+Dictionary FM3Live::spin_wheels(const Dictionary &p_moves, const Dictionary &p_wmoves, const Dictionary &p_car_inv,
+		const Dictionary &p_wheel_inv, const Dictionary &p_hubs, double p_radius) {
+	Dictionary out;
+	for (const KeyValue<Variant, Variant> &kv : p_wmoves) {
+		const Variant &car = kv.key;
+		const Variant *mv = p_moves.getptr(car);
+		const Variant *ci = p_car_inv.getptr(car);
+		const Variant *wi = p_wheel_inv.getptr(car);
+		if (mv == nullptr || ci == nullptr || wi == nullptr) {
+			continue;
+		}
+		const Transform3D body = *mv;
+		const Transform3D cinv = *ci;
+		const Vector3 o = body.xform(cinv.affine_inverse().origin);
+		Spin &st = spin_state[(int64_t)car];
+		Vector3 axis;
+		if (st.has_prev) {
+			Vector3 d = o - st.prev;
+			const Vector3 up = body.basis.get_column(1).normalized();
+			d -= up * d.dot(up);
+			const double dist = d.length();
+			if (dist > 1e-4 && dist < 10.0) {
+				axis = up.cross(d / dist).normalized();
+				st.angle = Math::fmod(st.angle + dist / p_radius, Math::TAU);
+				st.axis = axis;
+				st.has_axis = true;
+			}
+		}
+		st.prev = o;
+		st.has_prev = true;
+		if (axis == Vector3()) {
+			if (!st.has_axis) {
+				continue;
+			}
+			axis = st.axis;
+		}
+		const Array wm = kv.value;
+		const Array winv = *wi;
+		const Variant *hv = p_hubs.getptr(car);
+		const Array hubs = hv != nullptr ? Array(*hv) : Array();
+		Array ws = wm.duplicate();
+		for (int k = 0; k < ws.size() && k < winv.size(); k++) {
+			const Transform3D w = ws[k];
+			const Transform3D pose0 = Transform3D(winv[k]).affine_inverse();
+			const Vector3 ref = (w.basis.inverse().xform(axis)).normalized();
+			Vector3 axle0;
+			double best = -1.0;
+			for (int c = 0; c < 3; c++) {
+				const Vector3 cn = pose0.basis.get_column(c).normalized();
+				const double dt = cn.dot(ref);
+				if (Math::abs(dt) > best) {
+					best = Math::abs(dt);
+					axle0 = dt >= 0.0 ? cn : -cn;
+				}
+			}
+			const Vector3 c0 = k < hubs.size() && hubs[k].get_type() == Variant::VECTOR3 ? Vector3(hubs[k]) : pose0.origin;
+			const Transform3D r(Basis(axle0, (real_t)st.angle), Vector3());
+			ws[k] = w * Transform3D(Basis(), c0) * r * Transform3D(Basis(), -c0);
+		}
+		out[car] = ws;
 	}
 	return out;
 }

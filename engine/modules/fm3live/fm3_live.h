@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/object/ref_counted.h"
+#include "core/templates/hash_map.h"
 #include "core/templates/local_vector.h"
 #include "core/variant/dictionary.h"
 #include "scene/resources/mesh.h"
@@ -56,6 +57,19 @@ public:
 	// (2026-12-08) All of a car's parts in one call, each source's table built once: p_part_sources[i] = the source indices
 	// of part i (PackedInt32Array, first wins), p_verts[i] its vertices. Returns [[directions, missed], ...].
 	Array damage_match_all(const Array &p_sources, const Array &p_part_sources, const Array &p_verts);
+	// (2026-12-08) world_view.gd _spin_wheels: each car's wheels turned by the distance it travelled (radius p_radius),
+	// about each wheel's own axle at its hub (p_hubs: car -> 4 Vector3, the wheel meshes' centres at attach). The turn
+	// state per car is kept here. Returns car -> its 4 spun wheel moves.
+	Dictionary spin_wheels(const Dictionary &p_moves, const Dictionary &p_wmoves, const Dictionary &p_car_inv,
+			const Dictionary &p_wheel_inv, const Dictionary &p_hubs, double p_radius);
+	struct Spin {
+		Vector3 prev;
+		Vector3 axis;
+		double angle = 0.0;
+		bool has_prev = false;
+		bool has_axis = false;
+	};
+	HashMap<int64_t, Spin> spin_state;
 	// world_view.gd _sample(t): the game at time t (INF = the newest frame) from the streamed frames, step for step:
 	// {cam, fov, moves, wmoves}.
 	Dictionary sample(const Array &p_frames, double p_t, double p_car_lead, const Dictionary &p_car_inv, const Dictionary &p_wheel_inv,

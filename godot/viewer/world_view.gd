@@ -4112,7 +4112,51 @@ func _wheel_hub(car, k: int, fallback: Vector3) -> Vector3:
 	return h if h != null else fallback
 
 
+# (2026-12-08) In C++ with our build (FM3Live.spin_wheels, the same steps, its turn state kept there): ~0.05 ms a frame of
+# GDScript (a matrix inverse and an axle search per wheel). FM3_SPIN_VERIFY=1: both, the largest difference printed.
+var _spin_hubs := {}  # car -> [had hub, [4 hubs]] (the wheel meshes' centres, _wheel_hub)
+var _spin_verify_ms := 0
+var _spin_verify_max := 0.0
+
+
 func _spin_wheels(moves: Dictionary, wmoves: Dictionary) -> void:
+	var nat_ = _fm3_live()
+	if nat_ != null and nat_.has_method("spin_wheels"):
+		for car in wmoves:
+			if not _wheel_inv.has(car):
+				continue
+			var e_ = _spin_hubs.get(car)
+			if e_ == null or bool(e_[0]) != _hub.has(car) or not is_same(e_[2], _wheel_inv[car]):
+				var hs_ := []
+				for k_ in 4:
+					hs_.append(_wheel_hub(car, k_, (_wheel_inv[car][k_] as Transform3D).affine_inverse().origin))
+				_spin_hubs[car] = [_hub.has(car), hs_, _wheel_inv[car]]
+		var hubs_ := {}
+		for car in _spin_hubs:
+			hubs_[car] = _spin_hubs[car][1]
+		var r_: Dictionary = nat_.call("spin_wheels", moves, wmoves, _car_inv, _wheel_inv, hubs_, WHEEL_RADIUS)
+		if _ev("FM3_SPIN_VERIFY") != "1":
+			_spun = r_
+			return
+		_spin_wheels_gd(moves, wmoves)
+		for car in r_:
+			if not _spun.has(car):
+				_spin_verify_max = INF
+				continue
+			for k_ in (r_[car] as Array).size():
+				var a_ := r_[car][k_] as Transform3D
+				var b_ := _spun[car][k_] as Transform3D
+				_spin_verify_max = maxf(_spin_verify_max, maxf((a_.origin - b_.origin).length(), (a_.basis.x - b_.basis.x).length() + (a_.basis.y - b_.basis.y).length() + (a_.basis.z - b_.basis.z).length()))
+		if Time.get_ticks_msec() - _spin_verify_ms > 5000:
+			_spin_verify_ms = Time.get_ticks_msec()
+			print("world_view: spin verify: %d cars, largest difference C++ vs GDScript %.9f (%d / %d cars)" % [r_.size(), _spin_verify_max, r_.size(), _spun.size()])
+			_spin_verify_max = 0.0
+		_spun = r_
+		return
+	_spin_wheels_gd(moves, wmoves)
+
+
+func _spin_wheels_gd(moves: Dictionary, wmoves: Dictionary) -> void:
 	var now := Time.get_ticks_msec()
 	for car in wmoves:
 		if not moves.has(car):
