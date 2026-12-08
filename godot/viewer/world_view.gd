@@ -4999,6 +4999,10 @@ static func _merge_setting() -> String:
 	return "2" if ClassDB.class_exists("FM3Live") else "0"
 
 
+var _merge_pvs := {}  # PVS cell -> the merged meshes hidden in it (all their sources are)
+var _merge_pvs_on := true  # (FM3_MERGEPVS_TOGGLE)
+
+
 func _merge_baked() -> void:
 	var nat_ = _fm3_live()
 	if nat_ == null or _scene == null:
@@ -5081,7 +5085,26 @@ func _merge_baked() -> void:
 				continue
 			cls_index[j][keys[k]] = (arrays[j] as Array).size()
 			(arrays[j] as Array).append(ta)
-	# groups: (cut, render layers, cell)
+	# (2026-12-08, TRACK-MERGE.md step 2 phase 2) The PVS kept for merged meshes: each source's "hidden in" cells for
+	# this layout join the group key, and a merged mesh is hidden in those cells (_pvs_tick, _merge_pvs). FM3_MERGE_PVS=0:
+	# merged without it (a merged mesh then always drawn, as before).
+	_merge_pvs = {}
+	var pvs_sig_ := {}  # source instance id -> its cells (a string key)
+	var pvs_lay_ := str(_layout if _layout >= 0 else _layout_default)
+	if _ev("FM3_MERGE_PVS") != "0" and not _pvs.is_empty() and (_pvs["layouts"] as Dictionary).has(pvs_lay_):
+		var hide_: Array = _pvs["layouts"][pvs_lay_]["hide"]
+		var cells_of_ := {}
+		for ci_ in hide_.size():
+			for k_ in hide_[ci_]:
+				var mi_ = _pvs_nodes[int(k_)] if int(k_) < _pvs_nodes.size() else null
+				if mi_ != null and is_instance_valid(mi_):
+					var id_ := (mi_ as Object).get_instance_id()
+					if not cells_of_.has(id_):
+						cells_of_[id_] = []
+					(cells_of_[id_] as Array).append(ci_)
+		for id_ in cells_of_:
+			pvs_sig_[id_] = ",".join((cells_of_[id_] as Array).map(func(x): return str(x)))
+	# groups: (cut, render layers, cell, PVS cells)
 	var groups := {}
 	for c in cands:
 		var mi := c[0] as MeshInstance3D
@@ -5099,7 +5122,8 @@ func _merge_baked() -> void:
 		var cell_ := float(_ev("FM3_MERGE_CELL")) if _ev("FM3_MERGE_CELL") != "" else MERGE_CELL  # (tests: the cell size, m)
 		# (one albedo and one lightmap class per merged mesh, sampled as fm3_baked does)
 		var gk := [bool(c[2]), mi.layers, int(floor(ctr.x / cell_)), int(floor(ctr.z / cell_)), ka, kl,
-			float(acut) if acut != null else -1.0, flags]  # (+ the material's cut-out and flags: uniforms of the merged one)
+			float(acut) if acut != null else -1.0, flags,  # (+ the material's cut-out and flags: uniforms of the merged one)
+			String(pvs_sig_.get(mi.get_instance_id(), ""))]
 		if not groups.has(gk):
 			groups[gk] = [[], [], PackedFloat32Array(), [], c[1]]  # (+ a source material: the group's shared parameters)
 		var g: Array = groups[gk]
@@ -5141,6 +5165,11 @@ func _merge_baked() -> void:
 		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_scene.add_child(mi2)
 		_merge_nodes.append(mi2)
+		if String(gk[8]) != "":
+			for cs_ in String(gk[8]).split(","):
+				if not _merge_pvs.has(int(cs_)):
+					_merge_pvs[int(cs_)] = []
+				(_merge_pvs[int(cs_)] as Array).append(mi2)
 		made += 1
 		merged_src += (g[0] as Array).size()
 		for src_ in g[3]:
@@ -5158,6 +5187,7 @@ func _merge_baked() -> void:
 			for k_ in (classes[j_] as Dictionary):
 				print("world_view: merge: %s class %s: %d textures, %d meshes" % [["albedo", "lightmap"][j_], k_, (classes[j_][k_]["imgs"] as Array).size(), int(classes[j_][k_]["n"])])
 	_merge_cam_masks()
+	_pvs_cell = -3  # (the PVS applied again: the merged meshes are new)
 	var lay_set_ := {}
 	for src_ in _merge_sources:
 		if is_instance_valid(src_):
@@ -7979,6 +8009,16 @@ func _process_frame(_delta: float) -> bool:
 					_wsk_frame = _frames
 				_mirror_merged = not _mirror_merged
 				_mirror_mask_apply()
+			if _ev("FM3_MERGEPVS_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-08: the merged meshes hidden by the PVS with their sources (1) or always drawn (0);
+				# paused: paired pictures)
+				print("world_view: fps log: mergepvs mode %d (%d cells with merged meshes)" % [1 if _merge_pvs_on else 0, _merge_pvs.size()])
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "mpvs"
+					_screens_picture().save_png(_wsab_path("mpvs_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_merge_pvs_on = not _merge_pvs_on
+				_pvs_cell = -3
 			if _ev("FM3_HUDHZ_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-08: the HUD every frame (0) or at most 60 times a second (1))
 				print("world_view: fps log: hudhz mode %d" % (1 if _hud_hz_override == 60 else 0))
@@ -8613,6 +8653,11 @@ func _pvs_tick() -> void:
 			RenderingServer.instance_set_visible((mi as MeshInstance3D).get_instance(), false)
 		else:
 			RenderingServer.instance_set_layer_mask((mi as MeshInstance3D).get_instance(), 0)
+		_pvs_hidden.append(mi)
+	for mi in (_merge_pvs.get(cell, []) if _merge_pvs_on else []):
+		if not is_instance_valid(mi):
+			continue
+		RenderingServer.instance_set_visible((mi as MeshInstance3D).get_instance(), false)  # (merged: cast no shadow)
 		_pvs_hidden.append(mi)
 	if _ev("FM3_PVS_LOG") == "1":
 		print("world_view: pvs: layout %s cell %d (line point %d): %d nodes hidden" % [lay, cell, _pvs_pt, _pvs_hidden.size()])

@@ -198,3 +198,11 @@ sets keep two thirds of the nodes fully mergeable and split the rest finely. Pla
 similar sets within a 256 m cell and hide a merged group only in the cells where **all** its members are hidden (the
 intersection: never hides anything visible; some of the PVS saving given up where sets differ), the cluster size
 chosen by measuring draws against PVS-hidden surfaces.
+
+**Phase 2, first version (2026-12-08 21:30): the PVS for merged meshes, exact sets.** `_merge_baked` adds each
+source's "hidden in" cells (this layout) to the group key; `_pvs_tick` hides a merged mesh in those cells with its
+sources (`_merge_pvs`; `FM3_MERGE_PVS=0` off; `FM3_MERGEPVS_TOGGLE=1` a same-boot A/B with paired paused pictures).
+Live, single cockpit in-car, hybrid (the merged meshes are the reflection cube's): CrownJewel layout 2 750 baked
+meshes -> 628 merged (333 without the split), merged meshes in 75 cells; **the cube's draws 842 -> 653.5 a frame
+(-22 %)**, fps median 429 vs 428 (means 428 vs 471, noisy); the paused pictures across the switch identical (mean
+|diff| 0.0, two pairs): on by default. Next: the similar-set clustering (fewer merged meshes), then phase 3.
