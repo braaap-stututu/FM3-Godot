@@ -3569,3 +3569,14 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   ft9): **416 fps median, frame p99 median 5.09 ms, max median 7.11 ms** (ft4 before: 407, 5.43, 19.36).
   **The PGO DLL rebuilt with these module changes and installed as the default** (engine/godot-patches/README.md):
   single cockpit 473 / 452.5 fps median vs 419 for the same sources without PGO (frame p99 median 4.85 vs 5.34 ms).
+  Then (~16:50-17:35): **one car's damage data load a frame** (`FM3_DMG_ONE_A_FRAME=0` off: three cars hit together
+  had loaded in one 83 ms frame; now 30-33 ms at most); **the wheels' spin in C++** (`FM3Live.spin_wheels`, the
+  GDScript `_spin_wheels_gd` the fallback; `FM3_SPIN_VERIFY=1` runs both: largest difference 0.000000000 over a race);
+  **idle dust emitters skipped** in `_fx_update` (looked at only while dust is on or one still emits) and **the cars'
+  track shade sampled at most every 8 ms** (`_shade_update`, 9 lightmap cells a car). The script 0.68 -> 0.58 ms a
+  frame racing (`update_cars` 0.34 -> 0.25), single cockpit 435.5 fps median without PGO (419 before). Tracy (single
+  cockpit, today's sources, out\live	racy_single3): 2.52 ms a frame (2.71 last night), script 0.68 (0.80), the rest
+  Godot's: draw-list recording ~0.55, culling 0.21, scene update 0.13, present 0.40. Draw calls by pass (fps log):
+  the main view 300-2,200 (fps follows it: ~2,800 draws ~350-385 fps, ~600-900 ~450-480), shadows 10-270, the
+  reflection cube ~500-840 a frame (2 of 6 faces). **Triple cockpit with the PGO DLL: 209 fps median** (GPU-bound;
+  its 1.2-2.4 s frames are the test's 7680-pixel screenshot saves).
