@@ -1,5 +1,15 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-08 ~01:45 (where we stopped; LIVE.md last bullets):** after the evening below: the AI cars' wheels merged,
+shadow proxies, merges kept through damage (re-merged 2 s after the last change; a stale-place bug on unmerging found
+and fixed), the player's car merged in-car too, merged groups placed in C++ (FM3Live.place_merged), a code review's
+three fixes, the car-shadow loop skipped where the sun is unshadowed, tyre-fx and lamp / mirror parameter sets only on
+change, the HUD's per-frame GPU buffers gone (~17 a frame), and a **PGO build of Godot, installed as the default DLL**
+(+5.5 % median over three boot pairs; procedure in engine/godot-patches/README.md; `..\godot_merged.dll` = the same
+sources without PGO). The day's changes together, one boot: +19 % median (246 vs 207). **Cockpit cam now:** triple
+190.5-243 fps median, single 378-404.5 (before PGO and the HUD fix); single screen is CPU-bound (GPU 1.13 ms of a
+2.5-2.7 ms frame; our script ~0.75 ms). Next candidates (the user chooses): the per-frame script in C++, one shadow set
+for the three screens, a GPU-driven track renderer (the big one).
 **2026-12-07 evening (where we stopped; LIVE.md last bullets, the user: "optimize autonomously until 2 AM"):** the live
 triple race turned out **GPU-bound** (Windows' 3D engine 92-96 % busy: fm3 ~78 %, dwm ~15 % composing our 7680 x 1440
 window at every present; Tracy's 1.3 ms "present" is the driver waiting on the GPU, so a present thread in the engine

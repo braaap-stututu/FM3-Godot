@@ -3510,3 +3510,15 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   update 0.13, present 0.26, **_free_pending_resources 0.17** (0.02 in the triple chase-view capture: something in the
   in-car view frees GPU resources every frame; to find). Shift engine's ~800 fps is a 1.25 ms frame: our script alone
   is 0.8.
+- **The per-frame resource frees (2026-12-08 01:00-01:40, the user: "find those resource frees"):** counted in our Godot
+  build (`FM3_RD_FREE_LOG=1`, RenderingDevice frees per frame by type and size; in the patch): **17-22 GPU buffers a
+  frame**, nothing else, all from the HUD: each car's dot on the map (`draw_circle`, a 64-segment polygon: a 1,584-byte
+  vertex and a 768-byte index buffer), the player's arrow (triangle + outline) every frame, and the panels' gradient
+  strips (`draw_polygon`) at each value change; Godot's 2D renderer makes a vertex and an index buffer for every
+  polygon each redraw and frees them after. **Fixed** (fm3_hud.gd): the dots and the arrow are Polygon2D / Line2D nodes
+  made once and moved, the strips a 2-texel texture drawn texel centre to texel centre (flat ones a rectangle); the HUD
+  pictures before / after pixel-identical (tests in the scratchpad, map and panels compared pixel by pixel); racing
+  0.21 buffer frees a frame. Tracy, single cockpit, before / after (two boots): 2.707 -> 2.467 ms a frame, script 0.795
+  -> 0.737, rendering 1.733 -> 1.662. The 0.17 ms of Tracy's `_free_pending_resources` zone stayed: the grouped zone
+  also covers the GPU timestamps' read-back, which only runs while profiling (`--gpu-profile`, and the fps log's
+  measured viewports) - a profiling artefact, not in normal play.
