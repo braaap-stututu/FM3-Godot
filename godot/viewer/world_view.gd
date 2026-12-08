@@ -4672,6 +4672,7 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 			root.add_child(vp)
 			_mirror_game_vp = vp
 			_mirror_game_cam = c3
+			_mirror_mask_apply()
 		var nm := String((mr["mesh"] as Node).name)
 		var ur := Vector2(0.0, 1.0)
 		for k in MIRROR_U:
@@ -4899,8 +4900,27 @@ func _merge_cam_masks() -> void:
 		var cam_ := c as Camera3D
 		if _live_cube_cams.has(cam_):
 			cam_.cull_mask |= MERGE_CUBE_LAYER
+		elif cam_ == _mirror_game_cam:
+			_mirror_mask_apply()
 		else:
 			cam_.cull_mask &= ~MERGE_CUBE_LAYER
+
+
+# (2026-12-08) The in-car mirror's view through the hybrid's merged track meshes, as the cube sees them (FM3_MIRROR_MERGED=1;
+# FM3_MIRRORMERGE_TOGGLE=1 flips it for a same-boot A/B, paired paused pictures): the mirror's scene render drew the
+# merged meshes' ~700 sources one by one.
+var _mirror_merged := _ev("FM3_MIRROR_MERGED") == "1"
+
+
+func _mirror_mask_apply() -> void:
+	if _mirror_game_cam == null:
+		return
+	var m := _mirror_game_cam.cull_mask
+	if _mirror_merged:
+		m = (m & ~CUBE_SKIP_LAYER) | MERGE_CUBE_LAYER
+	else:
+		m = (m | CUBE_SKIP_LAYER) & ~MERGE_CUBE_LAYER
+	_mirror_game_cam.cull_mask = m
 
 
 # The merge's mode: FM3_MERGE_BAKED=0 off, 1 everywhere, 2 the hybrid (the reflection cube only). Default since
@@ -7875,6 +7895,14 @@ func _process_frame(_delta: float) -> bool:
 					_pvs_cell = -3
 				_body_merge_swap(not _today_on)  # (the merges swapped, not rebuilt: no rebuild hitch in the periods)
 				_cshadow_old = not _today_on
+			if _ev("FM3_MIRRORMERGE_TOGGLE") == "1":
+				print("world_view: fps log: mirrormerge mode %d" % (1 if _mirror_merged else 0))
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "mmerge"
+					_screens_picture().save_png(_wsab_path("mmerge_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_mirror_merged = not _mirror_merged
+				_mirror_mask_apply()
 			if _ev("FM3_MIRRORHZ_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-08: the in-car mirror's view every frame (0) or at most 60 times a second (1))
 				print("world_view: fps log: mirrorhz mode %d" % (1 if _mirror_hz_override == 60 else 0))
