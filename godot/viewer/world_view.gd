@@ -8037,6 +8037,14 @@ func _process_frame(_delta: float) -> bool:
 					_screens_picture().save_png(_wsab_path("wskin_%d_a" % _wsk_shots))
 					_wsk_frame = _frames
 				_wheel_skins_enable(_wskin_off)
+			if _ev("FM3_CUBELITE_TOGGLE") == "1" and _merge_done:
+				print("world_view: fps log: cubelite mode %d" % (1 if _cubelite_on else 0))
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "cubelite"
+					_screens_picture().save_png(_wsab_path("cubelite_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_cubelite_on = not _cubelite_on
+				_cubelite_apply()
 			if _ev("FM3_CUBEOFF_TOGGLE") == "1":
 				# (same-boot measurement, 2026-12-09: the live cube's faces drawn (0) or none (1): its whole cost, the most
 				# baked probes could save)
@@ -8733,6 +8741,41 @@ var _scale_mode := 0  # (FM3_SCALE_TOGGLE)
 var _gpu_mode := 0  # (FM3_GPU_TOGGLE)
 var _maxperf_mode := 0  # (FM3_MAXPERF_TOGGLE)
 var _cubehz_mode := 0  # (FM3_CUBEHZ_TOGGLE)
+# (2026-12-09) The live cube without the small things (FM3_CUBE_LITE=1; FM3_CUBELITE_TOGGLE=1 same-boot A/B): the
+# blended decals (fm3_baked_blend, fm3_blend_alpha: road lines, edges) and the cut-outs (fences, tree and crowd cards)
+# left out of its faces; at 128 px and the paint's blur they hardly show. Sources get CUBE_SKIP_LAYER instead of the
+# layers the cube's cameras see; the hybrid's cube-only merged cut-outs are hidden.
+var _cubelite_on := _ev("FM3_CUBE_LITE") == "1"
+var _cubelite_nodes := []  # [GeometryInstance3D, its layers, its visibility]
+
+
+func _cubelite_apply() -> void:
+	if _live_cube_cams.is_empty():
+		return
+	for e_ in _cubelite_nodes:
+		if is_instance_valid(e_[0]):
+			(e_[0] as GeometryInstance3D).layers = int(e_[1])
+			(e_[0] as GeometryInstance3D).visible = bool(e_[2])
+	_cubelite_nodes = []
+	if not _cubelite_on:
+		return
+	var cmask_ := (_live_cube_cams[0] as Camera3D).cull_mask
+	var lite_ := [BAKED_BLEND_SHADER, BLEND_ALPHA_SHADER, BAKED_CUT_SHADER, BAKED_ARRAY1_CUT_SHADER]
+	var n_ := 0
+	for c_ in root.find_children("*", "MeshInstance3D", true, false):
+		var mi_ := c_ as MeshInstance3D
+		if mi_.mesh == null or (mi_.layers & cmask_) == 0:
+			continue
+		var m_ := mi_.get_active_material(0)
+		if not (m_ is ShaderMaterial) or (m_ as ShaderMaterial).shader == null or not lite_.has(_shader_base((m_ as ShaderMaterial).shader)):
+			continue
+		_cubelite_nodes.append([mi_, mi_.layers, mi_.visible])
+		if mi_.layers == MERGE_CUBE_LAYER:
+			mi_.visible = false  # (a cube-only merged mesh)
+		else:
+			mi_.layers = (mi_.layers & ~cmask_) | CUBE_SKIP_LAYER
+		n_ += 1
+	print("world_view: cube lite: %d meshes out of the cube's faces" % n_)
 var _cubeoff_mode := 0  # (FM3_CUBEOFF_TOGGLE)
 var _gpu_msaa0 := -1
 

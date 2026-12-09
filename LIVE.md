@@ -3664,3 +3664,30 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
     alone without shadows (`live_cutsh2`), +2-3 %.
   - Every scene rebuilt with the marks (work/backup-2026-11-29/build_all9 / build_all10.ps1, then pvs_all: the node
     indices moved, so `<scene>_pvs.json` must follow any rebuild).
+- **2026-12-09 afternoon: where the triple GPU frame goes now, and two shader fixes (kept).**
+  - Godot's GPU profile within one boot (`--gpu-profile` + `FM3_CSHADOW2_TOGGLE=1`, `out/live/live_gprof1`; the
+    profile prints only ~3 blocks a second, medians of ~170 per mode): **2.95 -> 2.64 ms a triple frame** with the car
+    shadows only where the game draws them (transparent pass 0.92 -> 0.76; opaque 1.33, canvas 0.16, resolves 0.22,
+    copy 0.11, shadows 0.08, tonemap 0.07). For comparison 12-07: 3.36 (opaque 1.67, transparent 1.03).
+  - Per shader group, offline (static CrownJewel triple, `--bench`, `FM3_HIDE_SHADER=<shader>` hides one group; a new
+    offline switch): baseline 330 / 331.6 fps; hidden **fm3_blend 381** (2,018 surfaces, the recipes: +15 %),
+    fm3_baked_cut 361 (+9 %), the 3D crowd 357 (+8 %), fm3_baked 353 (+7 %), fm3_blend_alpha 341, StandardMaterial3D
+    339, the rest within 2 %. (The live per-group toggle `FM3_GPUATTR_TOGGLE` gets only ~3 profile blocks per hidden
+    group: noise, not usable.)
+  - **fm3_blend's recipe as a constant:** its shaders branch on a uniform `mode` over ~20 recipes, so every surface ran
+    with the registers of the largest. `_track_variant` now also compiles one copy per mode (`FM3_MODE_CONST`, the
+    variant system's third axis): offline triple 337.5 / 339 -> 347.6 / 346.5 fps (+2.8 %, two rounds), pictures
+    identical; live same boot (`live_mc2`) +2 % in the steady view, about even before the race.
+    `FM3_BLEND_MODECONST=0` off, `FM3_MODECONST_TOGGLE=1`.
+  - **The crowd's cheer loop** read all 16 car slots per vertex; it now stops at the first empty slot and the first
+    near car (lossless): offline 347 -> 352.7 fps (+1.6 %, no cars there: the most it saves).
+  - Single screen, the shader variants cost no CPU: `FM3_CSHADOW2_TOGGLE` on the single in-car view +0.6 % median.
+  - **The full track merge on the screens again** (`FM3_MERGE_BAKED=1 FM3_MERGE_TOGGLE=1`, single, `live_fmerge1`):
+    merged in-car racing 414 / 391 / 393 / 387 / 376 vs sources 365 / 396 / 365 / 360 / 349, but after the race mixed
+    (801 vs 891, 921 vs 863): paired median +1.6 %, not kept (the hybrid stays).
+  - **The live cube's whole cost** (`FM3_CUBEOFF_TOGGLE=1`: no faces drawn, single in-car, `live_cubeoff1`): +8 % while
+    racing in-car (400-459 vs 367-412 fps), ~+1 % in the chase view after the race. That bounds what baked probes
+    could save on one screen.
+  - **The cube without the small things** (`FM3_CUBE_LITE=1`, `FM3_CUBELITE_TOGGLE=1`: 1,443 decal and cut-out meshes
+    out of its faces, single in-car, `live_cubelite1`): no gain (paired +0.5 %, in-car 372-459 vs 382-448 fps): the
+    cube's cost is not in its small meshes. Off (an option).
