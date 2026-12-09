@@ -3733,3 +3733,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   (`FM3_EXPORT_MIRROR_WIND=0` as before); those eight tracks rebuilt (+ PVS cells, `work/backup-2026-11-29/build_mirror.ps1`).
   Offline RoadAmerica at two mirrored pieces, culled vs two-sided: identical (0.0); a third view 0.1: the back of a
   one-sided sign no longer shows, as in the game.
+  - **Fix (same evening):** consecutive cars kept `_lib_attaching` set, so the parts list / body merges were not rebuilt
+    between them: a finished car's parts stood where attached and a driver floated unplaced (RoadAtlanta, live_track`,
+    `ra_1209`: 27.8 / 28.8 / 30.7 vs 25.3 / 26.6 / 28.6 without slicing). Now one settle frame after each car (`_lib_settle`).
+    Again one frozen game picture, three variants (`ra_1209b`): new 56.2 / 57.4 / 58.4, no slicing 56.3 / 57.5 / 58.5, the
+    old settings 56.4 / 57.7 / 58.7 (that boot's game picture much darker: its countdown exposure), no floating driver.

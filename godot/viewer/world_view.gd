@@ -6367,6 +6367,7 @@ func _lib_load(car, path: String, info: Dictionary = {}) -> void:
 # meshes' loop yields every LIB_SLICE_US of work, the car hidden until it is complete, one car at a time. At the race
 # start each car held one frame for 100-260 ms (materials ~40, glass ~12, the merge ~25, ...).
 var _lib_attaching := false
+var _lib_settle := false  # (a car just completed: one frame for the parts list and merges before the next car starts)
 const LIB_SLICE_US := 6000
 
 
@@ -6374,6 +6375,12 @@ func _library_step() -> void:
 	# finished loads: attached on this thread (one a frame)
 	if _lib_attaching:
 		return  # (a car's set-up still spread over frames)
+	if _lib_settle:
+		# (2026-12-09: the car finished last frame gets its parts list and body merge rebuilt this frame, with
+		# _lib_attaching false; starting the next car first kept them waiting until every car was done: a finished car's
+		# parts stood where they were attached, its driver unplaced)
+		_lib_settle = false
+		return
 	var ready_ = null
 	_lib_mutex.lock()
 	for c in _lib_done:
@@ -6618,6 +6625,7 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 	if slice_:
 		(scene_ as Node3D).visible = true
 		_lib_attaching = false
+		_lib_settle = true
 	print("world_view: live car %08X is %s colour %s: %d meshes from the car library (%d ms%s; paint %s)" % [car, info["name"], key, n, Time.get_ticks_msec() - t0,
 		", over %d frames" % (yields_ + 1) if slice_ else "", paint_col])
 	if _ev("FM3_ATTACH_TIMING") == "1":
