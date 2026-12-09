@@ -1879,13 +1879,17 @@ var _track_nosh_on := _ev("FM3_TRACK_NOSH") != "0"
 var _track_nosh_valid := false  # (the scene carries fm3_cshadow marks)
 var _var_cache := {}  # "base id|cull|nosh" -> Shader
 var _var_of := {}  # variant Shader -> [base Shader, cull, nosh]
-var _track_vmats := []  # [ShaderMaterial, base Shader, one-sided, no car shadow]
+var _track_vmats := []  # [ShaderMaterial, base Shader, one-sided, no car shadow, blend mode or -1]
+# (2026-12-09) The fm3_blend family's recipe as a constant: its shaders branch on a uniform `mode` over ~20 recipes, so
+# the GPU runs every surface with the registers of the largest; per mode the compiler keeps only that recipe.
+# FM3_BLEND_MODECONST=0 off; FM3_MODECONST_TOGGLE=1 same-boot A/B.
+var _track_modeconst_on := _ev("FM3_BLEND_MODECONST") != "0"
 
 
-func _track_variant(base: Shader, cull: bool, nosh: bool) -> Shader:
-	if not cull and not nosh:
+func _track_variant(base: Shader, cull: bool, nosh: bool, mode: int = -1) -> Shader:
+	if not cull and not nosh and mode < 0:
 		return base
-	var k_ := "%d|%d|%d" % [base.get_instance_id(), int(cull), int(nosh)]
+	var k_ := "%d|%d|%d|%d" % [base.get_instance_id(), int(cull), int(nosh), mode]
 	if not _var_cache.has(k_):
 		var c_ := base.code  # (the file's own shader: a copy's code read back can be stale in the running viewer)
 		if not c_.contains("render_mode "):
@@ -1895,10 +1899,12 @@ func _track_variant(base: Shader, cull: bool, nosh: bool) -> Shader:
 				c_ = c_.replace("render_mode cull_disabled", "render_mode cull_back")
 			if nosh:
 				c_ = c_.replace("render_mode ", "render_mode shadows_disabled, ")
+			if mode >= 0:
+				c_ = c_.replace("#include \"res://viewer/fm3_blend.gdshaderinc\"", "#define FM3_MODE_CONST %d\n#include \"res://viewer/fm3_blend.gdshaderinc\"" % mode)
 			var v_ := Shader.new()
 			v_.code = c_
 			_var_cache[k_] = v_
-			_var_of[v_] = [base, cull, nosh]
+			_var_of[v_] = [base, cull, nosh, mode]
 	return _var_cache[k_]
 
 
@@ -1910,8 +1916,40 @@ func _shader_base(sh: Shader) -> Shader:
 func _track_variant_apply(sm: ShaderMaterial, one_sided: bool, no_cshadow: bool) -> void:
 	var base_ := _shader_base(sm.shader)
 	sm.set_meta("fm3_var", [one_sided, no_cshadow])  # (the merge's groups take it over)
-	_track_vmats.append([sm, base_, one_sided, no_cshadow])
-	sm.shader = _track_variant(base_, one_sided and _track_cull_on, no_cshadow and _track_nosh_on and _track_nosh_valid)
+	var mode_ := -1
+	if base_ == BLEND_SHADER or base_ == BLEND_ALPHA_SHADER:
+		var mv_ = sm.get_shader_parameter("mode")
+		mode_ = int(mv_) if mv_ != null else 1
+	_track_vmats.append([sm, base_, one_sided, no_cshadow, mode_])
+	sm.shader = _track_variant(base_, one_sided and _track_cull_on, no_cshadow and _track_nosh_on and _track_nosh_valid,
+		mode_ if _track_modeconst_on else -1)
+
+
+# (offline GPU attribution, 2026-12-09: FM3_HIDE_SHADER=<shader file name> hides the meshes drawn with it, "crowd" the
+# 3D crowd's multimeshes; with --bench and --gpu-profile the pass times without that group)
+func _hide_shader_test() -> void:
+	var want := _ev("FM3_HIDE_SHADER")
+	if want == "":
+		return
+	var n_ := 0
+	for c_ in root.find_children("*", "GeometryInstance3D", true, false):
+		var hit_ := false
+		if c_ is MultiMeshInstance3D:
+			hit_ = want == "crowd"
+		elif c_ is MeshInstance3D and (c_ as MeshInstance3D).mesh != null:
+			var mi_ := c_ as MeshInstance3D
+			for s_ in mi_.mesh.get_surface_count():
+				var m_ := mi_.get_active_material(s_)
+				var k_ := m_.get_class() if m_ != null else "none"
+				if m_ is ShaderMaterial and (m_ as ShaderMaterial).shader != null:
+					k_ = _shader_base((m_ as ShaderMaterial).shader).resource_path.get_file().get_basename()
+				if k_ == want:
+					hit_ = true
+					break
+		if hit_:
+			(c_ as GeometryInstance3D).visible = false
+			n_ += 1
+	print("world_view: hide-shader test: %s, %d instances hidden" % [want, n_])
 
 
 func _track_variants_commit() -> void:
@@ -1919,7 +1957,8 @@ func _track_variants_commit() -> void:
 	var nn_ := 0
 	for e_ in _track_vmats:
 		if is_instance_valid(e_[0]):
-			(e_[0] as ShaderMaterial).shader = _track_variant(e_[1], bool(e_[2]) and _track_cull_on, bool(e_[3]) and _track_nosh_on and _track_nosh_valid)
+			(e_[0] as ShaderMaterial).shader = _track_variant(e_[1], bool(e_[2]) and _track_cull_on, bool(e_[3]) and _track_nosh_on and _track_nosh_valid,
+				int(e_[4]) if _track_modeconst_on else -1)
 			nc_ += int(bool(e_[2]))
 			nn_ += int(bool(e_[3]))
 	print("world_view: track shader variants: %d materials, %d one-sided (cull %s), %d without the cars' shadow (%s)" % [
@@ -2260,6 +2299,8 @@ func _place_live_cube(at: Vector3) -> void:
 		var fps_ := Engine.get_frames_per_second()
 		if hz_ > 0.0 and fps_ > 30.0:
 			n_faces = clampi(int(round(6.0 * hz_ / fps_)), 1, _live_cube_faces)
+		if _cubeoff_mode == 1:
+			n_faces = 0  # (FM3_CUBEOFF_TOGGLE, a measurement: the faces kept as they are, none drawn)
 		for j in n_faces:
 			(_live_cube_vps[_live_cube_next] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 			_live_cube_next = (_live_cube_next + 1) % 6
@@ -7996,6 +8037,11 @@ func _process_frame(_delta: float) -> bool:
 					_screens_picture().save_png(_wsab_path("wskin_%d_a" % _wsk_shots))
 					_wsk_frame = _frames
 				_wheel_skins_enable(_wskin_off)
+			if _ev("FM3_CUBEOFF_TOGGLE") == "1":
+				# (same-boot measurement, 2026-12-09: the live cube's faces drawn (0) or none (1): its whole cost, the most
+				# baked probes could save)
+				print("world_view: fps log: cubeoff mode %d" % _cubeoff_mode)
+				_cubeoff_mode = 1 - _cubeoff_mode
 			if _ev("FM3_CUBEHZ_TOGGLE") == "1":
 				# (same-boot measurement, 2026-12-06: the live cube at its refresh (0) or half of it (1): its CPU share)
 				print("world_view: fps log: cubehz mode %d" % _cubehz_mode)
@@ -8100,6 +8146,15 @@ func _process_frame(_delta: float) -> bool:
 				# (same-boot A/B, 2026-12-08: the HUD every frame (0) or at most 60 times a second (1))
 				print("world_view: fps log: hudhz mode %d" % (1 if _hud_hz_override == 60 else 0))
 				_hud_hz_override = 0 if _hud_hz_override == 60 else 60
+			if _ev("FM3_MODECONST_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-09: the fm3_blend family's recipe a constant per material (1) or the uniform (0))
+				print("world_view: fps log: modeconst mode %d" % (1 if _track_modeconst_on else 0))
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "modeconst"
+					_screens_picture().save_png(_wsab_path("modeconst_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_track_modeconst_on = not _track_modeconst_on
+				_track_variants_commit()
 			if _ev("FM3_TRACKCULL2_TOGGLE") == "1" or _ev("FM3_CSHADOW2_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-09: the one-sided materials culled (1) or two-sided (0); the materials the game draws
 				# no car shadow on without (1) or with (0) the sun's shadow; paused: paired pictures)
@@ -8422,6 +8477,8 @@ func _process_frame(_delta: float) -> bool:
 		if _bench == 0:
 			quit(0)
 		_bench_t0 = Time.get_ticks_usec()
+	if _bench > 0 and _frames == 8 + 30:
+		_hide_shader_test()  # (FM3_HIDE_SHADER, before the warm-up's end)
 	if _bench > 0 and _frames == 8 + 60:
 		_bench_t0 = Time.get_ticks_usec()  # (after 60 warm-up frames)
 	if _bench > 0 and _frames == 8 + 60 + _bench:
@@ -8676,6 +8733,7 @@ var _scale_mode := 0  # (FM3_SCALE_TOGGLE)
 var _gpu_mode := 0  # (FM3_GPU_TOGGLE)
 var _maxperf_mode := 0  # (FM3_MAXPERF_TOGGLE)
 var _cubehz_mode := 0  # (FM3_CUBEHZ_TOGGLE)
+var _cubeoff_mode := 0  # (FM3_CUBEOFF_TOGGLE)
 var _gpu_msaa0 := -1
 
 
@@ -9792,7 +9850,7 @@ func _gpuattr_tick() -> void:
 			var m: Material = mi.material_override if mi.material_override != null else mi.get_active_material(0)
 			var k := "none"
 			if m is ShaderMaterial and (m as ShaderMaterial).shader != null:
-				k = (m as ShaderMaterial).shader.resource_path.get_file().get_basename()
+				k = _shader_base((m as ShaderMaterial).shader).resource_path.get_file().get_basename()
 			elif m != null:
 				k = m.get_class()
 			if not by.has(k):

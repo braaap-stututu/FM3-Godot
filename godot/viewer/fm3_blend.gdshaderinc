@@ -25,7 +25,11 @@ uniform sampler2D light_tex : filter_linear_mipmap_anisotropic, repeat_enable, h
 // grain -1.375): every distant texture a mip or more sharper than Godot's default 0. world_view.gd sets them
 uniform float tex_bias = 0.0;
 uniform float lm_bias = 0.0;
+#ifdef FM3_MODE_CONST
+const int mode = FM3_MODE_CONST;  // (world_view.gd _track_variant: one recipe per shader copy)
+#else
 uniform int mode = 1;
+#endif
 uniform bool has_lightmap = true;
 uniform bool use_dlight = false;  // (decals: the light from COLOR_0, the shade map's value: fm3_track_export.py dlight)
 uniform bool vclr = false;

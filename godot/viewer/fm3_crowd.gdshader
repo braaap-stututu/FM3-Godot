@@ -51,10 +51,16 @@ void vertex() {
 	if (anim_on && INSTANCE_CUSTOM.y > 0.5) {
 		vec3 me = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 		bool cheer = false;
+		// (2026-12-09: the slots are filled from 0 without gaps (world_view.gd _crowd_cheer_update), so the loop stops at
+		// the first empty one and at the first car near; per vertex it read all 16 before: ~9 fetches with 8 cars)
 		for (int k = 0; k < (cheer_r > 0.0 ? 16 : 0); k++) {
 			vec4 c = texelFetch(cars_tex, ivec2(k, 0), 0);
-			if (c.w > 0.0 && distance(c.xyz, me) < cheer_r) {
+			if (c.w <= 0.0) {
+				break;
+			}
+			if (distance(c.xyz, me) < cheer_r) {
 				cheer = true;
+				break;
 			}
 		}
 		vec2 an = cheer && INSTANCE_CUSTOM.w > 0.5 ? INSTANCE_CUSTOM.zw : INSTANCE_CUSTOM.xy;
