@@ -3640,3 +3640,27 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   - Test harness note: on the hidden desktop the boot route's `python` resolved to the WindowsApps alias (the menu
     navigation then fails with "stuck: wanted assists"); put `%LOCALAPPDATA%\Python\bin` first on PATH in the run
     script.
+- **2026-12-09 afternoon: FM3's cull state and car shadows per track material (kept, on by default).** Read from the
+  CrownJewel grid capture (`work/fir/grid-single-2.fir`): each track draw's PA_SU_SC_MODE_CNTL (0x2205, cull bits) and
+  whether its main pass binds the car shadow map (t11), matched to the track files by index buffer (427 meshes; 	ools/fir_trackstate.py, fir_read's draws now carry
+  the two registers).
+  - **Cull:** 378 meshes drawn with back faces culled, 49 two-sided: the `*_2sd` shaders (trees, grass, chains, cards)
+    and `diff_spec_ovly_2` (the grandstand's burlap); six other meshes came out two-sided in the capture (a tree wall, a
+    banner, a road line, a car wall), likely state left from the draw before (not followed). No file field carries it
+    (the subsection header words and the material record checked).
+  - **Car shadows:** the main pass binds t11 for `road*`, `rdline*`, `rdedg*`, `shldr*` and `barr_shad*` (most of their
+    draws), almost never for `terr*`, `tree*`, the `diff_*` walls / buildings, cards and fences (chain fences 11 of
+    30, grass 2 of 10). FM3 draws no car shadow on its terrain, trees and buildings; ours drew it on everything.
+  - The exporter (`fm3_track_export.py`) marks one-sided groups (glTF `doubleSided` false; `FM3_EXPORT_CULL=0` off)
+    and the car-shadow receivers (extras `fm3_cshadow`; `FM3_EXPORT_CSHADOW=0` off). The viewer gives those track
+    ShaderMaterials shader copies with `cull_back` and, for the non-receivers, `shadows_disabled` (Godot skips the
+    sun's shadow lookups there): `_track_variant_apply` / `_track_variants_commit`, the merge keeps the flags in its
+    group key. Scenes without the marks keep their shadows. `FM3_TRACK_CULL=0` / `FM3_TRACK_NOSH=0` off;
+    `FM3_TRACKCULL2_TOGGLE=1` / `FM3_CSHADOW2_TOGGLE=1` same-boot A/B with paired paused pictures.
+  - Triple 2560x1440, CrownJewel, same boot (`out/live/live_tcull2`, `live_csh1`): **culling +3.5 %** in the steady
+    post-race view (254 / 245 / 242 / 244 / 247 vs 240 / 236 / 236 / 237 / 237 fps), +1-3 % before the race;
+    **car shadows only where the game draws them +5.6 % median over 61 paired periods, +9 % in the steady view**
+    (264-280 vs 242-245). Paired paused pictures identical (mean |diff| 0.0) for both. An earlier test, cut-outs
+    alone without shadows (`live_cutsh2`), +2-3 %.
+  - Every scene rebuilt with the marks (work/backup-2026-11-29/build_all9 / build_all10.ps1, then pvs_all: the node
+    indices moved, so `<scene>_pvs.json` must follow any rebuild).

@@ -129,7 +129,9 @@ class Capture:
                     vport = {name: struct.unpack('<f', struct.pack('<I', frame['regs'].get(r, 0)))[0] for r, name in VPORT.items()}
                     frame['events'].append(('draw', {'seq': seq_, 'initiator': init, 'prim': init & 0x3F, 'count': init >> 16, 'vs': vs, 'ps': ps,
                                                      'flags': flags, 'nreg': nreg, 'bufs': bufs, 'texs': texs, 'vport': vport,
-                                                     'surface': frame['regs'].get(0x2000, 0)}))
+                                                     'surface': frame['regs'].get(0x2000, 0),
+                                                     'sc': frame['regs'].get(0x2205, 0),    # PA_SU_SC_MODE_CNTL (cull bits 0-2)
+                                                     'cc': frame['regs'].get(0x2202, 0)}))  # RB_COLORCONTROL
                 else:
                     pass
 
