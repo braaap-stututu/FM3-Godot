@@ -1040,7 +1040,9 @@ PART_PVS, PVS_NODES, INST_BOX = {}, {}, {}  # (2026-12-06, the PVS: node -> .pvs
 # triple frame ~37 M primitives (the 6.8 M-triangle scene in each of the screens and cube faces), GPU-bound on geometry.
 # A part's triangles go to the cell of their centroid (x, z), its vertices compacted per cell; '#C<x>_<z>' joins the
 # group key (stripped from the material name).
-EXPORT_CELL = float(os.environ.get('FM3_EXPORT_CELL', '0') or 0)
+# Live, in-car (2026-12-09, separate boots): Nordschleife triple 133 (none) / 178 (256 m) / 203 (512) / 210 (1024) fps
+# median; CrownJewel triple 246 / 265 / 280 / 294, single 394 / 410 / 433 / 427. Default 1024 m.
+EXPORT_CELL = float(os.environ.get('FM3_EXPORT_CELL', '1024') or 0)
 
 
 def split_cells(part, cell):

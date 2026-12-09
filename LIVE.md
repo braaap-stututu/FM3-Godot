@@ -3748,3 +3748,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   10,776 of 11,567 nodes per line point; offline picture against the uncelled scene 0.1 (same camera). **Live triple in-car
   178 fps median vs 133 (+34 %)**, primitives 37 M -> 6.6 M, draws 4,273 -> 8,527, the cube 1.73 / 2.72 ms CPU / GPU -> 0.92 /
   0.75. Also on the Nordschleife: `cube_step` 5 m at triple +12 % median (+18 % in-car racing).
+  - **Cell sizes, live in-car medians (separate boots, `out/live/live_nord_c*`, `live_cj_c*`):** Nordschleife triple 133 (none) /
+    178 (256 m) / 203 (512) / 210 (1024); CrownJewel triple 246 / 265 / 280 / 294, single 394 / 410 / 433 / 427 (draws
+    1,986 / 2,313 / 1,653 / 1,683: with small enough nodes the game's PVS hides whole cells). 512 and 1024 tie within
+    the boot spread; **default 1024 m** (fewer meshes: CrownJewel 5,078 -> 5,912). `FM3_EXPORT_CELL=0`: one group per
+    material as before. Every track rebuilt with it (`work/backup-2026-11-29/build_all11.ps1`, then pvs_all).
