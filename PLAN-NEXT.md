@@ -35,7 +35,7 @@ Candidates:
    step and parallax to check against the recomp.
 3. **TRACK-MERGE.md step 2** (phases 2-5) for the draw count; the full merge on screens measured +1.6 % today, so the
    draw count is no longer the main single-screen cost (per-view fixed costs, present, the render graph are).
-4. Per-person crowd LOD (LOD 3 beyond ~60 m; needs smaller crowd cells) for the triple GPU.
+4. (Measured offline 12-09: a crowd LOD would give at most +1.4 %, the depth prepass costs 7.5 %: neither.)
 5. Still open: the user's triple setup (Eyefinity or three monitors: fullscreen / independent flip vs dwm's 13-15 %);
    the RGP capture of 12-08 (which device).
 

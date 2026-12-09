@@ -3722,3 +3722,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   `live_slice2`: each car over 6-16 frames, the script's share of those frames 2-9 ms (one 36 ms rebuild per car); the
   frames around them still take 30-60 ms, Godot's own work as the new cars' materials appear (pipelines, uploads), no
   longer 100-270. Racing picture checked (cars, cockpit, mirror).
+- **2026-12-09 ~19:20, offline triple (static CrownJewel, --bench 1500, two rounds each):** the depth prepass on (override.cfg)
+  **-7.5 %** (352.9 / 355.9 -> 327.5 / 326.2 fps): stays off; the 3D crowd at LOD 3 (162 triangles) for everyone instead of
+  LOD 2 (532) +1.4 % (353.5 / 355.8 -> 359.5 / 359.4): the most a per-person distance LOD could give, not worth smaller
+  crowd cells; (by accident) the full LOD 0 crowd -6 %.
