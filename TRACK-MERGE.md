@@ -206,3 +206,29 @@ Live, single cockpit in-car, hybrid (the merged meshes are the reflection cube's
 meshes -> 628 merged (333 without the split), merged meshes in 75 cells; **the cube's draws 842 -> 653.5 a frame
 (-22 %)**, fps median 429 vs 428 (means 428 vs 471, noisy); the paused pictures across the switch identical (mean
 |diff| 0.0, two pairs): on by default. Next: the similar-set clustering (fewer merged meshes), then phase 3.
+
+## The full merge on the screens again, after the 1024 m cells (2026-12-10 ~00:30)
+
+- **Same boot, CrownJewel triple** (`FM3_MERGE_BAKED=1 FM3_MERGE_TOGGLE=1`, `out/live/mrg_cj`): 953 baked meshes -> 665
+  merged at the grid, 1,020 -> 838 for the race layout; fps paired median **-0.2 %** (n 84; medians 269 off / 277 on).
+- **Tracy, triple race, CrownJewel** (`godot_tracy.dll` of 12-08; `out/live/tracy_tri1210`, merge `tracy_tri1210m`; separate
+  boots, ~11,300 frames each). The frame is **CPU-bound**: the wait for the GPU is 0.006 ms a frame.
+
+  | ms a frame | hybrid (default) | full merge |
+  |---|---|---|
+  | whole frame (Main::iteration) | 3.52 | 3.57 |
+  | script | 0.72 | 0.73 |
+  | render viewports | 1.36 | 1.38 |
+  | of it culling (81 calls) | 0.63 | 0.52 |
+  | draw lists | 0.58 | 0.59 |
+  | render graph commands | 0.53 | 0.54 |
+  | **present (vkQueuePresentKHR)** | **0.56** | 0.55 |
+  | scene update | 0.15 | 0.15 |
+
+  The merge takes 0.11 ms off culling and nothing off the draw lists or the graph: step 1's merge (the baked family only,
+  ~950 of the ~5,900 meshes) does not reach what the CPU spends. **Present is 0.56 ms (16 % of the frame)**: the windowed
+  present through the compositor; the Eyefinity fullscreen test (PLAN-NEXT 6) goes at that, no picture change.
+- **So for the track merge:** phases 4-6 (the fm3_blend family, layouts, shadows) would have to cut culling and the per-view
+  lists much more than step 1 did to show; culling scales with the number of mesh instances (CrownJewel 5,912 since the
+  cells), the draw lists with the draws per view. Before more merging: measure the per-view list cost against draws
+  (the cube's 6 faces, the shadows, the three screens) to see which views carry it.
