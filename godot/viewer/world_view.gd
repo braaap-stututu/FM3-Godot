@@ -6363,8 +6363,17 @@ func _lib_load(car, path: String, info: Dictionary = {}) -> void:
 	_lib_mutex.unlock()
 
 
+# (2026-12-09) A library car's set-up spread over frames (live only; FM3_LIB_SLICE=0: in one frame as before): its
+# meshes' loop yields every LIB_SLICE_US of work, the car hidden until it is complete, one car at a time. At the race
+# start each car held one frame for 100-260 ms (materials ~40, glass ~12, the merge ~25, ...).
+var _lib_attaching := false
+const LIB_SLICE_US := 6000
+
+
 func _library_step() -> void:
 	# finished loads: attached on this thread (one a frame)
+	if _lib_attaching:
+		return  # (a car's set-up still spread over frames)
 	var ready_ = null
 	_lib_mutex.lock()
 	for c in _lib_done:
@@ -6425,6 +6434,10 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 	else:
 		tt_.append(Time.get_ticks_usec())
 		tt_.append(Time.get_ticks_usec())
+	var slice_ := _ev("FM3_LIB_SLICE") != "0" and _live_packets > 0
+	if slice_:
+		(scene_ as Node3D).visible = false  # (shown once its meshes are set up and placed)
+		_lib_attaching = true
 	root.add_child(scene_)
 	tt_.append(Time.get_ticks_usec())
 	var base := path.get_basename()
@@ -6456,8 +6469,18 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 	if stem != "":
 		print("world_view: live car %08X (%s colour %s) uses base texture %s" % [car, info["name"], key, stem])
 	tt_.append(Time.get_ticks_usec())
+	if slice_:
+		await process_frame  # (the merge below takes ~25-50 ms: a frame of its own)
+		if not is_instance_valid(scene_):
+			_lib_attaching = false
+			return
 	_merge_car_body(scene_, car)
 	tt_.append(Time.get_ticks_usec())
+	if slice_:
+		await process_frame
+		if not is_instance_valid(scene_):
+			_lib_attaching = false
+			return
 	if nd is Dictionary:
 		_attach_driver(scene_, base, nd)
 	tt_.append(Time.get_ticks_usec())
@@ -6465,7 +6488,15 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 	var proxy_on := _ev("FM3_CAR_SHADOW_PROXY") == "1" and not _drop_shadows()
 	var proxy := [PackedVector3Array(), PackedInt32Array()]
 	var n := 0
+	var slice_t0_ := Time.get_ticks_usec()
+	var yields_ := 0
 	for mi in scene_.find_children("*", "MeshInstance3D", true, false):
+		if slice_ and Time.get_ticks_usec() - slice_t0_ > LIB_SLICE_US:
+			await process_frame
+			yields_ += 1
+			slice_t0_ = Time.get_ticks_usec()
+			if not is_instance_valid(mi):
+				continue
 		var m := mi as MeshInstance3D
 		var nm := String(m.name)
 		if stem != "" and m.mesh != null:
@@ -6584,7 +6615,11 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 					sm_.set_shader_parameter("force_amt", float(_ev("FM3_SCUFF_TEST")))
 	_live_player = -2  # (re-evaluate has_live: this car's new paint / glass materials may be the player's)
 	_library_cars[car] = true
-	print("world_view: live car %08X is %s colour %s: %d meshes from the car library (%d ms; paint %s)" % [car, info["name"], key, n, Time.get_ticks_msec() - t0, paint_col])
+	if slice_:
+		(scene_ as Node3D).visible = true
+		_lib_attaching = false
+	print("world_view: live car %08X is %s colour %s: %d meshes from the car library (%d ms%s; paint %s)" % [car, info["name"], key, n, Time.get_ticks_msec() - t0,
+		", over %d frames" % (yields_ + 1) if slice_ else "", paint_col])
 	if _ev("FM3_ATTACH_TIMING") == "1":
 		tt_.append(Time.get_ticks_usec())
 		var ds := []
@@ -7678,14 +7713,18 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 	var recheck_ := _bmerge_recheck_ms > 0 and Time.get_ticks_msec() >= _bmerge_recheck_ms
 	if recheck_:
 		_bmerge_recheck_ms = 0
-	if _bmerge_gen != _parts_gen or _bmerge_pending or recheck_ or (_frames % 600 == 7 and _body_merge_on()):
+	# (2026-12-09: not while a library car's set-up is spread over frames, _lib_attaching: its parts arrive a slice a frame;
+	# the scans run once it is complete)
+	if not _lib_attaching and (_bmerge_gen != _parts_gen or _bmerge_pending or recheck_ or (_frames % 600 == 7 and _body_merge_on())):
 		# (when the parts change, and once a second: a car whose parts were not mergeable yet, e.g. before its lamps were
 		# registered, or that a toggle turned back on)
 		_bmerge_gen = _parts_gen
 		_body_merge_update()
 	var native_ = _fm3_live()
 	if native_ != null:
-		if _native_gen != _parts_gen and native_.has_method("set_parts_from"):
+		if _lib_attaching:
+			pass  # (the parts list rebuilt once the car being set up is complete)
+		elif _native_gen != _parts_gen and native_.has_method("set_parts_from"):
 			# (2026-12-08: the list built in C++, the gauge parts returned)
 			_native_gen = _parts_gen
 			_native_single = native_.call("set_parts_from", _car_parts)

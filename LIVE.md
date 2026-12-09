@@ -3715,3 +3715,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   (`live_splits_single` / `_tri`): the shadows are cheap now; four stay. (The game's own car shadow is a 256 x 256 map per
   car near it; ours is sharper either way.) Per-person crowd LOD (LOD 3, 162 triangles, for far people instead of LOD 2's
   532) not tried: Godot picks a multimesh's visibility range by its bounds, so it needs small crowd cells, which cost draws.
+- **2026-12-09 ~18:40: a library car's set-up spread over frames (kept; `FM3_LIB_SLICE=0` off).** At the race start each car held
+  one frame for 100-260 ms (`lib_liveries` in the slow-frame log). Now `_attach_library_car` yields every 6 ms of its
+  meshes' loop and around the body merge (25-50 ms, a frame of its own), the car hidden until complete, one car at a time,
+  and the body-merge and C++ parts-list rebuilds wait until it is (they ran at each slice: ~25-40 ms each). Single in-car`,
+  `live_slice2`: each car over 6-16 frames, the script's share of those frames 2-9 ms (one 36 ms rebuild per car); the
+  frames around them still take 30-60 ms, Godot's own work as the new cars' materials appear (pipelines, uploads), no
+  longer 100-270. Racing picture checked (cars, cockpit, mirror).
