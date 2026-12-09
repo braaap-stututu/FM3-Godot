@@ -1754,7 +1754,12 @@ def main():
                     # shader draws texture x lerp(DarkColor c247, LightColor c248, that colour). Drawn by Godot's own
                     # lighting before, the pit wall was greyer and darker than the game's.
                     ex = {'vlight': fm3_track.vertex_colour(me, 20)[:, :3].astype(np.float32)}
-                groups.setdefault(key, []).append((P, tris, uv, luv, rec if (uv is not None or (rec or {}).get('water')) else None, ex))
+                # (2026-12-09) A mirrored placement (det < 0: the .pvs rotations carry det -1 by the file's convention, F
+                # makes them proper; the few with det +1 are real mirror images: RoadAmerica 26, RoadAtlanta 17, Tsukuba 16,
+                # NurburgringF1 7, ...) gets its triangles' winding reversed: with back faces culled (the '#1s' groups) it
+                # drew inside out, and its smoothed normals pointed inwards. FM3_EXPORT_MIRROR_WIND=0: as before.
+                tris_p = tris[:, ::-1] if (np.linalg.det(M3) < 0 and os.environ.get('FM3_EXPORT_MIRROR_WIND') != '0') else tris
+                groups.setdefault(key, []).append((P, tris_p, uv, luv, rec if (uv is not None or (rec or {}).get('water')) else None, ex))
 
     bin_parts, views, accessors, meshes, nodes, materials, images, textures = [], [], [], [], [], [], [], []
     img_ids = {}

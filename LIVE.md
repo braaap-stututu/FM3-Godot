@@ -3726,3 +3726,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   **-7.5 %** (352.9 / 355.9 -> 327.5 / 326.2 fps): stays off; the 3D crowd at LOD 3 (162 triangles) for everyone instead of
   LOD 2 (532) +1.4 % (353.5 / 355.8 -> 359.5 / 359.4): the most a per-person distance LOD could give, not worth smaller
   crowd cells; (by accident) the full LOD 0 crowd -6 %.
+- **2026-12-09 ~17:00: mirrored track instances' winding (exporter fix).** The .pvs rotations carry det -1 by the file's convention
+  (F makes them proper); the few with det +1 are real mirror images (RoadAmerica 26, RoadAtlanta 17, Tsukuba 16,
+  NurburgringF1 7, Nurburgring 4, LagunaSeca 2, NewYork 2, Sebring 1, CrownJewel 0): with back faces culled they drew
+  inside out (and their smoothed normals pointed inwards). `fm3_track_export.py` now reverses their triangles
+  (`FM3_EXPORT_MIRROR_WIND=0` as before); those eight tracks rebuilt (+ PVS cells, `work/backup-2026-11-29/build_mirror.ps1`).
+  Offline RoadAmerica at two mirrored pieces, culled vs two-sided: identical (0.0); a third view 0.1: the back of a
+  one-sided sign no longer shows, as in the game.
