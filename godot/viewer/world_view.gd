@@ -459,6 +459,10 @@ func _init() -> void:
 			var lm0 := mi.mesh.surface_get_material(0)
 			if lm0 != null and lm0.has_meta("extras") and lm0.get_meta("extras") is Dictionary 					and (lm0.get_meta("extras") as Dictionary).has("fm3_layouts"):
 				_layout_nodes.append([mi, int(lm0.get_meta("extras")["fm3_layouts"])])
+			if lm0 != null and lm0.has_meta("extras") and lm0.get_meta("extras") is Dictionary \
+					and (lm0.get_meta("extras") as Dictionary).has("fm3_range"):
+				var r_: Array = lm0.get_meta("extras")["fm3_range"]
+				_lod_nodes.append([mi, float(r_[0]), float(r_[1])])
 		if id_mode and _ev("FM3_ID_HIDE") != "" and String(mi.name).contains(_ev("FM3_ID_HIDE")):
 			mi.visible = false  # (debug: FM3_ID_HIDE=<text> hides meshes whose name contains it, to see what is behind)
 			continue
@@ -955,6 +959,7 @@ func _init() -> void:
 		print("world_view: %d sun-lit track surfaces (fm3_dynlit) with static shadows" % dynlit_set)
 	print("world_view: camera ", cam.global_transform if cam.is_inside_tree() else cam.transform, " parent ", cam.get_parent().name)
 	_track_variants_commit()
+	_lod_apply()
 	print("world_view: %d surfaces lit by FM3's baked lightmaps (%d without an albedo texture)" % [baked, baked_no_tex])
 	print("world_view: %d mesh instances, camera fov %.2f near %.3f" % [meshes, cam.fov, cam.near])
 	if args.has("--library-swap"):
@@ -1952,6 +1957,61 @@ func _hide_shader_test() -> void:
 			(c_ as GeometryInstance3D).visible = false
 			n_ += 1
 	print("world_view: hide-shader test: %s, %d instances hidden" % [want, n_])
+
+
+# FM3's levels of detail (2026-12-09 night; fm3_track_export.py lod_ranges): groups whose material carries extras
+# fm3_range [begin, end] (game metres; end -1 = none) are drawn only in that distance band, as visibility ranges (Godot
+# measures them per view to the mesh's box centre). The game chose its distances for 720p: scaled by the window's height
+# / 720 (FM3_LOD_SCALE=<factor> instead). _lod_mode 0 (FM3_LOD=0, or FM3_LOD_TOGGLE's off periods): as before the
+# levels, the near model at every distance (farther levels hidden).
+var _lod_nodes: Array = []  # [MeshInstance3D, begin, end]
+var _lod_mode := 0 if _ev("FM3_LOD") == "0" else 1
+
+
+func _lod_scale() -> float:
+	if _ev("FM3_LOD_SCALE") != "":
+		return float(_ev("FM3_LOD_SCALE"))
+	return maxf(float(root.size.y), 720.0) / 720.0
+
+
+func _lod_apply() -> void:
+	if _lod_nodes.is_empty():
+		return
+	var k := _lod_scale()
+	var far_ := 0
+	for e_ in _lod_nodes:
+		var mi: MeshInstance3D = e_[0]
+		if not is_instance_valid(mi):
+			continue
+		var b: float = e_[1]
+		var e: float = e_[2]
+		if _lod_mode == 1:
+			mi.visibility_range_begin = b * k
+			mi.visibility_range_end = e * k if e > 0.0 else 0.0
+			mi.set_meta("fm3_lod_off", false)
+		else:
+			mi.visibility_range_begin = 0.0
+			mi.visibility_range_end = 0.0
+			mi.set_meta("fm3_lod_off", b > 0.0)  # (the farther levels: hidden, see _lod_visible)
+		far_ += int(b > 0.0)
+	_lod_visible()
+	print("world_view: levels of detail %s: %d groups by distance (%d farther levels), distances x%.2f" % [
+		"on" if _lod_mode == 1 else "off (near model everywhere)", _lod_nodes.size(), far_, k])
+
+
+# (mode 0 hides the farther levels through the layers, so the PVS's and the layouts' visibility stay theirs)
+func _lod_visible() -> void:
+	for e_ in _lod_nodes:
+		var mi: MeshInstance3D = e_[0]
+		if not is_instance_valid(mi):
+			continue
+		if bool(mi.get_meta("fm3_lod_off", false)):
+			if not mi.has_meta("fm3_lod_layers"):
+				mi.set_meta("fm3_lod_layers", mi.layers)
+			mi.layers = 0
+		elif mi.has_meta("fm3_lod_layers"):
+			mi.layers = int(mi.get_meta("fm3_lod_layers"))
+			mi.remove_meta("fm3_lod_layers")
 
 
 func _track_variants_commit() -> void:
@@ -5206,6 +5266,8 @@ func _merge_baked() -> void:
 			continue
 		if hybrid_ and (mi.layers & CUBE_SKIP_LAYER) != 0:
 			continue  # (the cube leaves it out anyway)
+		if mi.has_meta("fm3_lod_off"):
+			continue  # (drawn by distance: a merge would draw every level at once)
 		var at = sm.get_shader_parameter("albedo_tex")
 		var lt = sm.get_shader_parameter("light_tex")
 		if not (at is Texture2D) or not (lt is Texture2D):
@@ -8224,6 +8286,16 @@ func _process_frame(_delta: float) -> bool:
 				_track_modeconst_on = not td_
 				EXPO_HZ = 0.0 if td_ else 20.0
 				_track_variants_commit()
+			if _ev("FM3_LOD_TOGGLE") == "1" and not _lod_nodes.is_empty():
+				# (same-boot A/B, 2026-12-09 night: FM3's levels of detail by distance (1) or the near model everywhere (0);
+				# paired paused pictures as the others)
+				print("world_view: fps log: lod mode %d" % _lod_mode)
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "lod"
+					_screens_picture().save_png(_wsab_path("lod_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_lod_mode = 1 - _lod_mode
+				_lod_apply()
 			if _ev("FM3_EXPOHZ_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-09: the exposure view at most 20 times a second (1) or every 10 frames (0))
 				print("world_view: fps log: expohz mode %d" % (1 if EXPO_HZ > 0.0 else 0))

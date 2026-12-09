@@ -41,11 +41,13 @@ Candidates:
    step and parallax to check against the recomp.
 3. **TRACK-MERGE.md step 2** (phases 2-5) for the draw count, now on top of the cells (draws per view went up with
    them on big tracks: Nordschleife triple ~5,100); the full merge on screens measured +1.6 % before the cells.
-   Also: the game's own per-instance LODs (80 / 160 / 240 m, scaled by resolution) now fit, since cells give culling.
+   (The game's own per-instance LODs: built and measured 2026-12-09 night, -3.7 % / -4 % on Sebring triple because draws
+   rise; off by default, `FM3_EXPORT_LOD=1`. Retry them on top of a merged / GPU-driven track renderer. The off-screen
+   census the same night: 32-49 % of the screens' triangles off-screen, but triangles do not bound the frame.)
 4. (Measured offline 12-09: a crowd LOD would give at most +1.4 %, the depth prepass costs 7.5 %: neither.)
 5. (Done 12-09 evening: the cube's merge moved to a worker, no start stall left but the tests' own screenshots.)
    Le Mans: the player's paint shows a white hood highlight the game's has not.
-6. **Next (2026-12-09 night): the user runs Eyefinity** (one wide desktop), so the triple view can be one fullscreen
+6. **Next (2026-12-09 night, the user's pick after the LODs): the user runs Eyefinity** (one wide desktop), so the triple view can be one fullscreen
    surface: test exclusive fullscreen / independent flip at triple against today's windowed present (dwm measured
    13-15 % of the triple frame). Lossless if it works. Also still open: the RGP capture of 12-08 (which device).
 

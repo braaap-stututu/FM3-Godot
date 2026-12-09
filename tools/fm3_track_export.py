@@ -1044,6 +1044,54 @@ PART_PVS, PVS_NODES, INST_BOX = {}, {}, {}  # (2026-12-06, the PVS: node -> .pvs
 # median; CrownJewel triple 246 / 265 / 280 / 294, single 394 / 410 / 433 / 427. Default 1024 m.
 EXPORT_CELL = float(os.environ.get('FM3_EXPORT_CELL', '1024') or 0)
 
+# (2026-12-09 night) FM3's levels of detail. A .pvs instance's flags bits 12-13 are its level (0 the near model; Sebring:
+# 0 = 348 triangles, 1 = 36, 2 = 24 for one tree) and its u16[3] distances the switches between them, in metres (-1 =
+# always; NaN = none): level k from d[k-1] to d[k]. Level 3 pairs with level 0 only (Sebring 790 of them: 88 -> 54,
+# 304 -> 64 triangles) and is taken as the next one after it. An object = the instances at one position. Ranges follow the
+# levels the object has: the first from 0, each next from the previous one's switch, **the last to infinity** (the
+# game may drop an object past its last distance; not verified, so nothing vanishes). The '#R<begin>_<end>' group key
+# (extras fm3_range, game metres at 720p; the viewer scales them by its resolution and sets visibility ranges, which
+# Godot measures to each mesh's box centre); ranged groups use cells sized to their switch distance (lod_cell) and are
+# widened by that cell's half diagonal both ways, so the levels overlap rather than leave a gap.
+# **Off by default (FM3_EXPORT_LOD=1 on):** measured live on Sebring at triple (2026-12-09 night, same boot, FM3_LOD_TOGGLE,
+# paired medians over ~80 periods): pictures identical from the track (offline 0.0), triangles -16 % (5.2 -> 4.4 M a
+# frame) but draws +20 % (5,381 -> 6,446) and fps -3.7 %; with cells of half the switch distance (FM3_LOD_CELL_DIV=2)
+# -4 %. Draws bound the frame, not triangles; worth trying again with a GPU-driven / merged track renderer.
+EXPORT_LOD = os.environ.get('FM3_EXPORT_LOD', '0') == '1'
+
+
+def lod_ranges(instances):
+    """{id(instance): (begin, end) | 'never'} for the instances drawn by distance."""
+    by_pos = {}
+    for i in instances:
+        d = [float(x) for x in i.get('lod', [-1, -1, -1])]
+        if any(x < 0 for x in d if x == x) or all(x != x for x in d):
+            continue  # (-1: always drawn)
+        by_pos.setdefault(tuple(round(float(x), 1) for x in i['pos']), []).append(i)
+    out = {}
+    inf = float('inf')
+    for lst in by_pos.values():
+        levels = sorted(set((i['flags'] >> 12) & 3 for i in lst))
+        d = [float(x) if float(x) == float(x) else inf for x in lst[0]['lod']]
+        if len(levels) < 2:
+            continue  # (one level: drawn always, as before)
+        bounds = {}
+        b = 0.0
+        for n, lv in enumerate(levels):
+            e = inf if n == len(levels) - 1 else d[min(lv, 2)]
+            bounds[lv] = 'never' if b == inf else (b, e)
+            b = e
+        for i in lst:
+            out[id(i)] = bounds[(i['flags'] >> 12) & 3]
+    return out
+
+
+def lod_cell(rng):
+    """The cell size (m) of a ranged group: about a quarter of the switch distance it must place."""
+    b, e = rng
+    p = e if e != float('inf') else b
+    return max(32.0, min(EXPORT_CELL or 1024.0, p / float(os.environ.get('FM3_LOD_CELL_DIV', '4'))))
+
 
 def split_cells(part, cell):
     """[(cell key suffix, part)]: the part's triangles by the cell of their centroid, each with only its vertices."""
@@ -1119,13 +1167,26 @@ def main():
         # farther model (NewYork 444 of 480, Sebring 4,011 of 4,051), and the game draws one level by distance. All were
         # drawn at once: New York's maple crowns were hidden behind their own billboard LODs. Those are left out (the
         # near model everywhere); a level > 0 instance alone stays. FM3_LOD_ALL=1: every level as before.
+        # (2026-12-09 night) With finite distances (not -1) the levels are drawn by distance as the game does
+        # (FM3_EXPORT_LOD=0: the near model everywhere, as before): see lod_ranges.
         lod_dropped = 0
+        lod_never = 0
+        lod_ranged = 0
         for n_, p_ in sorted(LAYOUTS.items(), key=lambda kv: (kv[0] != DEFAULT_LAYOUT, kv[0])):
             seen_ = {}
             idx_ = {id(i): k for k, i in enumerate(p_['instances'])}  # (its index in this layout's .pvs: _pvsnodes.json)
             lod0_ = set(tuple(round(float(x), 1) for x in i['pos']) for i in p_['instances'] if (i['flags'] >> 12) & 3 == 0)
+            rng_ = lod_ranges(p_['instances']) if EXPORT_LOD else {}
             for i in p_['instances']:
-                if (i['flags'] >> 12) & 3 and os.environ.get('FM3_LOD_ALL') != '1'                         and tuple(round(float(x), 1) for x in i['pos']) in lod0_:
+                oid_ = id(i)
+                r_ = rng_.get(oid_)
+                if r_ == 'never':
+                    lod_never += 1
+                    continue
+                if r_ is not None:
+                    lod_ranged += 1
+                    i = dict(i, lod_rng=r_)
+                elif (i['flags'] >> 12) & 3 and os.environ.get('FM3_LOD_ALL') != '1'                         and tuple(round(float(x), 1) for x in i['pos']) in lod0_:
                     lod_dropped += 1
                     continue
                 e_ = p_['textures'][i['lightmap']] if i['lightmap'] < len(p_['textures']) else None
@@ -1136,14 +1197,16 @@ def main():
                 lst_ = union_.setdefault(k_, [])
                 if j_ < len(lst_):
                     lst_[j_][1] |= 1 << n_
-                    lst_[j_][0]['pvs_ix'][n_] = idx_[id(i)]
+                    lst_[j_][0]['pvs_ix'][n_] = idx_[oid_]
                 else:
-                    lst_.append([dict(i, lightmap_entry=e_, pvs_ix={n_: idx_[id(i)]}), 1 << n_])
+                    lst_.append([dict(i, lightmap_entry=e_, pvs_ix={n_: idx_[oid_]}), 1 << n_])
         for lst_ in union_.values():
             for i, m_ in lst_:
                 by_model.setdefault(i['model'], []).append(dict(i, layouts=m_))
         if lod_dropped:
             print(f'farther LOD instances left out (a level-0 one at the same place): {lod_dropped}')
+        if lod_ranged or lod_never:
+            print(f'levels of detail: {lod_ranged} instances drawn by distance, {lod_never} never reached (left out)')
         if len(LAYOUTS) > 1:
             n_part = sum(1 for lst_ in union_.values() for _, m_ in lst_ if m_ != ALL_MASK)
             print(f'layouts {sorted(LAYOUTS)} (default {DEFAULT_LAYOUT}): {sum(len(v) for v in union_.values())} instances, '
@@ -1453,9 +1516,9 @@ def main():
                     if sl and 0 <= sl[0] < n_sky:
                         mesh_tex[me_['index_offset']] = (ones[len(ones) - n_sky + sl[0]], 'sky_diff_1')
         # Placements: (3x3, translation, lightmap entry or None); world-space files once, as they are.
-        places = [(np.eye(3), np.zeros(3), None, 0, ALL_MASK, None)]
+        places = [(np.eye(3), np.zeros(3), None, 0, ALL_MASK, None, None)]
         if is_sky:
-            places = [(np.eye(3), sky_height, None, 0, ALL_MASK, None)]
+            places = [(np.eye(3), sky_height, None, 0, ALL_MASK, None, None)]
         if pv is not None and mm and int(mm.group(1)) in by_model:
             places = []
             for ins in by_model[int(mm.group(1))]:
@@ -1466,7 +1529,7 @@ def main():
                 dx_ = ins.get('data_x', 0.0)
                 pal_i = (ins['flags'] >> 9) & 31 if (os.environ.get('FM3_PAL_FLAGS') == '1' or not (0 <= dx_ < 32))                     else int(dx_)
                 places.append((F @ ins['rot'].T, F @ np.array(ins['pos']), e if (e and e['rect'][0] < 0.9) else None,
-                               pal_i, ins.get('layouts', ALL_MASK), ins.get('pvs_ix')))
+                               pal_i, ins.get('layouts', ALL_MASK), ins.get('pvs_ix'), ins.get('lod_rng')))
             placed += len(places)
         for me in model['meshes']:
             if me['indices'] is None:
@@ -1701,7 +1764,7 @@ def main():
                                   'lmsrc': uv_src(r_['lm']) if r_['lm'] is not None else None}
                         rec = {'factor': [1, 1, 1, 1], 'blend': False}
                         families_used[r_['mode']] = families_used.get(r_['mode'], 0) + 1
-            for M3, t, inst_lm, pal_idx, lay_mask, pvs_i in places:
+            for M3, t, inst_lm, pal_idx, lay_mask, pvs_i, lod_rng in places:
                 P = (P0 @ M3.T + t).astype(np.float32)
                 PART_PVS[id(P)] = pvs_i  # ({layout: its .pvs instance index}; None world-space: <scene>_pvsnodes.json)
                 if pvs_i and len(P):
@@ -1774,7 +1837,12 @@ def main():
                 # viewer leaves the sun's shadow out of the others (shadows_disabled). FM3_EXPORT_CSHADOW=0: no marks.
                 cshadow = (ft_sh.startswith(('road', 'rdline', 'rdedg', 'shldr', 'barr'))
                            and os.environ.get('FM3_EXPORT_CSHADOW') != '0')
-                key = (name + ('#1s' if one_sided else '') + ('#cs' if cshadow else '') + ('#sky' if is_sky else '#flare' if is_flare else '') + (f'#L{lay_mask:x}' if lay_mask != ALL_MASK else ''),
+                rng_k = ''
+                if lod_rng is not None and not is_sky and not is_flare:
+                    hd_ = 0.71 * lod_cell(lod_rng)  # (the cell's half diagonal: see lod_ranges)
+                    rng_k = '#R%d_%s' % (int(max(0.0, lod_rng[0] - hd_)) if lod_rng[0] > 0 else 0,
+                                         'inf' if lod_rng[1] == float('inf') else str(int(lod_rng[1] + hd_ + 0.999)))
+                key = (name + ('#1s' if one_sided else '') + ('#cs' if cshadow else '') + ('#sky' if is_sky else '#flare' if is_flare else '') + rng_k + (f'#L{lay_mask:x}' if lay_mask != ALL_MASK else ''),
                        base_png, lm_png,
                        json.dumps(fam_k, sort_keys=True) if fam_k else None)
                 textured += uv is not None
@@ -1800,8 +1868,8 @@ def main():
                 # drew inside out, and its smoothed normals pointed inwards. FM3_EXPORT_MIRROR_WIND=0: as before.
                 tris_p = tris[:, ::-1] if (np.linalg.det(M3) < 0 and os.environ.get('FM3_EXPORT_MIRROR_WIND') != '0') else tris
                 part_ = (P, tris_p, uv, luv, rec if (uv is not None or (rec or {}).get('water')) else None, ex)
-                if EXPORT_CELL > 0 and not is_sky and not is_flare:
-                    for ck_, sub_ in split_cells(part_, EXPORT_CELL):
+                if (EXPORT_CELL > 0 or rng_k) and not is_sky and not is_flare:
+                    for ck_, sub_ in split_cells(part_, lod_cell(lod_rng) if rng_k else EXPORT_CELL):
                         # (the cell before the '#L<mask>' layouts suffix, which the shade map and materials read at the end)
                         kn_ = re.sub(r'(#L[0-9a-f]+)?$', lambda m_, c_=ck_: c_ + (m_.group(1) or ''), key[0], count=1)
                         groups.setdefault((kn_,) + key[1:], []).append(sub_)
@@ -1962,7 +2030,8 @@ def main():
         for n_ in sorted(LAYOUT_DIRS or {DEFAULT_LAYOUT: None}, key=lambda v: (v != DEFAULT_LAYOUT, v)):
             if n_ != DEFAULT_LAYOUT and os.environ.get('FM3_SHADE_LAYOUTS') == 'default':
                 continue
-            g_ = {k_: v_ for k_, v_ in groups.items() if gmask(k_) >> n_ & 1}
+            # (farther levels of detail out: the near model stands at the same place)
+            g_ = {k_: v_ for k_, v_ in groups.items() if gmask(k_) >> n_ & 1 and not re.search(r'#R[1-9]', k_[0])}
             j_ = fm3_shademap.build(g_, tex_out, os.path.splitext(out)[0] + ('' if n_ == DEFAULT_LAYOUT else f'_L{n_:02d}'),
                                     _read_rgba_png, tlm_dl[0], tlm_dl[1], lines=lines_)
             if j_:
@@ -1998,6 +2067,9 @@ def main():
         N = smooth_normals(P, T)
         rec = parts[0][4]
         name = re.sub(r'#C-?\d+_-?\d+', '', name)  # (the spatial cell, FM3_EXPORT_CELL)
+        rng_m = re.search(r'#R(\d+)_(\d+|inf)', name)  # (drawn by distance: lod_ranges)
+        if rng_m:
+            name = name[:rng_m.start()] + name[rng_m.end():]
         pbr = {'baseColorFactor': (list(colour_for(name)) + [1.0]) if base is None else list(rec.get('factor', [1, 1, 1, 1])),
                'metallicFactor': 0.0, 'roughnessFactor': 1.0}
         lay_m = re.search(r'#L([0-9a-f]+)$', name)  # (the layouts that place this group, when not all of them)
@@ -2100,6 +2172,9 @@ def main():
             mat['extras'] = dict(mat.get('extras', {}), fm3=fam)
         if lay_m:
             mat['extras'] = dict(mat.get('extras', {}), fm3_layouts=int(lay_m.group(1), 16))
+        if rng_m:
+            mat['extras'] = dict(mat.get('extras', {}), fm3_range=[int(rng_m.group(1)),
+                                                                     -1 if rng_m.group(2) == 'inf' else int(rng_m.group(2))])
         materials.append(mat)
         accessors.append({'bufferView': add_view(T.tobytes(), 34963), 'componentType': 5125, 'count': int(T.size), 'type': 'SCALAR'})
         prim['indices'] = len(accessors) - 1

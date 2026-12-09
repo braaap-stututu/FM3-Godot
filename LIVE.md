@@ -3794,3 +3794,15 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
     clipped before any pixel) are not what bounds the frame. The ~170 empty draws are ~7 % of the draw recording (~0.03 ms
     CPU). Taking them away for free needs culling finer than a draw (GPU-driven per-cluster culling: TRACK-MERGE's later
     phases), not smaller cells. Occlusion (what is in view but behind a hill or wall) is not measured yet.
+- **2026-12-09 ~23:50: FM3's track levels of detail, built and measured; a loss, off by default.** The .pvs instance's flags bits
+  12-13 are its level (Sebring, one tree: 348 / 36 / 24 triangles for levels 0 / 1 / 2; level 3 pairs with 0 only) and its
+  u16[3] the switch distances (100 / 200 / 500, 200 / 500, 500 / 700 m; -1 always, NaN none). `fm3_track_export.py lod_ranges`
+  (`FM3_EXPORT_LOD=1`): an object's levels get consecutive bands, the last to infinity (nothing vanishes); `#R<b>_<e>` groups in
+  cells of a quarter of the switch distance, widened by the cell's half diagonal; extras `fm3_range`. Viewer `_lod_apply`:
+  visibility ranges x window height / 720 (`FM3_LOD_SCALE`), `FM3_LOD=0` / `FM3_LOD_TOGGLE` = the near model everywhere; the
+  cube's merge leaves ranged groups out. Sebring: 14,948 instances by distance, 3,190 -> 9,546 meshes. Offline from four
+  points on the racing line (2560 x 1440): on vs off **0.0**, the old scene vs the new one off 0.0-0.3. **Live triple, same
+  boot (`out/live/lod_seb`):** fps **-3.7 %** paired median (n 82): primitives 5.20 -> 4.39 M a frame, draws 5,381 -> 6,446.
+  Cells of half the switch distance (`FM3_LOD_CELL_DIV=2`, 7,716 meshes, `lod_seb2`): **-4 %** (n 84). Draws bound the frame
+  (the off-screen census above says the same): the levels wait for a merged / GPU-driven track renderer. Test scenes
+  `out/world/sebring_lod*` (not the real scene, which stays as it was).
