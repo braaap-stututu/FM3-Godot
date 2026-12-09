@@ -3778,3 +3778,5 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   own screenshots (`viewer.png`), as before.
   - **One screen on the Nordschleife** (both with the crowd; `nurburgring_c0` = the same build without cells): in-car **294 -> 369 fps**,
     chase 341 -> 456 (primitives 20.6 M -> 4.6 M a frame, draws 2,727 -> 3,087): no single-screen regression from the cells.
+  - **The cube's merge cells larger** (`FM3_MERGE_CELL`, Nordschleife triple): 256 m (default) / 1024 / 4096: in-car 225 / 232 / 227 fps,
+    the cube's draws a frame 2,767 / 2,307 / 2,091 (6 faces), its CPU 2.04 / 1.70 / 1.58 ms: within the boot spread, the default stays.
