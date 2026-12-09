@@ -232,3 +232,9 @@ meshes -> 628 merged (333 without the split), merged meshes in 75 cells; **the c
   lists much more than step 1 did to show; culling scales with the number of mesh instances (CrownJewel 5,912 since the
   cells), the draw lists with the draws per view. Before more merging: measure the per-view list cost against draws
   (the cube's 6 faces, the shadows, the three screens) to see which views carry it.
+- **Paused views, same boot** (`out/live/mrg_pause`; `FM3_MERGE_TOGGLE=1`, the game paused, so each pair is the same
+  picture): in-car, the screens' draws 2,564 -> 2,228 (-13 %) with the merge, fps 245-248 -> 251-255 (**+2.5 %**, about
+  0.1 ms for 336 draws, ~0.3 us a draw); the post-race view (wide, ~4.9 M primitives) 3,252 -> 2,892 draws, fps 207-211 ->
+  204-207 (**-1.5 %**: there the GPU side of the merged meshes shows). So a draw costs ~0.3 us of CPU at triple; the
+  screens' ~2,200-3,300 draws are ~0.7-1 ms of the 3.5-4 ms frame. A merge phase that takes another ~13 % of the screens'
+  draws is worth ~+2-3 % in-car; all of the track's draws together at most ~+20-25 %, and only where the GPU has room.
