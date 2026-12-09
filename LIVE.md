@@ -3783,7 +3783,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
 - **2026-12-09 ~23:10: the triple's off-screen work measured (`FM3_WASTE_CENSUS=1`, `_waste_census`).** Every 10 s, per screen: the
   visible meshes whose box touches its frustum (as Godot culls; the PVS applied) and, of their triangles, those with some part in
   the frustum (per-vertex plane codes; checked against `unproject_position` on every 97th vertex: no disagreement). Screens only
-  (no shadows, cube or mirror); back faces and occlusion not counted. In-car medians of a frame, all three screens
+  (no shadows, cube or mirror); back faces and occlusion not counted. In-car averages of a frame (11 / 9 samples), all three screens
   (`out/live/waste_nur`, `waste_cj`; sums by the scratch `waste_sum.py`):
   - **Nordschleife:** 2,533 draws, 172 with no triangle in view (7 %); 3.74 M triangles sent, 2.54 M in view (68 %), 1.19 M off-screen.
   - **CrownJewel:** 2,027 draws, 171 empty (8 %); 1.75 M sent, 0.90 M in view (51 %), 0.86 M off-screen.
