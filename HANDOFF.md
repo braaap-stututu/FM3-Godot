@@ -1,5 +1,11 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-09 (where we stopped; PLAN-NEXT.md "Start here (2026-12-10)"):** a side session wrote
+`research/OPTIMIZATION-RESEARCH-2026-12-09.md` (videos, DOOM frame studies, papers; 12 ranked experiments, none
+measured). Measured one of them: back-face culling on every track shader, triple 1440p, about +9 % in a steady view but
+tree cards vanish from behind, so only materials FM3 culls may switch (`FM3_TRACKCULL_TOGGLE`, LIVE.md last bullet).
+Three local commits since the last push (c9e6b44). Next: the user picks from PLAN-NEXT (TRACK-MERGE step 2 with a
+material-ID table, per-material culling from the exporter, the foliage cost at triple).
 **2026-12-08 evening (where we stopped; LIVE.md last bullets, the user: "continue until 23:00"):** the afternoon's
 hitches removed: the merges' rebuilds off the main thread (C++ bake), the damage deformation / byte loops in C++, a
 car's damage data prefetched at attach and matched in C++ (~125 -> ~20 ms at a first contact), library textures
