@@ -3738,3 +3738,5 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
     `ra_1209`: 27.8 / 28.8 / 30.7 vs 25.3 / 26.6 / 28.6 without slicing). Now one settle frame after each car (`_lib_settle`).
     Again one frozen game picture, three variants (`ra_1209b`): new 56.2 / 57.4 / 58.4, no slicing 56.3 / 57.5 / 58.5, the
     old settings 56.4 / 57.7 / 58.7 (that boot's game picture much darker: its countdown exposure), no floating driver.
+- **2026-12-09 ~17:55, plain races with today's defaults (no toggles, 90 s, in-car forced):** single in-car **394 fps median**
+  (352-424; 12-08: 383), triple in-car **246** (12-08: 226). Separate boots, in line with the same-boot results.

@@ -20,7 +20,8 @@ by default and lossless against the game (paired paused pictures identical; Cata
   at most 20 times a second, a library car's race-start set-up spread over frames (100-260 ms stalls -> 2-9 ms of
   script a frame).
 - Together (`FM3_TODAY2_TOGGLE`, same boot): triple +6.4 %, single +4.3 % median; the triple GPU frame 2.95 -> 2.64 ms
-  (car shadows alone).
+  (car shadows alone). Plain races, in-car: single 394 fps median (12-08: 383), triple 246 (226).
+- The exporter reverses mirrored instances' winding (culling drew them inside out; eight tracks rebuilt).
 - New options (the user's call, off): `cube_step` (F9, the reflection cube redrawn every 5 m: +8 % in-car racing on one
   screen, the reflection moves in steps), next to mirror_hz (F5) and hud_hz (F6).
 - Tried, no gain: two shadow cascades, the cube without decals / cut-outs, the full track merge on the screens.
