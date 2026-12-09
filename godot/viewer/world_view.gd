@@ -885,6 +885,7 @@ func _init() -> void:
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 		sun.directional_shadow_blend_splits = true
 	root.add_child(sun)
+	_shadow_sun = sun
 	if sun.shadow_enabled and _ev("FM3_SUN_LAYERS") != "0":
 		# (2026-11-30, RENDERER-OPTIMIZATION.md 2: the side views (the live cube's faces, the mirror, the exposure view)
 		# drew the sun's four shadow cascades each time. The shadowed sun now sits on SUN_MAIN_LAYER, seen by the main
@@ -8095,6 +8096,16 @@ func _process_frame(_delta: float) -> bool:
 					_wsk_frame = _frames
 				_cubelite_on = not _cubelite_on
 				_cubelite_apply()
+			if _ev("FM3_SPLITS_TOGGLE") == "1" and _shadow_sun != null:
+				# (same-boot A/B, 2026-12-09: the sun's shadow in 4 cascades (0) or 2 (1): each cascade draws the casters again;
+				# paused: paired pictures)
+				var two_ := _shadow_sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				print("world_view: fps log: splits mode %d" % (1 if two_ else 0))
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "splits"
+					_screens_picture().save_png(_wsab_path("splits_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_shadow_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if two_ else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 			if _ev("FM3_TODAY2_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-09: the day's changes together (1) or off (0): back-face culling and car shadows
 				# where the game has them, the blend recipes as constants, the exposure view at 20 Hz)
@@ -8821,6 +8832,7 @@ var _scale_mode := 0  # (FM3_SCALE_TOGGLE)
 var _gpu_mode := 0  # (FM3_GPU_TOGGLE)
 var _maxperf_mode := 0  # (FM3_MAXPERF_TOGGLE)
 var _cubehz_mode := 0  # (FM3_CUBEHZ_TOGGLE)
+var _shadow_sun: DirectionalLight3D = null  # (the shadowed sun: FM3_SPLITS_TOGGLE)
 # (2026-12-09) The live cube without the small things (FM3_CUBE_LITE=1; FM3_CUBELITE_TOGGLE=1 same-boot A/B): the
 # blended decals (fm3_baked_blend, fm3_blend_alpha: road lines, edges) and the cut-outs (fences, tree and crowd cards)
 # left out of its faces; at 128 px and the paint's blur they hardly show. Sources get CUBE_SKIP_LAYER instead of the

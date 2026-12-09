@@ -3711,3 +3711,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   **triple +6.4 % median over 65 paired periods** (in-car racing ~+8 %: 222-260 vs 196-263 fps; after the race
   265-271 vs 257-265), **single +4.3 %** (after the race 939-950 vs 884-904; in-car racing within the noise). Boots
   `live_today2_tri` / `live_today2_single`.
+- **2026-12-09 ~17:50: two shadow cascades instead of four** (`FM3_SPLITS_TOGGLE=1`, same boot): single +1.1 % median, triple 0
+  (`live_splits_single` / `_tri`): the shadows are cheap now; four stay. (The game's own car shadow is a 256 x 256 map per
+  car near it; ours is sharper either way.) Per-person crowd LOD (LOD 3, 162 triangles, for far people instead of LOD 2's
+  532) not tried: Godot picks a multimesh's visibility range by its bounds, so it needs small crowd cells, which cost draws.
