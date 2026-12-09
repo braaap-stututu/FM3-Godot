@@ -3776,3 +3776,5 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   (`_merge_async_poll`; a layout change's newer merge waits for and drops an older one). Live Nordschleife (`live_nord_async`):
   the main thread 266 ms + 80 ms instead of ~2.3 s; in-car triple 251 fps. The other 1.5-2.6 s stalls of that run follow the test's
   own screenshots (`viewer.png`), as before.
+  - **One screen on the Nordschleife** (both with the crowd; `nurburgring_c0` = the same build without cells): in-car **294 -> 369 fps**,
+    chase 341 -> 456 (primitives 20.6 M -> 4.6 M a frame, draws 2,727 -> 3,087): no single-screen regression from the cells.

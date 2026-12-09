@@ -25,7 +25,7 @@ by default and lossless against the game (paired paused pictures identical; Cata
 - **The biggest one (evening): the track split into 1024 m spatial cells** (exporter, default now; every track
   rebuilt). Before, each material's group spanned the whole lap, so every view drew nearly all of a track's triangles
   (Nordschleife ~37 M primitives a triple frame). Live in-car medians: Nordschleife triple 133 -> 234 fps, CrownJewel
-  triple 246 -> 306, single 394 -> 445; the game's PVS now hides whole cells. Pictures unchanged (offline 0.1).
+  triple 246 -> 306, single 394 -> 445 (Nordschleife single 294 -> 369); the game's PVS now hides whole cells. Pictures unchanged (offline 0.1).
 - Race start: library cars set up over several frames (no 100-260 ms stalls; a settle frame between cars).
 - New options (the user's call, off): `cube_step` (F9, the reflection cube redrawn every 5 m: +8 % in-car racing on one
   screen, the reflection moves in steps), next to mirror_hz (F5) and hud_hz (F6).
