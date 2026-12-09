@@ -1892,6 +1892,7 @@ var _tag_logged := {}
 # The race HUD (fm3_hud.gd): made on the first live frame, fed the stream's telemetry and the cars' positions.
 var _hud_last_us := -1000000
 var _hud_hz_override := -1  # (FM3_HUDHZ_TOGGLE)
+var _tcull_on := false  # (FM3_TRACKCULL_TOGGLE: the track shaders culling back faces)
 var _hud_tags_shown := false
 
 
@@ -8023,6 +8024,20 @@ func _process_frame(_delta: float) -> bool:
 				# (same-boot A/B, 2026-12-08: the HUD every frame (0) or at most 60 times a second (1))
 				print("world_view: fps log: hudhz mode %d" % (1 if _hud_hz_override == 60 else 0))
 				_hud_hz_override = 0 if _hud_hz_override == 60 else 60
+			if _ev("FM3_TRACKCULL_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-09: the track shaders drawn two-sided as today (0) or with back faces culled (1), an
+				# upper bound of research item 10 (FM3's own cull state per material is not read yet); the shaders are compiled
+				# again; paused: paired pictures show the faces that go missing)
+				var tc_on_ := _tcull_on
+				_tcull_on = not _tcull_on
+				print("world_view: fps log: trackcull mode %d (code says %s)" % [1 if tc_on_ else 0, str((BAKED_SHADER as Shader).code.contains("render_mode cull_back"))])
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "tcull"
+					_screens_picture().save_png(_wsab_path("tcull_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				for sh_ in [BAKED_SHADER, BAKED_CUT_SHADER, BAKED_ARRAY1_SHADER, BAKED_ARRAY1_CUT_SHADER, BAKED_BLEND_SHADER, BLEND_SHADER, BLEND_ALPHA_SHADER]:
+					var c_ := (sh_ as Shader).code
+					(sh_ as Shader).code = c_.replace("render_mode cull_back", "render_mode cull_disabled") if tc_on_ else c_.replace("render_mode cull_disabled", "render_mode cull_back")
 			if _ev("FM3_MIRRORHZ_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-08: the in-car mirror's view every frame (0) or at most 60 times a second (1))
 				print("world_view: fps log: mirrorhz mode %d" % (1 if _mirror_hz_override == 60 else 0))

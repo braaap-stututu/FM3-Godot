@@ -3626,3 +3626,17 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   7736"), probably ReGPU's: check in RGP's GUI which device it is (the CLI has no device choice). Reading an .rgp needs
   RadeonGPUProfiler.exe's GUI (no command-line export). ETW is not set up (`scripts\AddUserToGroup.bat` as
   administrator; only for DX12 / memory naming).
+- **2026-12-09: back-face culling on the track, an upper bound (research item 10).** `FM3_TRACKCULL_TOGGLE=1`
+  (same boot) switches the seven track shaders (`fm3_baked`, `_cut`, `_array1`, `_array1_cut`, `_baked_blend`,
+  `fm3_blend`, `_blend_alpha`) between `cull_disabled` and `cull_back` and compiles them again. (Reading back
+  `Shader.code` after setting it gives the old text in the running viewer, though the new code is applied, so the toggle
+  keeps its own state.) Triple 2560x1440, CrownJewel, installed PGO DLL; boot `out/live/live_tcull1`:
+  - steady post-race view (1819 draws): culled 247 / 254 / 252 / 262 / 248 fps against two-sided 233 / 226 / 236 / 231,
+    **about +9 %** (GPU-bound). In the race the periods are too mixed to read.
+  - **Not lossless:** the paused pair shows tree cards gone on the left screen (seen from their back side). So
+    all-culled is not an option. Only materials that FM3 itself culls may switch, the foliage and card shaders never,
+    which leaves a smaller gain than 9 %. Next step, if wanted: read FM3's cull state per material in the exporter (an
+    extra like `fm3_cull`) and choose the shader's cull mode from it.
+  - Test harness note: on the hidden desktop the boot route's `python` resolved to the WindowsApps alias (the menu
+    navigation then fails with "stuck: wanted assists"); put `%LOCALAPPDATA%\Python\bin` first on PATH in the run
+    script.
