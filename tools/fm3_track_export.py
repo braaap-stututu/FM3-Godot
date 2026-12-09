@@ -1035,6 +1035,44 @@ def atlas_lightmaps(groups, tex_out, page=4096, pad=4):
 
 PART_PVS, PVS_NODES, INST_BOX = {}, {}, {}  # (2026-12-06, the PVS: node -> .pvs instances; per layout, instance -> x / z box)
 
+# (2026-12-09) The track's groups split into square cells of this many metres (FM3_EXPORT_CELL; 0 = one group per
+# material over the whole track, as before). Each view drew every triangle of a group it saw anywhere: the Nordschleife
+# triple frame ~37 M primitives (the 6.8 M-triangle scene in each of the screens and cube faces), GPU-bound on geometry.
+# A part's triangles go to the cell of their centroid (x, z), its vertices compacted per cell; '#C<x>_<z>' joins the
+# group key (stripped from the material name).
+EXPORT_CELL = float(os.environ.get('FM3_EXPORT_CELL', '0') or 0)
+
+
+def split_cells(part, cell):
+    """[(cell key suffix, part)]: the part's triangles by the cell of their centroid, each with only its vertices."""
+    P, T = part[0], part[1]
+    if len(T) == 0:
+        return [('', part)]
+    c = P[T].mean(axis=1)
+    cx = np.floor(c[:, 0] / cell).astype(np.int64)
+    cz = np.floor(c[:, 2] / cell).astype(np.int64)
+    if cx.min() == cx.max() and cz.min() == cz.max():
+        return [('#C%d_%d' % (cx[0], cz[0]), part)]
+    out = []
+    keys = cx * 1000003 + cz
+    for k in np.unique(keys):
+        sel = keys == k
+        Ts = T[sel]
+        used, inv = np.unique(Ts.reshape(-1), return_inverse=True)
+        Tn = inv.reshape(Ts.shape)
+        n = len(P)
+
+        def sl(a):
+            return a[used] if isinstance(a, np.ndarray) and a.ndim >= 1 and len(a) == n else a
+        ex = part[5]
+        exn = {kk: sl(vv) for kk, vv in ex.items()} if isinstance(ex, dict) else ex
+        Pn = P[used]
+        if id(P) in PART_PVS:
+            PART_PVS[id(Pn)] = PART_PVS[id(P)]
+        i0 = np.nonzero(sel)[0][0]
+        out.append(('#C%d_%d' % (cx[i0], cz[i0]), (Pn, Tn, sl(part[2]), sl(part[3]), part[4], exn)))
+    return out
+
 
 def main():
     if len(sys.argv) < 3:
@@ -1759,7 +1797,14 @@ def main():
                 # NurburgringF1 7, ...) gets its triangles' winding reversed: with back faces culled (the '#1s' groups) it
                 # drew inside out, and its smoothed normals pointed inwards. FM3_EXPORT_MIRROR_WIND=0: as before.
                 tris_p = tris[:, ::-1] if (np.linalg.det(M3) < 0 and os.environ.get('FM3_EXPORT_MIRROR_WIND') != '0') else tris
-                groups.setdefault(key, []).append((P, tris_p, uv, luv, rec if (uv is not None or (rec or {}).get('water')) else None, ex))
+                part_ = (P, tris_p, uv, luv, rec if (uv is not None or (rec or {}).get('water')) else None, ex)
+                if EXPORT_CELL > 0 and not is_sky and not is_flare:
+                    for ck_, sub_ in split_cells(part_, EXPORT_CELL):
+                        # (the cell before the '#L<mask>' layouts suffix, which the shade map and materials read at the end)
+                        kn_ = re.sub(r'(#L[0-9a-f]+)?$', lambda m_, c_=ck_: c_ + (m_.group(1) or ''), key[0], count=1)
+                        groups.setdefault((kn_,) + key[1:], []).append(sub_)
+                else:
+                    groups.setdefault(key, []).append(part_)
 
     bin_parts, views, accessors, meshes, nodes, materials, images, textures = [], [], [], [], [], [], [], []
     img_ids = {}
@@ -1950,6 +1995,7 @@ def main():
             continue  # (an empty group: the menus' UIWhite has one)
         N = smooth_normals(P, T)
         rec = parts[0][4]
+        name = re.sub(r'#C-?\d+_-?\d+', '', name)  # (the spatial cell, FM3_EXPORT_CELL)
         pbr = {'baseColorFactor': (list(colour_for(name)) + [1.0]) if base is None else list(rec.get('factor', [1, 1, 1, 1])),
                'metallicFactor': 0.0, 'roughnessFactor': 1.0}
         lay_m = re.search(r'#L([0-9a-f]+)$', name)  # (the layouts that place this group, when not all of them)

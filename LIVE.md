@@ -3740,3 +3740,11 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
     old settings 56.4 / 57.7 / 58.7 (that boot's game picture much darker: its countdown exposure), no floating driver.
 - **2026-12-09 ~17:55, plain races with today's defaults (no toggles, 90 s, in-car forced):** single in-car **394 fps median**
   (352-424; 12-08: 383), triple in-car **246** (12-08: 226). Separate boots, in line with the same-boot results.
+- **2026-12-09 ~18:30: the track split into spatial cells (exporter `FM3_EXPORT_CELL=<m>`, testing).** The Nordschleife at triple in-car
+  ran 133 fps median with ~37 M primitives a frame: the exporter's groups (one per material over the whole 20 km lap) are
+  drawn whole wherever a view sees any part, so each screen and cube face took nearly all 6.8 M triangles. Now a part's
+  triangles can go to the cell of their centroid (vertices compacted per cell, the PVS mapping kept, '#C<x>_<z>' in the
+  group key). Nordschleife at 256 m: 2,627 -> 11,644 meshes, the same triangles; the game's PVS then hides a median
+  10,776 of 11,567 nodes per line point; offline picture against the uncelled scene 0.1 (same camera). **Live triple in-car
+  178 fps median vs 133 (+34 %)**, primitives 37 M -> 6.6 M, draws 4,273 -> 8,527, the cube 1.73 / 2.72 ms CPU / GPU -> 0.92 /
+  0.75. Also on the Nordschleife: `cube_step` 5 m at triple +12 % median (+18 % in-car racing).
