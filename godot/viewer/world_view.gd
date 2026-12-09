@@ -6363,7 +6363,7 @@ func _lib_load(car, path: String, info: Dictionary = {}) -> void:
 	_lib_mutex.unlock()
 
 
-# (2026-12-09) A library car's set-up spread over frames (live only; opt-in, FM3_LIB_SLICE=1; off: in one frame): its
+# (2026-12-09) A library car's set-up spread over frames (live only; FM3_LIB_SLICE=0: in one frame as before): its
 # meshes' loop yields every LIB_SLICE_US of work, the car hidden until it is complete, one car at a time. At the race
 # start each car held one frame for 100-260 ms (materials ~40, glass ~12, the merge ~25, ...).
 var _lib_attaching := false
@@ -6441,7 +6441,7 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 	else:
 		tt_.append(Time.get_ticks_usec())
 		tt_.append(Time.get_ticks_usec())
-	var slice_ := _ev("FM3_LIB_SLICE") == "1" and _live_packets > 0  # (opt-in since 2026-12-09 evening: a driver floated beside a car twice)
+	var slice_ := _ev("FM3_LIB_SLICE") != "0" and _live_packets > 0
 	if slice_:
 		(scene_ as Node3D).visible = false  # (shown once its meshes are set up and placed)
 		_lib_attaching = true

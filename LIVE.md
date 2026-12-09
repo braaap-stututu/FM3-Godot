@@ -3756,3 +3756,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   - **The sliced attach made opt-in (`FM3_LIB_SLICE=1`) the same evening:** with 1024 m cells on Catalunya (`cat_1209c`, one frozen
     game picture: 22.7 / 22.3 / 21.8) a third-person driver hung beside a car again, despite the settle frame; cause not
     found yet (the driver is added after the merge, before the meshes' loop, in both paths). Off until it is.
+    **Correction (same evening):** the Catalunya figure is a fixed object (one of the 3D crowd's marshals / pit workers at the
+    pit wall): with slicing on and off against one frozen picture (`cat_1209d`, 22.6 / 22.3 / 21.9 vs 22.8 / 22.5 / 22.1) it
+    stands at the same place in both, as in the earlier run with other cars. The Road Atlanta driver was the real bug, fixed
+    by the settle frame; slicing is on by default again.
