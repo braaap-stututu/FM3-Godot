@@ -3803,6 +3803,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   cube's merge leaves ranged groups out. Sebring: 14,948 instances by distance, 3,190 -> 9,546 meshes. Offline from four
   points on the racing line (2560 x 1440): on vs off **0.0**, the old scene vs the new one off 0.0-0.3. **Live triple, same
   boot (`out/live/lod_seb`):** fps **-3.7 %** paired median (n 82): primitives 5.20 -> 4.39 M a frame, draws 5,381 -> 6,446.
-  Cells of half the switch distance (`FM3_LOD_CELL_DIV=2`, 7,716 meshes, `lod_seb2`): **-4 %** (n 84). Draws bound the frame
-  (the off-screen census above says the same): the levels wait for a merged / GPU-driven track renderer. Test scenes
-  `out/world/sebring_lod*` (not the real scene, which stays as it was).
+  Cells of half the switch distance (`FM3_LOD_CELL_DIV=2`, 7,716 meshes, `lod_seb2`): **-4 %** (n 84). Likely cause (not
+  measured apart): the triple frame is CPU-bound (Tracy the same night, TRACK-MERGE.md: culling 0.63 ms a frame scales with
+  mesh instances, and the levels tripled them), plus the overlap bands' doubled tree cards. The levels wait for a merged /
+  GPU-driven track renderer. Test scenes deleted afterwards.
+- **2026-12-10 ~00:30: the full merge on the screens again, and a Tracy capture of the triple** (TRACK-MERGE.md, last section):
+  merge -0.2 % same boot; the triple frame 3.52 ms is CPU-bound (GPU wait 0.006 ms): views 1.36 (culling 0.63, lists 0.58),
+  render graph 0.53, **present 0.56**, script 0.72. The merge cuts culling 0.11 ms only.
