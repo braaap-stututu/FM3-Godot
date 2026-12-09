@@ -3753,3 +3753,6 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
     1,986 / 2,313 / 1,653 / 1,683: with small enough nodes the game's PVS hides whole cells). 512 and 1024 tie within
     the boot spread; **default 1024 m** (fewer meshes: CrownJewel 5,078 -> 5,912). `FM3_EXPORT_CELL=0`: one group per
     material as before. Every track rebuilt with it (`work/backup-2026-11-29/build_all11.ps1`, then pvs_all).
+  - **The sliced attach made opt-in (`FM3_LIB_SLICE=1`) the same evening:** with 1024 m cells on Catalunya (`cat_1209c`, one frozen
+    game picture: 22.7 / 22.3 / 21.8) a third-person driver hung beside a car again, despite the settle frame; cause not
+    found yet (the driver is added after the merge, before the meshes' loop, in both paths). Off until it is.
