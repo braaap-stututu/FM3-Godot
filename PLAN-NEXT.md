@@ -8,43 +8,42 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 (c) the driver's hands (3: dump the Granny files through the recomp); (d) done 2026-11-27: RoadAtlanta's exposure;
 (e) done: lamps / lenses on the live cube; (f) slip telemetry (8); (g) the menus (6, 7). Ask the user which first.
 
-## Start here (2026-12-10): pick one, ask the user (state of 2026-12-09)
+## Start here (2026-12-10): pick one, ask the user (state of 2026-12-09 evening)
 
-Where we are: everything up to 2026-12-08 is pushed (origin/main c9e6b44); 2026-12-09 added three local commits (the
-research document, its pointer below, the track back-face culling toggle: f1a9431), **not pushed yet: ask**.
-Performance as in the 12-08 section below: single in-car ~383 fps median, triple in-car 226 (GPU-bound; the triple GPU
-frame is opaque 1.67 ms, transparent 1.03 of which the cut-out foliage ~0.8, dwm 13-15 % of the GPU).
+**2026-12-09 (13:30-24:00, the user: "continue the optimization until midnight"; LIVE.md's last bullets):** kept, all on
+by default and lossless against the game (paired paused pictures identical; Catalunya against a frozen game picture
+26.8 / 25.4 / 24.6 new vs 26.8 / 25.5 / 24.6 old):
+- FM3's own cull state and car-shadow receivers per track material, read from the grid capture
+  (`tools/fir_trackstate.py`), written by the exporter (glTF doubleSided, extras fm3_cshadow), applied as shader copies
+  (`_track_variant`); every scene rebuilt (build_all9 / build_all10 + pvs_all).
+- The fm3_blend recipes compiled one per mode (`FM3_MODE_CONST`), the crowd's cheer loop stops early, the exposure view
+  at most 20 times a second, a library car's race-start set-up spread over frames (100-260 ms stalls -> 2-9 ms of
+  script a frame).
+- Together (`FM3_TODAY2_TOGGLE`, same boot): triple +6.4 %, single +4.3 % median; the triple GPU frame 2.95 -> 2.64 ms
+  (car shadows alone).
+- New options (the user's call, off): `cube_step` (F9, the reflection cube redrawn every 5 m: +8 % in-car racing on one
+  screen, the reflection moves in steps), next to mirror_hz (F5) and hud_hz (F6).
+- Tried, no gain: two shadow cascades, the cube without decals / cut-outs, the full track merge on the screens.
 
-The candidates, in the order I'd suggest (the user said they may let me run for a couple of days this week):
-1. **TRACK-MERGE.md "Step 2"** (the user's choice of 12-08 for the long run): phase 2 refinement (cluster nodes with
-   similar PVS hide sets), then phase 3 (GPU cost of the merged path), 4 (the fm3_blend family), 5 (layouts in the
-   shader). Fold the research's **material-ID parameter table** (research item 2) into phases 4-5: a per-vertex
-   material index plus a small constants texture, so shader-parameter differences stop splitting merged draws.
-2. **Back-face culling where FM3 culls** (research item 10, measured 12-09, LIVE.md last bullet): all seven track
-   shaders culled = about +9 % at triple 1440p in a steady view, but tree cards seen from behind vanish. Next: the
-   exporter (`tools/fm3_track_export.py`) reads FM3's own cull state per material (FM3-FORMATS.md: find the render
-   state / two-sided flag in the material or shader record), writes an extra (`fm3_cull`), and the viewer picks a
-   `cull_back` shader variant from it; foliage / card shaders stay two-sided. A/B with `FM3_TRACKCULL_TOGGLE` style
-   paired pictures (must be byte-identical or explained) and the fps log. An hour or two.
-3. **The foliage cost at triple** (~0.8 ms GPU): why the cut-outs land in the transparent pass, coverage-preserving
-   alpha mips (research item 10 of its table, Castano) and fewer overdrawn quads. The 12-07 A2C-opaque try
-   (`FM3_GD_A2C_OPAQUE=1`) cut draws but not time: the cost is shading.
-4. Smaller, from the research: exposure from the main frame instead of the every-10th-frame exposure render (item 4;
-   first check what FM3's W measures with `wtrack.ps1`); baked reflection probes instead of the live cube (item 3,
-   large; compare paint regions against the recomp before switching).
-5. Still open: the user's triple setup (Eyefinity or three separate monitors? for fullscreen / independent flip to
-   avoid dwm's 13-15 %); the RGP capture of 12-08 probably shows ReGPU's device, not Godot's (open it in the RGP GUI).
+Where the frame goes now: single in-car (Tracy) 2.68 ms = viewports 0.85 (the view, ~1 cube face, mirror, exposure),
+frame end 0.92 (present 0.44, render-graph recording 0.41), script 0.66, scene update 0.13. Triple GPU (offline per
+group): fm3_blend +15 % when hidden, cut-outs +9 %, the crowd +8 %, fm3_baked +7 %.
 
-Test notes from 12-09:
-- On the hidden desktop `python` can resolve to the WindowsApps alias, and the boot route then fails with
-  "stuck: wanted assists": put `%LOCALAPPDATA%\Python\bin` first on PATH in the run script (example:
-  `$env:PATH = "$env:LOCALAPPDATA\Python\bin;" + $env:PATH` before calling `stageb_exit.ps1`).
-- In the running viewer `Shader.code` read back after setting it returns the old text (the new code does apply):
-  toggles must keep their own state.
-- Triple test command used: `stageb_exit.ps1 -InProc -InCar -Index 2 -Gltf <abs>\out\world\crownjewel.gltf
-  -PauseSeconds 15 -RaceSeconds 50 -ViewerArgs '--triple res://bench/g1/layout_auto.json --size 2560x1440'` with
-  `FM3_AI_PLAYER=1 FM3_GODOT_WINDOW=1 FM3_FPS_LOG=1 FM3_WSAB_DIR=<out>` and the toggle variable, through `bg_run.ps1
-  -Priority belownormal`.
+Candidates:
+1. **The user decides** cube_step / mirror_hz (each ~+8-10 % on one screen, a look change).
+2. **Baked reflection probes** (research item 3) only if cube_step's steps show: the same ~+8 %, no steps, but a bake
+   step and parallax to check against the recomp.
+3. **TRACK-MERGE.md step 2** (phases 2-5) for the draw count; the full merge on screens measured +1.6 % today, so the
+   draw count is no longer the main single-screen cost (per-view fixed costs, present, the render graph are).
+4. Per-person crowd LOD (LOD 3 beyond ~60 m; needs smaller crowd cells) for the triple GPU.
+5. Still open: the user's triple setup (Eyefinity or three monitors: fullscreen / independent flip vs dwm's 13-15 %);
+   the RGP capture of 12-08 (which device).
+
+Test notes: run scripts put `%LOCALAPPDATA%\Python\bin` first on PATH (the hidden desktop finds the WindowsApps
+`python` otherwise); `Shader.code` read back after setting it can be stale in the running viewer (toggles keep their
+own state); `--check-only` (headless) catches GDScript parse errors before a boot; the same-boot toggle periods with a
+shader swap carry a 60-80 ms compile frame each (not a real hitch). Scratch tools of the day (abstat, gpuprof,
+hide_gp, tracy_sum) are described in LIVE.md.
 
 ## Start here (2026-12-08 evening): where performance stands, what is left (ask the user)
 
