@@ -25,6 +25,16 @@ a car's damage load at its first contact (~30 ms, one a frame) and the library c
    week): the plan is TRACK-MERGE.md "Step 2", started with phase 1 (the census).**
 4. After any change: grep the race log for repeated `ERROR` lines (an engine error a frame costs ~0.1 ms and hides
    from the section timers; 17 a frame cost the in-car view 38 % for a day).
+5. **Research to pick ideas from (2026-12-09, side session):** `research/OPTIMIZATION-RESEARCH-2026-12-09.md`. It covers 9
+   videos, the DOOM frame studies and 5 paper searches, with a ranked list of 12 experiments at its top. Nothing in it
+   is measured. Its premises use the 11-30 numbers (CPU-bound, ~4.7 µs a draw), so check each item against the state
+   above (TRACK-MERGE step 2, triple view GPU-bound). Leads that fit now:
+   - a material-ID parameter table so that parameters stop splitting merged draws;
+   - baked reflection probes instead of the live cube;
+   - exposure measured from the main frame;
+   - the live clock and Hermite interpolation;
+   - geometric specular AA on the paint;
+   - the opt-in ray-traced car reflections (Godot 4.7's RenderingDevice API).
 
 ## Start here (2026-12-07): the CPU side of the live triple frame (the user: MSAA 4x stays)
 
