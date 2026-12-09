@@ -3706,3 +3706,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   (`FM3_EXPO_HZ`, default 20; 0 = every 10 frames as before; below 200 fps nothing changes). Same boot (`FM3_EXPOHZ_TOGGLE`,
   `live_expohz1`): +6 % after the race (930-976 vs 890-905 fps), +20 % on the grid, in-car racing within the noise;
   the steady exposure the same (L 0.3866).
+- **2026-12-09 ~17:20: the day's switchable changes together** (`FM3_TODAY2_TOGGLE=1`: culling and car shadows where the game
+  has them, the blend recipes as constants, the exposure at 20 Hz; the crowd loop comes on top), same boot, 90 s races:
+  **triple +6.4 % median over 65 paired periods** (in-car racing ~+8 %: 222-260 vs 196-263 fps; after the race
+  265-271 vs 257-265), **single +4.3 %** (after the race 939-950 vs 884-904; in-car racing within the noise). Boots
+  `live_today2_tri` / `live_today2_single`.

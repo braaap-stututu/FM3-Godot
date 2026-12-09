@@ -8095,6 +8095,20 @@ func _process_frame(_delta: float) -> bool:
 					_wsk_frame = _frames
 				_cubelite_on = not _cubelite_on
 				_cubelite_apply()
+			if _ev("FM3_TODAY2_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-09: the day's changes together (1) or off (0): back-face culling and car shadows
+				# where the game has them, the blend recipes as constants, the exposure view at 20 Hz)
+				var td_ := _track_cull_on
+				print("world_view: fps log: today2 mode %d" % (1 if td_ else 0))
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "today2"
+					_screens_picture().save_png(_wsab_path("today2_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_track_cull_on = not td_
+				_track_nosh_on = not td_
+				_track_modeconst_on = not td_
+				EXPO_HZ = 0.0 if td_ else 20.0
+				_track_variants_commit()
 			if _ev("FM3_EXPOHZ_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-09: the exposure view at most 20 times a second (1) or every 10 frames (0))
 				print("world_view: fps log: expohz mode %d" % (1 if EXPO_HZ > 0.0 else 0))
