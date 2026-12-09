@@ -3760,3 +3760,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
     pit wall): with slicing on and off against one frozen picture (`cat_1209d`, 22.6 / 22.3 / 21.9 vs 22.8 / 22.5 / 22.1) it
     stands at the same place in both, as in the earlier run with other cars. The Road Atlanta driver was the real bug, fixed
     by the settle frame; slicing is on by default again.
+  - **Fair numbers (the cell variants had no 3D crowd: its files exist per real scene only; the baselines had it).** With the
+    rebuilt scenes (1024 m cells, crowd included), live in-car medians: **Nordschleife triple 133 -> 234 fps** (`live_nord_cells_tri`,
+    8,408 people), **CrownJewel triple 246 -> 306**, **single 394 -> 445** (`live_cj_cells_*`, 2,627 people). The cell-size
+    comparison above stands (all its variants alike without the crowd). Still to look at: the start's 1.5-2.6 s stalls on the
+    Nordschleife (the cube's hybrid merge 2.3 s, live_step 1.5-2.6 s), before the race view.
