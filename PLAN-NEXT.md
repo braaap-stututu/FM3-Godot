@@ -36,7 +36,7 @@ frame end 0.92 (present 0.44, render-graph recording 0.41), script 0.66, scene u
 group): fm3_blend +15 % when hidden, cut-outs +9 %, the crowd +8 %, fm3_baked +7 %.
 
 Candidates:
-1. **The user decides** cube_step / mirror_hz (each ~+8-10 % on one screen, a look change).
+1. (Decided 2026-12-09 night: cube_step, mirror_hz and hud_hz all stay off by default; the user's options only.)
 2. **Baked reflection probes** (research item 3) only if cube_step's steps show: the same ~+8 %, no steps, but a bake
    step and parallax to check against the recomp.
 3. **TRACK-MERGE.md step 2** (phases 2-5) for the draw count, now on top of the cells (draws per view went up with
@@ -45,8 +45,9 @@ Candidates:
 4. (Measured offline 12-09: a crowd LOD would give at most +1.4 %, the depth prepass costs 7.5 %: neither.)
 5. (Done 12-09 evening: the cube's merge moved to a worker, no start stall left but the tests' own screenshots.)
    Le Mans: the player's paint shows a white hood highlight the game's has not.
-6. Still open: the user's triple setup (Eyefinity or three monitors: fullscreen / independent flip vs dwm's 13-15 %);
-   the RGP capture of 12-08 (which device).
+6. **Next (2026-12-09 night): the user runs Eyefinity** (one wide desktop), so the triple view can be one fullscreen
+   surface: test exclusive fullscreen / independent flip at triple against today's windowed present (dwm measured
+   13-15 % of the triple frame). Lossless if it works. Also still open: the RGP capture of 12-08 (which device).
 
 Test notes: run scripts put `%LOCALAPPDATA%\Python\bin` first on PATH (the hidden desktop finds the WindowsApps
 `python` otherwise); `Shader.code` read back after setting it can be stale in the running viewer (toggles keep their
