@@ -3780,3 +3780,17 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
     chase 341 -> 456 (primitives 20.6 M -> 4.6 M a frame, draws 2,727 -> 3,087): no single-screen regression from the cells.
   - **The cube's merge cells larger** (`FM3_MERGE_CELL`, Nordschleife triple): 256 m (default) / 1024 / 4096: in-car 225 / 232 / 227 fps,
     the cube's draws a frame 2,767 / 2,307 / 2,091 (6 faces), its CPU 2.04 / 1.70 / 1.58 ms: within the boot spread, the default stays.
+- **2026-12-09 ~23:10: the triple's off-screen work measured (`FM3_WASTE_CENSUS=1`, `_waste_census`).** Every 10 s, per screen: the
+  visible meshes whose box touches its frustum (as Godot culls; the PVS applied) and, of their triangles, those with some part in
+  the frustum (per-vertex plane codes; checked against `unproject_position` on every 97th vertex: no disagreement). Screens only
+  (no shadows, cube or mirror); back faces and occlusion not counted. In-car medians of a frame, all three screens
+  (`out/live/waste_nur`, `waste_cj`; sums by the scratch `waste_sum.py`):
+  - **Nordschleife:** 2,533 draws, 172 with no triangle in view (7 %); 3.74 M triangles sent, 2.54 M in view (68 %), 1.19 M off-screen.
+  - **CrownJewel:** 2,027 draws, 171 empty (8 %); 1.75 M sent, 0.90 M in view (51 %), 0.86 M off-screen.
+  - A side screen facing a wall or open ground sends 0.15-0.5 M triangles with almost none in view (whole 1 km cells cut
+    by its frustum edge).
+  - **What it is worth:** little. The cell sizes of the same day are the test of tighter culling: 512 m and 1024 m cells
+    tie within the boot spread (Nordschleife 203 / 210, CrownJewel 280 / 294), so the off-screen triangles (vertex work,
+    clipped before any pixel) are not what bounds the frame. The ~170 empty draws are ~7 % of the draw recording (~0.03 ms
+    CPU). Taking them away for free needs culling finer than a draw (GPU-driven per-cluster culling: TRACK-MERGE's later
+    phases), not smaller cells. Occlusion (what is in view but behind a hill or wall) is not measured yet.

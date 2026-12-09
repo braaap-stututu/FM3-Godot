@@ -8161,6 +8161,8 @@ func _process_frame(_delta: float) -> bool:
 					(vp_ as Viewport).use_occlusion_culling = _occ_mode == 2
 			if _ev("FM3_DRAW_CENSUS") == "1":
 				_draw_census()
+			if _ev("FM3_WASTE_CENSUS") == "1":
+				_waste_census()
 			if _ev("FM3_WHEEL_SHADOW_AB") == "1":
 				_wheel_shadow_ab_tick()
 			if _ev("FM3_HYB_TOGGLE") == "1" and _merge_done and _merge_setting() == "2":
@@ -8768,6 +8770,127 @@ func _draw_census() -> void:
 		for k in keys.slice(0, 14):
 			parts.append("%s %d" % [k, by[k]])
 		print("world_view: census view %d: %d surfaces in frustum; %s" % [ci, total, ", ".join(parts)])
+
+
+# FM3_WASTE_CENSUS=1 (2026-12-09 night, the triple's off-screen work): every 5 s with the fps log, per screen, what its
+# camera sends the GPU against what lies in its view. Sent: every visible mesh (PVS and layers applied) whose box
+# touches the frustum, as Godot culls. Of those, the triangles with some part inside the frustum; a triangle whose
+# corners all lie beyond one plane is off-screen work (vertex shading, then clipped). "Empty draws": surfaces sent
+# with no triangle in view. Back faces and occlusion are not counted (both still cost their vertices).
+var _waste_n := 0
+
+
+func _waste_census() -> void:
+	_waste_n += 1
+	if _waste_n % 2 == 0:
+		return  # (every 10 s: a census takes a while)
+	var t0_ := Time.get_ticks_msec()
+	var cams: Array = []
+	for scr in _screens:
+		cams.append(scr["camera"])
+	if cams.is_empty() and _cam != null:
+		cams.append(_cam)
+	var mis: Array = []
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is SubViewport:
+			continue
+		if n is MeshInstance3D:
+			mis.append(n)
+		for c in n.get_children():
+			stack.append(c)
+	var all_s := PackedStringArray()
+	for ci in cams.size():
+		var cam: Camera3D = cams[ci]
+		var planes := cam.get_frustum()
+		var surf_ := 0
+		var empty_ := 0
+		var sent_ := 0
+		var inv_ := 0
+		var by_sent := {}
+		var by_in := {}
+		var chk := [0, 0, 0, 0]  # (cross-check on every 97th vertex: planes in / out x unproject in / out)
+		var vsz := Vector2(cam.get_viewport().get_visible_rect().size)
+		for mi_ in mis:
+			var mi: MeshInstance3D = mi_
+			if mi.mesh == null or not mi.is_visible_in_tree() or (mi.layers & cam.cull_mask) == 0:
+				continue
+			var gx := mi.global_transform
+			var box: AABB = gx * mi.get_aabb()
+			var inside := true
+			var all_in := true
+			for p in planes:
+				var pl: Plane = p
+				var far_pt := box.position + Vector3(box.size.x if pl.normal.x < 0.0 else 0.0,
+					box.size.y if pl.normal.y < 0.0 else 0.0, box.size.z if pl.normal.z < 0.0 else 0.0)
+				if pl.is_point_over(far_pt):
+					inside = false
+					break
+				var near_pt := box.position + Vector3(box.size.x if pl.normal.x >= 0.0 else 0.0,
+					box.size.y if pl.normal.y >= 0.0 else 0.0, box.size.z if pl.normal.z >= 0.0 else 0.0)
+				if pl.is_point_over(near_pt):
+					all_in = false
+			if not inside:
+				continue
+			var inv := gx.affine_inverse()
+			var lp: Array[Plane] = []
+			for p in planes:
+				lp.append(inv * (p as Plane))
+			var top: Node = mi
+			while top.get_parent() != null and top.get_parent() != root and top.get_parent() != _scene:
+				top = top.get_parent()
+			var kind := str(top.name).substr(0, 14).rstrip("0123456789_")
+			for s in mi.mesh.get_surface_count():
+				var a := _surface_arrays(mi.mesh, s)
+				var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+				var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+				var nt := (ix.size() if ix.size() > 0 else vs.size()) / 3
+				surf_ += 1
+				sent_ += nt
+				var nin := nt
+				if not all_in:
+					var oc := PackedInt32Array()
+					oc.resize(vs.size())
+					for vi in vs.size():
+						var v := vs[vi]
+						var c := 0
+						for k in lp.size():
+							if lp[k].is_point_over(v):
+								c |= 1 << k
+						oc[vi] = c
+						if vi % 97 == 0:
+							var w_ := gx * v
+							var sp := cam.unproject_position(w_)
+							var on_ := not cam.is_position_behind(w_) and sp.x >= 0.0 and sp.y >= 0.0 and sp.x <= vsz.x and sp.y <= vsz.y
+							chk[(0 if c == 0 else 2) + (0 if on_ else 1)] += 1
+					nin = 0
+					if ix.size() > 0:
+						for t in nt:
+							if (oc[ix[3 * t]] & oc[ix[3 * t + 1]] & oc[ix[3 * t + 2]]) == 0:
+								nin += 1
+					else:
+						for t in nt:
+							if (oc[3 * t] & oc[3 * t + 1] & oc[3 * t + 2]) == 0:
+								nin += 1
+				inv_ += nin
+				if nin == 0:
+					empty_ += 1
+				by_sent[kind] = int(by_sent.get(kind, 0)) + nt
+				by_in[kind] = int(by_in.get(kind, 0)) + nin
+		var keys := by_sent.keys()
+		keys.sort_custom(func(a_, b_): return int(by_sent[a_]) > int(by_sent[b_]))
+		var parts := []
+		for k in keys.slice(0, 6):
+			parts.append("%s %.2f/%.2f M" % [k, int(by_sent[k]) / 1e6, int(by_in[k]) / 1e6])
+		all_s.append("view %d: %d draws (%d with nothing in view), %.2f M triangles sent, %.2f M in view (%.0f %%); by part sent/in: %s" % [
+			ci, surf_, empty_, sent_ / 1e6, inv_ / 1e6, 100.0 * inv_ / maxi(sent_, 1), ", ".join(parts)])
+		all_s.append("view %d check: planes in & on screen %d, planes in & off %d, planes out & on %d, both out %d; mode %d size %.3f offset %s near %.2f far %.0f vp %s fwd %s" % [
+			ci, chk[0], chk[1], chk[2], chk[3], cam.projection, cam.size, str(cam.frustum_offset), cam.near, cam.far, str(vsz), str(-cam.global_basis.z)])
+	var p_ := _cam.global_position if _cam != null else Vector3.ZERO
+	print("world_view: waste census at (%.0f, %.0f, %.0f), in-car %s, %d ms:" % [p_.x, p_.y, p_.z, str(_merge_in_car), Time.get_ticks_msec() - t0_])
+	for s_ in all_s:
+		print("world_view: waste " + s_)
 
 
 # The wheels' and brakes' shadows (2026-12-05, fewer shadow draws: each car's 44 wheel / brake surfaces each cast into
