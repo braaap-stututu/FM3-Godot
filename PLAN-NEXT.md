@@ -22,6 +22,11 @@ by default and lossless against the game (paired paused pictures identical; Cata
 - Together (`FM3_TODAY2_TOGGLE`, same boot): triple +6.4 %, single +4.3 % median; the triple GPU frame 2.95 -> 2.64 ms
   (car shadows alone). Plain races, in-car: single 394 fps median (12-08: 383), triple 246 (226).
 - The exporter reverses mirrored instances' winding (culling drew them inside out; eight tracks rebuilt).
+- **The biggest one (evening): the track split into 1024 m spatial cells** (exporter, default now; every track
+  rebuilt). Before, each material's group spanned the whole lap, so every view drew nearly all of a track's triangles
+  (Nordschleife ~37 M primitives a triple frame). Live in-car medians: Nordschleife triple 133 -> 210 fps, CrownJewel
+  triple 246 -> 294, single 394 -> 427; the game's PVS now hides whole cells. Pictures unchanged (offline 0.1).
+- Race start: library cars set up over several frames (no 100-260 ms stalls; a settle frame between cars).
 - New options (the user's call, off): `cube_step` (F9, the reflection cube redrawn every 5 m: +8 % in-car racing on one
   screen, the reflection moves in steps), next to mirror_hz (F5) and hud_hz (F6).
 - Tried, no gain: two shadow cascades, the cube without decals / cut-outs, the full track merge on the screens.
@@ -34,8 +39,9 @@ Candidates:
 1. **The user decides** cube_step / mirror_hz (each ~+8-10 % on one screen, a look change).
 2. **Baked reflection probes** (research item 3) only if cube_step's steps show: the same ~+8 %, no steps, but a bake
    step and parallax to check against the recomp.
-3. **TRACK-MERGE.md step 2** (phases 2-5) for the draw count; the full merge on screens measured +1.6 % today, so the
-   draw count is no longer the main single-screen cost (per-view fixed costs, present, the render graph are).
+3. **TRACK-MERGE.md step 2** (phases 2-5) for the draw count, now on top of the cells (draws per view went up with
+   them on big tracks: Nordschleife triple ~5,100); the full merge on screens measured +1.6 % before the cells.
+   Also: the game's own per-instance LODs (80 / 160 / 240 m, scaled by resolution) now fit, since cells give culling.
 4. (Measured offline 12-09: a crowd LOD would give at most +1.4 %, the depth prepass costs 7.5 %: neither.)
 5. Still open: the user's triple setup (Eyefinity or three monitors: fullscreen / independent flip vs dwm's 13-15 %);
    the RGP capture of 12-08 (which device).

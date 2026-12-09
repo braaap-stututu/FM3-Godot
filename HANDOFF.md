@@ -4,7 +4,9 @@
 optimization (the user: "until midnight"): FM3's cull state and car-shadow receivers per track material (from the grid
 capture, exporter + shader copies; every scene rebuilt), the blend recipes compiled per mode, the crowd's cheer loop,
 the exposure view at 20 Hz, library cars set up over several frames at the race start. Same boot, together: triple
-+6.4 %, single +4.3 %; pictures identical. New option cube_step (F9, off). All committed locally; not pushed.
++6.4 %, single +4.3 %; pictures identical. Then **the track split into 1024 m cells** (exporter default; every track
+rebuilt): Nordschleife triple in-car 133 -> 210 fps, CrownJewel triple 246 -> 294, single 394 -> 427. Mirrored
+instances' winding fixed. New option cube_step (F9, off). All committed locally; not pushed.
 **2026-12-09 (where we stopped; PLAN-NEXT.md "Start here (2026-12-10)"):** a side session wrote
 `research/OPTIMIZATION-RESEARCH-2026-12-09.md` (videos, DOOM frame studies, papers; 12 ranked experiments, none
 measured). Measured one of them: back-face culling on every track shader, triple 1440p, about +9 % in a steady view but
