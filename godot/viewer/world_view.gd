@@ -5165,6 +5165,10 @@ func _merge_baked() -> void:
 		print("world_view: merge: needs our Godot build (FM3Live)")
 		return
 	var t0 := Time.get_ticks_msec()
+	_merge_gen += 1
+	if not _merge_async.is_empty():
+		WorkerThreadPool.wait_for_group_task_completion(int(_merge_async["task"]))  # (an earlier one still merging: dropped)
+	_merge_async = {}
 	# (again after a layout change: the previous merge undone first, its sources shown again; the layout's own
 	# visibility, set just before, decides what is merged now)
 	for m_ in _merge_nodes:
@@ -5207,6 +5211,7 @@ func _merge_baked() -> void:
 		if not (at is Texture2D) or not (lt is Texture2D):
 			continue
 		cands.append([mi, sm, sh == BAKED_CUT_SHADER, at, lt, (sm as ShaderMaterial).get_meta("fm3_var", [false, false])])
+	var tph_ := [Time.get_ticks_msec()]  # (phase times: candidates, images, arrays, groups, meshes)
 	# the texture classes: (size, format, mips) -> its images and each texture's layer
 	var classes := [{}, {}]  # albedo, lightmap: key -> {"imgs": [], "layer": {texture id: layer}, "n": meshes}
 	var tex_cls := {}  # texture id -> [class key]
@@ -5228,6 +5233,7 @@ func _merge_baked() -> void:
 					(cl_[key]["imgs"] as Array).append(im)
 			if tex_cls.has(id_) and cl_.has(tex_cls[id_]):
 				cl_[tex_cls[id_]]["n"] = int(cl_[tex_cls[id_]]["n"]) + 1
+	tph_.append(Time.get_ticks_msec())
 	# at most MERGE_CLASSES classes each (the most used); meshes in the others stay as they are
 	var arrays := [[], []]
 	var cls_index := [{}, {}]
@@ -5241,6 +5247,7 @@ func _merge_baked() -> void:
 				continue
 			cls_index[j][keys[k]] = (arrays[j] as Array).size()
 			(arrays[j] as Array).append(ta)
+	tph_.append(Time.get_ticks_msec())
 	# (2026-12-08, TRACK-MERGE.md step 2 phase 2) The PVS kept for merged meshes: each source's "hidden in" cells for
 	# this layout join the group key, and a merged mesh is hidden in those cells (_pvs_tick, _merge_pvs). FM3_MERGE_PVS=0:
 	# merged without it (a merged mesh then always drawn, as before).
@@ -5293,12 +5300,58 @@ func _merge_baked() -> void:
 			cc.r, cc.g, cc.b, cc.a]))
 		g[2] = pf_
 		(g[3] as Array).append(mi)
-	# the merged meshes, one material each (the shared parameters from one of its sources)
+	# (2026-12-09) The C++ merges on a worker (hybrid only: the cube draws the sources until the merged meshes exist;
+	# FM3_MERGE_ASYNC=0: here, as before): on the Nordschleife they held the main thread ~1.8 s at the start.
+	var keys_ := groups.keys()
+	var st_ := {"gen": _merge_gen, "groups": groups, "keys": keys_, "results": [], "arrays": arrays, "cls_index": cls_index,
+		"classes": classes, "hybrid": hybrid_, "t0": t0, "tph": tph_, "cands": cands.size(), "nat": nat_}
+	(st_["results"] as Array).resize(keys_.size())
+	if hybrid_ and _ev("FM3_MERGE_ASYNC") != "0":
+		st_["task"] = WorkerThreadPool.add_group_task(_merge_job.bind(st_), keys_.size(), -1, false, "track merge")
+		_merge_async = st_
+		print("world_view: merge (hybrid): %d groups merging on a worker (%d ms so far)" % [keys_.size(), Time.get_ticks_msec() - t0])
+		return
+	for i_ in keys_.size():
+		_merge_job(i_, st_)
+	_merge_apply(st_)
+
+
+var _merge_gen := 0  # (a newer merge's results replace an older one's)
+var _merge_async := {}  # (the merge running on a worker, polled in _merge_async_poll)
+
+
+static func _merge_job(i: int, st: Dictionary) -> void:
+	var g: Array = st["groups"][st["keys"][i]]
+	st["results"][i] = (st["nat"] as Object).call("merge", g[0], g[1], g[2])
+
+
+func _merge_async_poll() -> void:
+	if _merge_async.is_empty() or not WorkerThreadPool.is_group_task_completed(int(_merge_async["task"])):
+		return
+	var st_ := _merge_async
+	_merge_async = {}
+	WorkerThreadPool.wait_for_group_task_completion(int(st_["task"]))
+	if int(st_["gen"]) != _merge_gen or _scene == null:
+		return  # (a layout change started another merge meanwhile)
+	_merge_apply(st_)
+
+
+# The merged meshes, one material each (the shared parameters from one of its sources).
+func _merge_apply(st_: Dictionary) -> void:
+	var ta0_ := Time.get_ticks_msec()
+	var groups: Dictionary = st_["groups"]
+	var arrays: Array = st_["arrays"]
+	var cls_index: Array = st_["cls_index"]
+	var classes: Array = st_["classes"]
+	var hybrid_ := bool(st_["hybrid"])
+	var t0 := int(st_["t0"])
+	var tph_: Array = st_["tph"]
 	var made := 0
 	var merged_src := 0
-	for gk in groups:
+	for i_ in (st_["keys"] as Array).size():
+		var gk = st_["keys"][i_]
 		var g: Array = groups[gk]
-		var mesh_ = nat_.call("merge", g[0], g[1], g[2])
+		var mesh_ = st_["results"][i_]
 		if mesh_ == null or (mesh_ as ArrayMesh).get_surface_count() == 0:
 			continue
 		var sm2 := ShaderMaterial.new()
@@ -5353,8 +5406,9 @@ func _merge_baked() -> void:
 			lay_set_["0x%X" % (src_ as VisualInstance3D).layers] = int(lay_set_.get("0x%X" % (src_ as VisualInstance3D).layers, 0)) + 1
 	var cube_mask_ := (_live_cube_cams[0] as Camera3D).cull_mask if not _live_cube_cams.is_empty() else -1
 	print("world_view: merge sources' layers %s; cube cull mask 0x%X" % [str(lay_set_), cube_mask_])
-	print("world_view: merge%s: %d baked meshes -> %d merged (%d candidates; albedo classes %d of %d, lightmap classes %d of %d) in %d ms" % [
-		" (hybrid: the cube only)" if hybrid_ else "", merged_src, made, cands.size(), (arrays[0] as Array).size(), (classes[0] as Dictionary).size(), (arrays[1] as Array).size(), (classes[1] as Dictionary).size(), Time.get_ticks_msec() - t0])
+	print("world_view: merge%s: %d baked meshes -> %d merged (%d candidates; albedo classes %d of %d, lightmap classes %d of %d) in %d ms (candidates %d, texture read-backs %d, arrays %d, groups and merges %d, nodes %d on the main thread)" % [
+		" (hybrid: the cube only)" if hybrid_ else "", merged_src, made, int(st_["cands"]), (arrays[0] as Array).size(), (classes[0] as Dictionary).size(), (arrays[1] as Array).size(), (classes[1] as Dictionary).size(), Time.get_ticks_msec() - t0,
+		int(tph_[0]) - t0, int(tph_[1]) - int(tph_[0]), int(tph_[2]) - int(tph_[1]), ta0_ - int(tph_[2]), Time.get_ticks_msec() - ta0_])
 
 
 func _apply_track_light(sm: ShaderMaterial, gltf_path: String) -> void:
@@ -8069,6 +8123,7 @@ func _process(_delta: float) -> bool:
 func _process_frame(_delta: float) -> bool:
 	_frames += 1
 	_mv_sync()
+	_merge_async_poll()  # (the hybrid merge finishing on a worker)
 	_pvs_tick()
 	_flare_cull()
 	_expo_sync()

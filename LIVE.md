@@ -3770,3 +3770,9 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
     (car paint, not today's track changes: open). The start's stalls on big tracks: the cube's hybrid merge reads every
     candidate texture back from the GPU (`get_image()` in `_merge_baked`) to build its texture arrays (Nordschleife 2.3 s, 51
     albedo classes; CrownJewel 0.56 s), during the menus; to fix: keep the images from load or move it off the main thread.
+- **2026-12-09 ~20:30: the cube's hybrid merge on a worker (kept; `FM3_MERGE_ASYNC=0` off).** Its time split (Nordschleife, offline):
+  candidates 13 ms, texture read-backs 116, arrays 113, **the C++ merges 1.8 s** (12 M vertices into 1,476 meshes), nodes ~80. The
+  merges now run as a worker group task; the cube draws the sources until the merged meshes exist, then they replace them
+  (`_merge_async_poll`; a layout change's newer merge waits for and drops an older one). Live Nordschleife (`live_nord_async`):
+  the main thread 266 ms + 80 ms instead of ~2.3 s; in-car triple 251 fps. The other 1.5-2.6 s stalls of that run follow the test's
+  own screenshots (`viewer.png`), as before.
