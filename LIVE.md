@@ -3691,3 +3691,12 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   - **The cube without the small things** (`FM3_CUBE_LITE=1`, `FM3_CUBELITE_TOGGLE=1`: 1,443 decal and cut-out meshes
     out of its faces, single in-car, `live_cubelite1`): no gain (paired +0.5 %, in-car 372-459 vs 382-448 fps): the
     cube's cost is not in its small meshes. Off (an option).
+- **2026-12-09 ~16:30: the reflection cube redrawn by distance (an option, off by default; F9).** Tracy, single
+  in-car (`out/live/tracy_incar3`, 2.68 ms a frame): viewports 0.85 ms (3.1 scene renders a frame: the view, ~1 cube
+  face, the mirror, the exposure view), frame end 0.92 (present 0.44, render-graph recording 0.41), script 0.66 (update_cars
+  0.37: cars_parts 0.18, mostly in C++ already), scene update 0.13; the fps log: cube faces 0.30 ms of CPU a frame.
+  Option `cube_step` (options_default.json 0, user://fm3_options.json; `FM3_CUBE_STEP=<m>`; **F9** toggles 0 / 5 and
+  saves): a whole cube (six faces, at most the rate's faces a frame) each time the player's car has moved that far from
+  the last cube's centre, nothing in between; the reflection then moves in steps. Same boot (`FM3_CUBESTEP_TOGGLE=1`,
+  5 m, single in-car, `live_cubestep1`): **+8 % while racing in-car** (376-472 vs 319-412 fps), the same as no cube
+  at all (`FM3_CUBEOFF_TOGGLE`); unchanged on the grid and after the race. The user's call (a look change).

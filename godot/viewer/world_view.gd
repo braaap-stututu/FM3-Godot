@@ -79,12 +79,13 @@ static func _opt(k: String, env_: String = "") -> Variant:
 
 var _f5 := false
 var _f6 := false
+var _f9 := false
 
 
-# An option between every frame (0) and 60 Hz, kept in user://fm3_options.json with the user's other keys.
-func _opt_toggle_hz(k: String) -> void:
+# An option between every frame (0) and 60 Hz (or on_v), kept in user://fm3_options.json with the user's other keys.
+func _opt_toggle_hz(k: String, on_v: int = 60) -> void:
 	_opt(k)  # (loads the options once)
-	var v := 0 if int(_opts_cache.get(k, 0)) > 0 else 60
+	var v := 0 if int(_opts_cache.get(k, 0)) > 0 else on_v
 	_opts_cache[k] = v
 	var mine := {}
 	if FileAccess.file_exists("user://fm3_options.json"):
@@ -98,7 +99,7 @@ func _opt_toggle_hz(k: String) -> void:
 		f.close()
 	_mirror_last_us = 0
 	_hud_last_us = -1000000
-	print("world_view: option %s = %d (%s; saved to %s)" % [k, v, "every frame" if v == 0 else "at most 60 times a second",
+	print("world_view: option %s = %d (%s; saved to %s)" % [k, v, ("every frame" if v == 0 else "at most 60 times a second") if k != "cube_step" else ("by refresh rate" if v == 0 else "redrawn every %d m" % v),
 		ProjectSettings.globalize_path("user://fm3_options.json")])
 
 
@@ -2284,9 +2285,48 @@ func _make_live_cube(at: Vector3) -> void:
 	print("world_view: live reflection cube, %d px a face, at %s" % [_live_cube_size, at])
 
 
+# (2026-12-09) The cube redrawn by distance (option "cube_step" in options_default.json / user://fm3_options.json,
+# FM3_CUBE_STEP=<m>; 0 = by refresh rate as before): a whole cube (six faces, at most the rate's faces a frame) each time
+# the player's car has moved that far from the last one's centre, nothing in between. In-car on one screen the cube's
+# faces cost ~0.3 ms of CPU a frame (Tracy 2026-12-09); with 5 m steps at 200 km/h about a sixth of the faces. The
+# reflection then moves in steps of that distance. FM3_CUBESTEP_TOGGLE=1: same-boot A/B (FM3_CUBE_STEP or 5 m vs 0).
+var _cube_step_at := Vector3(INF, INF, INF)
+var _cube_step_left := 0
+var _cubestep_mode := -1  # (FM3_CUBESTEP_TOGGLE: 1 by distance, 0 by rate; -1 the option)
+
+
+func _cube_step_m() -> float:
+	if _cubestep_mode == 0:
+		return 0.0
+	var v = _opt("cube_step", "FM3_CUBE_STEP")
+	var m_ := float(v) if v != null else 0.0
+	if _cubestep_mode == 1 and m_ <= 0.0:
+		m_ = 5.0
+	return m_
+
+
 func _place_live_cube(at: Vector3) -> void:
 	if _feed_mode == 1:
 		return  # (the game's frames cover the window: no cube faces drawn meanwhile, _game_feed_read)
+	var step_ := _cube_step_m()
+	if step_ > 0.0 and not _live_cube_vps.is_empty():
+		if _cube_step_left == 0 and at.distance_to(_cube_step_at) >= step_:
+			_cube_step_at = at
+			_cube_step_left = 6
+		var nf_ := 1
+		var hz2_ := float(_ev("FM3_CUBE_HZ")) if _ev("FM3_CUBE_HZ") != "" else 60.0
+		var fps2_ := Engine.get_frames_per_second()
+		if hz2_ > 0.0 and fps2_ > 30.0:
+			nf_ = clampi(int(round(6.0 * hz2_ / fps2_)), 1, _live_cube_faces)
+		nf_ = mini(nf_, _cube_step_left)
+		for j in nf_:
+			(_live_cube_vps[_live_cube_next] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+			_live_cube_next = (_live_cube_next + 1) % 6
+		_cube_step_left -= nf_
+		for k in _live_cube_cams.size():
+			var c0: Camera3D = _live_cube_cams[k]
+			c0.global_transform = Transform3D(Basis(), _cube_step_at).looking_at(_cube_step_at + LIVE_DIRS[k], LIVE_UPS[k])
+		return
 	if _live_cube_faces < 6 and not _live_cube_vps.is_empty():
 		# (2026-12-06) the faces a frame from a refresh rate, not a fixed count: the game redraws its car cube three faces
 		# a game frame (every ~8.3 ms), ~60 whole cubes a second; 2 faces at today's ~170 fps is ~57. At higher frame rates
@@ -6831,6 +6871,11 @@ func _live_step() -> void:
 	if f6 and not _f6:
 		_opt_toggle_hz("hud_hz")
 	_f6 = f6
+	# (2026-12-09) F9: the reflection cube by refresh rate / redrawn every 5 m (cube_step)
+	var f9 := Input.is_key_pressed(KEY_F9)
+	if f9 and not _f9:
+		_opt_toggle_hz("cube_step", 5)
+	_f9 = f9
 	var f7 := Input.is_key_pressed(KEY_F7)
 	if f7 and not _f7:
 		_steer_mode = STEER_MODES[(STEER_MODES.find(_steer_mode) + 1) % STEER_MODES.size()]
@@ -8045,6 +8090,14 @@ func _process_frame(_delta: float) -> bool:
 					_wsk_frame = _frames
 				_cubelite_on = not _cubelite_on
 				_cubelite_apply()
+			if _ev("FM3_CUBESTEP_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-09: the cube by distance (1) or by refresh rate (0); its paired pictures are taken
+				# paused, where both are the same)
+				var cs_on_ := _cubestep_mode == 1
+				print("world_view: fps log: cubestep mode %d" % (1 if cs_on_ else 0))
+				_cubestep_mode = 0 if cs_on_ else 1
+				_cube_step_at = Vector3(INF, INF, INF)
+				_cube_step_left = 0
 			if _ev("FM3_CUBEOFF_TOGGLE") == "1":
 				# (same-boot measurement, 2026-12-09: the live cube's faces drawn (0) or none (1): its whole cost, the most
 				# baked probes could save)
