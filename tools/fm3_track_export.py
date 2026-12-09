@@ -1721,7 +1721,20 @@ def main():
                 if is_flare:
                     luv = lm_png = None
                     fam_k = None
-                key = (name + ('#sky' if is_sky else '#flare' if is_flare else '') + (f'#L{lay_mask:x}' if lay_mask != ALL_MASK else ''),
+                # FM3's cull state (2026-12-09, the CrownJewel grid capture's PA_SU_SC_MODE_CNTL per track draw, main
+                # pass: 378 of 427 matched meshes cull back faces): its *_2sd shaders and diff_spec_ovly_2 (the
+                # grandstand's burlap) draw two-sided, every other track shader one-sided. '#1s' marks a one-sided
+                # group (glTF doubleSided false; the viewer's track shaders then cull back faces). FM3_EXPORT_CULL=0: all
+                # two-sided as before.
+                one_sided = (bool(ft_sh) and '_2sd' not in ft_sh and 'ovly' not in ft_sh and not is_flare
+                             and os.environ.get('FM3_EXPORT_CULL') != '0')
+                # Which track shaders take the cars' shadow (2026-12-09, the same capture: the main pass binds the car
+                # shadow map, t11, for road*, rdline*, rdedg*, shldr*, barr_shad* (most of their draws) and almost never
+                # for terr*, tree*, the diff_* walls, cards and fences): '#cs' marks them (extras fm3_cshadow); the
+                # viewer leaves the sun's shadow out of the others (shadows_disabled). FM3_EXPORT_CSHADOW=0: no marks.
+                cshadow = (ft_sh.startswith(('road', 'rdline', 'rdedg', 'shldr', 'barr'))
+                           and os.environ.get('FM3_EXPORT_CSHADOW') != '0')
+                key = (name + ('#1s' if one_sided else '') + ('#cs' if cshadow else '') + ('#sky' if is_sky else '#flare' if is_flare else '') + (f'#L{lay_mask:x}' if lay_mask != ALL_MASK else ''),
                        base_png, lm_png,
                        json.dumps(fam_k, sort_keys=True) if fam_k else None)
                 textured += uv is not None
@@ -1939,8 +1952,12 @@ def main():
             name = name[:lay_m.start()]
         sky = name.endswith('#sky')
         flare = name.endswith('#flare')
-        name = name.replace('#sky', '').replace('#flare', '')
-        mat = {'name': name, 'pbrMetallicRoughness': pbr, 'doubleSided': True}
+        one_sided = '#1s' in name
+        cshadow = '#cs' in name
+        name = name.replace('#sky', '').replace('#flare', '').replace('#1s', '').replace('#cs', '')
+        mat = {'name': name, 'pbrMetallicRoughness': pbr, 'doubleSided': not one_sided}
+        if cshadow:
+            mat['extras'] = {'fm3_cshadow': True}
         if flare:
             # (the viewer gives it its own additive material: world_view.gd _setup_sunflare)
             mat['extensions'] = {'KHR_materials_unlit': {}}
@@ -2027,7 +2044,7 @@ def main():
             for png in fam['tex']:
                 image(png)
             fam['tex'] = [os.path.basename(tex_out) + '/' + png for png in fam['tex']]
-            mat['extras'] = {'fm3': fam}
+            mat['extras'] = dict(mat.get('extras', {}), fm3=fam)
         if lay_m:
             mat['extras'] = dict(mat.get('extras', {}), fm3_layouts=int(lay_m.group(1), 16))
         materials.append(mat)

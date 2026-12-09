@@ -510,7 +510,10 @@ func _init() -> void:
 			var fm3_extras = m.get_meta("extras").get("fm3") if m.has_meta("extras") and m.get_meta("extras") is Dictionary else null
 			if lit and fm3_extras != null:
 				# FM3 multi-texture shader family (tools/fm3_families.py, fm3_blend.gdshader)
-				mi.set_surface_override_material(s, _blend_material(m, fm3_extras, gltf_path))
+				var bm_ := _blend_material(m, fm3_extras, gltf_path)
+				_track_nosh_valid = _track_nosh_valid or _cshadow_mark(m)
+				_track_variant_apply(bm_, m.cull_mode == BaseMaterial3D.CULL_BACK, not _cshadow_mark(m))
+				mi.set_surface_override_material(s, bm_)
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				mi.set_meta("fm3_static", true)
 				baked += 1
@@ -567,8 +570,10 @@ func _init() -> void:
 				m.albedo_color = Color(m.albedo_color.r * sg, m.albedo_color.g * sg, m.albedo_color.b * sg, m.albedo_color.a)
 			if m.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:  # (the glTF's unlit materials stay unlit)
 				m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL if lit else BaseMaterial3D.SHADING_MODE_UNSHADED
+			var one_sided_ := m.cull_mode == BaseMaterial3D.CULL_BACK  # (the exporter's doubleSided false: _track_variant_apply)
+			_track_nosh_valid = _track_nosh_valid or _cshadow_mark(m)
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
-			var vlit_ := m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_vlit", false))
+			var vlit_ :=m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_vlit", false))
 			if lit and vlit_ and m.albedo_texture != null and not _blended(m) and _ev("FM3_NO_VLIGHT") == "":
 				# *_nolm track shaders (fm3_track_export.py): light baked per vertex (COLOR_0), texture x lerp(dark, light,
 				# vertex light) as for a lightmap (fm3_baked.gdshader use_vlight). FM3_NO_VLIGHT=1: Godot's lighting as before.
@@ -584,6 +589,7 @@ func _init() -> void:
 				if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
 					sv.set_shader_parameter("alpha_cut", m.alpha_scissor_threshold)
 					_cutout_tests(sv)
+				_track_variant_apply(sv, one_sided_, not _cshadow_mark(m))
 				mi.set_surface_override_material(s, sv)
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				mi.set_meta("fm3_static", true)
@@ -612,6 +618,7 @@ func _init() -> void:
 					_cutout_tests(sm)
 				if _blended(m):
 					mi.sorting_offset = -1.0  # (decals over the ground they lie on)
+				_track_variant_apply(sm, one_sided_, not _cshadow_mark(m))
 				mi.set_surface_override_material(s, sm)
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				mi.set_meta("fm3_static", true)
@@ -945,6 +952,7 @@ func _init() -> void:
 		root.add_child(sun2)
 		print("world_view: %d sun-lit track surfaces (fm3_dynlit) with static shadows" % dynlit_set)
 	print("world_view: camera ", cam.global_transform if cam.is_inside_tree() else cam.transform, " parent ", cam.get_parent().name)
+	_track_variants_commit()
 	print("world_view: %d surfaces lit by FM3's baked lightmaps (%d without an albedo texture)" % [baked, baked_no_tex])
 	print("world_view: %d mesh instances, camera fov %.2f near %.3f" % [meshes, cam.fov, cam.near])
 	if args.has("--library-swap"):
@@ -1855,6 +1863,71 @@ static func _clampv(m: BaseMaterial3D) -> bool:
 	if _ev("FM3_CLAMPV") == "0":
 		return false
 	return m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_clampv", false))
+
+
+# FM3's cull state and car shadows on the track (2026-12-09; from the CrownJewel grid capture: the cull register and
+# whether the main pass binds the car shadow map, t11). The exporter writes doubleSided false for the materials the game
+# draws one-sided (fm3_track_export.py '#1s': every track shader but *_2sd and diff_spec_ovly_2) and extras fm3_cshadow
+# for the ones that take the cars' shadow ('#cs': road*, rdline*, rdedg*, shldr*, barr*). Their track ShaderMaterials
+# get a copy of their shader: cull_back where one-sided, shadows_disabled where the game draws no car shadow (Godot then
+# skips the sun's shadow lookups there; terrain, trees, walls, cards). _track_variant_apply registers a material,
+# _track_variants_commit (after the scene's materials, when the scene has fm3_cshadow marks at all: older scenes keep
+# their shadows) sets the shaders. FM3_TRACK_CULL=0 / FM3_TRACK_NOSH=0: off; same-boot A/B: FM3_TRACKCULL2_TOGGLE=1,
+# FM3_CSHADOW2_TOGGLE=1.
+var _track_cull_on := _ev("FM3_TRACK_CULL") != "0"
+var _track_nosh_on := _ev("FM3_TRACK_NOSH") != "0"
+var _track_nosh_valid := false  # (the scene carries fm3_cshadow marks)
+var _var_cache := {}  # "base id|cull|nosh" -> Shader
+var _var_of := {}  # variant Shader -> [base Shader, cull, nosh]
+var _track_vmats := []  # [ShaderMaterial, base Shader, one-sided, no car shadow]
+
+
+func _track_variant(base: Shader, cull: bool, nosh: bool) -> Shader:
+	if not cull and not nosh:
+		return base
+	var k_ := "%d|%d|%d" % [base.get_instance_id(), int(cull), int(nosh)]
+	if not _var_cache.has(k_):
+		var c_ := base.code  # (the file's own shader: a copy's code read back can be stale in the running viewer)
+		if not c_.contains("render_mode "):
+			_var_cache[k_] = base
+		else:
+			if cull:
+				c_ = c_.replace("render_mode cull_disabled", "render_mode cull_back")
+			if nosh:
+				c_ = c_.replace("render_mode ", "render_mode shadows_disabled, ")
+			var v_ := Shader.new()
+			v_.code = c_
+			_var_cache[k_] = v_
+			_var_of[v_] = [base, cull, nosh]
+	return _var_cache[k_]
+
+
+# The material's shader without the variant (for the checks that compare shaders).
+func _shader_base(sh: Shader) -> Shader:
+	return _var_of[sh][0] if _var_of.has(sh) else sh
+
+
+func _track_variant_apply(sm: ShaderMaterial, one_sided: bool, no_cshadow: bool) -> void:
+	var base_ := _shader_base(sm.shader)
+	sm.set_meta("fm3_var", [one_sided, no_cshadow])  # (the merge's groups take it over)
+	_track_vmats.append([sm, base_, one_sided, no_cshadow])
+	sm.shader = _track_variant(base_, one_sided and _track_cull_on, no_cshadow and _track_nosh_on and _track_nosh_valid)
+
+
+func _track_variants_commit() -> void:
+	var nc_ := 0
+	var nn_ := 0
+	for e_ in _track_vmats:
+		if is_instance_valid(e_[0]):
+			(e_[0] as ShaderMaterial).shader = _track_variant(e_[1], bool(e_[2]) and _track_cull_on, bool(e_[3]) and _track_nosh_on and _track_nosh_valid)
+			nc_ += int(bool(e_[2]))
+			nn_ += int(bool(e_[3]))
+	print("world_view: track shader variants: %d materials, %d one-sided (cull %s), %d without the cars' shadow (%s)" % [
+		_track_vmats.size(), nc_, str(_track_cull_on), nn_, str(_track_nosh_on) if _track_nosh_valid else "no marks in this scene"])
+
+
+static func _cshadow_mark(m: BaseMaterial3D) -> bool:
+	return m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_cshadow", false))
 
 
 # Alpha-to-coverage only on the thin cut-outs (fm3_track_export.py extras fm3_a2c: chain / tree / bush / treecard
@@ -4912,7 +4985,7 @@ func _build_occluders() -> void:
 		if mi.mesh == null or not mi.is_visible_in_tree() or mi.mesh.get_surface_count() != 1:
 			continue
 		var sm = mi.get_surface_override_material(0)
-		if not (sm is ShaderMaterial) or not ((sm as ShaderMaterial).shader == BAKED_SHADER or (sm as ShaderMaterial).shader == BLEND_SHADER):
+		if not (sm is ShaderMaterial) or not (_shader_base((sm as ShaderMaterial).shader) == BAKED_SHADER or _shader_base((sm as ShaderMaterial).shader) == BLEND_SHADER):
 			continue
 		if sm.get_shader_parameter("alpha_cut") != null and float(sm.get_shader_parameter("alpha_cut")) >= 0.0:
 			continue  # (a cut-out with the opaque shader)
@@ -5040,7 +5113,7 @@ func _merge_baked() -> void:
 		var sm = mi.get_surface_override_material(0)
 		if not (sm is ShaderMaterial):
 			continue
-		var sh = (sm as ShaderMaterial).shader
+		var sh = _shader_base((sm as ShaderMaterial).shader)
 		if sh != BAKED_SHADER and sh != BAKED_CUT_SHADER:
 			continue
 		if bool(sm.get_shader_parameter("use_vlight")):
@@ -5051,7 +5124,7 @@ func _merge_baked() -> void:
 		var lt = sm.get_shader_parameter("light_tex")
 		if not (at is Texture2D) or not (lt is Texture2D):
 			continue
-		cands.append([mi, sm, sh == BAKED_CUT_SHADER, at, lt])
+		cands.append([mi, sm, sh == BAKED_CUT_SHADER, at, lt, (sm as ShaderMaterial).get_meta("fm3_var", [false, false])])
 	# the texture classes: (size, format, mips) -> its images and each texture's layer
 	var classes := [{}, {}]  # albedo, lightmap: key -> {"imgs": [], "layer": {texture id: layer}, "n": meshes}
 	var tex_cls := {}  # texture id -> [class key]
@@ -5124,7 +5197,8 @@ func _merge_baked() -> void:
 		# (one albedo and one lightmap class per merged mesh, sampled as fm3_baked does)
 		var gk := [bool(c[2]), mi.layers, int(floor(ctr.x / cell_)), int(floor(ctr.z / cell_)), ka, kl,
 			float(acut) if acut != null else -1.0, flags,  # (+ the material's cut-out and flags: uniforms of the merged one)
-			String(pvs_sig_.get(mi.get_instance_id(), ""))]
+			String(pvs_sig_.get(mi.get_instance_id(), "")),
+			bool(c[5][0]), bool(c[5][1])]  # (one-sided / no car shadow in the game: the merged mesh's shader variant)
 		if not groups.has(gk):
 			groups[gk] = [[], [], PackedFloat32Array(), [], c[1]]  # (+ a source material: the group's shared parameters)
 		var g: Array = groups[gk]
@@ -5147,6 +5221,8 @@ func _merge_baked() -> void:
 			continue
 		var sm2 := ShaderMaterial.new()
 		sm2.shader = BAKED_ARRAY1_CUT_SHADER if bool(gk[0]) else BAKED_ARRAY1_SHADER
+		if bool(gk[9]) or bool(gk[10]):
+			_track_variant_apply(sm2, bool(gk[9]), bool(gk[10]))
 		for p_ in ["tex_bias", "lm_bias", "ambient", "sun", "gain", "shadow_strength", "shadow_tint", "alpha_mip_k", "tree_fade_max", "tree_cut"]:
 			var v_ = (g[4] as ShaderMaterial).get_shader_parameter(p_)  # (the cut-outs' own tex_bias, _cutout_tests)
 			if v_ != null:
@@ -8024,6 +8100,21 @@ func _process_frame(_delta: float) -> bool:
 				# (same-boot A/B, 2026-12-08: the HUD every frame (0) or at most 60 times a second (1))
 				print("world_view: fps log: hudhz mode %d" % (1 if _hud_hz_override == 60 else 0))
 				_hud_hz_override = 0 if _hud_hz_override == 60 else 60
+			if _ev("FM3_TRACKCULL2_TOGGLE") == "1" or _ev("FM3_CSHADOW2_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-09: the one-sided materials culled (1) or two-sided (0); the materials the game draws
+				# no car shadow on without (1) or with (0) the sun's shadow; paused: paired pictures)
+				var tg_ := "trackcull2" if _ev("FM3_TRACKCULL2_TOGGLE") == "1" else "cshadow2"
+				var on_ := _track_cull_on if tg_ == "trackcull2" else _track_nosh_on
+				print("world_view: fps log: %s mode %d (%d materials)" % [tg_, 1 if on_ else 0, _track_vmats.size()])
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = tg_
+					_screens_picture().save_png(_wsab_path("%s_%d_a" % [tg_, _wsk_shots]))
+					_wsk_frame = _frames
+				if tg_ == "trackcull2":
+					_track_cull_on = not _track_cull_on
+				else:
+					_track_nosh_on = not _track_nosh_on
+				_track_variants_commit()
 			if _ev("FM3_TRACKCULL_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-09: the track shaders drawn two-sided as today (0) or with back faces culled (1), an
 				# upper bound of research item 10 (FM3's own cull state per material is not read yet); the shaders are compiled
