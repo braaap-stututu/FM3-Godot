@@ -43,7 +43,9 @@ Candidates:
    them on big tracks: Nordschleife triple ~5,100); the full merge on screens measured +1.6 % before the cells.
    Also: the game's own per-instance LODs (80 / 160 / 240 m, scaled by resolution) now fit, since cells give culling.
 4. (Measured offline 12-09: a crowd LOD would give at most +1.4 %, the depth prepass costs 7.5 %: neither.)
-5. Still open: the user's triple setup (Eyefinity or three monitors: fullscreen / independent flip vs dwm's 13-15 %);
+5. Start stalls on big tracks (Nordschleife: the cube's merge 2.3 s, its texture read-backs; live_step 1.5-2.6 s) during the menus;
+   Le Mans: the player's paint shows a white hood highlight the game's has not.
+6. Still open: the user's triple setup (Eyefinity or three monitors: fullscreen / independent flip vs dwm's 13-15 %);
    the RGP capture of 12-08 (which device).
 
 Test notes: run scripts put `%LOCALAPPDATA%\Python\bin` first on PATH (the hidden desktop finds the WindowsApps

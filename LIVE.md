@@ -3765,3 +3765,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
     8,408 people), **CrownJewel triple 246 -> 306**, **single 394 -> 445** (`live_cj_cells_*`, 2,627 people). The cell-size
     comparison above stands (all its variants alike without the crowd). Still to look at: the start's 1.5-2.6 s stalls on the
     Nordschleife (the cube's hybrid merge 2.3 s, live_step 1.5-2.6 s), before the race view.
+  - **Checks after the full rebuild (one frozen game picture each):** Suzuka 16.4 / 16.8 / 18.7, Le Mans 25.0 / 25.4 / 26.3, no
+    holes or missing pieces; on Le Mans the player's black Acura shows a white sun highlight on the hood that the game's has not
+    (car paint, not today's track changes: open). The start's stalls on big tracks: the cube's hybrid merge reads every
+    candidate texture back from the GPU (`get_image()` in `_merge_baked`) to build its texture arrays (Nordschleife 2.3 s, 51
+    albedo classes; CrownJewel 0.56 s), during the menus; to fix: keep the images from load or move it off the main thread.
