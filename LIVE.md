@@ -3700,3 +3700,9 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   the last cube's centre, nothing in between; the reflection then moves in steps. Same boot (`FM3_CUBESTEP_TOGGLE=1`,
   5 m, single in-car, `live_cubestep1`): **+8 % while racing in-car** (376-472 vs 319-412 fps), the same as no cube
   at all (`FM3_CUBEOFF_TOGGLE`); unchanged on the grid and after the race. The user's call (a look change).
+- **2026-12-09 ~17:00: the exposure view at most 20 times a second (kept).** The view off entirely (`FM3_EXPOOFF_TOGGLE`,
+  single, `live_expooff1`): +4 % in-car, +5 % after the race. It measured every 10 frames, 40 a second at 400 fps, each
+  a whole scene render; the adaptation is by time already (`_expo_adapt`), so now each measurement also waits 50 ms
+  (`FM3_EXPO_HZ`, default 20; 0 = every 10 frames as before; below 200 fps nothing changes). Same boot (`FM3_EXPOHZ_TOGGLE`,
+  `live_expohz1`): +6 % after the race (930-976 vs 890-905 fps), +20 % on the grid, in-car racing within the noise;
+  the steady exposure the same (L 0.3866).

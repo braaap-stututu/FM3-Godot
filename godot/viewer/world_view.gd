@@ -5670,6 +5670,7 @@ func _expo_sum(im: Image, n: int) -> void:
 # (frames between exposure measurements; FM3_EXPO_EVERY: tests of the frame pacing, 2026-11-30: each one draws the
 # measuring view, the whole scene again)
 var EXPO_EVERY := int(_ev("FM3_EXPO_EVERY")) if _ev("FM3_EXPO_EVERY") != "" else 10
+var EXPO_HZ := float(_ev("FM3_EXPO_HZ")) if _ev("FM3_EXPO_HZ") != "" else 20.0
 
 
 func _exposure_update() -> void:
@@ -5677,7 +5678,11 @@ func _exposure_update() -> void:
 		return
 	# (every 10 frames, or every 0.2 s on a slow viewer: at the 1-2 fps of the live tests 10 frames took 5-10 s, and a
 	# picture could be saved on the start-up view's exposure, 10 levels off)
-	if _frames - _expo_last < EXPO_EVERY and Time.get_ticks_msec() - _expo_ms < 200:
+	# (2026-12-09) and at most EXPO_HZ times a second (default 20; FM3_EXPO_HZ, 0 = by frames alone): every 10 frames
+	# was 40 measurements a second at 400 fps, each a whole scene render (single in-car, the view off entirely: +4 %);
+	# the adaptation is by time (_expo_adapt), so the rate does not change how fast it adapts
+	var since_ms_ := Time.get_ticks_msec() - _expo_ms
+	if (_frames - _expo_last < EXPO_EVERY or (EXPO_HZ > 0.0 and since_ms_ < 1000.0 / EXPO_HZ)) and since_ms_ < 200:
 		return
 	var n := _frames - _expo_last
 	_expo_last = _frames
@@ -8090,6 +8095,14 @@ func _process_frame(_delta: float) -> bool:
 					_wsk_frame = _frames
 				_cubelite_on = not _cubelite_on
 				_cubelite_apply()
+			if _ev("FM3_EXPOHZ_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-09: the exposure view at most 20 times a second (1) or every 10 frames (0))
+				print("world_view: fps log: expohz mode %d" % (1 if EXPO_HZ > 0.0 else 0))
+				EXPO_HZ = 0.0 if EXPO_HZ > 0.0 else 20.0
+			if _ev("FM3_EXPOOFF_TOGGLE") == "1":
+				# (same-boot measurement, 2026-12-09: the exposure view every 10 frames (0) or not at all (1): its share)
+				print("world_view: fps log: expooff mode %d" % (1 if EXPO_EVERY > 1000 else 0))
+				EXPO_EVERY = 10 if EXPO_EVERY > 1000 else 1000000
 			if _ev("FM3_CUBESTEP_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-09: the cube by distance (1) or by refresh rate (0); its paired pictures are taken
 				# paused, where both are the same)
