@@ -8286,6 +8286,19 @@ func _process_frame(_delta: float) -> bool:
 				_track_modeconst_on = not td_
 				EXPO_HZ = 0.0 if td_ else 20.0
 				_track_variants_commit()
+			if _ev("FM3_FS_TOGGLE") == "1":
+				# (same-boot A/B, 2026-12-10: the window (0), Godot's fullscreen (1: borderless, one pixel larger than the
+				# screen so the driver keeps compositing) and exclusive fullscreen (2: exactly the screen, so the driver
+				# may flip it directly, without the compositor), cycled every 5 s; the line names the period that ended)
+				var fsm_: int = {DisplayServer.WINDOW_MODE_WINDOWED: 0, DisplayServer.WINDOW_MODE_FULLSCREEN: 1,
+					DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN: 2}.get(DisplayServer.window_get_mode(), 0)
+				print("world_view: fps log: fs mode %d (window %s at %s)" % [fsm_, str(DisplayServer.window_get_size()), str(DisplayServer.window_get_position())])
+				var nx_: int = (fsm_ + 1) % 3
+				if nx_ == 0:
+					DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+					DisplayServer.window_set_size(root.size)
+				else:
+					DisplayServer.window_set_mode([0, DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN][nx_])
 			if _ev("FM3_LOD_TOGGLE") == "1" and not _lod_nodes.is_empty():
 				# (same-boot A/B, 2026-12-09 night: FM3's levels of detail by distance (1) or the near model everywhere (0);
 				# paired paused pictures as the others)

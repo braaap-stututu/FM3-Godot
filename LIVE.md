@@ -3810,3 +3810,12 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
 - **2026-12-10 ~00:30: the full merge on the screens again, and a Tracy capture of the triple** (TRACK-MERGE.md, last section):
   merge -0.2 % same boot; the triple frame 3.52 ms is CPU-bound (GPU wait 0.006 ms): views 1.36 (culling 0.63, lists 0.58),
   render graph 0.53, **present 0.56**, script 0.72. The merge cuts culling 0.11 ms only.
+- **2026-12-10 ~01:30: the fullscreen test, first try on the user's real screens (Eyefinity 7680 x 1440 at 240 Hz, RX 7900 XTX).**
+  `FM3_FS_TOGGLE=1` (cycles window / fullscreen / exclusive every 5 s) does not work in-process: the window reports
+  exclusive fullscreen at (0, 0), 7680 x 1440, from the start, on the hidden desktop too, and `window_set_mode(WINDOWED)`
+  does not take. Stopped early (`out/live/fs_cj_vis`); the user saw the picture off-centre (not explained yet).
+  **The real finding: on the real screens the race ran 107-130 fps in-car** (CrownJewel triple), against ~250-300 for the same
+  race on the hidden desktop. Every hidden-desktop fps so far is without a real present (the test scripts never turn vsync
+  off, and the hidden desktop does not block on it); on the 240 Hz screens a frame that misses 4.17 ms waits for the next
+  refresh, so FIFO vsync halves the rate to ~120. To measure next, on the real screens: present modes (`FM3_VSYNC_TOGGLE=1`:
+  vsync / off / mailbox) for the real throughput.
