@@ -21,6 +21,7 @@ var _fly_xf: Transform3D
 var _yaw := 0.0
 var _pitch := 0.0
 var _bench := 0  # --bench N: after the picture, render N more frames and report the frame rate
+var _fs_exclusive := false  # (--exclusive-fullscreen)
 var _bench_t0 := 0
 var _screen_size := Vector2i(1280, 720)
 # --live <port>: follow the running game's camera (FM3_LIVE, FM3-ReGPU recomp src/hooks/live_camera.cpp; LIVE.md).
@@ -381,6 +382,12 @@ func _init() -> void:
 				Engine.max_fps = int(args[i + 1]); i += 1
 			"--fullscreen":
 				fullscreen = true
+			"--exclusive-fullscreen":
+				# (2026-12-10, tests: the window as it opens on the user's real Eyefinity desktop, where the project's
+				# borderless 7680 x 1440 window comes up exclusive fullscreen; the hidden desktop kept it windowed, so the
+				# triple's fullscreen path (and its off-centre bug) never ran in the hidden tests)
+				fullscreen = true
+				_fs_exclusive = true
 			"--live-log":
 				_live_log = FileAccess.open(args[i + 1], FileAccess.WRITE); i += 1
 			"--live-director":
@@ -406,7 +413,8 @@ func _init() -> void:
 		DisplayServer.window_set_size(size)  # (not when started maximized / fullscreen: a restart on another track)
 	root.size = size
 	if fullscreen:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN if _fs_exclusive else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		root.size = DisplayServer.window_get_size()  # (the triple setup reads it at frame 2: the screen, as on the real desktop)
 	root.mesh_lod_threshold = 0.0  # full detail: merged meshes span the whole track, their LOD pick would drop parts
 	# (tests: FM3_MIPBIAS=<bias>: finer (negative) or coarser texture mips in the main view)
 	if _ev("FM3_MIPBIAS") != "":

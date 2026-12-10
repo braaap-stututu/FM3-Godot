@@ -19,6 +19,9 @@ $liveOut = "$Out\viewer.png"
 $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf', "`"$Gltf`"", '--lit',
     '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"") + @($ViewerArgs -split ' ' | Where-Object { $_ })
 # (-ViewerArgs: more viewer arguments, the last wins, e.g. '--triple <abs>\layout.json --size 2560x1440')
+# (2026-12-10) A triple run opens exclusive fullscreen, as the viewer does on the user's real Eyefinity desktop (the
+# hidden desktop kept the window windowed, hiding the triple's fullscreen path); FM3_TEST_WINDOWED=1 as before.
+if ($ViewerArgs -match '--triple' -and $env:FM3_TEST_WINDOWED -ne '1' -and $ViewerArgs -notmatch 'fullscreen') { $vargs += '--exclusive-fullscreen' }
 $env:FM3_FPS_LOG = '1'
 if ($InProc) {
     # (-InProc, 2026-12-05: Godot inside the game's process, from the LibGodot DLL (play-godot.cmd FM3_GODOT_INPROC=1); its

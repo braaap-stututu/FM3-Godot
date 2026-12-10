@@ -3837,3 +3837,10 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   is already exclusive fullscreen there: the planned fullscreen test is moot. Uncapped in-car 231 on the real screens
   against 306 on the hidden desktop (12-09, another boot): the real present costs something the hidden desktop does not
   show; real-screen numbers are the ones that count for the user.
+- **2026-12-10 ~03:10: hidden triple tests open like the real screens.** The project's window is borderless 7680 x 1440
+  (`project.godot`); on the user's Eyefinity desktop it comes up exclusive fullscreen, on the hidden desktop windowed (then
+  `--size` shrinks it and the triple grows it again), so the fullscreen path never ran hidden. New viewer flag
+  `--exclusive-fullscreen`; `stageb_exit.ps1` adds it to every `--triple` run (`FM3_TEST_WINDOWED=1` as before). Checked
+  (`out/live/fsx_hidden`): the hidden run logs the same window as the real one (mode 4, 7680 x 1440 at 0, 0; three
+  2560 x 1440 screens). Real screens (the user's) only on request and short; hidden fps stay higher than real (no real
+  present), so hidden runs are for same-boot A/Bs.
