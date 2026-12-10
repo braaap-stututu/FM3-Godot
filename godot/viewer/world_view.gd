@@ -8721,9 +8721,16 @@ func _process_frame(_delta: float) -> bool:
 		_build_occluders()
 	if _frames == 2 and _triple_layout != "":
 		var layout = JSON.parse_string(FileAccess.get_file_as_string(_triple_layout))
-		_screen_size = root.size
-		root.size = Vector2i(_screen_size.x * 3, _screen_size.y)
-		DisplayServer.window_set_size(root.size)
+		# (2026-12-10) A window already as wide as three 16:9 screens (fullscreen on an Eyefinity / Surround desktop:
+		# on the user's 7680 x 1440 group the in-process viewer opens in exclusive fullscreen) is split in three. Before,
+		# its whole width became each screen's: three 7680-wide views, the left one filling the display (the view
+		# "pointing left") and three times the pixels (107-130 fps in-car instead of ~250).
+		if root.size.x * 9 >= root.size.y * 16 * 2:
+			_screen_size = Vector2i(root.size.x / 3, root.size.y)
+		else:
+			_screen_size = root.size
+			root.size = Vector2i(_screen_size.x * 3, _screen_size.y)
+			DisplayServer.window_set_size(root.size)
 		_screens = TripleCameras.make_screens(root, _screen_size)
 		root.disable_3d = true  # (the window's own camera: not a fourth view behind the three, 2026-12-05)
 		for scr in _screens:
@@ -8739,6 +8746,13 @@ func _process_frame(_delta: float) -> bool:
 		# (the main camera's far plane, >= 100 km: the layouts' 4 km cut FM3's sky dome (~5 km out) and the far
 		# mountains, sky-coloured patches over Montserrat's top in the live triple view, 2026-12-05)
 		print("world_view: triple screens from ", _triple_layout)
+		# (2026-12-10: on the user's Eyefinity screens the middle screen showed a view turned left; what the window and
+		# the containers really are there)
+		var sc_ := DisplayServer.window_get_current_screen()
+		print("world_view: triple window: screen %d size %s pos %s dpi %d scale %.2f; window %s at %s mode %d; root %s; containers %s" % [
+			sc_, str(DisplayServer.screen_get_size(sc_)), str(DisplayServer.screen_get_position(sc_)), DisplayServer.screen_get_dpi(sc_),
+			DisplayServer.screen_get_scale(sc_), str(DisplayServer.window_get_size()), str(DisplayServer.window_get_position()),
+			DisplayServer.window_get_mode(), str(root.size), str(_screens.map(func(s_): return [(s_["container"] as Control).position, (s_["container"] as Control).size]))])
 		for scr in _screens:
 			_apply_aa_options(scr["viewport"] as Viewport)
 		_expo_per_screen()

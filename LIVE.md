@@ -3819,3 +3819,21 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   off, and the hidden desktop does not block on it); on the 240 Hz screens a frame that misses 4.17 ms waits for the next
   refresh, so FIFO vsync halves the rate to ~120. To measure next, on the real screens: present modes (`FM3_VSYNC_TOGGLE=1`:
   vsync / off / mailbox) for the real throughput.
+  **Correction (02:55, the cause found):** not vsync. On the real screens the in-process viewer opens in exclusive fullscreen
+  (mode 4) at 7680 x 1440, so at frame 2 the triple setup took `root.size` (7680) as each screen's size: three 7680 x 1440
+  views (root clamped to 16,384 wide), the left one filling the display (the user: "pointing to the left") and three times
+  the pixels. A desktop screenshot showed the left view's A-pillar and mirror in the middle monitor. **Fixed:** a window
+  already as wide as two 16:9 screens is split in three (`_screen_size = root.size.x / 3`); the hidden desktop's windowed
+  start (2560 x 1440 grown to 7680) is unchanged. Re-run on the real screens (`out/live/vs_cj_vis2`, screenshots in `desk/`:
+  forward view centred, HUD right), CrownJewel triple, present mode cycled every 5 s, medians:
+
+  | present | in-car | other (grid, chase, post-race) |
+  |---|---|---|
+  | vsync (FIFO, 240 Hz) | 228 (205-237) | 231 |
+  | off | 231 (201-276) | 264 (185-314) |
+  | mailbox | 233 (213-240) | 234 |
+
+  So on the user's screens the in-car triple already runs near the 240 Hz refresh with vsync (no halving), and the viewer
+  is already exclusive fullscreen there: the planned fullscreen test is moot. Uncapped in-car 231 on the real screens
+  against 306 on the hidden desktop (12-09, another boot): the real present costs something the hidden desktop does not
+  show; real-screen numbers are the ones that count for the user.
