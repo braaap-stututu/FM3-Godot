@@ -367,18 +367,27 @@ String FM3Static::build(const String &p_dir, int p_chunk_tris) {
 bool FM3Static::_compile(const String &p_dir) {
 	RD *rd = RD::get_singleton();
 	const uint32_t tex_n = textures.size() + 1;
-	const String head = "#version 450\n#extension GL_EXT_nonuniform_qualifier : require\n#define TEX_COUNT " + itos(tex_n) +
+	const String head = "#version 450\n#extension GL_EXT_nonuniform_qualifier : require\n#extension GL_EXT_samplerless_texture_functions : require\n#define TEX_COUNT " + itos(tex_n) +
 			"\n#define BINS " + itos(BINS) + "\n#define MAX_DIR_LIGHTS " + itos(RendererRD::LightStorage::get_singleton()->get_max_directional_lights()) + "\n";
 	String defs; // (tests: FM3_STATIC_DEFS="NAME,NAME2=3")
 	for (const String &d : OS::get_singleton()->get_environment("FM3_STATIC_DEFS").split(",", false)) {
 		defs += "#define " + d.replace_first("=", " ") + "\n";
 	}
 	const String common = defs + FileAccess::get_file_as_string(p_dir.path_join("common.glsl"));
+	for (int level = 0; level < 2; level++) {
+		Vector<RD::ShaderStageSPIRVData> hs;
+		if (!_spirv(RD::SHADER_STAGE_COMPUTE, p_dir, { "hiz.glsl" }, "#define LEVEL " + itos(level) + "\n", hs)) {
+			return false;
+		}
+		(level ? hiz_shader1 : hiz_shader0) = rd->shader_create_from_spirv(hs, "fm3_static_hiz");
+		(level ? hiz_pipeline1 : hiz_pipeline0) = rd->compute_pipeline_create(level ? hiz_shader1 : hiz_shader0);
+	}
+	const String occl = FileAccess::get_file_as_string(p_dir.path_join("occlusion.glsl"));
 	auto stage = [&](RD::ShaderStage p_stage, const String &p_file, Vector<RD::ShaderStageSPIRVData> &r_out) {
 		String err;
 		RD::ShaderStageSPIRVData d;
 		d.shader_stage = p_stage;
-		d.spirv = rd->shader_compile_spirv_from_source(p_stage, head + common + FileAccess::get_file_as_string(p_dir.path_join(p_file)),
+		d.spirv = rd->shader_compile_spirv_from_source(p_stage, head + common + (p_file == "cull.glsl" ? occl : String()) + FileAccess::get_file_as_string(p_dir.path_join(p_file)),
 				RD::SHADER_LANGUAGE_GLSL, &err);
 		if (d.spirv.is_empty()) {
 			last_error = p_file + ": " + (err.is_empty() ? String("no SPIR-V") : err);
@@ -495,6 +504,46 @@ void FM3Static::_hook_cull(RenderDataRD *p_rd, bool p_reverse_cull) {
 	}
 }
 
+void FM3Static::_hook_after(RenderDataRD *p_rd) {
+	if (active) {
+		active->_hiz(p_rd);
+	}
+}
+
+// After a view's opaque pass: its depth reduced for the next frame's occlusion test.
+void FM3Static::_hiz(RenderDataRD *p_rd) {
+	if (drawn_slot < 0) {
+		return;
+	}
+	Slot &s = slots[drawn_slot];
+	drawn_slot = -1;
+	if (!s.hiz_now || s.hiz0.is_null() || s.hiz_set0.is_null() || s.hiz_set1.is_null()) {
+		return;
+	}
+	RD *rd = RD::get_singleton();
+	const uint32_t w = (s.hiz_size.x + 7) / 8, h = (s.hiz_size.y + 7) / 8;
+	RD::ComputeListID cl = rd->compute_list_begin();
+	rd->compute_list_bind_compute_pipeline(cl, hiz_pipeline0);
+	rd->compute_list_bind_uniform_set(cl, s.hiz_set0, 0);
+	rd->compute_list_dispatch(cl, (w + 7) / 8, (h + 7) / 8, 1);
+	rd->compute_list_add_barrier(cl);
+	rd->compute_list_bind_compute_pipeline(cl, hiz_pipeline1);
+	rd->compute_list_bind_uniform_set(cl, s.hiz_set1, 0);
+	rd->compute_list_dispatch(cl, (w + 63) / 64, (h + 63) / 64, 1);
+	rd->compute_list_end();
+	s.hiz_frame = RSG::rasterizer->get_frame_number();
+}
+
+void FM3Static::_slot_free(Slot &s) {
+	RD *rd = RD::get_singleton();
+	for (RID *r : { &s.view_ub, &s.commands, &s.counts, &s.people_cmd, &s.people_vis, &s.hiz0, &s.hiz1 }) { // (the sets go with them)
+		if (r->is_valid()) {
+			rd->free_rid(*r);
+			*r = RID();
+		}
+	}
+}
+
 void FM3Static::_hook_draw(int64_t p_list, RID p_fb, RenderDataRD *p_rd, bool p_reverse_cull) {
 	if (active) {
 		active->_draw(p_list, p_fb, p_reverse_cull);
@@ -516,24 +565,82 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 	}
 	RD *rd = RD::get_singleton();
 	const uint64_t frame = RSG::rasterizer->get_frame_number();
-	if (frame != slot_frame) {
-		slot_frame = frame;
-		slot_used = 0;
-	}
+	const ObjectID owner = p_rd->render_buffers->get_instance_id();
 	RendererRD::LightStorage *ls = RendererRD::LightStorage::get_singleton();
 	RID shadow = ls->directional_shadow_get_texture();
 	if (shadow.is_null()) {
 		shadow = RendererRD::TextureStorage::get_singleton()->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_DEPTH);
 	}
 	const RID lights = ls->get_directional_light_buffer();
-	if (slot_used >= slots.size()) {
+	int si = -1;
+	for (uint32_t i = 0; i < slots.size(); i++) {
+		if (slots[i].owner == owner) {
+			si = i;
+		}
+	}
+	if (si < 0) { // (a new view; those whose view is gone are freed)
+		for (int i = int(slots.size()) - 1; i >= 0; i--) {
+			if (ObjectDB::get_instance(slots[i].owner) == nullptr) {
+				_slot_free(slots[i]);
+				slots.remove_at_unordered(i);
+			}
+		}
 		Slot s;
+		s.owner = owner;
 		s.view_ub = rd->uniform_buffer_create(sizeof(View));
 		s.commands = rd->storage_buffer_create(chunks.size() * BINS * COMMAND_SIZE, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
-		s.counts = rd->storage_buffer_create(classes.size() * BINS * 4, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
+		s.counts = rd->storage_buffer_create((classes.size() * BINS + 1) * 4, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
+		si = slots.size();
 		slots.push_back(s);
 	}
-	Slot &s = slots[slot_used];
+	Slot &s = slots[si];
+	// the view's reduced depth (occlusion.glsl): large views with MSAA alone
+	const Size2i vsize = p_rd->render_buffers->get_internal_size();
+	const bool can_hiz = vsize.x >= 512 && p_rd->render_buffers->get_msaa_3d() != RSE::VIEWPORT_MSAA_DISABLED;
+	const RID depth_ms = can_hiz ? p_rd->render_buffers->get_depth_msaa(0) : RID();
+	if (s.hiz_size != (can_hiz ? vsize : Size2i(-1, -1)) || s.hiz_depth != depth_ms) {
+		for (RID *r : { &s.hiz0, &s.hiz1 }) { // (their uniform sets go with them)
+			if (r->is_valid()) {
+				rd->free_rid(*r);
+				*r = RID();
+			}
+		}
+		for (RID *r : { &s.cull_set, &s.people_cull_set }) {
+			if (r->is_valid() && rd->uniform_set_is_valid(*r)) {
+				rd->free_rid(*r);
+			}
+			*r = RID();
+		}
+		s.hiz_size = can_hiz ? vsize : Size2i(-1, -1);
+		s.hiz_depth = depth_ms;
+		s.hiz_frame = 0;
+		if (can_hiz) {
+			RD::TextureFormat tf;
+			tf.format = RD::DATA_FORMAT_R32_SFLOAT;
+			tf.usage_bits = RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT;
+			tf.width = (vsize.x + 7) / 8;
+			tf.height = (vsize.y + 7) / 8;
+			s.hiz0 = rd->texture_create(tf, RD::TextureView());
+			tf.width = (tf.width + 7) / 8;
+			tf.height = (tf.height + 7) / 8;
+			s.hiz1 = rd->texture_create(tf, RD::TextureView());
+			Vector<RD::Uniform> a, b;
+			a.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 0, depth_ms));
+			a.push_back(uni(RD::UNIFORM_TYPE_IMAGE, 1, s.hiz0));
+			s.hiz_set0 = rd->uniform_set_create(a, hiz_shader0, 0);
+			b.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 0, s.hiz0));
+			b.push_back(uni(RD::UNIFORM_TYPE_IMAGE, 1, s.hiz1));
+			s.hiz_set1 = rd->uniform_set_create(b, hiz_shader1, 0);
+		}
+	}
+	if (hiz_none.is_null()) {
+		RD::TextureFormat tf;
+		tf.format = RD::DATA_FORMAT_R32_SFLOAT;
+		tf.usage_bits = RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT;
+		tf.width = 1;
+		tf.height = 1;
+		hiz_none = rd->texture_create(tf, RD::TextureView());
+	}
 	if (s.cull_set.is_null()) {
 		Vector<RD::Uniform> us;
 		us.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, s.view_ub));
@@ -541,7 +648,12 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 2, hidden_buf));
 		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 3, s.commands));
 		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 4, s.counts));
+		us.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 8, can_hiz ? s.hiz0 : hiz_none));
+		us.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 9, can_hiz ? s.hiz1 : hiz_none));
 		s.cull_set = rd->uniform_set_create(us, cull_shader, 0);
+		if (s.depth_set.is_valid() && rd->uniform_set_is_valid(s.depth_set)) {
+			rd->free_rid(s.depth_set);
+		}
 		Vector<RD::Uniform> zs;
 		zs.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, s.view_ub));
 		zs.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, chunk_buf));
@@ -572,7 +684,8 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 	Projection corr;
 	corr.set_depth_correction(sd->flip_y);
 	corr.add_jitter_offset(sd->taa_jitter);
-	RendererRD::MaterialStorage::store_camera(corr * sd->cam_projection, v.projection);
+	const Projection proj = corr * sd->cam_projection;
+	RendererRD::MaterialStorage::store_camera(proj, v.projection);
 	RendererRD::MaterialStorage::store_transform(sd->cam_transform.affine_inverse(), v.view);
 	const Vector3 eye = sd->cam_transform.origin;
 	v.cam[0] = eye.x;
@@ -600,19 +713,41 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 	v.viewport[0] = vs.x;
 	v.viewport[1] = vs.y;
 	v.viewport[2] = Math::abs(sd->cam_projection.columns[1][1]) * vs.y * 0.5;
+	// occlusion against this view's last frame, unless it is older or the camera jumped
+	const Vector3 fwd = -sd->cam_transform.basis.get_column(2).normalized();
+	const bool usable = occlusion && can_hiz && s.hiz_frame != 0 && frame - s.hiz_frame <= uint64_t(hiz_every) + 1 && s.last_eye.distance_squared_to(eye) < 16.0 && s.last_fwd.dot(fwd) > 0.98;
+	memcpy(v.prev_view, s.last_view, sizeof(v.prev_view));
+	memcpy(v.prev_proj, s.last_proj, sizeof(v.prev_proj));
+	memcpy(v.prev_z, s.last_z, sizeof(v.prev_z));
+	v.hiz[0] = (vsize.x + 7) / 8;
+	v.hiz[1] = (vsize.y + 7) / 8;
+	v.hiz[2] = usable ? 1.0 : 0.0;
+	v.hiz[3] = MIN(hiz_every, 4); // (texels of margin: the older the depth, the more may have been uncovered)
+	s.hiz_now = occlusion && can_hiz && (hiz_every <= 1 || s.hiz_frame == 0 || (frame + si) % hiz_every == 0 || frame - s.hiz_frame > uint64_t(hiz_every));
+	if (s.hiz_now) {
+	memcpy(s.last_view, v.view, sizeof(v.view));
+	s.last_proj[0] = proj.columns[0][0];
+	s.last_proj[1] = proj.columns[1][1];
+	s.last_proj[2] = proj.columns[2][0];
+	s.last_proj[3] = proj.columns[2][1];
+	s.last_z[0] = proj.columns[2][2];
+	s.last_z[1] = proj.columns[3][2];
+	s.last_eye = eye;
+	s.last_fwd = fwd;
+	}
 	rd->buffer_update(s.view_ub, 0, sizeof(View), &v);
 	people_now = people_ready && (sd->camera_visible_layers & people_layers) != 0;
 	if (people_now) {
 		_people_slot(s);
 	}
-	rd->buffer_clear(s.counts, 0, classes.size() * BINS * 4);
+	rd->buffer_clear(s.counts, 0, (classes.size() * BINS + 1) * 4);
 
 	RD::ComputeListID cl = rd->compute_list_begin();
 	rd->compute_list_bind_compute_pipeline(cl, cull_pipeline);
 	rd->compute_list_bind_uniform_set(cl, s.cull_set, 0);
 	rd->compute_list_dispatch(cl, (chunks.size() + 63) / 64, 1, 1);
 	rd->compute_list_end();
-	cur_slot = slot_used++;
+	cur_slot = si;
 }
 
 void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
@@ -620,6 +755,7 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 		return;
 	}
 	const Slot &s = slots[cur_slot];
+	drawn_slot = cur_slot;
 	cur_slot = -1;
 	RD *rd = RD::get_singleton();
 	const RD::FramebufferFormatID fmt = rd->framebuffer_get_format(p_fb);
@@ -826,7 +962,7 @@ String FM3Static::people_build(const String &p_dir, const PackedFloat32Array &p_
 
 	const String defs = "#define PEOPLE_TEX " + itos(ptex.size()) + "\n";
 	Vector<RD::ShaderStageSPIRVData> cs, ds;
-	if (!_spirv(RD::SHADER_STAGE_COMPUTE, p_dir, { "common.glsl", "people_common.glsl", "people_cull.glsl" }, defs, cs) ||
+	if (!_spirv(RD::SHADER_STAGE_COMPUTE, p_dir, { "common.glsl", "people_common.glsl", "occlusion.glsl", "people_cull.glsl" }, defs, cs) ||
 			!_spirv(RD::SHADER_STAGE_VERTEX, p_dir, { "common.glsl", "people_common.glsl", "people_vert.glsl" }, defs, ds) ||
 			!_spirv(RD::SHADER_STAGE_FRAGMENT, p_dir, { "common.glsl", "people_common.glsl", "people_frag.glsl" }, defs, ds)) {
 		const String e = last_error;
@@ -878,13 +1014,21 @@ void FM3Static::_people_slot(Slot &s) {
 	if (s.people_cmd.is_null()) {
 		s.people_cmd = rd->storage_buffer_create(pcmd_count * COMMAND_SIZE, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
 		s.people_vis = rd->storage_buffer_create(persons.size() * 3 * 4);
+		s.people_cull_set = RID();
+		s.people_draw_set = RID();
+	}
+	if (s.people_cull_set.is_null()) {
 		Vector<RD::Uniform> cs;
 		cs.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, s.view_ub));
 		cs.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, pperson_buf));
 		cs.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 2, pblock_ub));
 		cs.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 3, s.people_cmd));
 		cs.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 4, s.people_vis));
+		cs.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 8, s.hiz0.is_valid() ? s.hiz0 : hiz_none));
+		cs.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 9, s.hiz1.is_valid() ? s.hiz1 : hiz_none));
 		s.people_cull_set = rd->uniform_set_create(cs, pcull_shader, 0);
+	}
+	if (s.people_draw_set.is_null()) {
 		Vector<RD::Uniform> ds;
 		ds.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, s.view_ub));
 		ds.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, pperson_buf));
@@ -935,10 +1079,12 @@ void FM3Static::set_enabled(bool p_on) {
 		active = this;
 		RendererSceneRenderImplementation::fm3_static_hooks.cull = _hook_cull;
 		RendererSceneRenderImplementation::fm3_static_hooks.draw = _hook_draw;
+		RendererSceneRenderImplementation::fm3_static_hooks.after = _hook_after;
 	} else if (active == this) {
 		active = nullptr;
 		RendererSceneRenderImplementation::fm3_static_hooks.cull = nullptr;
 		RendererSceneRenderImplementation::fm3_static_hooks.draw = nullptr;
+		RendererSceneRenderImplementation::fm3_static_hooks.after = nullptr;
 	}
 }
 
@@ -1036,6 +1182,7 @@ Dictionary FM3Static::stats() {
 	d["classes"] = classes.size();
 	d["views"] = slots.size();
 	d["people"] = persons.size();
+	Array occ;
 	Array vis; // (tests: the visible chunks per view, all classes; reads back from the GPU)
 	for (const Slot &s : slots) {
 		const Vector<uint8_t> b = RD::get_singleton()->buffer_get_data(s.counts);
@@ -1044,7 +1191,9 @@ Dictionary FM3Static::stats() {
 			n += ((const uint32_t *)b.ptr())[i];
 		}
 		vis.push_back(n);
+		occ.push_back(((const uint32_t *)b.ptr())[classes.size() * BINS]);
 	}
+	d["occluded_chunks"] = occ;
 	d["visible_chunks"] = vis;
 	d["mb"] = (vertex_total * 56.0 + index_total * 4.0) / 1048576.0;
 	return d;
@@ -1063,12 +1212,13 @@ void FM3Static::_free_gpu() {
 		}
 	};
 	for (Slot &s : slots) { // (the uniform sets go with their buffers, the pipelines with their shader)
-		fr(s.view_ub);
-		fr(s.commands);
-		fr(s.counts);
+		_slot_free(s);
 	}
 	slots.clear();
 	pipelines.clear();
+	fr(hiz_shader0);
+	fr(hiz_shader1);
+	fr(hiz_none);
 	fr(draw_shader);
 	fr(depth_shader);
 	fr(cull_shader);
@@ -1111,6 +1261,9 @@ void FM3Static::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_enabled", "on"), &FM3Static::set_enabled);
 	ClassDB::bind_method(D_METHOD("get_enabled"), &FM3Static::get_enabled);
 	ClassDB::bind_method(D_METHOD("set_prepass", "on"), &FM3Static::set_prepass);
+	ClassDB::bind_method(D_METHOD("set_occlusion", "on"), &FM3Static::set_occlusion);
+	ClassDB::bind_method(D_METHOD("set_hiz_every", "frames"), &FM3Static::set_hiz_every);
+	ClassDB::bind_method(D_METHOD("get_occlusion"), &FM3Static::get_occlusion);
 	ClassDB::bind_method(D_METHOD("get_prepass"), &FM3Static::get_prepass);
 	ClassDB::bind_method(D_METHOD("set_hidden", "hidden"), &FM3Static::set_hidden);
 	ClassDB::bind_method(D_METHOD("set_globals", "globals"), &FM3Static::set_globals);

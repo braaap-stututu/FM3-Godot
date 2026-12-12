@@ -16,6 +16,9 @@ void main() {
 			return;
 		}
 	}
+	if (occluded(c, 1.1)) {
+		return;
+	}
 	float px = 1.8 * V.viewport.z / max(distance(c, V.cam.xyz), 0.5);
 	uint lod = P.lod.w > 0.5 ? 1u : (px >= P.lod.x ? 0u : (px >= P.lod.y ? 1u : 2u));
 	bool cheer = false;

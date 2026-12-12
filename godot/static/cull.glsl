@@ -22,6 +22,10 @@ void main() {
 	for (int p = 0; p < 6 && seen; p++) {
 		seen = dot(V.planes[p].xyz, c.sphere.xyz) - V.planes[p].w <= c.sphere.w;
 	}
+	if (seen && (c.layers & CHUNK_SKY) == 0u && occluded(c.sphere.xyz, c.sphere.w)) {
+		seen = false;
+		atomicAdd(counts[V.cull.z * BINS], 1u);     // (the statistics: after the classes' counts)
+	}
 	if (c.room == 0u) {     // (blended: drawn in the order they were added, so each has its own slot)
 		commands[c.base] = Command(c.index_count, seen ? 1u : 0u, c.first_index, 0, i);
 		return;

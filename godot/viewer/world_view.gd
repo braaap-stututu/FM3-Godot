@@ -2120,6 +2120,10 @@ func _static_build() -> void:
 	g["sky_dy"] = _sky_dy
 	g["debug_colors"] = _ev("FM3_STATIC_DEBUG") == "1"
 	_sw.call("set_globals", g)
+	if _ev("FM3_STATIC_OCCL") != "1":
+		_sw.call("set_occlusion", false)  # (the test against the last frame's depth: reading the MSAA depth back costs more than it saves)
+	if _ev("FM3_STATIC_HIZ_EVERY") != "":
+		_sw.call("set_hiz_every", int(_ev("FM3_STATIC_HIZ_EVERY")))
 	if _ev("FM3_STATIC_PREPASS") == "1":
 		_sw.call("set_prepass", true)
 	_static_set(true)
@@ -8540,6 +8544,14 @@ func _process_frame(_delta: float) -> bool:
 					_screens_picture().save_png(_wsab_path("static_%d_a" % _wsk_shots))
 					_wsk_frame = _frames
 				_static_set(not _sw_on)
+			if _ev("FM3_STATIC_OCCL_TOGGLE") == "1" and _sw != null:
+				var oc_: bool = _sw.call("get_occlusion")
+				print("world_view: fps log: occl mode %d" % int(oc_))
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "occl"
+					_screens_picture().save_png(_wsab_path("occl_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_sw.call("set_occlusion", not oc_)
 			if _ev("FM3_ORDER_TOGGLE") == "1":
 				print("world_view: fps log: order mode %d" % int(_track_order))
 				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
@@ -9066,7 +9078,8 @@ func _process_frame(_delta: float) -> bool:
 	if _bench > 0 and _frames == 8 + 60:
 		_bench_t0 = Time.get_ticks_usec()  # (after 60 warm-up frames)
 	if _bench > 0 and _frames == 8 + 60 + _bench and _sw != null:
-		print("world_view: static at the end: ", (_sw.call("stats") as Dictionary).get("visible_chunks"))
+		var ss_: Dictionary = _sw.call("stats")
+		print("world_view: static at the end: ", ss_.get("visible_chunks"), " occluded ", ss_.get("occluded_chunks"))
 	if _bench > 0 and _frames == 8 + 60 + _bench:
 		var secs := (Time.get_ticks_usec() - _bench_t0) / 1e6
 		print("world_view: bench %d frames in %.3f s = %.1f fps (%s, %d draws visible to the renderer)" % [_bench, secs, _bench / secs,

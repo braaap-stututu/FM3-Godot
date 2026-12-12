@@ -56,4 +56,8 @@ layout(set = 0, binding = 0, std140) uniform ViewBlock {
 	vec4 shadow_px;     // directional shadow pixel size, samples, debug
 	vec4 kernel[32];
 	vec4 viewport;      // width, height, pixels a metre spans at 1 m
+	mat4 prev_view;     // this view's last frame (occlusion.glsl)
+	vec4 prev_proj;     // its projection: [0][0], [1][1], [2][0], [2][1]
+	vec4 prev_z;        // [2][2], [3][2]
+	vec4 hiz;           // hiz0's size; z: 1 = usable; w: texels of margin
 } V;
