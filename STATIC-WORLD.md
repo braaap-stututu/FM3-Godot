@@ -226,3 +226,7 @@ code as in static_shaders.cpp, against the tracks' .fxobj): FM3 draws its cut-ou
 names gl_SampleMask leaves it undefined on solid surfaces): no more dither dots of the card's alpha to coverage, the same speed. Godot's
 reflection counted the mask as a colour output: patched (rendering_shader_container.cpp). `FM3_STATIC_DEFS=COV_PLAIN`: the alpha for all.
 **The sky's hairline** was back between mips 0 and 1: the edge clamp now takes half a texel of the mip it reads.
+- **Le Mans showed no picture in the tests (~19:10):** the viewer crashed in its first frames, a stack overflow (0xc00000fd in the Application
+  log): `Godot_libhost.exe` had the linker's 1 MB stack, Godot's exe 8 MB. Now `/STACK:8388608` (build.cmd, which no longer copies the DLL over
+  the installed one unless asked). The game's own exe reserves 16 MB: normal play was never affected. The viewer's log is now flushed at
+  every print (project.godot `run/flush_stdout_on_print`): before, a crash or a kill lost its last lines and looked like a hang.

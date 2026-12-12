@@ -5,6 +5,7 @@ config_version=5
 
 [application]
 
+run/flush_stdout_on_print=true
 config/name="Frame IR Godot backend"
 run/main_scene="res://bench/g1/g1.tscn"
 run/max_fps=0
