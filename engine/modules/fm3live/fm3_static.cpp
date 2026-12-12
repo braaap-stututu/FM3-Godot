@@ -181,6 +181,20 @@ struct TriKey {
 	bool operator<(const TriKey &o) const { return key == o.key ? tri < o.tri : key < o.key; }
 };
 
+// A triangle by its corners (5 mm), whatever their order, and the node it belongs to (doubles: see build).
+struct TriOwner {
+	uint64_t key = 0;
+	uint32_t node = 0;
+	bool operator<(const TriOwner &o) const { return key == o.key ? node < o.node : key < o.key; }
+};
+
+static uint64_t corner_key(const float *p) {
+	const uint64_t x = uint64_t(int64_t(Math::round(p[0] * 200.0)) + (1 << 20)), y = uint64_t(int64_t(Math::round(p[1] * 200.0)) + (1 << 20)),
+				   z = uint64_t(int64_t(Math::round(p[2] * 200.0)) + (1 << 20));
+	uint64_t h = x * 0x9E3779B97F4A7C15ull ^ (y * 0xC2B2AE3D27D4EB4Full) ^ (z * 0x165667B19E3779F9ull);
+	return (h ^ (h >> 29)) * 0xBF58476D1CE4E5B9ull;
+}
+
 static uint8_t unorm8(float x) {
 	return uint8_t(CLAMP(x * 255.0f + 0.5f, 0.0f, 255.0f));
 }
@@ -296,6 +310,50 @@ String FM3Static::build(const String &p_dir, int p_chunk_tris) {
 	}
 	if (idx.is_empty()) {
 		return "nothing to draw";
+	}
+	// Doubles (2026-12-12): FM3's tracks hold some surfaces twice in one place in two versions (parked cars, tyre walls, flags,
+	// a house). The last drawn shows, but the GPU writes the draws of a distance bin in any order, so they would flicker:
+	// a node gets a rank above every earlier node it shares a triangle with, and draw_vert.glsl moves it that many tiny
+	// steps nearer. Blended surfaces lie above them all.
+	LocalVector<uint8_t> rank;
+	rank.resize(node_total);
+	memset(rank.ptr(), 0, rank.size());
+	{
+		LocalVector<TriOwner> tri;
+		tri.reserve(idx.size() / 3);
+		for (uint32_t c = 0; c < classes.size(); c++) {
+			if (classes[c].cut >= 3) {
+				continue;
+			}
+			for (const Chunk &ch : per_class[c]) {
+				for (uint32_t k = ch.first_index; k < ch.first_index + ch.index_count; k += 3) {
+					TriOwner t;
+					t.key = corner_key(&pos[idx[k] * 3]) + corner_key(&pos[idx[k + 1] * 3]) + corner_key(&pos[idx[k + 2] * 3]);
+					t.node = ch.node;
+					tri.push_back(t);
+				}
+			}
+		}
+		tri.sort();
+		LocalVector<TriKey> pairs; // (key: the later node, tri: the earlier one)
+		for (uint32_t i = 1; i < tri.size(); i++) {
+			if (tri[i].key == tri[i - 1].key && tri[i].node != tri[i - 1].node) {
+				TriKey p;
+				p.key = tri[i].node;
+				p.tri = tri[i - 1].node;
+				pairs.push_back(p);
+			}
+		}
+		pairs.sort();
+		for (const TriKey &p : pairs) {
+			rank[p.key] = MAX(rank[p.key], uint8_t(MIN(100, rank[p.tri] + 1)));
+		}
+		doubles = pairs.size();
+	}
+	for (uint32_t c = 0; c < classes.size(); c++) {
+		for (Chunk &ch : per_class[c]) {
+			ch.layers = (ch.layers & 0x80ffffffu) | (uint32_t(classes[c].cut == 3 ? 120 : rank[ch.node]) << 24);
+		}
 	}
 	const String oa = OS::get_singleton()->get_environment("FM3_STATIC_OCC_AREA"); // (tests)
 	const float occ_area = oa.is_empty() ? 1.0f : float(oa.to_float());
@@ -1270,6 +1328,7 @@ Dictionary FM3Static::stats() {
 	}
 	d["occluded_chunks"] = occ;
 	d["occluder_triangles"] = occ_tris;
+	d["doubles"] = doubles;
 	d["visible_chunks"] = vis;
 	d["mb"] = (vertex_total * 56.0 + index_total * 4.0) / 1048576.0;
 	return d;

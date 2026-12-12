@@ -76,6 +76,7 @@ class FM3Static : public RefCounted {
 	bool ready = false;
 	bool enabled = false;
 	bool debug_colors = false;
+	uint32_t doubles = 0;
 	uint32_t vertex_total = 0, index_total = 0, node_total = 0;
 
 	RID vbuf_pos, vbuf_attr, varray, ibuf, iarray, chunk_buf, mat_buf, hidden_buf;

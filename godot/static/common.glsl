@@ -7,7 +7,7 @@ struct Chunk {
 	uint material;
 	uint cls;           // the draw class (one pipeline)
 	uint node;          // the scene node it came from: hidden bit (layouts, PVS)
-	uint layers;        // the render layers it is in
+	uint layers;        // the render layers it is in (20 bits); bits 24-30: its rank among doubles; bit 31: CHUNK_SKY
 	uint base;          // the class's first command (bin 0)
 	uint room;          // the commands each distance bin has room for; 0: a fixed slot at base (blended)
 };

@@ -26,4 +26,6 @@ void main() {
 	// same depth)
 	vec3 vertex = (V.view * vec4(v_wpos, 1.0)).xyz;
 	gl_Position = V.projection * vec4(vertex, 1.0);
+	// (of two surfaces in one place the later one shows: fm3_static.cpp "Doubles"; reversed depth: larger is nearer)
+	gl_Position.z *= 1.0 + float((chunks[gl_InstanceIndex].layers >> 24) & 127u) * 9.5367431640625e-7;
 }
