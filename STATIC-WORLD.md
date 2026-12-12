@@ -106,3 +106,8 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   +15.1 %** (n 80). Build time at load: 1-4 s, 120-620 MB of buffers. Found by the paused pairs: a glTF colour factor (the
   Nordschleife's kerbs, tents, caravans: 0.6, 0.8) reached the new shader unconverted, 1.33x too bright: a Color set on a
   vec4 uniform arrives in linear light in Godot's shaders; fixed, offline at the same camera 0.9, trees and people only.
+- **Who waits for whom, measured** (`FM3_RD_TIMES=1`, new in the Vulkan driver patch: every 5 s the CPU's time in fence /
+  acquire / submit / present): a live CrownJewel race, 2.9-3.4 ms a frame, 1.2-1.5 ms of it in `vkQueuePresentKHR`; at a
+  quarter of the resolution 2.0-2.4 ms with ~0.6 in present. With the present on its own thread (`FM3_GD_PRESENT_THREAD=1`,
+  `FM3_PTHREAD_TOGGLE=1`, one boot, n 70) the wait moves to the fence (0.7 + 0.45): +1.4 %, off stays the default. So the
+  CPU has ~1.5-1.9 ms of its own work a frame and the GPU is the limit.
