@@ -28,4 +28,12 @@ void main() {
 	gl_Position = V.projection * vec4(vertex, 1.0);
 	// (of two surfaces in one place the later one shows: fm3_static.cpp "Doubles"; reversed depth: larger is nearer)
 	gl_Position.z *= 1.0 + float((chunks[gl_InstanceIndex].layers >> 24) & 127u) * 9.5367431640625e-7;
+#ifndef NO_LINE_BIAS
+	// (2026-12-12) Road lines and decals nearer by 0.15 %: the game draws its rdline_* materials with a polygon offset (the
+	// CrownJewel capture: PA_SU_SC_MODE_CNTL bits 11-12 on those draws alone). Amalfi's lie within a millimetre of the road:
+	// every other triangle of an edge line was under it, a dashed line. (Reversed depth: larger is nearer.)
+	if (MODE == 13 || MODE == 14 || MODE == 17) {
+		gl_Position.z *= 1.0015;
+	}
+#endif
 }

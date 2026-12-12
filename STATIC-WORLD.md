@@ -142,3 +142,5 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
 - **The static path is on by default** with our Godot build (`FM3_STATIC=0` off). It takes every track mesh of every track; the cube's
   hybrid merge then finds nothing to do.
 - Every track rebuilt with the exporter fixes (`work/backup-2026-11-29/build_all13.ps1`, 38 min).
+- **~12:15: road lines drawn nearer by 0.15 %** (`draw_vert.glsl`): the game draws its rdline_* materials with a polygon offset (the capture:
+  those 8 draws alone), Amalfi's lines lie within 1 mm of the road: its solid edge lines were dashed.
