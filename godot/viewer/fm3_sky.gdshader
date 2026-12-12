@@ -17,7 +17,8 @@ vec3 to_linear(vec3 c) {
 }
 
 void fragment() {
-	vec2 h = 0.5 / vec2(textureSize(albedo_tex, 0));  // (the panels' edges: no repeat there, a hairline at every seam)
+	// (the panels' edges: no repeat there, a hairline at every seam; half a texel of the mip it reads)
+	vec2 h = 0.5 * exp2(ceil(max(textureQueryLod(albedo_tex, UV).x, 0.0))) / vec2(textureSize(albedo_tex, 0));
 	vec4 t = texture(albedo_tex, clamp(UV, h, 1.0 - h));  // (no source_color: the sRGB values, the game's gamma-space numbers)
 	ALBEDO = to_linear(t.rgb * (sky_scale + sky_gain * t.a) * test_k);
 }

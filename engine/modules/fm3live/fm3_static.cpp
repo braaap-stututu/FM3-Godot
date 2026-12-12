@@ -134,6 +134,8 @@ void FM3Static::_fill_material(uint32_t p_i) {
 	fl |= bool(param(m, "use_vlight", false)) ? 4 : 0;
 	fl |= bool(param(m, "clamp_v", false)) ? 8 : 0;
 	fl |= bool(param(m, "tree_fade", false)) ? 16 : 0;
+	const int cov = int(param(m, "coverage", 0)); // (the game's cut-out: 50 a test at half, 75 whole from 0.75)
+	fl |= cov == 50 ? 256 : (cov == 75 ? 512 : 0);
 	fl |= bool(param(m, "shldr5_swap", false)) ? 32 : 0;
 	fl |= bool(param(m, "use_dlight", false)) ? 64 : 0;
 	fl |= bool(param(m, "use_vtint", false)) ? 128 : 0;
@@ -507,11 +509,11 @@ bool FM3Static::_compile(const String &p_dir) {
 	occ_cull_pipeline = rd->compute_pipeline_create(occ_cull_shader);
 	occ_shader = rd->shader_create_from_spirv(od, "fm3_static_occ");
 	const String occl = FileAccess::get_file_as_string(p_dir.path_join("occlusion.glsl"));
-	auto stage = [&](RD::ShaderStage p_stage, const String &p_file, Vector<RD::ShaderStageSPIRVData> &r_out) {
+	auto stage = [&](RD::ShaderStage p_stage, const String &p_file, Vector<RD::ShaderStageSPIRVData> &r_out, const String &p_defs = String()) {
 		String err;
 		RD::ShaderStageSPIRVData d;
 		d.shader_stage = p_stage;
-		d.spirv = rd->shader_compile_spirv_from_source(p_stage, head + common + (p_file == "cull.glsl" ? occl : String()) + FileAccess::get_file_as_string(p_dir.path_join(p_file)),
+		d.spirv = rd->shader_compile_spirv_from_source(p_stage, head + p_defs + common + (p_file == "cull.glsl" ? occl : String()) + FileAccess::get_file_as_string(p_dir.path_join(p_file)),
 				RD::SHADER_LANGUAGE_GLSL, &err);
 		if (d.spirv.is_empty()) {
 			last_error = p_file + ": " + (err.is_empty() ? String("no SPIR-V") : err);
@@ -529,10 +531,16 @@ bool FM3Static::_compile(const String &p_dir) {
 	if (!stage(RD::SHADER_STAGE_VERTEX, "draw_vert.glsl", zs) || !stage(RD::SHADER_STAGE_FRAGMENT, "depth_frag.glsl", zs)) {
 		return false;
 	}
+	// (the cut-outs write their own sample mask: a shader of their own, a solid surface's must not name it)
+	Vector<RD::ShaderStageSPIRVData> ms;
+	if (!stage(RD::SHADER_STAGE_VERTEX, "draw_vert.glsl", ms) || !stage(RD::SHADER_STAGE_FRAGMENT, "draw_frag.glsl", ms, "#define SAMPLE_MASK\n")) {
+		return false;
+	}
+	mask_shader = rd->shader_create_from_spirv(ms, "fm3_static_mask");
 	depth_shader = rd->shader_create_from_spirv(zs, "fm3_static_depth");
 	cull_shader = rd->shader_create_from_spirv(cs, "fm3_static_cull");
 	draw_shader = rd->shader_create_from_spirv(ds, "fm3_static_draw");
-	if (cull_shader.is_null() || draw_shader.is_null()) {
+	if (cull_shader.is_null() || draw_shader.is_null() || mask_shader.is_null()) {
 		last_error = "shader_create_from_spirv failed";
 		return false;
 	}
@@ -581,8 +589,7 @@ RID FM3Static::_pipeline(uint32_t p_cls, RD::FramebufferFormatID p_fmt, bool p_r
 	RD *rd = RD::get_singleton();
 	RD::PipelineRasterizationState rs;
 	rs.cull_mode = c.two_sided ? RD::POLYGON_CULL_DISABLED : (p_reverse_cull ? RD::POLYGON_CULL_FRONT : RD::POLYGON_CULL_BACK);
-	RD::PipelineMultisampleState ms;
-	ms.enable_alpha_to_coverage = c.cut == 2;
+	RD::PipelineMultisampleState ms; // (no alpha to coverage: the cut-outs' shader writes the sample mask itself)
 	ms.sample_count = rd->framebuffer_format_get_texture_samples(p_fmt, 0);
 	RD::PipelineDepthStencilState dss;
 	dss.enable_depth_test = true;
@@ -616,7 +623,7 @@ RID FM3Static::_pipeline(uint32_t p_cls, RD::FramebufferFormatID p_fmt, bool p_r
 	sc.push_back(spec(1, true, c.two_sided));
 	sc.push_back(spec(2, true, c.car_shadow));
 	sc.push_back(spec(3, false, c.cut));
-	const RID p = rd->render_pipeline_create(p_pass == 1 ? depth_shader : draw_shader, p_fmt, vformat, RD::RENDER_PRIMITIVE_TRIANGLES, rs, ms, dss, bs, 0, 0,
+	const RID p = rd->render_pipeline_create(p_pass == 1 ? depth_shader : (c.cut == 2 ? mask_shader : draw_shader), p_fmt, vformat, RD::RENDER_PRIMITIVE_TRIANGLES, rs, ms, dss, bs, 0, 0,
 			p_pass == 1 ? Vector<RD::PipelineSpecializationConstant>() : sc);
 	pipelines[key] = p;
 	return p;
@@ -1367,6 +1374,7 @@ void FM3Static::_free_gpu() {
 	fr(occ_varray);
 	fr(occ_chunk_buf);
 	fr(draw_shader);
+	fr(mask_shader);
 	fr(depth_shader);
 	fr(cull_shader);
 	fr(iarray);

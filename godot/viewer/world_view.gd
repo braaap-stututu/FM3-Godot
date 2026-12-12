@@ -597,6 +597,7 @@ func _init() -> void:
 				sv.shader = BAKED_BLEND_SHADER if _blended(m) else BAKED_CUT_SHADER if (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _a2c and _a2c_mat(m)) else BAKED_SHADER
 				if _clampv(m):
 					sv.set_shader_parameter("clamp_v", true)
+				_cov_mark(sv, m)
 				sv.set_shader_parameter("albedo_tex", m.albedo_texture)
 				sv.set_shader_parameter("albedo_color", m.albedo_color)
 				sv.set_shader_parameter("gain", baked_gain)
@@ -627,6 +628,7 @@ func _init() -> void:
 				sm.set_shader_parameter("albedo_tex", m.albedo_texture)
 				if m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_vtint", false)):
 					sm.set_shader_parameter("use_vtint", true)
+				_cov_mark(sm, m)
 				sm.set_shader_parameter("light_tex", m.ao_texture)
 				sm.set_shader_parameter("albedo_color", m.albedo_color)
 				sm.set_shader_parameter("gain", baked_gain)
@@ -2309,6 +2311,12 @@ func _track_variants_commit() -> void:
 
 static func _cshadow_mark(m: BaseMaterial3D) -> bool:
 	return m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_cshadow", false))
+
+
+static func _cov_mark(sm: ShaderMaterial, m: BaseMaterial3D) -> void:
+	# (how the game cuts this shader out, fm3_track_export extras fm3_cov: read by the static renderer, draw_frag.glsl)
+	if m.has_meta("extras") and m.get_meta("extras") is Dictionary and m.get_meta("extras").has("fm3_cov"):
+		sm.set_shader_parameter("coverage", int(m.get_meta("extras")["fm3_cov"]))
 
 
 # Alpha-to-coverage only on the thin cut-outs (fm3_track_export.py extras fm3_a2c: chain / tree / bush / treecard

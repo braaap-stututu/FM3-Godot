@@ -28,7 +28,7 @@ ours = [pic('%s-d%d-godot.png' % (n, t)) / 255 * (2, 1, 1)[t - 1] for t in (1, 2
 by = {}
 for c, name in ids.items():
     by.setdefault(name, np.zeros((H, W), bool))
-    by[name] |= (idp == c).all(2)
+    by[name] |= (abs(idp - np.array(c)) <= (0, 3, 4)).all(2)  # (the windscreen's glass over it shifts green and blue a little)
 print('%-34s %6s | %-31s | %-15s | %s' % ('material', 'pixels', 'light: game, ours, |diff|', 'highlight', 'texture'))
 for name, m in sorted(by.items(), key=lambda kv: -kv[1].sum()):
     if m.sum() < 300:

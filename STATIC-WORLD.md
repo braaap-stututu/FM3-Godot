@@ -208,3 +208,21 @@ a 512 x 512 variance map (ps 80cd4a0d, ShaderSettings calls it `cockpit_shadowMa
 - **Ours:** `FM3Cabin` (engine/modules/fm3live: one draw into 1024 x 1024 R16G16, only when the sun turned > 0.11 deg in the car),
   fm3_cockpit_prt.gdshader mode 6, world_view.gd `_cabin_update`. `FM3_CABIN=0` the old light, `FM3_CABIN_MAP=0` without the map,
   `FM3_CABIN_SPEC=0` without the highlights.
+- **Measured (~18:00-19:00), one frozen game picture each, in-car, new / old light:** Fujimi **12.5** / 15.9 (without the map 17.5), Road
+  Atlanta **12.5** / 13.9 (15.0), Sebring **13.5** / 15.1, Suzuka 10.5 / 10.7. The shadow's edge crosses the steering wheel where the game's does.
+- **The shader's terms against ours** (`live_track.ps1 -Cabin`: the game's cabin shaders edited to show their light, highlight and texture;
+  ours with `FM3_CABIN_DBG=1..3`; `tools/research/cabin_terms.py`), Fujimi, mean light game / ours: plastic 0.510 / 0.510, bump plastics
+  0.869 / 0.889, 0.338 / 0.336, 0.534 / 0.533, the wheel's leather 0.441 / 0.450, its highlight 0.043 / 0.054 (the game's is broken up by
+  the leather's bump map, which we do not have: ours shows as a smooth streak). The dial faces are gauge_emissive (texture x 2).
+- A `Read` trap: the ID picture's colours shift by a few levels under the windscreen; cabin_terms.py allows for it.
+
+## Cut-outs, as each shader has them (2026-12-12 ~19:00)
+
+White dots in dark trees (RoadAtlanta, left window). RB_COLORCONTROL in three captures, the pixel shaders named by hash (FNV-1a-64 of the
+code as in static_shaders.cpp, against the tracks' .fxobj): FM3 draws its cut-outs with alpha to mask on **one** sample a pixel, threshold
+1 - offset / 4: offsets 2222 = a plain test at half (bush, treecard, diff_spec_opac*, diff_opac_2, barr_shad ...), 3112 = whole from 0.75
+(tree_*, chain_*, diff_opac_2_2sd / clampv), 3102 = the alpha itself (grass). Ours took the alpha for all of them. Now the exporter marks it
+(`fm3_cov` 50 / 75, every track rebuilt), and the shader writes the **sample mask** itself (a shader module of its own: one that merely
+names gl_SampleMask leaves it undefined on solid surfaces): no more dither dots of the card's alpha to coverage, the same speed. Godot's
+reflection counted the mask as a colour output: patched (rendering_shader_container.cpp). `FM3_STATIC_DEFS=COV_PLAIN`: the alpha for all.
+**The sky's hairline** was back between mips 0 and 1: the edge clamp now takes half a texel of the mip it reads.

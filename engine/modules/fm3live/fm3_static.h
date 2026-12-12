@@ -81,7 +81,7 @@ class FM3Static : public RefCounted {
 
 	RID vbuf_pos, vbuf_attr, varray, ibuf, iarray, chunk_buf, mat_buf, hidden_buf;
 	RID sampler, shadow_sampler;
-	RID cull_shader, cull_pipeline, draw_shader, depth_shader, tex_set;
+	RID cull_shader, cull_pipeline, draw_shader, mask_shader, depth_shader, tex_set;
 	// (2026-12-12) the static world's own depth first (positions only, no colour), then each pixel shaded once (depth equal)
 	bool prepass = false;
 	RD::VertexFormatID vformat = 0;

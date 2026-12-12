@@ -1726,6 +1726,12 @@ def main():
                         # bush only 17.5 / 15.9 / 14.8, while the GP's fences (diff_opac_*) want it: there every
                         # cut-out 20.0 vs 20.2). FM3_A2C_THIN=1: chain / tree / bush only
                         rec['a2c'] = True
+                    # the game's own cut-out of each shader (2026-12-12, RB_COLORCONTROL in three captures, the pixel shaders
+                    # named by their hashes): alpha to mask on one sample a pixel, the threshold 1 - offset / 4: offsets
+                    # 2222 = a plain test at half (bush, treecard, diff_spec_opac, diff_opac_2, barr_shad ...), 3112 =
+                    # whole from 0.75 (tree, chain, diff_opac_2_2sd / clampv), 3102 = the alpha itself (grass)
+                    if rec['blend'] == 'MASK':
+                        rec['cov'] = 75 if sh.startswith(('chain', 'tree_')) or sh in ('diff_opac_2_2sd', 'diff_opac_clampv_2') else 50
                     if sh in ('tree_diff_opac_2_2sd', 'tree_diff_opac_vclr_2_2sd') and os.environ.get('FM3_TREEFADE') != '0':
                         # (only these two carry the fade (their vertex shaders' literals 0.4226 / 3.5151); not
                         # tree_diff_opac_2 (one-sided) nor the *_nofade / *_notanfade ones)
@@ -2253,6 +2259,8 @@ def main():
                 mat['extras'] = dict(mat.get('extras', {}), fm3_clampv=True)
             if rec.get('a2c'):
                 mat['extras'] = dict(mat.get('extras', {}), fm3_a2c=True)
+            if rec.get('cov'):
+                mat['extras'] = dict(mat.get('extras', {}), fm3_cov=rec['cov'])
             if rec.get('treefade'):
                 mat['extras'] = dict(mat.get('extras', {}), fm3_treefade=True)
         if base is None and rec and rec.get('water') and rec.get('normal_png') and all(q[2] is not None for q in parts):
