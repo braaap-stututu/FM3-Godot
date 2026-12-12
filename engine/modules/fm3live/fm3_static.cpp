@@ -155,7 +155,11 @@ void FM3Static::_fill_material(uint32_t p_i) {
 	put3(o.tint2, param(m, "tint2", Vector3()), float(param(m, "paint_chan", 0.0)));
 	put3(o.add0, param(m, "add0", Vector3()), float(param(m, "grain_mean", 0.5)));
 	put3(o.add1, param(m, "add1", Vector3()), float(param(m, "alpha_cut", -1.0)));
-	put4(o.color, param(m, "albedo_color", Vector4(1, 1, 1, 1)));
+	Variant ac = param(m, "albedo_color", Vector4(1, 1, 1, 1));
+	if (ac.get_type() == Variant::COLOR) {
+		ac = Color(ac).srgb_to_linear(); // (a Color set on a vec4 uniform reaches Godot's shaders in linear light)
+	}
+	put4(o.color, ac);
 	if (m->get_shader_parameter("sky_scale").get_type() != Variant::NIL) { // (fm3_sky.gdshader)
 		o.tint0[0] = float(param(m, "sky_scale", 1.0)) * float(param(m, "test_k", 1.0));
 		o.tint0[1] = float(param(m, "sky_gain", 0.0)) * float(param(m, "test_k", 1.0));

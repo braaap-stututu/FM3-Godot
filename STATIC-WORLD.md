@@ -101,3 +101,8 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   triangles within one layout). Which one showed was the drawing order; the GPU's lists have none within a distance bin, so
   they would flicker: each node now gets a rank above the earlier nodes it shares triangles with and lies that many
   1e-6 steps nearer (`fm3_static.cpp` "Doubles"); the last in the file wins, as in the game.
+- **~09:30: three live triple races, old / new in one boot** (`out/live/l3_*`, everything in, exposure on): CrownJewel +18.5 %
+  median (n 80; it ran beside other GPU work by mistake), **Nordschleife +24.2 %** (n 82; in-car draws 6,193 -> 899), **Le Mans
+  +15.1 %** (n 80). Build time at load: 1-4 s, 120-620 MB of buffers. Found by the paused pairs: a glTF colour factor (the
+  Nordschleife's kerbs, tents, caravans: 0.6, 0.8) reached the new shader unconverted, 1.33x too bright: a Color set on a
+  vec4 uniform arrives in linear light in Godot's shaders; fixed, offline at the same camera 0.9, trees and people only.
