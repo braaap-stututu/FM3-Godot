@@ -1731,11 +1731,13 @@ func _crowd3d() -> void:
 		mm.instance_count = g.size()
 		var xfs := []
 		var bones_ := 17
+		var sp_ := PackedFloat32Array()  # (the static world's crowd: _static_people)
 		for i in g.size():
 			var q: Array = g[i]
 			var b := Basis(Vector3.UP, float(q[5]) + yaw0)
 			xfs.append(Transform3D(b, Vector3(q[2], q[3], q[4])))
 			mm.set_instance_transform(i, xfs[i])
+			sp_.append_array([float(q[2]), float(q[3]), float(q[4]), float(q[5]) + yaw0, 0.0, 0.0, 0.0, 0.0])
 			if animated:
 				# the person's animations: one from its class's idle list and one from its cheer list (spectators.xml;
 				# the idle again if the class has none), a start frame of its own in the shader (the game picks too;
@@ -1751,9 +1753,12 @@ func _crowd3d() -> void:
 						ch = anims[chl[(h / 7) % chl.size()]]
 					bones_ = int(an[2])
 					mm.set_instance_custom_data(i, Color(float(an[0]), float(an[1]), float(ch[0]), float(ch[1])))
+					for j_ in 4:
+						sp_[i * 8 + 4 + j_] = float([an[0], an[1], ch[0], ch[1]][j_])
 				else:
 					mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
 		_crowd_sets.append([mm, xfs])
+		_crowd_gpu.append([gp.trim_suffix("_lod" + lv + ".gltf").trim_suffix(".gltf"), mesh, sp_, bones_])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		# (no sun shadows from the people: each caster is drawn again per cascade; and not in the cars' reflection cube.
@@ -1803,9 +1808,11 @@ func _crowd3d() -> void:
 		root.add_child(mmi)
 		_crowd_nodes.append(mmi)
 		sc.free()
+	_static_people()
 	print("world_view: 3D crowd: %d people in %d groups (%d card meshes hidden)" % [people.size(), groups.size(), hidden])
 
 
+var _crowd_gpu := []  # a group for _static_people: [the figure's file without its level, the middle mesh, 8 floats a person, bones]
 var _crowd_sets := []  # [MultiMesh, [Transform3D per person]]
 var _crowd_nodes := []  # (the MultiMeshInstance3Ds: rebuilt on a layout change)
 var _crowd_json := ""
@@ -2116,6 +2123,7 @@ func _static_build() -> void:
 	if _ev("FM3_STATIC_PREPASS") == "1":
 		_sw.call("set_prepass", true)
 	_static_set(true)
+	_static_people()
 	print("world_view: static world: %s, left to Godot %s, %d ms" % [str(_sw.call("stats")), str(left_), Time.get_ticks_msec() - t0])
 
 
@@ -2127,7 +2135,76 @@ func _static_set(on: bool) -> void:
 		if is_instance_valid(mi):
 			RenderingServer.instance_set_scenario((mi as MeshInstance3D).get_instance(), RID() if on else (mi as MeshInstance3D).get_world_3d().scenario)
 	_static_hidden()
+	_static_people_show()
 	_sw.call("set_enabled", on)
+
+
+# The 3D crowd in the static world's path (2026-12-12): every person tested, posed and drawn by the GPU in one of three levels
+# of detail by their height on screen (the game's files have them; before, everybody used the middle one), instead of
+# whole 512 m groups. FM3_STATIC_CROWD=0: Godot's MultiMeshes; FM3_STATIC_CROWD_LOD=<full px>,<middle px>, or "mid": the
+# middle level for everybody, as before.
+var _sw_people := false
+
+
+func _static_people() -> void:
+	_sw_people = false
+	if _sw == null or _crowd_gpu.is_empty() or _ev("FM3_STATIC_CROWD") == "0" or _crowd_sd > 0.0 or _crowd_anim_tex == null:
+		return
+	_sw.call("people_clear")
+	var models := {}
+	var texs := {}
+	var all := PackedFloat32Array()
+	var load_mesh := func(f: String) -> Mesh:
+		if not FileAccess.file_exists(f):
+			return null
+		var d := GLTFDocument.new()
+		var st := GLTFState.new()
+		if d.append_from_file(f, st) != OK:
+			return null
+		var sc := d.generate_scene(st)
+		var mi := sc.find_children("*", "MeshInstance3D", true, false)
+		var m: Mesh = (mi[0] as MeshInstance3D).mesh if not mi.is_empty() else null
+		sc.free()
+		return m
+	for g_ in _crowd_gpu:
+		var stem: String = g_[0]
+		var mid: Mesh = g_[1]
+		var shape := stem.trim_suffix("_1").trim_suffix("_2")  # (a figure's two files differ in the texture alone)
+		if not models.has(shape):
+			var full: Mesh = load_mesh.call(stem + ".gltf")
+			models[shape] = int(_sw.call("people_add_model", full if full != null else mid, mid, load_mesh.call(stem + "_lod3.gltf")))
+		var tx: Texture2D = (mid.surface_get_material(0) as BaseMaterial3D).albedo_texture
+		if not texs.has(stem):
+			texs[stem] = int(_sw.call("people_add_texture", tx))
+		var pf: PackedFloat32Array = g_[2]
+		for i in pf.size() / 8:
+			all.append_array(pf.slice(i * 8, i * 8 + 8))
+			all.append(float(models[shape]))
+			all.append(float(texs[stem]))
+	var err: String = _sw.call("people_build", "res://static", all, _crowd_anim_tex, int(_crowd_gpu[0][3]), CROWD_LAYER if _ev("FM3_CROWD_SHADOWS") != "1" else 1)
+	if err != "":
+		push_error("static world: the crowd: " + err)
+		print("world_view: static world: the crowd FAILED: " + err)
+		return
+	var cl := _track_crowds(_gltf_path)
+	var vd := Vector3(0.492, 0.512, 0.541)
+	var vl := Vector3(1.194, 1.154, 1.084)
+	if not cl.is_empty():
+		vd = cl[0]
+		vl = cl[1]
+	var lo := _ev("FM3_STATIC_CROWD_LOD")
+	var px := lo.split_floats(",") if lo != "" and lo != "mid" else PackedFloat64Array([220.0, 60.0])
+	_sw.call("people_set", vd, vl, float(_ev("FM3_CROWD_CHEER_M")) if _ev("FM3_CROWD_CHEER_M") != "" else 60.0, px[0], px[1], lo == "mid")
+	_sw.call("people_time", _game_time * 30.0)
+	_sw_people = true
+	_static_people_show()
+	print("world_view: static world: %d people, %d figures, %d textures" % [all.size() / 10, models.size(), texs.size()])
+
+
+func _static_people_show() -> void:
+	for n in _crowd_nodes:
+		if is_instance_valid(n):
+			(n as Node3D).visible = not (_sw_on and _sw_people)
 
 
 # The nodes the layout or the game's PVS hides, handed to FM3Static (after either changed).
@@ -6124,6 +6201,7 @@ func _layout_apply(n: int) -> void:
 					(c as Node).queue_free()
 			_crowd_nodes.clear()
 			_crowd_sets.clear()
+			_crowd_gpu.clear()
 			_crowd3d()
 	_static_hidden()
 	print("world_view: layout %d of %s: %d of %d layout meshes shown" % [n, str(_layout_list), shown, _layout_nodes.size()])
@@ -8361,6 +8439,8 @@ func _process_frame(_delta: float) -> bool:
 	if not (_live_port > 0 and _race_clock >= 0.0 and Time.get_ticks_msec() - _race_clock_ms > 300) and _shot_i < 0:
 		_game_time += _delta  # ((not during the PVS shots: the crowd's animation would differ between their pictures)
 		RenderingServer.global_shader_parameter_set("fm3_game_time", _game_time)
+		if _sw != null and _sw_people:
+			_sw.call("people_time", _game_time * 30.0)
 	if _sun_layers_on and _frames % 120 == 2:
 		_sun_layers()  # (cameras made later: each sees one sun)
 	if _sun_layers_on and _frames % 120 == 2:

@@ -596,7 +596,15 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 	v.shadow_px[2] = MIN(32, sr->directional_soft_shadow_samples_get());
 	v.shadow_px[3] = debug_colors ? 1.0 : 0.0;
 	RendererRD::MaterialStorage::store_soft_shadow_kernel(sr->directional_soft_shadow_kernel_get(), &v.kernel[0][0]);
+	const Size2i vs = p_rd->render_buffers.is_valid() ? p_rd->render_buffers->get_internal_size() : Size2i(1, 1);
+	v.viewport[0] = vs.x;
+	v.viewport[1] = vs.y;
+	v.viewport[2] = Math::abs(sd->cam_projection.columns[1][1]) * vs.y * 0.5;
 	rd->buffer_update(s.view_ub, 0, sizeof(View), &v);
+	people_now = people_ready && (sd->camera_visible_layers & people_layers) != 0;
+	if (people_now) {
+		_people_slot(s);
+	}
 	rd->buffer_clear(s.counts, 0, classes.size() * BINS * 4);
 
 	RD::ComputeListID cl = rd->compute_list_begin();
@@ -617,6 +625,9 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 	const RD::FramebufferFormatID fmt = rd->framebuffer_get_format(p_fb);
 	// solid near to far, the cut-outs near to far, the sky, the blended in their order (the cut-outs: their coverage is known only after shading: what stands before them
 	// should be in the depth buffer by then)
+	if (people_now) {
+		_people_draw(p_list, fmt, s);
+	}
 	for (int pass = prepass ? 1 : 0; pass <= (prepass ? 2 : 0); pass++) {
 		for (int group = 0; group < (pass == 1 ? 1 : 4); group++) {
 			for (uint32_t bin = 0; bin < (group == 3 ? 1 : BINS); bin++) {
@@ -645,6 +656,277 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 			}
 		}
 	}
+}
+
+// ---- the crowd ----
+
+struct PVert {
+	float p[3];
+	int16_t n[4];
+	float uv[2], b[2];
+};
+static_assert(sizeof(PVert) == 36);
+
+void FM3Static::people_clear() {
+	RD *rd = RD::get_singleton();
+	people_ready = false;
+	pmodels.clear();
+	persons.clear();
+	ptex.clear();
+	panim_tex = Ref<Texture2D>();
+	ppipelines.clear();
+	if (!rd) {
+		return;
+	}
+	for (Slot &s : slots) {
+		for (RID *r : { &s.people_cmd, &s.people_vis }) {
+			if (r->is_valid()) {
+				rd->free_rid(*r);
+				*r = RID();
+			}
+		}
+		s.people_cull_set = RID();
+		s.people_draw_set = RID();
+	}
+	for (RID *r : { &pdraw_shader, &pcull_shader, &piarray, &pibuf, &pvarray, &pvbuf, &pperson_buf, &pblock_ub, &pcmd_template }) {
+		if (r->is_valid()) {
+			rd->free_rid(*r);
+			*r = RID();
+		}
+	}
+	ptex_set = RID();
+	pcull_pipeline = RID();
+}
+
+int FM3Static::people_add_model(const Ref<Mesh> &p_full, const Ref<Mesh> &p_mid, const Ref<Mesh> &p_low) {
+	ERR_FAIL_COND_V(p_full.is_null(), -1);
+	PModel m;
+	m.mesh[0] = p_full;
+	m.mesh[1] = p_mid.is_valid() ? p_mid : p_full;
+	m.mesh[2] = p_low.is_valid() ? p_low : m.mesh[1];
+	pmodels.push_back(m);
+	return pmodels.size() - 1;
+}
+
+int FM3Static::people_add_texture(const Ref<Texture2D> &p_tex) {
+	ptex.push_back(p_tex);
+	return ptex.size() - 1;
+}
+
+bool FM3Static::_spirv(RD::ShaderStage p_stage, const String &p_dir, const PackedStringArray &p_files, const String &p_defs, Vector<RD::ShaderStageSPIRVData> &r_out) {
+	String src = "#version 450\n#extension GL_EXT_nonuniform_qualifier : require\n#extension GL_EXT_samplerless_texture_functions : require\n#define BINS " + itos(BINS) + "\n" + p_defs;
+	for (const String &f : p_files) {
+		src += FileAccess::get_file_as_string(p_dir.path_join(f));
+	}
+	String err;
+	RD::ShaderStageSPIRVData d;
+	d.shader_stage = p_stage;
+	d.spirv = RD::get_singleton()->shader_compile_spirv_from_source(p_stage, src, RD::SHADER_LANGUAGE_GLSL, &err);
+	if (d.spirv.is_empty()) {
+		last_error = p_files[p_files.size() - 1] + ": " + err;
+		return false;
+	}
+	r_out.push_back(d);
+	return true;
+}
+
+String FM3Static::people_build(const String &p_dir, const PackedFloat32Array &p_people, const Ref<Texture2D> &p_anim, int p_bones, int p_layers) {
+	RD *rd = RD::get_singleton();
+	ERR_FAIL_NULL_V(rd, "no RenderingDevice");
+	if (pmodels.is_empty() || p_people.size() < 10 || ptex.is_empty()) {
+		return "no people";
+	}
+	LocalVector<PVert> vb;
+	LocalVector<uint32_t> ib;
+	LocalVector<uint32_t> cmd; // (5 a command)
+	const int n = p_people.size() / 10;
+	persons.resize(n);
+	const float *f = p_people.ptr();
+	for (int i = 0; i < n; i++, f += 10) {
+		Person &p = persons[i];
+		for (int k = 0; k < 4; k++) {
+			p.place[k] = f[k];
+			p.anim[k] = f[4 + k];
+		}
+		p.model = CLAMP(int(f[8]), 0, int(pmodels.size()) - 1);
+		p.tex = CLAMP(int(f[9]), 0, int(ptex.size()) - 1);
+		p.phase = Math::fract(Math::sin(i * 12.9898) * 43758.5453) * 200.0;
+		p.pad = 0;
+		pmodels[p.model].count++;
+	}
+	uint32_t room = 0;
+	for (const PModel &m : pmodels) {
+		for (int l = 0; l < 3; l++) {
+			const Array a = m.mesh[l]->surface_get_arrays(0);
+			const PackedVector3Array v = a[Mesh::ARRAY_VERTEX];
+			const PackedVector3Array nr = a[Mesh::ARRAY_NORMAL];
+			const PackedVector2Array u = a[Mesh::ARRAY_TEX_UV];
+			const PackedVector2Array u2 = a[Mesh::ARRAY_TEX_UV2];
+			const PackedInt32Array ix = a[Mesh::ARRAY_INDEX];
+			const uint32_t v0 = vb.size(), i0 = ib.size();
+			for (int i = 0; i < v.size(); i++) {
+				PVert q = {};
+				q.p[0] = v[i].x;
+				q.p[1] = v[i].y;
+				q.p[2] = v[i].z;
+				if (nr.size() == v.size()) {
+					q.n[0] = int16_t(CLAMP(nr[i].x, -1.0f, 1.0f) * 32767);
+					q.n[1] = int16_t(CLAMP(nr[i].y, -1.0f, 1.0f) * 32767);
+					q.n[2] = int16_t(CLAMP(nr[i].z, -1.0f, 1.0f) * 32767);
+				}
+				if (u.size() == v.size()) {
+					q.uv[0] = u[i].x;
+					q.uv[1] = u[i].y;
+				}
+				if (u2.size() == v.size()) {
+					q.b[0] = u2[i].x;
+					q.b[1] = u2[i].y;
+				}
+				vb.push_back(q);
+			}
+			for (int i = 0; i < ix.size(); i++) {
+				ib.push_back(v0 + ix[i]);
+			}
+			cmd.push_back(ib.size() - i0);
+			cmd.push_back(0);
+			cmd.push_back(i0);
+			cmd.push_back(0);
+			cmd.push_back(room);
+			room += m.count;
+		}
+	}
+	pcmd_count = cmd.size() / 5;
+	pvbuf = rd->vertex_buffer_create(vb.size() * sizeof(PVert), bytes_of(vb));
+	pibuf = rd->index_buffer_create(ib.size(), RD::INDEX_BUFFER_FORMAT_UINT32, bytes_of(ib));
+	piarray = rd->index_array_create(pibuf, 0, ib.size());
+	Vector<RD::VertexAttribute> va;
+	const RD::DataFormat fm[4] = { RD::DATA_FORMAT_R32G32B32_SFLOAT, RD::DATA_FORMAT_R16G16B16A16_SNORM, RD::DATA_FORMAT_R32G32_SFLOAT, RD::DATA_FORMAT_R32G32_SFLOAT };
+	const uint32_t of[4] = { 0, 12, 20, 28 };
+	Vector<RID> src;
+	for (int i = 0; i < 4; i++) {
+		RD::VertexAttribute d;
+		d.location = i;
+		d.offset = of[i];
+		d.format = fm[i];
+		d.stride = sizeof(PVert);
+		va.push_back(d);
+		src.push_back(pvbuf);
+	}
+	pvformat = rd->vertex_format_create(va);
+	pvarray = rd->vertex_array_create(vb.size(), pvformat, src);
+	pperson_buf = rd->storage_buffer_create(persons.size() * sizeof(Person), bytes_of(persons));
+	pcmd_template = rd->storage_buffer_create(cmd.size() * 4, bytes_of(cmd));
+	pblock_ub = rd->uniform_buffer_create(sizeof(PeopleBlock));
+	pblock.k[0] = p_bones;
+	pblock.k[1] = p_anim.is_valid() ? p_anim->get_width() : 1;
+	pblock.k[2] = n;
+	pblock.k[3] = pmodels.size();
+	panim_tex = p_anim;
+	people_layers = p_layers;
+
+	const String defs = "#define PEOPLE_TEX " + itos(ptex.size()) + "\n";
+	Vector<RD::ShaderStageSPIRVData> cs, ds;
+	if (!_spirv(RD::SHADER_STAGE_COMPUTE, p_dir, { "common.glsl", "people_common.glsl", "people_cull.glsl" }, defs, cs) ||
+			!_spirv(RD::SHADER_STAGE_VERTEX, p_dir, { "common.glsl", "people_common.glsl", "people_vert.glsl" }, defs, ds) ||
+			!_spirv(RD::SHADER_STAGE_FRAGMENT, p_dir, { "common.glsl", "people_common.glsl", "people_frag.glsl" }, defs, ds)) {
+		const String e = last_error;
+		people_clear();
+		return e;
+	}
+	pcull_shader = rd->shader_create_from_spirv(cs, "fm3_people_cull");
+	pcull_pipeline = rd->compute_pipeline_create(pcull_shader);
+	pdraw_shader = rd->shader_create_from_spirv(ds, "fm3_people_draw");
+	RendererRD::TextureStorage *ts = RendererRD::TextureStorage::get_singleton();
+	const RID white = ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
+	RD::Uniform u;
+	u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+	u.binding = 0;
+	for (const Ref<Texture2D> &t : ptex) {
+		const RID r = t.is_valid() ? ts->texture_get_rd_texture(t->get_rid()) : RID();
+		u.append_id(r.is_valid() ? r : white);
+	}
+	Vector<RD::Uniform> us;
+	us.push_back(u);
+	ptex_set = rd->uniform_set_create(us, pdraw_shader, 1);
+	panim = panim_tex.is_valid() ? ts->texture_get_rd_texture(panim_tex->get_rid()) : white;
+	if (pcull_pipeline.is_null() || ptex_set.is_null()) {
+		people_clear();
+		return "the crowd's shaders were refused";
+	}
+	people_ready = true;
+	return "";
+}
+
+void FM3Static::people_set(const Vector3 &p_dark, const Vector3 &p_light, double p_cheer_r, double p_px_full, double p_px_mid, bool p_mid_only) {
+	put3(pblock.dark, p_dark, pblock.dark[3]);
+	put3(pblock.light, p_light, p_cheer_r);
+	pblock.lod[0] = p_px_full;
+	pblock.lod[1] = p_px_mid;
+	pblock.lod[3] = p_mid_only ? 1.0 : 0.0;
+}
+
+void FM3Static::people_time(double p_frame) {
+	pblock.dark[3] = Math::fmod(p_frame, 100000.0);
+	if (people_ready) {
+		RD::get_singleton()->buffer_update(pblock_ub, 0, sizeof(PeopleBlock), &pblock);
+	}
+}
+
+// (after the view's uniform buffer is written: the people this view sees)
+void FM3Static::_people_slot(Slot &s) {
+	RD *rd = RD::get_singleton();
+	if (s.people_cmd.is_null()) {
+		s.people_cmd = rd->storage_buffer_create(pcmd_count * COMMAND_SIZE, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
+		s.people_vis = rd->storage_buffer_create(persons.size() * 3 * 4);
+		Vector<RD::Uniform> cs;
+		cs.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, s.view_ub));
+		cs.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, pperson_buf));
+		cs.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 2, pblock_ub));
+		cs.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 3, s.people_cmd));
+		cs.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 4, s.people_vis));
+		s.people_cull_set = rd->uniform_set_create(cs, pcull_shader, 0);
+		Vector<RD::Uniform> ds;
+		ds.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, s.view_ub));
+		ds.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, pperson_buf));
+		ds.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 2, pblock_ub));
+		ds.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 4, s.people_vis));
+		ds.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 5, panim));
+		ds.push_back(uni(RD::UNIFORM_TYPE_SAMPLER, 6, sampler));
+		s.people_draw_set = rd->uniform_set_create(ds, pdraw_shader, 0);
+	}
+	rd->buffer_copy(pcmd_template, s.people_cmd, 0, 0, pcmd_count * COMMAND_SIZE);
+	RD::ComputeListID cl = rd->compute_list_begin();
+	rd->compute_list_bind_compute_pipeline(cl, pcull_pipeline);
+	rd->compute_list_bind_uniform_set(cl, s.people_cull_set, 0);
+	rd->compute_list_dispatch(cl, (persons.size() + 63) / 64, 1, 1);
+	rd->compute_list_end();
+}
+
+void FM3Static::_people_draw(int64_t p_list, RD::FramebufferFormatID p_fmt, const Slot &s) {
+	RD *rd = RD::get_singleton();
+	RID *pf = ppipelines.getptr(p_fmt);
+	if (!pf) {
+		RD::PipelineRasterizationState rs;
+		rs.cull_mode = RD::POLYGON_CULL_DISABLED;
+		RD::PipelineMultisampleState ms;
+		ms.sample_count = rd->framebuffer_format_get_texture_samples(p_fmt, 0);
+		RD::PipelineDepthStencilState dss;
+		dss.enable_depth_test = true;
+		dss.enable_depth_write = true;
+		dss.depth_compare_operator = RD::COMPARE_OP_GREATER_OR_EQUAL;
+		ppipelines[p_fmt] = rd->render_pipeline_create(pdraw_shader, p_fmt, pvformat, RD::RENDER_PRIMITIVE_TRIANGLES, rs, ms, dss,
+				RD::PipelineColorBlendState::create_disabled(3));
+		pf = ppipelines.getptr(p_fmt);
+	}
+	if (pf->is_null()) {
+		return;
+	}
+	rd->draw_list_bind_render_pipeline(p_list, *pf);
+	rd->draw_list_bind_uniform_set(p_list, s.people_draw_set, 0);
+	rd->draw_list_bind_uniform_set(p_list, ptex_set, 1);
+	rd->draw_list_bind_vertex_array(p_list, pvarray);
+	rd->draw_list_bind_index_array(p_list, piarray);
+	rd->draw_list_draw_indirect(p_list, true, s.people_cmd, 0, pcmd_count, COMMAND_SIZE);
 }
 
 void FM3Static::set_enabled(bool p_on) {
@@ -753,6 +1035,7 @@ Dictionary FM3Static::stats() {
 	d["chunks"] = chunks.size();
 	d["classes"] = classes.size();
 	d["views"] = slots.size();
+	d["people"] = persons.size();
 	Array vis; // (tests: the visible chunks per view, all classes; reads back from the GPU)
 	for (const Slot &s : slots) {
 		const Vector<uint8_t> b = RD::get_singleton()->buffer_get_data(s.counts);
@@ -768,6 +1051,7 @@ Dictionary FM3Static::stats() {
 }
 
 void FM3Static::_free_gpu() {
+	people_clear();
 	RD *rd = RD::get_singleton();
 	if (!rd) {
 		return;
@@ -833,6 +1117,12 @@ void FM3Static::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_cars", "cars", "full", "zero"), &FM3Static::set_cars);
 	ClassDB::bind_method(D_METHOD("set_fog", "color", "k"), &FM3Static::set_fog);
 	ClassDB::bind_method(D_METHOD("sync_materials"), &FM3Static::sync_materials);
+	ClassDB::bind_method(D_METHOD("people_clear"), &FM3Static::people_clear);
+	ClassDB::bind_method(D_METHOD("people_add_model", "full", "mid", "low"), &FM3Static::people_add_model);
+	ClassDB::bind_method(D_METHOD("people_add_texture", "texture"), &FM3Static::people_add_texture);
+	ClassDB::bind_method(D_METHOD("people_build", "shader_dir", "people", "anim", "bones", "layers"), &FM3Static::people_build);
+	ClassDB::bind_method(D_METHOD("people_set", "dark", "light", "cheer_r", "px_full", "px_mid", "mid_only"), &FM3Static::people_set);
+	ClassDB::bind_method(D_METHOD("people_time", "frame"), &FM3Static::people_time);
 	ClassDB::bind_method(D_METHOD("stats"), &FM3Static::stats);
 	ClassDB::bind_method(D_METHOD("clear"), &FM3Static::clear);
 }

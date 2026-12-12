@@ -31,7 +31,7 @@ class FM3Static : public RefCounted {
 		float projection[16], view[16], cam[4], planes[6][4];
 		uint32_t cull[4];
 		float fog_color[4], fog_k[4], car_k[4], cars[16][4], ambient[4], sun[4], shadow_tint[4], road_spec[4], road_gloss[4], sun_dir[4];
-		float env_zenith[4], env_horizon[4], env_ground[4], bias[4], misc[4], misc2[4], shadow_px[4], kernel[32][4];
+		float env_zenith[4], env_horizon[4], env_ground[4], bias[4], misc[4], misc2[4], shadow_px[4], kernel[32][4], viewport[4];
 	};
 	struct Class { // one pipeline
 		int mode = 0;
@@ -45,6 +45,7 @@ class FM3Static : public RefCounted {
 	};
 	struct Slot { // one view's buffers, reused every frame in the order the views are drawn
 		RID view_ub, commands, counts, cull_set, depth_set, draw_set, shadow_tex, light_buf;
+		RID people_cmd, people_vis, people_cull_set, people_draw_set;
 	};
 	struct Item {
 		Ref<Mesh> mesh;
@@ -83,6 +84,36 @@ class FM3Static : public RefCounted {
 	HashMap<uint64_t, RID> pipelines;
 	String last_error;
 
+	// the 3D crowd (people_*.glsl)
+	struct Person {
+		float place[4], anim[4];
+		uint32_t model, tex;
+		float phase;
+		uint32_t pad;
+	};
+	struct PeopleBlock {
+		float dark[4], light[4], k[4], lod[4];
+	};
+	struct PModel {
+		Ref<Mesh> mesh[3];
+		uint32_t count = 0;
+	};
+	LocalVector<PModel> pmodels;
+	LocalVector<Person> persons;
+	LocalVector<Ref<Texture2D>> ptex;
+	PeopleBlock pblock = {};
+	bool people_ready = false;
+	bool people_now = false; // (the view being drawn shows them)
+	uint32_t pcmd_count = 0;
+	RID pvbuf, pvarray, pibuf, piarray, pperson_buf, pblock_ub, pcmd_template, pcull_shader, pcull_pipeline, pdraw_shader, ptex_set, panim;
+	RD::VertexFormatID pvformat = 0;
+	HashMap<uint64_t, RID> ppipelines;
+	Ref<Texture2D> panim_tex;
+	uint32_t people_layers = 1;
+	void _people_slot(Slot &s);
+	void _people_draw(int64_t p_list, RD::FramebufferFormatID p_fmt, const Slot &s);
+	bool _spirv(RD::ShaderStage p_stage, const String &p_dir, const PackedStringArray &p_files, const String &p_defs, Vector<RD::ShaderStageSPIRVData> &r_out);
+
 	static const uint32_t BINS = 8; // distance bins a view's draws are sorted into, near to far (each doubles)
 	static FM3Static *active;
 	static void _hook_cull(RenderDataRD *p_rd, bool p_reverse_cull);
@@ -119,6 +150,14 @@ public:
 	void set_fog(const Color &p_color, const Vector4 &p_k);
 	// The materials' parameters read again (after the viewer changed some).
 	void sync_materials();
+	// The crowd: a model = its three levels of detail (full, middle, simple); a person 10 floats: x, y, z, yaw, idle first /
+	// frames, cheer first / frames, model, texture. people_build again replaces the last crowd.
+	void people_clear();
+	int people_add_model(const Ref<Mesh> &p_full, const Ref<Mesh> &p_mid, const Ref<Mesh> &p_low);
+	int people_add_texture(const Ref<Texture2D> &p_tex);
+	String people_build(const String &p_dir, const PackedFloat32Array &p_people, const Ref<Texture2D> &p_anim, int p_bones, int p_layers);
+	void people_set(const Vector3 &p_dark, const Vector3 &p_light, double p_cheer_r, double p_px_full, double p_px_mid, bool p_mid_only);
+	void people_time(double p_frame);
 	Dictionary stats();
 	void clear();
 	~FM3Static();

@@ -76,3 +76,8 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   offline +5.2 % in both views (446 -> 469, 414 -> 436 fps).
 - The screen copy for the car glass no longer builds its blurred mip chain (our patch; nothing read it;
   `FM3_GD_SCREEN_MIPS=1` as upstream).
+- **~07:35: the 3D crowd in the path** (`people_*.glsl`, `_static_people`; `FM3_STATIC_CROWD=0` Godot's MultiMeshes,
+  `FM3_STATIC_CROWD_LOD=mid` one level): every person tested per view, posed in the vertex shader as before (the cheering
+  decided once a person in the culling pass), three levels of detail by height on screen (full from 220 px, middle from 60,
+  simple below; before: the middle one for all). Picture 0.0; offline 436 -> 444 (one level) / 438 (three) fps of the 484
+  without any crowd: in that view the people fill the near stand behind its wall, hidden but posed. Next: occlusion.

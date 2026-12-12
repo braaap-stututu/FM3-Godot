@@ -55,4 +55,5 @@ layout(set = 0, binding = 0, std140) uniform ViewBlock {
 	vec4 misc2;         // relief_flip.xy, tree_cut, tree_fade_max
 	vec4 shadow_px;     // directional shadow pixel size, samples, debug
 	vec4 kernel[32];
+	vec4 viewport;      // width, height, pixels a metre spans at 1 m
 } V;
