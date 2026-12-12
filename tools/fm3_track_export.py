@@ -1837,6 +1837,18 @@ def main():
                             min(b_[0], float(lo_[0])), min(b_[1], float(lo_[2])), max(b_[2], float(hi_[0])), max(b_[3], float(hi_[2]))]
                 luv = lm_png = None
                 tuft_shade = False  # (the same for grass tufts and cards, which have no blend recipe)
+                clr0 = None  # (clr_0, disassembled 2026-12-12: the plain colour P[0], no light (+ a highlight): cables, wires, roofs)
+                if shader_.startswith('clr_0') and uv is None and fam is None:
+                    pm_ = mesh_mat.get(me['index_offset'])
+                    if pm_ and pm_[1]['params']:
+                        c0_ = [int(round(min(1.0, max(0.0, float(v_))) * 255)) for v_ in pm_[1]['params'][0][:3]]
+                        clr0 = 'clr_%02x%02x%02x.png' % tuple(c0_)
+                        if ('clr0', clr0) not in bix_cache:
+                            os.makedirs(tex_out, exist_ok=True)
+                            fr.write_png(os.path.join(tex_out, clr0), 4, 4, bytes(c0_ + [255]) * 16)
+                            bix_cache[('clr0', clr0)] = clr0
+                        base_png, uv = clr0, np.full((len(P), 2), 0.5, np.float32)
+                        rec = {'factor': [1, 1, 1, 1], 'blend': False}
                 decal_drop = False  # (a decal whose one-texel lightmap is black in the file: lit from the shade map below)
                 if len(places) == 1 and inst_lm is None:  # captured lightmap fits are per file mesh (world-space)
                     lmr = lmmap.get(f"{os.path.basename(path)}@{me['index_offset']}")
@@ -1951,7 +1963,7 @@ def main():
                     ex = {'vtint': fm3_track.vertex_colour(me, 16)[:, :3].astype(np.float32)}
                 elif tuft_shade:
                     ex = {'decal_shade': True, 'vlight': np.ones((len(uv), 3), np.float32)}
-                elif ft_sh.lower() == 'diff_opac_2_nolm' and uv is not None and not is_sky and luv is None:
+                elif (clr0 or ft_sh.lower() == 'diff_opac_2_nolm') and uv is not None and not is_sky and luv is None:
                     # (2026-12-12, disassembled: the texture written straight out, no light at all: LeMans' and Amalfi's horizon
                     # cards, black under the viewer's own light) As a vertex light for which lerp(DarkColor, LightColor, v) = 1
                     v_ = [(1.0 - a_) / (b_ - a_) if b_ > a_ else 1.0

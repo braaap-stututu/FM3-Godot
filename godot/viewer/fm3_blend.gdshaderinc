@@ -152,6 +152,15 @@ void fragment() {
 		vec3 lb = fm3_tb(tex1, fm3_rot(UV * scale0, rot4.x)).rgb;
 		vec3 b_ = mix(la, lb, fm3_tb(tex2, UV * scale1).rgb);
 		a = b_ * tint0 * COLOR.rgb * mix(vec3(1.0), mix(tint1, vec3(1.0), fm3_tb(tex3, uv23.xy * scale2).rgb), COLOR.a);
+	} else if (mode == 26) {
+		// shldr_blnd_skid_spec_4 (the Benchmark track's shoulders, disassembled)
+		vec3 b_ = mix(texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb, fm3_tb(tex1, UV * scale1).rgb, fm3_tb(tex2, uv23.xy).a);
+		a = mix(b_ * tint0, b_, fm3_tb(tex3, uv23.xy).rgb) * COLOR.rgb;
+	} else if (mode == 27) {
+		// shldr_blnduv2_spec_vclr_mix_4 (disassembled)
+		vec4 v_ = fm3_tb(tex2, uv23.xy * scale1);
+		vec3 b_ = mix(texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb, fm3_tb(tex1, fm3_rot(UV * scale0, rot4.x)).rgb, v_.b) * COLOR.rgb + COLOR.a * tint0;
+		a = mix(b_, fm3_tb(tex3, UV * scale2).rgb * tint1, v_.r);
 	} else if (mode == 25) {
 		// shldr_blnd_2uv_spec_vclr_3 (CrownJewel's rumble strips, disassembled)
 		vec3 la = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb * COLOR.rgb + COLOR.a * tint0;

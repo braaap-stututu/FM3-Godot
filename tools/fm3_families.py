@@ -69,6 +69,8 @@ def recipe(shader, params, stride, slots):
             # (2026-12-01) the NurburgringF1's and Amalfi's shldr_blnd_spec_3: P[0] = (1, 1, 0.7, 1.5), P[2].z 10: the
             # same layout as below (the test above wants P[0].w >= 5): drawn by slot 0 alone before (dirt for grass)
             k = 0
+        if k is None and shader.startswith('terr_2_blnd_spec_vclr'):
+            k = 0  # (2026-12-12, disassembled: always P[0] = A's scale, specular; P[1] = B's scale; P[2] = B's tint by the colour's alpha)
         if k is None:
             return None
         tint0 = list(params[0][:3]) if k > 0 else [1.0, 1.0, 1.0]
@@ -215,6 +217,25 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'blend', 'src0': 16, 'src1': 16, 'mask': 20, 'lm': 24, 'vclr': False,
                 'scale0': list(params[0][:2]), 'scale1': list(params[2][:2]), 'tint0': [1.0, 1.0, 1.0],
                 'tint1': list(params[1][:3]), 'slots': slots[:3]}
+    if shader == 'shldr_blnd_skid_spec_4' and len(slots) >= 4 and min(slots[:4]) >= 0 and len(params) >= 3 and stride >= 32:
+        # the Benchmark track's shoulders (disassembled, 2026-12-12): b = lerp(A, B, v.a), A / B (slots 0 / 1) at UV 20 x P[1].xy / P[2].xy,
+        # v (slot 2) and the skids s (slot 3) at UV 24; lerp(b x P[0], b, s) x vertex colour (16)
+        return {'mode': 'skid4', 'src0': 20, 'src1': 24, 'mask': None, 'lm': 28, 'vclr': True, 'vclr_at': 16,
+                'scale0': list(params[1][:2]), 'scale1': list(params[2][:2]), 'tint0': list(params[0][:3]),
+                'tint1': [1.0, 1.0, 1.0], 'slots': slots[:4]}
+    if shader in ('terr_2_blnd_spec_vclr_3', 'terr_2_blnd_spec_vclr_norm_3') and len(slots) >= 3 and min(slots[:3]) >= 0 \
+            and len(params) >= 3 and stride >= 32:
+        # (disassembled, 2026-12-12) lerp(A x vertex colour, B x lerp(1, P[2], its alpha), v); A at UV 16 x P[0].xy, B at UV 24 x P[1].xy,
+        # v at UV 28, the vertex colour at 20
+        return {'mode': 'blend', 'src0': 16, 'src1': 24, 'mask': 28, 'lm': 28, 'vclr': True, 'vclr_at': 20,
+                'scale0': list(params[0][:2]), 'scale1': list(params[1][:2]), 'tint0': [1.0, 1.0, 1.0],
+                'tint1': list(params[2][:3]), 'slots': slots[:3]}
+    if shader == 'shldr_blnduv2_spec_vclr_mix_4' and len(slots) >= 4 and min(slots[:4]) >= 0 and len(params) >= 5 and stride >= 32:
+        # (disassembled, 2026-12-12) b = lerp(A, A1 turned by P[0].z, v.b) x vertex colour + its alpha x P[2]; lerp(b, B x P[3], v.r);
+        # A, A1 at UV 20 x P[0].xy, v at UV 24 x P[1].xy, B at UV 20 x P[4].xy, the vertex colour at 16
+        return {'mode': 'vclrmix', 'src0': 20, 'src1': 24, 'mask': None, 'lm': 28, 'vclr': True, 'vclr_at': 16,
+                'scale0': list(params[0][:2]), 'scale1': list(params[1][:2]), 'scale2': list(params[4][:2]),
+                'rot': [params[0][2], 0.0, 0.0, 0.0], 'tint0': list(params[2][:3]), 'tint1': list(params[3][:3]), 'slots': slots[:4]}
     if shader == 'shldr_blnd_2uv_spec_vclr_3' and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 4 and stride >= 32:
         # CrownJewel's rumble strips (disassembled, 2026-12-12): lerp(A x vertex colour + its alpha x P[1], B x P[2], v); A (slot 0)
         # at UV 20 x P[0].xy, B (slot 1) at UV 24 x P[3].xy, v = slot 2 at the lightmap's UV 28, the vertex colour at 16

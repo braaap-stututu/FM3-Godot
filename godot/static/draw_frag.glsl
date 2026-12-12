@@ -193,6 +193,15 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		vec3 b_ = mix(la, lb, T(M.tex.z, UV * M.scale01.zw).rgb);
 		vec3 sk = mix(M.tint1.rgb, vec3(1.0), T(M.tex.w, uv23.xy * M.scale23.xy).rgb);
 		a = b_ * M.tint0.rgb * COLOR.rgb * mix(vec3(1.0), sk, COLOR.a);
+	} else if (MODE == 26) {
+		// shldr_blnd_skid_spec_4 (the Benchmark track's shoulders, disassembled)
+		vec3 b_ = mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb, T(M.tex.y, UV * M.scale01.zw).rgb, T(M.tex.z, uv23.xy).a);
+		a = mix(b_ * M.tint0.rgb, b_, T(M.tex.w, uv23.xy).rgb) * COLOR.rgb;
+	} else if (MODE == 27) {
+		// shldr_blnduv2_spec_vclr_mix_4 (disassembled)
+		vec4 v_ = T(M.tex.z, uv23.xy * M.scale01.zw);
+		vec3 b_ = mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb, T(M.tex.y, fm3_rot(UV * M.scale01.xy, M.rot4.x)).rgb, v_.b) * COLOR.rgb + COLOR.a * M.tint0.rgb;
+		a = mix(b_, T(M.tex.w, UV * M.scale23.xy).rgb * M.tint1.rgb, v_.r);
 	} else if (MODE == 25) {
 		// shldr_blnd_2uv_spec_vclr_3 (CrownJewel's rumble strips, disassembled)
 		vec3 la = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb * COLOR.rgb + COLOR.a * M.tint0.rgb;
