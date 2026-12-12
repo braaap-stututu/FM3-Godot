@@ -110,7 +110,7 @@ float car_shadow() {
 float g_alpha = 1.0;
 
 // fm3_baked.gdshaderinc's alpha: kept up in the smaller mips, or the tree cards' factor by their angle to the view
-// (fm3_tree_factor), then Godot's alpha antialiasing edge (scene_forward_aa_inc.glsl) for the coverage.
+// (fm3_tree_factor).
 void cut_out(Material M, vec2 uv, float a, vec3 VIEW) {
 	float cut = M.add1.w;
 	if ((M.tex_b.z & MF_TREEFADE) != 0u) {
@@ -121,11 +121,19 @@ void cut_out(Material M, vec2 uv, float a, vec3 VIEW) {
 		a *= 1.0 + max(textureQueryLod(sampler2D(TX(M.tex.x), samp), uv).x, 0.0) * V.bias.w;
 	}
 	if (CUT == 2) {
+#ifndef A2C_EDGE
+		// The alpha is the coverage, as the Xbox 360's alpha to mask (2026-12-12, against the game's frozen pictures: catch fences
+		// a fine mesh, not black dots).
+		g_alpha = clamp(a, 0.0, 1.0);
+		cut = 0.0;
+#else
+		// (test: Godot's alpha antialiasing edge, the viewer's before. Its threshold is full opacity (cut + cut = 1): where the
+		// texture is magnified, near trees and the side screens' outer halves, an opaque texel lies on it: half covered or less)
 		vec2 tc = uv * vec2(textureSize(sampler2D(TX(M.tex.x), samp), 0));
 		vec2 dx = dFdx(tc), dy = dFdy(tc);
 		float e = a * (1.0 + max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))) * 0.25);
-		e = clamp((e - clamp(cut + cut, 0.0, 1.0)) / max(fwidth(e), 0.0001) + 0.5, 0.0, 1.0);
-		g_alpha = e;
+		g_alpha = clamp((e - clamp(cut + cut, 0.0, 1.0)) / max(fwidth(e), 0.0001) + 0.5, 0.0, 1.0);
+#endif
 	}
 	if (a < cut || g_alpha <= 0.0) {
 		discard;

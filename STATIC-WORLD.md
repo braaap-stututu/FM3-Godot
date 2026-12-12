@@ -133,3 +133,12 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   3. **Horizon cards** (Le Mans' BGmatte, Amalfi's Matte): the game swaps a dummy under the ground for the card beyond 440-900 m:
      extras `fm3_beyond`, hidden by the viewer while nearer (`_beyond_update`). Their shader (diff_opac_2_nolm) writes the
      texture straight out: exported as the vertex light that gives 1.
+- **~12:00: cut-outs as the Xbox covers them.** On the triple's side screens whole woods were see-through (both paths): Godot's alpha
+  antialiasing edge has its threshold at full opacity, so where a texture is magnified an opaque texel covers half of the
+  samples or fewer. Now the alpha itself is the coverage, without a cut (the 360's alpha to mask; `FM3_STATIC_DEFS=A2C_EDGE`: the old).
+  Against the game's frozen pictures (mean over r g b): Catalunya 17.6 vs 18.0 (edge at the cut) / 17.8 (with the cut's test),
+  Laguna Seca 16.5 vs 16.7 (old), Le Mans 13.6 vs 13.8 (old); the catch fences are a fine mesh as in the game, not black dots.
+- **The mirrors see to the horizon** (the sky was missing: `MIRROR_FAR` 300 m, from when distance cost draws; Godot's own path keeps it).
+- **The static path is on by default** with our Godot build (`FM3_STATIC=0` off). It takes every track mesh of every track; the cube's
+  hybrid merge then finds nothing to do.
+- Every track rebuilt with the exporter fixes (`work/backup-2026-11-29/build_all13.ps1`, 38 min).

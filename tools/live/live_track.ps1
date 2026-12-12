@@ -65,7 +65,7 @@ foreach ($v in $vlist) {
         '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"") + @($ViewerArgs -split ' ' | Where-Object { $_ })
     $p = Start-Process ($godot -replace "_console", "") -ArgumentList $vargs -RedirectStandardOutput "$out\$tag-godot.log" `
         -RedirectStandardError "$out\$tag-godot.err.log" -PassThru -WindowStyle Normal
-    Start-Sleep 25
+    Start-Sleep $(if ($env:LT_WAIT) { [int]$env:LT_WAIT } else { 25 })
     if ($Liveries) {
         # (2026-11-30: this race's liveries (e.g. the Free Play RSX's windscreen banner) from the frozen game, named by the
         # viewer's log (its FM3N cars), keyed car + colour; the viewer polls the folder and applies them before the shot)

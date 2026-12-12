@@ -18,10 +18,10 @@ index 9320206..74193a2 100644
  // Memory allocation
  #ifdef GODOT_PROFILER_TRACK_MEMORY
 diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
-index 4b1bd9f..b348a01 100644
+index 4b1bd9f..b5a040d 100644
 --- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
 +++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
-@@ -33,6 +33,7 @@
+@@ -33,11 +33,54 @@
  #include "core/config/engine.h"
  #include "core/config/project_settings.h"
  #include "core/os/os.h"
@@ -29,7 +29,63 @@ index 4b1bd9f..b348a01 100644
  #include "core/templates/fixed_vector.h"
  #include "drivers/vulkan/vulkan_hooks.h"
  
-@@ -563,6 +564,7 @@ Error RenderingDeviceDriverVulkan::_initialize_device_extensions() {
+ #include <thirdparty/misc/smolv.h>
+ 
++// (FM3 local, 2026-12-12) FM3_RD_TIMES=1: every 5 s, how long a frame's CPU thread sits in the calls that may wait for the GPU.
++struct FM3Waits {
++	enum { FENCE, SUBMIT, PRESENT, ACQUIRE, COUNT };
++	uint64_t t[COUNT] = {};
++	uint64_t since = 0;
++	uint32_t frames = 0;
++	bool on = OS::get_singleton()->get_environment("FM3_RD_TIMES") == "1";
++	void frame() {
++		const uint64_t now = OS::get_singleton()->get_ticks_usec();
++		frames++;
++		if (since == 0) {
++			since = now;
++			frames = 0;
++		} else if (now - since > 5000000) {
++			const double f = 1000.0 * frames;
++			print_line(vformat("FM3 RD times: %.2f ms a frame: waiting in fence %.2f, acquire %.2f, submit %.2f, present %.2f", (now - since) / f, t[FENCE] / f,
++					t[ACQUIRE] / f, t[SUBMIT] / f, t[PRESENT] / f));
++			for (uint64_t &v : t) {
++				v = 0;
++			}
++			frames = 0;
++			since = now;
++		}
++	}
++};
++static FM3Waits &fm3_waits() {
++	static FM3Waits w;
++	return w;
++}
++struct FM3WaitScope {
++	int k;
++	uint64_t t0;
++	FM3WaitScope(int p_k) :
++			k(p_k), t0(fm3_waits().on ? OS::get_singleton()->get_ticks_usec() : 0) {}
++	~FM3WaitScope() {
++		if (t0) {
++			fm3_waits().t[k] += OS::get_singleton()->get_ticks_usec() - t0;
++		}
++	}
++};
++
++
+ #if defined(SWAPPY_FRAME_PACING_ENABLED)
+ #include "platform/android/java_godot_wrapper.h"
+ #include "platform/android/os_android.h"
+@@ -75,6 +118,8 @@
+ 
+ #if RECORD_PIPELINE_STATISTICS
+ #include "core/io/file_access.h"
++
++
+ #define RECORD_PIPELINE_STATISTICS_PATH "./pipelines.csv"
+ #endif
+ 
+@@ -563,6 +608,7 @@ Error RenderingDeviceDriverVulkan::_initialize_device_extensions() {
  	enabled_device_extension_names.clear();
  
  	_register_requested_device_extension(VK_KHR_SWAPCHAIN_EXTENSION_NAME, true);
@@ -37,7 +93,7 @@ index 4b1bd9f..b348a01 100644
  	_register_requested_device_extension(VK_KHR_MULTIVIEW_EXTENSION_NAME, false);
  	_register_requested_device_extension(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME, false);
  	_register_requested_device_extension(VK_EXT_FRAGMENT_DENSITY_MAP_EXTENSION_NAME, false);
-@@ -1441,6 +1443,15 @@ Error RenderingDeviceDriverVulkan::_initialize_device(const LocalVector<VkDevice
+@@ -1441,6 +1487,15 @@ Error RenderingDeviceDriverVulkan::_initialize_device(const LocalVector<VkDevice
  		create_info_next = &raytracing_validation_features;
  	}
  
@@ -53,15 +109,34 @@ index 4b1bd9f..b348a01 100644
  	VkPhysicalDeviceVulkan11Features vulkan_1_1_features = {};
  	VkPhysicalDevice16BitStorageFeaturesKHR storage_features = {};
  	VkPhysicalDeviceMultiviewFeatures multiview_features = {};
-@@ -3259,6 +3270,7 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+@@ -3051,7 +3106,11 @@ Error RenderingDeviceDriverVulkan::fence_wait(FenceID p_fence) {
+ 	Fence *fence = (Fence *)(p_fence.id);
+ 	VkResult fence_status = vkGetFenceStatus(vk_device, fence->vk_fence);
+ 	if (fence_status == VK_NOT_READY) {
+-		VkResult err = vkWaitForFences(vk_device, 1, &fence->vk_fence, VK_TRUE, UINT64_MAX);
++		VkResult err;
++		{
++			FM3WaitScope fm3_w(FM3Waits::FENCE);
++			err = vkWaitForFences(vk_device, 1, &fence->vk_fence, VK_TRUE, UINT64_MAX);
++		}
+ 		ERR_FAIL_COND_V_MSG(err != VK_SUCCESS, FAILED, vformat("Couldn't wait for Vulkan fence (VkResult error %d).", err));
+ 	}
+ 
+@@ -3259,8 +3318,12 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
  		submit_info.signalSemaphoreCount = signal_semaphores.size();
  		submit_info.pSignalSemaphores = signal_semaphores.ptr();
  
 +		GodotProfileZone("VK vkQueueSubmit");
  		device_queue.submit_mutex.lock();
- 		err = vkQueueSubmit(device_queue.queue, 1, &submit_info, vk_fence);
+-		err = vkQueueSubmit(device_queue.queue, 1, &submit_info, vk_fence);
++		{
++			FM3WaitScope fm3_w(FM3Waits::SUBMIT);
++			err = vkQueueSubmit(device_queue.queue, 1, &submit_info, vk_fence);
++		}
  		device_queue.submit_mutex.unlock();
-@@ -3286,6 +3298,30 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+ 
+ 		if (err == VK_ERROR_DEVICE_LOST) {
+@@ -3286,6 +3349,33 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
  		}
  	}
  
@@ -86,13 +161,16 @@ index 4b1bd9f..b348a01 100644
 +			present_pending = true;
 +		}
 +		present_cv.notify_all();
++		if (fm3_waits().on) {
++			fm3_waits().frame();
++		}
 +		return OK;
 +	}
 +
  	if (p_swap_chains.size() > 0) {
  		thread_local LocalVector<VkSwapchainKHR> swapchains;
  		thread_local LocalVector<uint32_t> image_indices;
-@@ -3311,6 +3347,7 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+@@ -3311,15 +3401,28 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
  		present_info.pImageIndices = image_indices.ptr();
  		present_info.pResults = results.ptr();
  
@@ -100,7 +178,30 @@ index 4b1bd9f..b348a01 100644
  		device_queue.submit_mutex.lock();
  #if defined(SWAPPY_FRAME_PACING_ENABLED)
  		if (swappy_frame_pacer_enable) {
-@@ -3362,6 +3399,70 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+ 			err = SwappyVk_queuePresent(device_queue.queue, &present_info);
+ 		} else {
+-			err = device_functions.QueuePresentKHR(device_queue.queue, &present_info);
++			{
++				FM3WaitScope fm3_w(FM3Waits::PRESENT);
++				err = device_functions.QueuePresentKHR(device_queue.queue, &present_info);
++			}
++			if (fm3_waits().on) {
++				fm3_waits().frame();
++			}
+ 		}
+ #else
+-		err = device_functions.QueuePresentKHR(device_queue.queue, &present_info);
++		{
++			FM3WaitScope fm3_w(FM3Waits::PRESENT);
++			err = device_functions.QueuePresentKHR(device_queue.queue, &present_info);
++		}
++		if (fm3_waits().on) {
++			fm3_waits().frame();
++		}
+ #endif
+ 
+ 		device_queue.submit_mutex.unlock();
+@@ -3362,6 +3465,71 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
  	return OK;
  }
  
@@ -126,6 +227,7 @@ index 4b1bd9f..b348a01 100644
 +		return;
 +	}
 +	GodotProfileZone("VK present wait");
++	FM3WaitScope fm3_w(FM3Waits::PRESENT);
 +	std::unique_lock<std::mutex> lock(present_mutex);
 +	present_cv.wait(lock, [this] { return !present_pending; });
 +}
@@ -171,7 +273,7 @@ index 4b1bd9f..b348a01 100644
  void RenderingDeviceDriverVulkan::command_queue_free(CommandQueueID p_cmd_queue) {
  	DEV_ASSERT(p_cmd_queue);
  
-@@ -3672,6 +3773,7 @@ Error RenderingDeviceDriverVulkan::swap_chain_resize(CommandQueueID p_cmd_queue,
+@@ -3672,6 +3840,7 @@ Error RenderingDeviceDriverVulkan::swap_chain_resize(CommandQueueID p_cmd_queue,
  	DEV_ASSERT(p_cmd_queue.id != 0);
  	DEV_ASSERT(p_swap_chain.id != 0);
  
@@ -179,7 +281,7 @@ index 4b1bd9f..b348a01 100644
  	CommandQueue *command_queue = (CommandQueue *)(p_cmd_queue.id);
  	SwapChain *swap_chain = (SwapChain *)(p_swap_chain.id);
  
-@@ -3989,6 +4091,7 @@ RDD::FramebufferID RenderingDeviceDriverVulkan::swap_chain_acquire_framebuffer(C
+@@ -3989,6 +4158,7 @@ RDD::FramebufferID RenderingDeviceDriverVulkan::swap_chain_acquire_framebuffer(C
  	DEV_ASSERT(p_cmd_queue);
  	DEV_ASSERT(p_swap_chain);
  
@@ -187,15 +289,20 @@ index 4b1bd9f..b348a01 100644
  	CommandQueue *command_queue = (CommandQueue *)(p_cmd_queue.id);
  	SwapChain *swap_chain = (SwapChain *)(p_swap_chain.id);
  	if ((swap_chain->vk_swapchain == VK_NULL_HANDLE) || context_driver->surface_get_needs_resize(swap_chain->surface)) {
-@@ -4023,6 +4126,7 @@ RDD::FramebufferID RenderingDeviceDriverVulkan::swap_chain_acquire_framebuffer(C
+@@ -4023,7 +4193,11 @@ RDD::FramebufferID RenderingDeviceDriverVulkan::swap_chain_acquire_framebuffer(C
  	swap_chain->command_queues_acquired.push_back(command_queue);
  	swap_chain->command_queues_acquired_semaphores.push_back(semaphore_index);
  
+-	err = device_functions.AcquireNextImageKHR(vk_device, swap_chain->vk_swapchain, UINT64_MAX, semaphore, VK_NULL_HANDLE, &swap_chain->image_index);
 +	GodotProfileZone("VK vkAcquireNextImageKHR");
- 	err = device_functions.AcquireNextImageKHR(vk_device, swap_chain->vk_swapchain, UINT64_MAX, semaphore, VK_NULL_HANDLE, &swap_chain->image_index);
++	{
++		FM3WaitScope fm3_w(FM3Waits::ACQUIRE);
++		err = device_functions.AcquireNextImageKHR(vk_device, swap_chain->vk_swapchain, UINT64_MAX, semaphore, VK_NULL_HANDLE, &swap_chain->image_index);
++	}
  	if (err == VK_ERROR_OUT_OF_DATE_KHR) {
  		// Out of date leaves the semaphore in a signaled state that will never finish, so it's necessary to recreate it.
-@@ -4166,6 +4270,7 @@ void RenderingDeviceDriverVulkan::swap_chain_set_max_fps(SwapChainID p_swap_chai
+ 		bool semaphore_recreated = _recreate_image_semaphore(command_queue, semaphore_index, true);
+@@ -4166,6 +4340,7 @@ void RenderingDeviceDriverVulkan::swap_chain_set_max_fps(SwapChainID p_swap_chai
  void RenderingDeviceDriverVulkan::swap_chain_free(SwapChainID p_swap_chain) {
  	DEV_ASSERT(p_swap_chain.id != 0);
  
@@ -203,7 +310,7 @@ index 4b1bd9f..b348a01 100644
  	SwapChain *swap_chain = (SwapChain *)(p_swap_chain.id);
  	_swap_chain_release(swap_chain);
  
-@@ -7480,6 +7585,16 @@ RenderingDeviceDriverVulkan::RenderingDeviceDriverVulkan(RenderingContextDriverV
+@@ -7480,6 +7655,16 @@ RenderingDeviceDriverVulkan::RenderingDeviceDriverVulkan(RenderingContextDriverV
  }
  
  RenderingDeviceDriverVulkan::~RenderingDeviceDriverVulkan() {

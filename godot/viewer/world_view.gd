@@ -2033,7 +2033,7 @@ func _lod_visible() -> void:
 			mi.remove_meta("fm3_lod_layers")
 
 
-# The static world (2026-12-12, STATIC-WORLD.md; FM3_STATIC=1, our Godot build): the opaque track meshes drawn by FM3Static from
+# The static world (2026-12-12, STATIC-WORLD.md; on by default with our Godot build, FM3_STATIC=0 off): the opaque track meshes drawn by FM3Static from
 # GPU-culled lists inside Godot's opaque pass, instead of one Godot draw a mesh and view. Their nodes stay (the layouts' and
 # the PVS's visibility is read from them) but leave Godot's scenario. FM3_STATIC_TOGGLE=1: a same-boot A/B;
 # FM3_STATIC_CHUNK=<triangles a chunk>; FM3_STATIC_DEBUG=1: each material a flat colour.
@@ -2043,7 +2043,7 @@ var _sw_on := false
 
 
 func _static_build() -> void:
-	if _ev("FM3_STATIC") != "1":
+	if _ev("FM3_STATIC") == "0":
 		return
 	if not ClassDB.class_exists("FM3Static"):
 		print("world_view: static world: needs our Godot build (FM3Static)")
@@ -2142,6 +2142,14 @@ func _static_set(on: bool) -> void:
 	_static_hidden()
 	_static_people_show()
 	_sw.call("set_enabled", on)
+
+
+# (2026-12-12) The mirrors see to the horizon, as the game's, when the static world draws the track (there distance costs next
+# to nothing); with Godot's own drawing 300 m as before, without a sky. FM3_MIRROR_FAR=<metres>.
+func _mirror_far() -> float:
+	if _ev("FM3_MIRROR_FAR") != "":
+		return float(_ev("FM3_MIRROR_FAR"))
+	return 100000.0 if _sw_on else MIRROR_FAR
 
 
 # The 3D crowd in the static world's path (2026-12-12): every person tested, posed and drawn by the GPU in one of three levels
@@ -5150,7 +5158,7 @@ func _update_mirrors(player, in_car: bool, eye: Transform3D) -> void:
 			c3.add_to_group("fm3_side_view")  # (the shadowless sun, _sun_layers)
 			if _sun_layers_on:
 				c3.cull_mask = (c3.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
-			c3.far = MIRROR_FAR
+			c3.far = _mirror_far()
 			vp.add_child(c3)
 			root.add_child(vp)
 			mr["vp"] = vp
@@ -5218,7 +5226,7 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 			c3.add_to_group("fm3_side_view")  # (the shadowless sun, _sun_layers)
 			if _sun_layers_on:
 				c3.cull_mask = (c3.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
-			c3.far = MIRROR_FAR
+			c3.far = _mirror_far()
 			c3.near = 0.3
 			c3.keep_aspect = Camera3D.KEEP_HEIGHT
 			c3.fov = float(_ev("FM3_MIRROR_FOV")) if _ev("FM3_MIRROR_FOV") != "" else MIRROR_GAME_FOV
