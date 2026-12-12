@@ -1,5 +1,8 @@
 # Track merge: fewer draws for the static world (design, 2026-12-05)
 
+**Superseded (2026-12-12) by the static world renderer, STATIC-WORLD.md:** the GPU makes the draw lists itself; this merge has nothing
+left to do while that path is on.
+
 The user's goal: triple 7680x1440 at 360 Hz. Tracy on the live triple race (LIVE.md, 2026-12-05) puts the frame at
 ~6 ms: our script ~1.7 ms (partly moved to C++ already, engine/modules/fm3live), culling and draw lists for the views
 ~1.7 ms, the render graph's bookkeeping and submission ~2.0 ms, all on one thread. Recording the draw lists on worker

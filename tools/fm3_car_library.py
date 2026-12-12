@@ -314,9 +314,16 @@ def build(car, cdir, wdir, db, outdir):
     def stock(name):
         m = re.match(r'^(.*?)([a-g]|race)$', name)
         return m is None or m.group(2) == 'a'
+    # (2026-12-12) Two states of one part in the file (38 cars: headlightLup / headlightLdown; a few wings, vents): both were
+    # drawn, pop-up headlights open and shut at once. The game races with them down: the raised ones left out.
+    names_ = {s_['name'].lower() for s_ in l0 + l1}
+
+    def raised(name):
+        n_ = name.lower()
+        return n_.endswith('up') and (n_[:-2] + 'down' in names_ or n_[:-2] in names_)
     nb = 0
     for sec in l0 + l1:
-        if sec['name'] == 'wheel' or not stock(sec['name']):
+        if sec['name'] == 'wheel' or not stock(sec['name']) or raised(sec['name']):
             continue
         P = sec['local'] + sec['offset']
         for mname in sorted({(u['material'][:-5] if u['material'].endswith('_lod0') else u['material']) for u in sec['subs']}):

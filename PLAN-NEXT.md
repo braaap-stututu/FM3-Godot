@@ -8,7 +8,16 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 (c) the driver's hands (3: dump the Granny files through the recomp); (d) done 2026-11-27: RoadAtlanta's exposure;
 (e) done: lamps / lenses on the live cube; (f) slip telemetry (8); (g) the menus (6, 7). Ask the user which first.
 
-## Start here (2026-12-10): pick one, ask the user (state of 2026-12-09 evening)
+## Start here (2026-12-12): the static world renderer (STATIC-WORLD.md), running until 2026-12-20
+
+The user: "you can do the biggest rewrite stuff now ... 8 whole days", a separate renderer for the track: "go ahead". Done and on by
+default; the log with every number is STATIC-WORLD.md. **Correction to the 12-08 / 12-10 notes below ("CPU-bound", "present is the
+compositor"): the triple is bound by the GPU's span plus a wait between frames** (`FM3_RD_TIMES=1` prints both sides). Left:
+1. The goal: 7680 x 1440 at 360 Hz = 2.78 ms a frame. Hidden, in-car, about 3.2-3.5 ms now.
+2. Real screens: exclusive fullscreen again when the user offers them, briefly (2026-12-10: 107-130 fps where hidden gave ~270).
+3. Ask about pushing, and about deleting the test scenes `out/world/crownjewel_cmp*`, `lmtest*`.
+
+## Before (2026-12-10): pick one, ask the user (state of 2026-12-09 evening)
 
 **2026-12-09 (13:30-24:00, the user: "continue the optimization until midnight"; LIVE.md's last bullets):** kept, all on
 by default and lossless against the game (paired paused pictures identical; Catalunya against a frozen game picture

@@ -3844,3 +3844,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   (`out/live/fsx_hidden`): the hidden run logs the same window as the real one (mode 4, 7680 x 1440 at 0, 0; three
   2560 x 1440 screens). Real screens (the user's) only on request and short; hidden fps stay higher than real (no real
   present), so hidden runs are for same-boot A/Bs.
+- **2026-12-12: the static world renderer, on by default (its own log: STATIC-WORLD.md).** For live tests: `live_track.ps1
+  -FreezeAfter <s>` with `FM3_AI_PLAYER=1` in the environment freezes the game in mid-race with its own drawing on: the best check there
+  is of everything that is not in sight of the grid (it found the black trees and the drivers beside their cars). `LT_GLTF=<file>` in a
+  variant names its scene, `LT_WAIT=<s>` the viewer's time to load the cars. `FM3_RD_TIMES=1`: the CPU's waits and the GPU's span.

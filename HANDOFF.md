@@ -1,5 +1,14 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-12 (where we stopped; STATIC-WORLD.md is the log, newest last):** the user gave eight days (to Sunday 2026-12-20, the PC
+kept awake by `tools/keep_awake.ps1`) for "the biggest rewrite": **the static world renderer**. The whole track (solid,
+cut-outs, decals, sky, 3D crowd) is drawn from lists the GPU makes itself (FM3Static, `engine/modules/fm3live/fm3_static.*`,
+`godot/static/*.glsl`, hooks in our Godot build), on by default (`FM3_STATIC=0`: Godot's own drawing). Same boot, live
+triple: CrownJewel +18.5 %, Nordschleife +24 %, Le Mans +15 %; one screen offline +12 to +200 %, median +47 %. Found by freezing the
+game in mid-race and comparing (`live_track.ps1 -FreezeAfter 60`, `FM3_AI_PLAYER=1`), and fixed: black trees (the lightmap
+atlases' real tiles, `fm3_tex.stx_assign`), black horizon walls at Le Mans, models no layout places drawn at the origin, AI
+drivers sitting beside their cars, see-through woods on the side screens, mirrors without a sky, pop-up headlights drawn up
+and down at once. Every track rebuilt (`build_all13.ps1`). Nothing since 3545f55 is pushed.
 **2026-12-09 evening (where we stopped; PLAN-NEXT.md "Start here (2026-12-10)", LIVE.md's last bullets):** the day's
 optimization (the user: "until midnight"): FM3's cull state and car-shadow receivers per track material (from the grid
 capture, exporter + shader copies; every scene rebuilt), the blend recipes compiled per mode, the crowd's cheer loop,
