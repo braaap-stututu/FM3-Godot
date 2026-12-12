@@ -1660,7 +1660,11 @@ def main():
                 # blocks of forest on the hills (2026-11-30, gone in a render from the live grid camera; FM3_TREECARD_UV=16
                 # as before)
                 me = dict(me, uv0=fm3_track.uv_pair(me, 12), uv1=fm3_track.uv_pair(me, 16))
-            if '_vert' in shader_ and me['stride'] >= 28:
+            if shader_ == 'diff_opac_vert_2' and me['stride'] >= 28:
+                me = dict(me, uv0=fm3_track.uv_pair(me, 16), uv1=fm3_track.uv_pair(me, 20))  # (its colour is at byte 24)
+            elif 'nolm_vclr' in shader_ and me['stride'] == 20:
+                me = dict(me, uv0=fm3_track.uv_pair(me, 12), uv1=None)  # (its light per vertex at byte 16, see below)
+            elif '_vert' in shader_ and me['stride'] >= 28:
                 # *_vert_* shaders (barr_shad_diff_spec_vert_1: MapleValley's Castrol barriers; diff_spec_vert_1): their vertex
                 # shader fetches position, normal (12), a vertex colour (16), then the texture's UV (20) and the lightmap's
                 # (24); read as UV0, the colour at 16 smeared the banners into a plain wall
@@ -1937,6 +1941,14 @@ def main():
                     # shader draws texture x lerp(DarkColor c247, LightColor c248, that colour). Drawn by Godot's own
                     # lighting before, the pit wall was greyer and darker than the game's.
                     ex = {'vlight': fm3_track.vertex_colour(me, 20)[:, :3].astype(np.float32)}
+                elif 'nolm_vclr' in ft_sh.lower() and me['stride'] == 20 and uv is not None and not is_sky and luv is None:
+                    # (2026-12-12, diff_nolm_vclr_1 & co, disassembled: position, UV, then the light: CrownJewel's and Autopark's
+                    # grandstands, unlit before)
+                    ex = {'vlight': fm3_track.vertex_colour(me, 16)[:, :3].astype(np.float32)}
+                elif ft_sh.lower() in ('barr_shad_diff_spec_vert_1', 'diff_spec_vert_1') and me['stride'] >= 28 and luv is not None:
+                    # (2026-12-12, disassembled: the texture x a colour per vertex at byte 16 x the lightmap: MapleValley's concrete
+                    # walls are tan, ours were white)
+                    ex = {'vtint': fm3_track.vertex_colour(me, 16)[:, :3].astype(np.float32)}
                 elif tuft_shade:
                     ex = {'decal_shade': True, 'vlight': np.ones((len(uv), 3), np.float32)}
                 elif ft_sh.lower() == 'diff_opac_2_nolm' and uv is not None and not is_sky and luv is None:
@@ -2236,6 +2248,12 @@ def main():
             accessors.append({'bufferView': add_view(C.tobytes(), 34962), 'componentType': 5126, 'count': len(C), 'type': 'VEC4'})
             prim['attributes']['COLOR_0'] = len(accessors) - 1
             mat['extras'] = dict(mat.get('extras', {}), fm3_vlit=True)
+        if not famj and any(q[5] is not None and 'vtint' in q[5] for q in parts):
+            C = np.concatenate([q[5]['vtint'] if q[5] is not None and 'vtint' in q[5] else np.ones((len(q[0]), 3), np.float32) for q in parts])
+            C = np.ascontiguousarray(np.concatenate([C, np.ones((len(C), 1), np.float32)], axis=1).astype(np.float32))
+            accessors.append({'bufferView': add_view(C.tobytes(), 34962), 'componentType': 5126, 'count': len(C), 'type': 'VEC4'})
+            prim['attributes']['COLOR_0'] = len(accessors) - 1
+            mat['extras'] = dict(mat.get('extras', {}), fm3_vtint=True)
         if famj:
             fam = json.loads(famj)
             for attr, k in (('TEXCOORD_2', 'uv2'), ('TEXCOORD_3', 'uv3')):

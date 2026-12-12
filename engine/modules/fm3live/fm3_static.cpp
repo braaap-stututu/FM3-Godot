@@ -136,6 +136,7 @@ void FM3Static::_fill_material(uint32_t p_i) {
 	fl |= bool(param(m, "tree_fade", false)) ? 16 : 0;
 	fl |= bool(param(m, "shldr5_swap", false)) ? 32 : 0;
 	fl |= bool(param(m, "use_dlight", false)) ? 64 : 0;
+	fl |= bool(param(m, "use_vtint", false)) ? 128 : 0;
 	o.tex_b[2] = fl;
 	const Vector2 s0 = param(m, "scale0", Vector2(1, 1));
 	const Vector2 s1 = param(m, "scale1", Vector2(1, 1));

@@ -154,7 +154,7 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		} else if (CUT != 0) {
 			cut_out(M, uv, t.a, VIEW);
 		}
-		a = t.rgb;
+		a = (M.tex_b.z & MF_VTINT) != 0u ? t.rgb * COLOR.rgb : t.rgb;
 		vec3 lm = (M.tex_b.z & MF_VLIGHT) != 0u ? COLOR.rgb : TB(M.tex_b.y, UV2, M.bias.y).rgb;
 		return a * mix(V.ambient.rgb, V.sun.rgb, lm) * M.bias.w;
 	}
@@ -185,6 +185,18 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		vec3 v = T(M.tex.y, uv23.xy * M.scale01.zw).rgb;
 		a = g * M.tint0.rgb + v * (g + M.tint1.rgb - g * M.tint0.rgb);
 		alpha_v = T(M.tex.z, uv23.zw * M.scale23.xy).r;
+	} else if (MODE == 24) {
+		// shldr_*_vclr_rndm (the GP's run-offs, disassembled): the texture mixed with itself turned, by a random map; x vertex
+		// colour x gain; the skid marks where the vertex colour's alpha is
+		vec3 la = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
+		vec3 lb = T(M.tex.y, fm3_rot(UV * M.scale01.xy, M.rot4.x)).rgb;
+		vec3 b_ = mix(la, lb, T(M.tex.z, UV * M.scale01.zw).rgb);
+		vec3 sk = mix(M.tint1.rgb, vec3(1.0), T(M.tex.w, uv23.xy * M.scale23.xy).rgb);
+		a = b_ * M.tint0.rgb * COLOR.rgb * mix(vec3(1.0), sk, COLOR.a);
+	} else if (MODE == 25) {
+		// shldr_blnd_2uv_spec_vclr_3 (CrownJewel's rumble strips, disassembled)
+		vec3 la = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb * COLOR.rgb + COLOR.a * M.tint0.rgb;
+		a = mix(la, T(M.tex.y, uv23.xy * M.scale01.zw).rgb * M.tint1.rgb, T(M.tex.z, uv23.zw).rgb);
 	} else if (MODE == 21) {
 		// shldr_blnd_spec_2 (disassembled): A x B x P[0].z, A at UV x M.scale01.xy, B at the lightmap's UV x M.scale01.zw
 		a = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb * T(M.tex.y, uv23.xy * M.scale01.zw).rgb * M.tint0.x;

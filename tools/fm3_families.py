@@ -178,6 +178,49 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'palette', 'src0': 16, 'src1': 16, 'mask': None, 'lm': 20 if stride >= 24 else None, 'vclr': False,
                 'scale0': list(params[0][:2]), 'scale1': [1.0, 1.0], 'tint0': [params[0][2]] * 3, 'tint1': [1.0, 1.0, 1.0],
                 'slots': slots[:2], 'palette_slot': slots[2]}
+    if shader in ('shldr_blnd_diff_spec_vclr_rndm_3', 'shldr_diff_spec_vclr_rndm_2', 'shldr_diff_spec_vclr_1') and slots and slots[0] >= 0 and params \
+            and stride >= 28:
+        # the GP's run-off areas and verges (all three disassembled, 2026-12-12; no recipe before: the bare texture, without the
+        # gain near white, its light at a wrong UV). base = lerp(t0, t0 turned by an angle, a random map) against visible tiling,
+        # x the vertex colour x a gain; _rndm_3: x lerp(1, lerp(P[3], 1, skids), the vertex colour's alpha), the skid marks
+        if shader == 'shldr_diff_spec_vclr_1':
+            return {'mode': 'rndm', 'src0': 16, 'src1': 16, 'mask': None, 'lm': 24, 'vclr': True, 'vclr_at': 20,
+                    'scale0': list(params[0][:2]), 'scale1': [1.0, 1.0], 'scale2': [1.0, 1.0], 'rot': [0.0] * 4,
+                    'tint0': [params[0][2]] * 3, 'tint1': [1.0, 1.0, 1.0], 'slots': [slots[0]] * 4}
+        three = shader == 'shldr_blnd_diff_spec_vclr_rndm_3'
+        q = params[1:] if three else params
+        n = 4 if three else 3
+        if len(slots) >= n and min(slots[:n]) >= 0 and len(params) >= (5 if three else 2) and stride >= (32 if three else 28):
+            return {'mode': 'rndm', 'src0': 16, 'src1': 20 if three else 16, 'mask': None, 'lm': 28 if three else 24, 'vclr': True,
+                    'vclr_at': 24 if three else 20, 'scale0': list(q[0][:2]), 'scale1': list(q[1][:2]),
+                    'scale2': list(params[4][:2]) if three else [1.0, 1.0], 'rot': [q[0][2], 0.0, 0.0, 0.0],
+                    'tint0': [params[0][i] * q[0][3] for i in range(3)] if three else [q[0][3]] * 3,
+                    'tint1': list(params[3][:3]) if three else [1.0, 1.0, 1.0],
+                    'slots': list(slots[:3]) + [slots[3] if three else slots[0]]}
+    if shader == 'road_blnd_spec_2' and len(slots) >= 2 and min(slots[:2]) >= 0 and len(params) >= 3 and stride >= 20:
+        # Motegi's oval (disassembled, 2026-12-12; no recipe before: the bare grain, 6x too bright): grain g (slot 0) at world
+        # (x, z) x P[1].x, v (slot 1) at the lightmap's UV 16 x P[1].yz: lerp(g x P[0], g + P[2], v), as road_blnd_2
+        return {'mode': 'road1', 'src0': 'xz', 'src1': 16, 'mask': None, 'lm': 16, 'vclr': False,
+                'scale0': [params[1][0]] * 2, 'scale1': list(params[1][1:3]), 'tint0': list(params[0][:3]),
+                'tint1': list(params[2][:3]), 'slots': slots[:2]}
+    if shader == 'shldr_road_blnd_2' and len(slots) >= 2 and min(slots[:2]) >= 0 and len(params) >= 2 and stride >= 20:
+        # RoadAmerica's shoulders (disassembled, 2026-12-12): g (slot 0) at world (x, z) x P[0].x, v (slot 1) at UV 16: lerp(g, g x P[1], v)
+        return {'mode': 'blend', 'src0': 'xz', 'src1': 'xz', 'mask': 16, 'lm': 16, 'vclr': False,
+                'scale0': [params[0][0]] * 2, 'scale1': [params[0][0]] * 2, 'tint0': [1.0, 1.0, 1.0],
+                'tint1': list(params[1][:3]), 'slots': [slots[0], slots[0], slots[1]]}
+    if shader in ('shldr_blnd_uv2_spec_3', 'shldr_blnd_uv2_spec_clipped_3') and len(slots) >= 3 and min(slots[:3]) >= 0 \
+            and len(params) >= 3 and stride >= 28:
+        # Amalfi's and Silverstone's verges (disassembled, 2026-12-12): lerp(A, B x P[1], v); A (slot 0) at UV 16 x P[0].xy, B (slot 1)
+        # at UV 16 x P[2].xy, v (slot 2) at UV 20
+        return {'mode': 'blend', 'src0': 16, 'src1': 16, 'mask': 20, 'lm': 24, 'vclr': False,
+                'scale0': list(params[0][:2]), 'scale1': list(params[2][:2]), 'tint0': [1.0, 1.0, 1.0],
+                'tint1': list(params[1][:3]), 'slots': slots[:3]}
+    if shader == 'shldr_blnd_2uv_spec_vclr_3' and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 4 and stride >= 32:
+        # CrownJewel's rumble strips (disassembled, 2026-12-12): lerp(A x vertex colour + its alpha x P[1], B x P[2], v); A (slot 0)
+        # at UV 20 x P[0].xy, B (slot 1) at UV 24 x P[3].xy, v = slot 2 at the lightmap's UV 28, the vertex colour at 16
+        return {'mode': 'vclr2uv', 'src0': 20, 'src1': 24, 'mask': 28, 'lm': 28, 'vclr': True, 'vclr_at': 16,
+                'scale0': list(params[0][:2]), 'scale1': list(params[3][:2]), 'tint0': list(params[1][:3]),
+                'tint1': list(params[2][:3]), 'slots': list(slots[:3])}
     if shader == 'shldr_blnd_spec_vclr_dualmix_4' and len(slots) >= 4 and min(slots[:4]) >= 0 and len(params) >= 5             and stride >= 28:
         # LeMans' verges and run-offs (disassembled, simplified): lerp(A * P[0], B * P[3], v) * vertex colour; A (slot 0) at
         # UV 20 * P[1].xy, B (slot 2) at UV 20 * P[4].xy, v = slot 3's green at UV 24 (also the lightmap's), the vertex

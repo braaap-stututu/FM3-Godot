@@ -29,7 +29,7 @@ struct Material {       // fm3_baked / fm3_blend's uniforms, one record per scen
 	vec4 color;
 	vec4 bias;          // tex_bias, lm_bias, grain_bias, gain
 };
-const uint MF_LIGHTMAP = 1u, MF_VCLR = 2u, MF_VLIGHT = 4u, MF_CLAMPV = 8u, MF_TREEFADE = 16u, MF_SHLDR_SWAP = 32u, MF_DLIGHT = 64u;
+const uint MF_LIGHTMAP = 1u, MF_VCLR = 2u, MF_VLIGHT = 4u, MF_CLAMPV = 8u, MF_TREEFADE = 16u, MF_SHLDR_SWAP = 32u, MF_DLIGHT = 64u, MF_VTINT = 128u;
 
 layout(set = 0, binding = 0, std140) uniform ViewBlock {
 	mat4 projection;

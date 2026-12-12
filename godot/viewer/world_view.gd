@@ -625,6 +625,8 @@ func _init() -> void:
 					if _ev("FM3_TREE_CUT") != "":
 						sm.set_shader_parameter("tree_cut", float(_ev("FM3_TREE_CUT")))
 				sm.set_shader_parameter("albedo_tex", m.albedo_texture)
+				if m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_vtint", false)):
+					sm.set_shader_parameter("use_vtint", true)
 				sm.set_shader_parameter("light_tex", m.ao_texture)
 				sm.set_shader_parameter("albedo_color", m.albedo_color)
 				sm.set_shader_parameter("gain", baked_gain)
@@ -3104,7 +3106,7 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	if f.has("rot"):
 		sm.set_shader_parameter("rot4", Vector4(f["rot"][0], f["rot"][1], f["rot"][2], f["rot"][3]))
 	var mode_name := String(f["mode"])
-	sm.set_shader_parameter("mode", {"blend": 1, "road": 2, "paint": 3, "edge": 4, "mix": 5, "curb": 6, "refl": 7, "ovly": 8, "blend3": 9, "road3": 10, "road2u": 11, "road2": 12, "opac2": 13, "rdline2": 14, "palette": 15, "dualmix": 16, "rdline3": 17, "road1": 18, "paint4": 19, "shldr5": 20, "mul2": 21, "road1o": 22, "edgeovly": 23}.get(mode_name, 1))
+	sm.set_shader_parameter("mode", {"blend": 1, "road": 2, "paint": 3, "edge": 4, "mix": 5, "curb": 6, "refl": 7, "ovly": 8, "blend3": 9, "road3": 10, "road2u": 11, "road2": 12, "opac2": 13, "rdline2": 14, "palette": 15, "dualmix": 16, "rdline3": 17, "road1": 18, "paint4": 19, "shldr5": 20, "mul2": 21, "road1o": 22, "edgeovly": 23, "rndm": 24, "vclr2uv": 25}.get(mode_name, 1))
 	if f.has("scale2"):
 		sm.set_shader_parameter("scale2", Vector2(f["scale2"][0], f["scale2"][1]))
 	sm.set_shader_parameter("vclr", bool(f.get("vclr", false)))

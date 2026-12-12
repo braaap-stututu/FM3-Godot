@@ -145,6 +145,17 @@ void fragment() {
 		vec3 v = fm3_tb(tex1, uv23.xy * scale1).rgb;
 		a = g * tint0 + v * (g + tint1 - g * tint0);
 		alpha_v = fm3_tb(tex2, uv23.zw * scale2).r;
+	} else if (mode == 24) {
+		// shldr_*_vclr_rndm (the GP's run-offs, disassembled): the texture mixed with itself turned, by a random map; x vertex
+		// colour x gain; the skid marks where the vertex colour's alpha is
+		vec3 la = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb;
+		vec3 lb = fm3_tb(tex1, fm3_rot(UV * scale0, rot4.x)).rgb;
+		vec3 b_ = mix(la, lb, fm3_tb(tex2, UV * scale1).rgb);
+		a = b_ * tint0 * COLOR.rgb * mix(vec3(1.0), mix(tint1, vec3(1.0), fm3_tb(tex3, uv23.xy * scale2).rgb), COLOR.a);
+	} else if (mode == 25) {
+		// shldr_blnd_2uv_spec_vclr_3 (CrownJewel's rumble strips, disassembled)
+		vec3 la = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb * COLOR.rgb + COLOR.a * tint0;
+		a = mix(la, fm3_tb(tex1, uv23.xy * scale1).rgb * tint1, fm3_tb(tex2, uv23.zw).rgb);
 	} else if (mode == 21) {
 		// shldr_blnd_spec_2 (disassembled): A x B x P[0].z, A at UV x scale0, B at the lightmap's UV x scale1
 		a = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb * fm3_tb(tex1, uv23.xy * scale1).rgb * tint0.x;

@@ -150,3 +150,8 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   tufts): **they are in the track's first atlas, in its right-hand column** (the "source not found" of 2026-12-03); those without
   one take the shade map's value. The sky panels' UVs are kept half a texel inside (a hairline down the sky at each seam).
   Shaders still without a recipe of their own are single-texture ones or tiny (list: scratchpad norecipe, 2026-12-12).
+- **~12:50: five more shaders of the game read from its files** (found by the tour of every track in mid-race): the GP's run-off asphalt
+  (shldr_*_vclr_rndm: gain 0.7 x vertex colour x skid marks; it was near white), **Motegi's oval** (road_blnd_spec_2: tint 0.16; the
+  bare grain before), RoadAmerica's shoulders (shldr_road_blnd_2), Amalfi's and Silverstone's verges (shldr_blnd_uv2_spec_3), CrownJewel's
+  rumble strips (shldr_blnd_2uv_spec_vclr_3); vertex tints of *_vert_1 (Maple Valley's concrete walls white for tan) and the
+  vertex light of diff_*nolm_vclr_1 (CrownJewel's and Autopark's grandstands). Blend modes 24 (rndm) and 25 (vclr2uv) in both paths.
