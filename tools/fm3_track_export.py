@@ -745,7 +745,8 @@ def track_bloom(ts_text):
 
 def track_tone(ts_text):
     """TrackSettings' exposure values for the viewer (the game's final pass): {dark: [black, gamma, white, boost], light:
-    [...], lum: [min, max], desat: DesaturateAmount, delay: ToneMapeDelay}, or None."""
+    [...], lum: [min, max], desat: DesaturateAmount, delay: ToneMapeDelay, tint: DesatPostMod, luma: DesatLuminosity},
+    or None."""
     mo = re.search(r'<ToneMappingLevels ([^>]*)/>', ts_text)
     lm = re.search(r'<TrackLumLimits min="([-0-9.e]+)" max="([-0-9.e]+)"', ts_text)
     if not mo or not lm:
@@ -754,6 +755,10 @@ def track_tone(ts_text):
     ds = re.search(r'<DesaturateAmount value="([-0-9.e]+)"', ts_text)
     # ToneMapeDelay: the luminance pass's blend a frame (MapleValley's 0.02 = the 2% measured in its capture; 2026-11-26)
     dl = re.search(r'<ToneMapeDelay val="([-0-9.e]+)"', ts_text)
+    # the final pass multiplies the desaturated colour by DesatPostMod (its pc2; Tsukuba's blue 1.08; 2026-12-12)
+    def rgb(tag, dflt):
+        m_ = re.search(r'<%s r="([-0-9.e]+)" g="([-0-9.e]+)" b="([-0-9.e]+)"' % tag, ts_text)
+        return [float(v) for v in m_.groups()] if m_ else dflt
     # TrackCockpitLumLimits: the adaptation's range in the in-car views (lower: the cabin is darker; 2026-11-27)
     cl = re.search(r'<TrackCockpitLumLimits min="([-0-9.e]+)" max="([-0-9.e]+)"', ts_text)
     try:
@@ -762,6 +767,7 @@ def track_tone(ts_text):
                 'lum': [float(lm.group(1)), float(lm.group(2))], 'desat': float(ds.group(1)) if ds else 1.0,
                 'delay': float(dl.group(1)) if dl else 0.02,
                 'bloom': track_bloom(ts_text),
+                'tint': rgb('DesatPostMod', [1.0, 1.0, 1.0]), 'luma': rgb('DesatLuminosity', [0.2126, 0.7152, 0.0722]),
                 'cockpit_lum': [float(cl.group(1)), float(cl.group(2))] if cl else [float(lm.group(1)), float(lm.group(2))]}
     except KeyError:
         return None

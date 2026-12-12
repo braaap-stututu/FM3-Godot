@@ -32,6 +32,7 @@ class FM3Post : public RefCounted {
 		float desat, s_scale, persist, cutoff;
 		float scale, toe, bloom, pad;
 		float size[2], src[2];
+		float tint[4], luma[4]; // (DesatPostMod, DesatLuminosity)
 	};
 
 	RID bright_shader, blur_shader, merge_shader, lum_shader, final_shader;
@@ -64,6 +65,7 @@ public:
 	void set_views(const TypedArray<RID> &p_viewports, int p_main);
 	void set_curve(float p_white, float p_black, float p_gamma_inv, float p_boost);
 	void set_look(float p_desat, float p_scale, float p_toe); // (toe 2 / 3: the scene / 4, the bloom alone, for tests)
+	void set_tint(const Vector3 &p_tint, const Vector3 &p_luma); // (the final pass's pc2 and pc1)
 	void set_bloom(bool p_on, float p_cutoff, float p_scale, float p_persist);
 	Vector2 get_luminance() const; // (the scene's mean in the game's units, how many were read)
 	String get_error() const { return last_error; }

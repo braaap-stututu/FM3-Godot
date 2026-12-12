@@ -48,6 +48,18 @@ uniform int mode = 1;
 uniform bool flat_prt = false;  // (the game's flat roof liner, as in fm3_cockpit.gdshader)
 uniform vec3 flat_color = vec3(0.24);
 uniform float tex_k = 0.25;
+// mode 6 (2026-12-12, the default with FM3Cabin; STATIC-WORLD.md "The sun in the cabin"): the cabin's pixel shaders as the
+// game has them (ReGPU's HLSL of 09716012 plain, c57d2035 bump, 1074f157 gauge faces and needles, 5741ce5e plastic), each
+// material with its own ShaderSettings values (out/cars/cabin.json), the sun through the cabin's own shadow map
+// (world_view.gd _cabin_update): depth and depth squared, tested with Chebyshev's bound, on the faces turned to the sun only
+global uniform mat4 fm3_cabin_m;  // (world -> the map's uv and depth; [3].w 0 = no map)
+global uniform sampler2D fm3_cabin_map : filter_linear, repeat_disable;
+uniform int kind = 0;  // 0 plain, 1 bump (its highlight is not shadowed), 2 gauge face / needle / plastic, 3 flat roof liner, 4 mottled
+uniform vec4 spec = vec4(0.0, 1.0, 0.0, 1.0);  // CockpitSpecularAmount, Power, Amount2, Power2
+uniform float ms = 0.25;  // MinShadowValue
+uniform vec3 gauge = vec3(0.0, 0.0, 1.0);  // MinDiffuse, UseDiffuseInsteadOfSH, GaugeEmissiveScale (the plastics: CockpitPlasticPaintScale)
+uniform int dbg = 0;  // (tests, live_track.ps1 -Cabin: 1 the light x 2, 2 the highlight x 4, 3 the texture x 4)
+varying vec3 v_sm;
 varying vec3 prt_light;
 varying vec3 prt_sun;
 varying vec3 alb_g;
@@ -66,8 +78,33 @@ vec3 to_gamma(vec3 c) {
 const float SH_DC = 5.3174;
 const float SH_LIN = -1.535;
 
+// the shadow factor of the sun on a face with this n.l, before the track's own light (0 .. 1)
+float cabin_vis(float ndl) {
+	float w = clamp(ndl * 0.5 + 0.5, 0.0, 1.0);
+	w *= w;
+	float s = w * w * (3.0 - 2.0 * w);
+	float vis = 1.0;
+	if (fm3_cabin_m[3].w > 0.5 && all(greaterThan(v_sm, vec3(0.0))) && all(lessThan(v_sm, vec3(1.0)))) {
+		vec2 t = 0.5 / vec2(textureSize(fm3_cabin_map, 0));
+		vec2 e = 0.25 * (textureLod(fm3_cabin_map, v_sm.xy + t, 0.0).rg + textureLod(fm3_cabin_map, v_sm.xy - t, 0.0).rg
+			+ textureLod(fm3_cabin_map, v_sm.xy + vec2(t.x, -t.y), 0.0).rg + textureLod(fm3_cabin_map, v_sm.xy + vec2(-t.x, t.y), 0.0).rg);
+		float d = v_sm.z - e.x;
+		if (d > 0.0) {
+			float v = e.y - e.x * e.x + 0.001;
+			float p = v / (v + d * d);
+			vis = 1.0 - s * (1.0 - p * p);
+		}
+	}
+	float lo = 0.65 * s + 0.25;
+	float x = clamp((vis - lo) / (1.0 - lo), 0.0, 1.0);
+	return x * x * (3.0 - 2.0 * x);
+}
+
 void vertex() {
 	prt_use = 0.0;
+	if (mode == 6) {
+		v_sm = (fm3_cabin_m * vec4((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, 1.0)).xyz;
+	}
 	if ((prt_on || flat_prt) && COLOR.a < 0.75) {
 		float t0 = (UV2.x + UV2.y) / SH_DC;
 		float t1 = (UV2.x - UV2.y) / (2.0 * SH_LIN);
@@ -155,7 +192,26 @@ void fragment() {
 
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		if (prt_use > 0.5 && flat_prt) {
+		if (mode == 6 && prt_use > 0.5) {
+			if (kind == 3) { // (ps 3bb8846d: no shadow, no track light)
+				DIFFUSE_LIGHT += to_linear(dbg == 1 ? 2.0 * (prt_light + prt_sun) : (dbg == 2 ? vec3(0.0) : (dbg == 3 ? 4.0 * flat_color : flat_color * prt_k * (prt_light + prt_sun))));
+			} else {
+				float nl = dot(NORMAL, LIGHT);
+				float g = min(v_ts, max(cabin_vis(nl), ms));
+				vec3 l = prt_light + prt_sun * sun_k * g;
+				if (kind == 2 || kind == 4) {
+					float w = clamp(nl * 0.5 + 0.5, 0.0, 1.0);
+					l = mix(l, max(dir_color * w * w, vec3(gauge.x)), gauge.y) * gauge.z;
+				}
+				if (kind == 4) { // (ps 4d69c593)
+					l *= 0.5 + 0.5 * clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+				}
+				float rl = clamp(dot(reflect(-VIEW, NORMAL), LIGHT), 1e-4, 1.0);
+				float sp = spec.x * pow(rl, spec.y) + spec.z * pow(rl, spec.w);
+				sp *= dir_scale * (kind == 1 ? 1.0 : g);
+				DIFFUSE_LIGHT += to_linear(dbg == 1 ? 2.0 * l : (dbg == 2 ? vec3(4.0 * sp) : (dbg == 3 ? 4.0 * alb_g : alb_g * l + sp)));
+			}
+		} else if (prt_use > 0.5 && flat_prt) {
 			DIFFUSE_LIGHT += to_linear(flat_color * prt_k * (prt_light + prt_sun * v_ts));
 		} else if (prt_use > 0.5 && mode == 2) {
 			float nl = dot(NORMAL, LIGHT);

@@ -364,7 +364,7 @@ def build(car, cdir, wdir, db, outdir):
                     continue
                 node = f'cockpit_{car}_cockpit_{mname}' + (f'-{sec["name"]}' if needle is not None else '')
                 lit = None if mname.startswith('gauge') else lit_of(sec, mname, cockpit=True)
-                if lit is None and mname == 'gauge_emissive' and sec.get('sh4') is not None:
+                if lit is None and mname in ('gauge_emissive', 'gauge_needle') and sec.get('sh4') is not None:
                     # (2026-11-28: the game lights the gauge faces like the dash, texture x the cabin light (ps
                     # 417907f8a8ea8a43): their transfer too, a neutral brightness 1 for the old light)
                     lit = np.ones(len(sec['sh4']))

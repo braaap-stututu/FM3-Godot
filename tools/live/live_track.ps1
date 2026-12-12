@@ -14,7 +14,9 @@
 # Output: frame-ir\out\live\tracks\<Name>-{game,godot,cmp}.png and the compare line.
 param([Parameter(Mandatory = $true)][int]$Index, [Parameter(Mandatory = $true)][string]$Gltf, [string]$Name = '',
     [double]$FreezeAfter = 8.0, [string]$ViewerArgs = '', [int]$Cameras = 0, [switch]$Liveries, [string]$Variants = '',
-    [int]$LookBackAt = 0, [string]$GodotExe = '', [switch]$Probe)
+    [int]$LookBackAt = 0, [string]$GodotExe = '', [switch]$Probe, [switch]$Cabin)
+# (-Cabin, 2026-12-12: the cabin shaders' own terms from the frozen game, shown as they are: <Name>-c1.png the light / 2, c2 the
+# highlight, c3 the texture x its scale; ours: variants with FM3_POST_VIEW=2;FM3_CABIN_DBG=1 / 2 / 3; tools/research/cabin_terms.py)
 # (-Probe, 2026-12-12: the frozen game's scene / 4 (<Name>-g6.png), its bloom (g7) and (0.1 - B) / (W - B) x 4 (g1) too, its
 # final pass edited as tools/research/wtrack.ps1 does; ours: a variant with FM3_POST_VIEW=2 / 3)
 # (-LookBackAt s, 2026-12-04: FM3_LOOK_BACK_AT, the right stick held down from s seconds after the first pad read: the
@@ -77,6 +79,22 @@ foreach ($v in $vlist) {
     }
     if (-not (Test-Path $gameShot)) {
         Fm3 "shot $gameShot" | Out-Null
+        if ($Cabin) {
+            Fm3 'switch REGPU_NO_GAMMA 1' | Out-Null
+            Fm3 'ps 5b7efac9b0c87a00 float4(TFetch2D(0, float3(input.o[0].x, input.o[0].y, input.o[0].x), false, 0.0, float2(0.0, 0.0)).xyz * 0.25, 1)' | Out-Null
+            $sh = @{ '09716012e9f6b3e1' = 'r0.yzw', 'r0.xxx', 'r3.xyz'; 'c57d203533c379bb' = 'r0.yzw', 'r0.xxx', 'r3.xyz'
+                '5741ce5e395f6fb6' = 'r0.xyz', 'r1.www', 'r2.xyz'; '1074f157fdbf9db8' = 'r0.xyz', 'r1.www', 'r2.xyz'
+                '3bb8846d34e89025' = 'r0.xyz', 'r0.xyz * 0', 'pc[0].xyz'; '417907f8a8ea8a43' = 'r1.xyz', 'r0.xyz * 0', 'r0.yzw' }
+            foreach ($t_ in 0, 1, 2) {
+                foreach ($h_ in $sh.Keys) { Fm3 "ps $h_ float4(($($sh[$h_][$t_])) * $(2, 4, 4 | Select-Object -Index $t_), 1)" | Out-Null; Start-Sleep -Milliseconds 300 }
+                Start-Sleep 8
+                Fm3 "shot $out\$Name-c$($t_ + 1).png" | Out-Null; Start-Sleep 1
+            }
+            foreach ($h_ in $sh.Keys) { Fm3 "ps $h_" | Out-Null }
+            Fm3 'ps 5b7efac9b0c87a00' | Out-Null
+            Fm3 'switch REGPU_NO_GAMMA 0' | Out-Null
+            Start-Sleep 4
+        }
         if ($Probe) {
             Start-Sleep 2
             Fm3 'switch REGPU_NO_GAMMA 1' | Out-Null
@@ -93,6 +111,9 @@ foreach ($v in $vlist) {
             $pl = 'TFetch2D(1, float3(0.5, 0.5, 0.5), false, 0.0, float2(0.0, 0.0)).x'
             Fm3 "ps 4a17014edfabf5f0 (($(& $bad $pl) || abs($pl - 0.35) < 0.001) ? 0.35 : (($(& $bad '(r0.x + r0.y)') || abs($pl - 0.25) < 0.001) ? 0.25 : 0.15)).xxxx" | Out-Null; Start-Sleep 4
             Fm3 "shot $out\$Name-g8.png" | Out-Null; Start-Sleep 1
+            # (this frame's fresh mean m itself, g9: L = 0.1 + 0.3 m keeps it inside every track's limits)
+            Fm3 'ps 4a17014edfabf5f0 (0.1 + 0.3 * clamp(r0.x + r0.y, -0.2, 1.2)).xxxx' | Out-Null; Start-Sleep 3
+            Fm3 "shot $out\$Name-g9.png" | Out-Null; Start-Sleep 1
             Fm3 'ps 4a17014edfabf5f0' | Out-Null
             Fm3 'ps 5b7efac9b0c87a00' | Out-Null
             Fm3 'switch REGPU_NO_GAMMA 0' | Out-Null

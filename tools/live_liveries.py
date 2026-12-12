@@ -11,6 +11,8 @@ names it by its car: c118 is that car's Combo_Colors RGB (the cars given as name
 log; without them every car of the database is a candidate). Writes <out>/<car>.png (RGBA: alpha = the livery's
 coverage over the paint colour) and <out>/index.json; the viewer polls the folder.
 """
+# (an index entry's "player": true = the player's own paint: the viewer gives it to the player's car only; marked by
+# FM3_LIVERY_PLAYER=<car>, tools/live/liveries.ps1 -Player, and kept after that)
 import json
 import os
 import re
@@ -127,6 +129,10 @@ def main():
             merged = {k: v for k, v in old.items() if re.search(r'_c\d+$', k)} if isinstance(old, dict) else {}
         except ValueError:
             merged = {}
+    mine = os.environ.get('FM3_LIVERY_PLAYER', '').lower()
+    for k, v in index.items():
+        if v['car'] == mine or merged.get(k, {}).get('player'):
+            v['player'] = True
     merged.update(index)
     with open(ip, 'w', newline='\n') as f:
         json.dump(merged, f, indent=1)

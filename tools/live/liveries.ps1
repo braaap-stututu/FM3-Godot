@@ -3,7 +3,9 @@
 # per PC / save (the player's own paint: the CR-X is yellow on the user's saves, red in the database); the viewer
 # polls the folder. Run through tools\bg_run.ps1 (hidden desktop).
 #   powershell -ExecutionPolicy Bypass -File frame-ir\tools\live\liveries.ps1 [-ViewerLog <a viewer log naming the cars>]
-param([string]$ViewerLog = '')
+# -Player: the car the test grid's player drives, its paint marked as the player's own (not for AI cars of that model)
+param([string]$ViewerLog = '', [string]$Player = 'hon_crxsi_91')
+$env:FM3_LIVERY_PLAYER = $Player
 $ErrorActionPreference = 'Continue'
 $fi = (Resolve-Path "$PSScriptRoot\..\..").Path
 $r = (Resolve-Path "$fi\..\..\FM3-ReGPU recomp").Path

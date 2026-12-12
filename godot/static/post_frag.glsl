@@ -23,8 +23,8 @@ void main() {
 	if (P.bloom > 0.0) {
 		s += textureLod(bloom_tex, uv, 0.0).rgb;
 	}
-	float y = dot(s, LUMA);
-	vec3 c = mix(vec3(y), s, P.desat) * tone_gain(y) + P.boost;
+	float y = dot(s, P.luma.rgb);
+	vec3 c = mix(vec3(y), s, P.desat) * P.tint.rgb * tone_gain(y) + P.boost;
 	if (P.toe > 0.0) {
 		c = vec3(toe(c.r), toe(c.g), toe(c.b));
 	}

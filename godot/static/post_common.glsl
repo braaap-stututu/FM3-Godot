@@ -5,6 +5,7 @@ layout(push_constant, std430) uniform PC {
 	float desat, s_scale, persist, cutoff;
 	float scale, toe, bloom, pad;
 	vec2 size, src;
+	vec4 tint, luma; // (TrackSettings DesatPostMod and DesatLuminosity)
 } P;
 
 vec3 enc(vec3 x) {

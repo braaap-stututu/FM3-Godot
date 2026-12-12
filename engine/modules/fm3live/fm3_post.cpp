@@ -70,6 +70,7 @@ bool FM3Post::setup(const String &p_dir) {
 	const float z[4] = {};
 	lum_buf = rd->storage_buffer_create(16, Span<uint8_t>((const uint8_t *)z, 16));
 	params.white = 0.942f;
+	set_tint(Vector3(1, 1, 1), Vector3(0.2126, 0.7152, 0.0722));
 	params.gamma_inv = params.desat = params.s_scale = params.toe = 1.0f;
 	active = this;
 	fm3_post_hook = _hook;
@@ -104,6 +105,13 @@ void FM3Post::set_curve(float p_white, float p_black, float p_gamma_inv, float p
 	params.black = p_black;
 	params.gamma_inv = p_gamma_inv;
 	params.boost = p_boost;
+}
+
+void FM3Post::set_tint(const Vector3 &p_tint, const Vector3 &p_luma) {
+	for (int i = 0; i < 3; i++) {
+		params.tint[i] = p_tint[i];
+		params.luma[i] = p_luma[i];
+	}
 }
 
 void FM3Post::set_look(float p_desat, float p_scale, float p_toe) {
@@ -302,6 +310,7 @@ void FM3Post::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("setup", "dir"), &FM3Post::setup);
 	ClassDB::bind_method(D_METHOD("set_views", "viewports", "main"), &FM3Post::set_views);
 	ClassDB::bind_method(D_METHOD("set_curve", "white", "black", "gamma_inv", "boost"), &FM3Post::set_curve);
+	ClassDB::bind_method(D_METHOD("set_tint", "tint", "luma"), &FM3Post::set_tint);
 	ClassDB::bind_method(D_METHOD("set_look", "desat", "scale", "toe"), &FM3Post::set_look);
 	ClassDB::bind_method(D_METHOD("set_bloom", "on", "cutoff", "scale", "persist"), &FM3Post::set_bloom);
 	ClassDB::bind_method(D_METHOD("get_luminance"), &FM3Post::get_luminance);

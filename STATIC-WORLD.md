@@ -181,3 +181,30 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   **that boot's exposure was stuck at its brightest** (W 0.520 for 37 s of driving, the scene's mean 0.31-0.40, `tools/research/lumdrive.ps1`
   + `.py`: W and the scene's mean in every shot). Other boots adapt as we do, through Motegi's tunnel too. 3 of 7 boots were stuck: perhaps a NaN in
   the luminance pass's feedback (the recomp's half-float scene can hold one, the Xbox's formats cannot); `-Probe` tells (g8).
+- **~17:30: the tour of all 24 environments, and the final pass's tint.** The game frozen mid-race against ours, in-car, mean |diff| r 12-22
+  (the HUD and dials included); our W within a few percent of the game's everywhere (`probe_read`: e.g. Fujimi 0.791 / 0.811, Sebring
+  0.887 / 0.888, Suzuka 1.074 / 1.078). Found by it: the final pass multiplies the desaturated colour by TrackSettings **DesatPostMod**
+  (its pc2; pc1 = DesatLuminosity, pc0 = the desaturation): Tsukuba blue 1.08, the GP 1.03, Sebring 1.03 / 1.02 / 1, Catalunya,
+  RoadAtlanta, Silverstone, SunsetInfield; the rest 1. The whole pass recomputed from the game's own scene and bloom gives its picture
+  within 1.2-1.75 levels. Tone 'tint' / 'luma', `FM3Post.set_tint` (`FM3_NO_TINT=1` off): Tsukuba's blue 15.8 -> 12.4.
+  **Motegi, two healthy boots: 12.7 / 13.1**, the game's fresh mean (g9) 0.349, ours 0.351: bloom and exposure hold facing the sky. A stuck
+  boot in between: g8 says neither mean nor L is NaN, so that guess was wrong; `-Probe` g9 now shows the mean itself.
+
+## The sun in the cabin (2026-12-12 ~18:00)
+
+The game lights the cabin through a shadow map of its own that earlier sessions missed (they found the 256 x 256 one of the other cars):
+a 512 x 512 variance map (ps 80cd4a0d, ShaderSettings calls it `cockpit_shadowMapVariance`; format 16_16), drawn once a frame.
+- **What casts** (a mid-race capture's draws #111-145 against the library car's surfaces, by order and index counts): the arms, the mirrors'
+  housings, the cabin and the body parts seen from inside; **not** the steering wheel, the needles, the windows or the middle mirror.
+- **The projection:** along the sun, centred on the car's origin, orthographic, radius 1.3165 m for the RSX (outside views 2.633), depth
+  0 .. 1 over the diameter. The radius fits 1.0614 x the body's half diagonal / 2; taken so for every car.
+- **The test** (ps 09716012, 1074f157, c57d2035, the same in all): w = saturate(n.l / 2 + 0.5)^2, S = smoothstep(w); four taps' mean of
+  (depth, depth^2); p = v / (v + d^2) with v = variance + 0.001; vis = 1 - S (1 - p^2); then smoothstep(0.65 S + 0.25, 1, vis); the
+  sun's factor = min(track light gate, max(that, MinShadowValue)).
+- **The materials** (Media/Cars/ShaderSettings/Normal.xml + the car's shadersettings.xml -> `out/cars/cabin.json`, tools/fm3_cabin.py):
+  MinShadowValue 0.25, but **1.5 for cockpit_plastic** (never shadowed); two highlights: CockpitDirectionalScalar x factor x (Amount
+  (r.l)^Power + Amount2 (r.l)^Power2), cockpit_metal 0.093 / 40 + 0.36 / 5 (the silver trim). Gauge faces and needles: the same light mixed
+  with max(SHDir w, MinDiffuse) by UseDiffuseInsteadOfSH, x GaugeEmissiveScale. The flat roof liner and pillars: no shadow, no track gate.
+- **Ours:** `FM3Cabin` (engine/modules/fm3live: one draw into 1024 x 1024 R16G16, only when the sun turned > 0.11 deg in the car),
+  fm3_cockpit_prt.gdshader mode 6, world_view.gd `_cabin_update`. `FM3_CABIN=0` the old light, `FM3_CABIN_MAP=0` without the map,
+  `FM3_CABIN_SPEC=0` without the highlights.

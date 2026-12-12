@@ -157,7 +157,7 @@ var COCKPIT_PRT := _ev("FM3_COCKPIT_PRT") != "0"
 # (2026-12-01) mode 3 by default: the soft PRT-transferred sun x min(shadow, the track's shade under the car); one boot
 # each, RoadAtlanta's in-car cabin (crop) 38.5 -> ~29, CrownJewel in-car 10.8 -> 10.4; FM3_COCKPIT_PRT=1 the hard n.l
 # sun (mode 1), 2 the decoded dash shader, 4 mode 3 faded on faces turned away (worse)
-var COCKPIT_MODE := int(_ev("FM3_COCKPIT_PRT")) if _ev("FM3_COCKPIT_PRT") in ["1", "2", "3", "4", "5"] else 3
+var COCKPIT_MODE := int(_ev("FM3_COCKPIT_PRT")) if _ev("FM3_COCKPIT_PRT") in ["1", "2", "3", "4", "5"] else (6 if _cabin_have() else 3)
 var _prt_logged := false
 const CROWD_LAYER := 64  # (the 3D crowd: left out of the live reflection cube)
 const STATIC_LAYER := 16  # (the lightmapped track: casts shadows only for the DYNLIT sun)
@@ -4972,6 +4972,8 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 					# in shade: plain plastic game 15, ours 16 without, 25 with). Opt-in, FM3_BUMP_MINSHADOW=1: the bump parts
 					# closer per part (weighted error 173 -> 135) but RoadAtlanta's whole in-car frame 16.1 -> 16.3
 					cm_.set_shader_parameter("min_shadow", 0.25)
+				if COCKPIT_MODE == 6:
+					_cabin_material(cm_, String(m.name), String(bm_.resource_name))
 				m.set_surface_override_material(s_, cm_)
 				if _ev("FM3_COCKPIT_ID") == "1":
 					# (2026-12-04, a debug view: each cockpit surface one flat colour, logged "cockpit id <r g b>: <mesh>
@@ -5076,6 +5078,8 @@ func _cockpit_material(bm: BaseMaterial3D) -> ShaderMaterial:
 		sm.set_shader_parameter("min_shadow", 0.25)  # (with the shadow map: the game's min(shadow, max(gate, 0.25)))
 	if _ev("FM3_COCKPIT_MINSHADOW") != "":
 		sm.set_shader_parameter("min_shadow", float(_ev("FM3_COCKPIT_MINSHADOW")))  # (0 = the gate alone)
+	if _ev("FM3_CABIN_DBG") != "":
+		sm.set_shader_parameter("dbg", int(_ev("FM3_CABIN_DBG")))
 	if _ev("FM3_PRT_SUN_LIN") != "":
 		sm.set_shader_parameter("prt_sun_lin", float(_ev("FM3_PRT_SUN_LIN")))
 	if _ev("FM3_COCKPIT_PRT_K") != "":
@@ -5084,6 +5088,127 @@ func _cockpit_material(bm: BaseMaterial3D) -> ShaderMaterial:
 	if bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
 		sm.set_shader_parameter("alpha_cut", bm.alpha_scissor_threshold)
 	return sm
+
+
+# The sun in the cabin, as the game (2026-12-12; STATIC-WORLD.md "The sun in the cabin"): the cabin's own shadow map
+# (FM3Cabin, engine/modules/fm3live: the cockpit's parts but the steering wheel, the needles and the glass, along the sun,
+# in a sphere around the car's origin) and each material's ShaderSettings values (out/cars/cabin.json, tools/fm3_cabin.py),
+# read by fm3_cockpit_prt.gdshader mode 6. Drawn again only when the sun has turned in the car. FM3_CABIN=0: the old
+# light (mode 3); FM3_CABIN_MAP=0: without the shadow map.
+var _cabin = null
+var _cabin_tex: Texture2DRD = null
+var _cabin_json_ = null
+var _cabin_key := []
+var _cabin_sun := Vector3.ZERO
+var _cabin_r := 1.3
+var _cabin_m := Transform3D()  # (car space -> the map's x, y and depth, 0 .. 1)
+
+
+func _cabin_data() -> Dictionary:
+	if _cabin_json_ == null:
+		var f := ProjectSettings.globalize_path("res://").path_join("../out/cars/cabin.json").simplify_path()
+		var j = JSON.parse_string(FileAccess.get_file_as_string(f)) if FileAccess.file_exists(f) else null
+		_cabin_json_ = j if j is Dictionary else {}
+	return _cabin_json_
+
+
+func _cabin_have() -> bool:
+	return _ev("FM3_CABIN") != "0" and ClassDB.class_exists("FM3Cabin") and not _cabin_data().is_empty()
+
+
+func _has_transfer(mesh: Mesh, s: int) -> bool:
+	return (mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_COLOR) != 0 and (mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_TEX_UV2) != 0
+
+
+func _cabin_car(node: String) -> Dictionary:
+	return _cabin_data().get("cars", {}).get(node.trim_prefix("cockpit_").get_slice("_cockpit_", 0), {})
+
+
+func _cabin_material(sm: ShaderMaterial, node: String, res: String) -> void:
+	var mat := res.replace("_interior_lod0", "").replace("_nodamage_lod0", "")
+	var v: Dictionary = (_cabin_data().get("materials", {}).get(mat, {}) as Dictionary).duplicate()
+	v.merge(_cabin_car(node).get("m", {}).get(mat, {}), true)
+	var kind := 0
+	if mat.begins_with("cockpit_bump"):
+		kind = 1
+	elif mat.begins_with("cockpit_gauge") or mat == "cockpit_plastic":
+		kind = 2
+	elif mat == "cockpit_mottled":
+		kind = 4
+	elif mat == "cockpit_headliner":
+		kind = 3
+		var hc := float(v.get("hc", 0.24))
+		if _ev("FM3_HEADLINER_COLOR") == "":
+			sm.set_shader_parameter("flat_color", Vector3(hc, hc, hc))
+	sm.set_shader_parameter("kind", kind)
+	sm.set_shader_parameter("ms", float(v.get("ms", 0.25)))
+	if _ev("FM3_CABIN_SPEC") != "0":
+		sm.set_shader_parameter("spec", Vector4(float(v.get("a1", 0.0)), maxf(float(v.get("p1", 1.0)), 0.01), float(v.get("a2", 0.0)), maxf(float(v.get("p2", 1.0)), 0.01)))
+	sm.set_shader_parameter("gauge", Vector3(float(v.get("md", 0.0)), float(v.get("ud", 0.0)), float(v.get("em", v.get("ps", 1.0)))))
+
+
+func _cabin_update(moves: Dictionary, player, in_car: bool) -> void:
+	if COCKPIT_MODE != 6 or _ev("FM3_CABIN_MAP") == "0":
+		return
+	if not in_car or not moves.has(player) or not _car_inv.has(player) or _lib_attaching:
+		return
+	if _cabin == null:
+		_cabin = ClassDB.instantiate("FM3Cabin")
+		if not _cabin.setup(ProjectSettings.globalize_path("res://static"), int(_ev("FM3_CABIN_SIZE")) if _ev("FM3_CABIN_SIZE") != "" else 1024):
+			print("world_view: the cabin's shadow map: ", _cabin.get_error())
+			_cabin = false
+			return
+		_cabin.set_cull(int(_ev("FM3_CABIN_CULL")) if _ev("FM3_CABIN_CULL") != "" else 0)
+		_cabin_tex = Texture2DRD.new()
+		_cabin_tex.texture_rd_rid = _cabin.get_texture()
+		RenderingServer.global_shader_parameter_set("fm3_cabin_map", _cabin_tex)
+	if not _cabin:
+		return
+	if _cabin_key.is_empty() or _cabin_key[0] != player or _cabin_key[1] != _parts_gen:
+		var same: bool = not _cabin_key.is_empty() and _cabin_key[0] == player
+		var mine := []
+		for part in _car_parts:
+			var nm := String((part[0] as Node).name)
+			if int(part[1]) == int(player) and bool(part[5]) and not nm.contains("-") and not nm.begins_with("cockpit_driver") \
+					and not nm.contains("window") and not nm.contains("mirrorMiddle") and (not nm.contains("glass") or nm.contains("black_glass")):
+				mine.append(part)
+		var n_: int = mine.size()
+		if not same or _cabin_key[2] != n_:
+			var ve := PackedVector3Array()
+			var ix := PackedInt32Array()
+			for part in mine:
+				var mesh := (part[0] as MeshInstance3D).mesh
+				_cabin_r = float(_cabin_car(String((part[0] as Node).name)).get("r", _cabin_r))
+				var xf: Transform3D = (_car_inv[player] as Transform3D) * (part[2] as Transform3D)
+				for s in (mesh.get_surface_count() if mesh != null else 0):
+					var arr := _surface_arrays(mesh, s)
+					var pv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+					var pi = arr[Mesh.ARRAY_INDEX]
+					if pi == null or (pi as PackedInt32Array).is_empty():
+						continue
+					# (only the vertices its triangles use: a library mesh carries its whole part's vertices)
+					var at := {}
+					for i in (pi as PackedInt32Array):
+						if not at.has(i):
+							at[i] = ve.size()
+							ve.append(xf * pv[i])
+						ix.append(at[i])
+			_cabin.set_part(0, ve, ix)
+			_cabin_sun = Vector3.ZERO
+			print("world_view: the cabin's shadow map: %d parts, %d triangles, radius %.3f m" % [n_, ix.size() / 3, _cabin_r])
+		_cabin_key = [player, _parts_gen, n_]
+	var c: Transform3D = (moves[player] as Transform3D) * (_car_inv[player] as Transform3D).affine_inverse()
+	var s: Vector3 = (c.basis.inverse() * _sun_to).normalized()
+	if s.dot(_cabin_sun) < 0.999998:  # (0.11 degrees)
+		_cabin_sun = s
+		var rt := (-s).cross(Vector3.UP).normalized()
+		var up := rt.cross(-s)
+		var k := 1.0 / _cabin_r
+		# (rows: right / r, up / r, along the light / 2r + 0.5)
+		var t := Transform3D(Basis(Vector3(rt.x * k, up.x * k, -s.x * k * 0.5), Vector3(rt.y * k, up.y * k, -s.y * k * 0.5), Vector3(rt.z * k, up.z * k, -s.z * k * 0.5)), Vector3(0, 0, 0.5))
+		_cabin.render([t])
+		_cabin_m = Transform3D(Basis.from_scale(Vector3(0.5, 0.5, 1.0)), Vector3(0.5, 0.5, 0.0)) * t
+	RenderingServer.global_shader_parameter_set("fm3_cabin_m", Projection(_cabin_m * c.affine_inverse()))
 
 
 func _add_mirror(m: MeshInstance3D, car) -> void:
@@ -5321,6 +5446,8 @@ func _poll_liveries() -> void:
 			nm = String(_car_names[car]["name"]).to_lower()
 		if _livery_applied.has(car) or not data.has(nm) or not _library_cars.has(car):
 			continue
+		if data[nm] is Dictionary and bool(data[nm].get("player", false)) and int(car) != int(_merge_player):
+			continue  # (the player's own paint: not on an AI car of the same model and colour; Fujimi's red CR-X, 2026-12-12)
 		var img := Image.load_from_file(dir.path_join(nm + ".png"))
 		if img == null:
 			continue
@@ -5809,6 +5936,12 @@ static func _post_on() -> bool:
 	return _ev("FM3_POST") != "0" and _ev("FM3_HDR") != "1" and _ev("FM3_NO_EXPOSURE") == "" and ClassDB.class_exists("FM3Post")
 
 
+# (TrackSettings DesatPostMod / DesatLuminosity: the final pass's colour factor and its luminance weights; 2026-12-12)
+func _tone_vec(key: String, dflt: Vector3) -> Vector3:
+	var a = _expo_tone.get(key)
+	return Vector3(a[0], a[1], a[2]) if a is Array and a.size() == 3 else dflt
+
+
 func _post_setup() -> bool:
 	if not _post_on():
 		return false
@@ -5819,6 +5952,8 @@ func _post_setup() -> bool:
 		return false
 	_post.set_look(float(_expo_tone.get("desat", 1.0)), float(_ev("FM3_EXPO_SSCALE")) if _ev("FM3_EXPO_SSCALE") != "" else 1.0,
 		float(_ev("FM3_POST_VIEW")) if _ev("FM3_POST_VIEW") != "" else (1.0 if _ev("FM3_NO_TOE") == "" else 0.0))
+	if _post.has_method("set_tint") and _ev("FM3_NO_TINT") == "":
+		_post.set_tint(_tone_vec("tint", Vector3.ONE), _tone_vec("luma", Vector3(0.2126, 0.7152, 0.0722)))
 	var b = _expo_tone.get("bloom")
 	var on: bool = b is Array and b.size() == 3 and _ev("FM3_POST_BLOOM") != "0"
 	if on:
@@ -5974,6 +6109,8 @@ func _setup_exposure(gltf_path: String) -> void:
 	# calibrated against the game's displayed picture, display table included; now the table is applied here.)
 	_expo_mat.set_shader_parameter("s_scale", 1.0)
 	_expo_mat.set_shader_parameter("desat", float(_expo_tone.get("desat", 1.0)))
+	_expo_mat.set_shader_parameter("tint", _tone_vec("tint", Vector3.ONE))
+	_expo_mat.set_shader_parameter("luma", _tone_vec("luma", Vector3(0.2126, 0.7152, 0.0722)))
 	_expo_mat.set_shader_parameter("display_toe", _ev("FM3_NO_TOE") == "")
 	if _ev("FM3_EXPO_SSCALE") != "":
 		_expo_mat.set_shader_parameter("s_scale", float(_ev("FM3_EXPO_SSCALE")))
@@ -6768,6 +6905,9 @@ func _cars_pending() -> bool:
 	if _livery_mtime != 0:
 		for c in _car_names:
 			var ln_ := String(_car_names[c]["name"]).to_lower()
+			var le_ = _livery_names.get(ln_ + "_c" + str(int(_car_names[c]["color"])), _livery_names.get(ln_))
+			if le_ is Dictionary and bool(le_.get("player", false)) and int(c) != int(_merge_player):
+				continue  # (the player's own paint, not this car's: _poll_liveries)
 			if _library_cars.has(c) and not _livery_applied.has(c) and (_livery_names.has(ln_ + "_c" + str(int(_car_names[c]["color"]))) or _livery_names.has(ln_)):
 				return true
 	return false
@@ -7239,7 +7379,8 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 			mi.set_surface_override_material(s, gm)
 			_smt[1] += Time.get_ticks_usec() - ts1_
 			continue
-		if nm.contains("gauge") and m.albedo_texture != null and not (nm.contains("gauge_emissive") and nm.begins_with("cockpit_") and _ev("FM3_GAUGE_LIT") == "1"):
+		if nm.contains("gauge") and m.albedo_texture != null and not ((nm.contains("gauge_emissive") or (nm.contains("gauge_needle") and _has_transfer(mi.mesh, s))) and nm.begins_with("cockpit_") \
+				and (_ev("FM3_GAUGE_LIT") == "1" or COCKPIT_MODE == 6)):
 			var gg := ShaderMaterial.new()
 			gg.shader = load("res://viewer/fm3_gauge.gdshader")
 			gg.set_shader_parameter("tex", m.albedo_texture)
@@ -8260,6 +8401,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 	tuc0_ = _pf("cars_parts", tuc0_)
 	_shade_update(moves, player)
 	_shade_px_update(moves, player)
+	_cabin_update(moves, player, in_car)
 	_update_mirrors(player, in_car, cam)
 	tuc0_ = _pf("cars_shade", tuc0_)
 	if not _live_cube_cams.is_empty():
