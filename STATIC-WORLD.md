@@ -166,3 +166,18 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   the present. With the present on its own thread (`FM3_PTHREAD_TOGGLE=1`, one boot, n 69) **+3.6 %**, on by default for the triple
   now; the gap stays 0.45 ms (the copy to the hidden desktop: other on real screens). The game's own frames cost
   0.5 ms of GPU at 60 Hz (3 %): nothing left there.
+- **~14:10: the game's bloom and final pass in the engine** (`FM3Post`: `fm3_post.*`, `godot/static/post_*.glsl`; `FM3_POST=0`: the canvas
+  pass as before, `FM3_POST_BLOOM=0` without bloom). Read whole from a mid-race Motegi capture (`capconsts.ps1 -Drive -Freeze 60`
+  without `-Vc`: with it the log stops at its size cap before the post passes) and `hlsldump.ps1`: the scene averaged to 320 x 192;
+  bright = max(scene x tone + boost + last frame's bloom x 60 bloomPersist - 1/255 - bloomCutoff, 0) x bloomScale; four more levels
+  at half the size each, 7 taps (0.1616, 0.1579, 0.1426, 0.1187 at 0, 1.5, 3.5, 5.5) down then across; the bloom = a fifth of each of
+  the five; final = desat(scene + bloom) x tone(luminance) + boost, then the display table. The exporter writes Tone 'bloom'
+  [bloomCutoff, bloomScale, bloomPersist] (a setting written twice: the last counts). It replaces Godot's tonemapper for the views
+  it is told (a hook in our patch), so it reads the scene before the 8-bit clip: the blend shaders' `out_max` is 64 with it. The
+  scene's luminance comes from the same pass: the measuring view (a whole scene render 20 times a second) is gone. Offline,
+  CrownJewel: triple 523 (canvas pass) / 526 (no bloom) / 512 fps (bloom), single 1439 / 1482 / 1450.
+- **Our scene is the game's** (`live_track.ps1 -Probe`: the frozen game's scene / 4, its bloom and its white point; ours with
+  `FM3_POST_VIEW=2 / 3`): Motegi in mid-race, region by region within 0.01, means 0.363 / 0.350. The picture differed by 45 all the same:
+  **that boot's exposure was stuck at its brightest** (W 0.520 for 37 s of driving, the scene's mean 0.31-0.40, `tools/research/lumdrive.ps1`
+  + `.py`: W and the scene's mean in every shot). Other boots adapt as we do, through Motegi's tunnel too. 3 of 7 boots were stuck: perhaps a NaN in
+  the luminance pass's feedback (the recomp's half-float scene can hold one, the Xbox's formats cannot); `-Probe` tells (g8).

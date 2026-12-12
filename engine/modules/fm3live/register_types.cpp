@@ -3,6 +3,7 @@
 #include "core/object/class_db.h"
 
 #include "fm3_live.h"
+#include "fm3_post.h"
 #include "fm3_static.h"
 
 void initialize_fm3live_module(ModuleInitializationLevel p_level) {
@@ -11,6 +12,7 @@ void initialize_fm3live_module(ModuleInitializationLevel p_level) {
 	}
 	GDREGISTER_CLASS(FM3Live);
 	GDREGISTER_CLASS(FM3Static);
+	GDREGISTER_CLASS(FM3Post);
 }
 
 void uninitialize_fm3live_module(ModuleInitializationLevel p_level) {

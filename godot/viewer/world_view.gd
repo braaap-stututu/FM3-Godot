@@ -5765,7 +5765,7 @@ func _apply_track_light(sm: ShaderMaterial, gltf_path: String) -> void:
 	# (tests: FM3_SHADOW_K=<s>: how dark the cars' and people's sun shadows on the track are, 0..1)
 	if _ev("FM3_SHADOW_K") != "":
 		sm.set_shader_parameter("shadow_strength", float(_ev("FM3_SHADOW_K")))
-	if _hdr:
+	if _hdr or _post_on():
 		sm.set_shader_parameter("out_max", HDR_MAX)
 	if _tex_bias != 0.0:
 		sm.set_shader_parameter("tex_bias", _tex_bias)
@@ -5796,6 +5796,49 @@ func _apply_track_light(sm: ShaderMaterial, gltf_path: String) -> void:
 # blended by an adapted scene luminance like FM3's final pass. FM3_NO_EXPOSURE=1: off (A/B).
 const EXPOSURE_W_CJ := 0.942  # CrownJewel's own W on the test grid (read from the running game): our calibration's
 var _expo_mat: ShaderMaterial = null
+
+# The final pass in the engine (2026-12-12, FM3Post: engine/modules/fm3live/fm3_post.cpp, res://static/post_*.glsl): the
+# game's bloom, exposure and tone curve drawn in the place of Godot's tonemapper, from the scene before it is clipped to
+# 8 bits. It also measures the scene's luminance, so the measuring view (a whole scene render 20 times a second) and the
+# canvas pass go. FM3_POST=0: the canvas pass as before; FM3_POST_BLOOM=0: without the bloom.
+var _post = null
+var _post_lum_n := 0
+
+
+static func _post_on() -> bool:
+	return _ev("FM3_POST") != "0" and _ev("FM3_HDR") != "1" and _ev("FM3_NO_EXPOSURE") == "" and ClassDB.class_exists("FM3Post")
+
+
+func _post_setup() -> bool:
+	if not _post_on():
+		return false
+	_post = ClassDB.instantiate("FM3Post")
+	if not _post.setup(ProjectSettings.globalize_path("res://static")):
+		print("world_view: final pass in the engine: ", _post.get_error())
+		_post = null
+		return false
+	_post.set_look(float(_expo_tone.get("desat", 1.0)), float(_ev("FM3_EXPO_SSCALE")) if _ev("FM3_EXPO_SSCALE") != "" else 1.0,
+		float(_ev("FM3_POST_VIEW")) if _ev("FM3_POST_VIEW") != "" else (1.0 if _ev("FM3_NO_TOE") == "" else 0.0))
+	var b = _expo_tone.get("bloom")
+	var on: bool = b is Array and b.size() == 3 and _ev("FM3_POST_BLOOM") != "0"
+	if on:
+		_post.set_bloom(true, float(b[0]), float(b[1]), 60.0 * float(b[2]))
+	_post_views()
+	print("world_view: the game's final pass in the engine, bloom ", b if on else "off")
+	return true
+
+
+func _post_views() -> void:
+	if _post == null:
+		return
+	var v: Array[RID] = []
+	for scr in _screens:
+		v.append((scr["viewport"] as Viewport).get_viewport_rid())
+	if v.is_empty():
+		v.append(root.get_viewport_rid())
+	_post.set_views(v, v.size() / 2)
+
+
 var _expo_rect: ColorRect = null
 var _expo_screen_mats: Array = []  # (_expo_per_screen)
 var _expo_tone := {}
@@ -5935,6 +5978,12 @@ func _setup_exposure(gltf_path: String) -> void:
 	if _ev("FM3_EXPO_SSCALE") != "":
 		_expo_mat.set_shader_parameter("s_scale", float(_ev("FM3_EXPO_SSCALE")))
 	rect.material = _expo_mat
+	if _post_setup():
+		rect.free()
+		layer.free()
+		_expo_apply(0.73)
+		print("world_view: the game's exposure on (tone %s)" % [_expo_tone])
+		return
 	_expo_rect = rect
 	if _hdr:
 		root.use_hdr_2d = true
@@ -5978,6 +6027,8 @@ func _expo_apply(k: float) -> void:
 	_expo_mat.set_shader_parameter("gamma_inv", c[2])
 	_expo_mat.set_shader_parameter("boost", c[3])
 	_expo_mat.set_meta("k", k)
+	if _post != null:
+		_post.set_curve(c[0], c[1], c[2], c[3])
 
 
 func _expo_k(lum: float) -> float:
@@ -6084,6 +6135,13 @@ func _exposure_update() -> void:
 	# (2026-12-09) and at most EXPO_HZ times a second (default 20; FM3_EXPO_HZ, 0 = by frames alone): every 10 frames
 	# was 40 measurements a second at 400 fps, each a whole scene render (single in-car, the view off entirely: +4 %);
 	# the adaptation is by time (_expo_adapt), so the rate does not change how fast it adapts
+	if _post != null:
+		var l: Vector2 = _post.get_luminance()
+		if int(l.y) != _post_lum_n:
+			_post_lum_n = int(l.y)
+			_expo_adapt(l.x, 0)  # (by time alone: a new value every frame or two)
+			_expo_last = _frames
+		return
 	var since_ms_ := Time.get_ticks_msec() - _expo_ms
 	if (_frames - _expo_last < EXPO_EVERY or (EXPO_HZ > 0.0 and since_ms_ < 1000.0 / EXPO_HZ)) and since_ms_ < 200:
 		return
@@ -6164,7 +6222,7 @@ func _expo_adapt(y_s: float, n: int) -> void:
 	_expo_n += 1
 	if _live_packets > 0:
 		_expo_live_n += 1
-	if _expo_n % 5 == 1:
+	if _expo_n % (5 if _post == null else 500) == 1:
 		print("world_view: exposure: L %.4f (frame %.4f) k %.3f W %.4f" % [_expo_L, y_s, _expo_k(_expo_L), _expo_curve(_expo_k(_expo_L))[0]])
 
 
@@ -9101,6 +9159,7 @@ func _process_frame(_delta: float) -> bool:
 		for scr in _screens:
 			_apply_aa_options(scr["viewport"] as Viewport)
 		_expo_per_screen()
+		_post_views()
 		if _ev("FM3_MULTIVIEW") == "1":
 			_mv_setup()
 	if _frames == 2:

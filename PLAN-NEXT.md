@@ -13,7 +13,7 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 The user: "you can do the biggest rewrite stuff now ... 8 whole days", a separate renderer for the track: "go ahead". Done and on by
 default; the log with every number is STATIC-WORLD.md. **Correction to the 12-08 / 12-10 notes below ("CPU-bound", "present is the
 compositor"): the triple is bound by the GPU's span plus a wait between frames** (`FM3_RD_TIMES=1` prints both sides). Left:
-1. The goal: 7680 x 1440 at 360 Hz = 2.78 ms a frame. Hidden, in-car, about 3.2-3.5 ms now.
+1. The goal, 7680 x 1440 at 360 Hz = 2.78 ms a frame: reached hidden (in-car 360-386 fps median, outside 426-461, CrownJewel; non-PGO).
 2. Real screens: exclusive fullscreen again when the user offers them, briefly (2026-12-10: 107-130 fps where hidden gave ~270).
 3. Ask about pushing, and about deleting the test scenes `out/world/crownjewel_cmp*`, `lmtest*`.
 

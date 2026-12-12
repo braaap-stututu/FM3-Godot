@@ -736,6 +736,13 @@ def track_fog(ts_text):
     return {'curve': float(cv.get('value')) if cv is not None else 0.0, 'settings': out}
 
 
+def track_bloom(ts_text):
+    """The bloom's [bloomCutoff, bloomScale, bloomPersist] (2026-12-12, the bright pass's c4 and c1 / 60; FM3Post). A setting
+    written twice: the last one counts (Motegi's bloomPersist 0 then 0.0109; the capture has 0.654 = 60 x 0.0109)."""
+    v = [re.findall(r'<%s value="([-0-9.e]+)"' % k, ts_text) for k in ('bloomCutoff', 'bloomScale', 'bloomPersist')]
+    return [float(x[-1]) for x in v] if all(v) else None
+
+
 def track_tone(ts_text):
     """TrackSettings' exposure values for the viewer (the game's final pass): {dark: [black, gamma, white, boost], light:
     [...], lum: [min, max], desat: DesaturateAmount, delay: ToneMapeDelay}, or None."""
@@ -754,6 +761,7 @@ def track_tone(ts_text):
                 'light': [a['LightCurveBlackPoint'], a['LightCurveGamma'], a['LightCurveWhitePoint'], a['LightCurveBoost']],
                 'lum': [float(lm.group(1)), float(lm.group(2))], 'desat': float(ds.group(1)) if ds else 1.0,
                 'delay': float(dl.group(1)) if dl else 0.02,
+                'bloom': track_bloom(ts_text),
                 'cockpit_lum': [float(cl.group(1)), float(cl.group(2))] if cl else [float(lm.group(1)), float(lm.group(2))]}
     except KeyError:
         return None

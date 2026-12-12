@@ -8,7 +8,8 @@ triple: CrownJewel +18.5 %, Nordschleife +24 %, Le Mans +15 %; one screen offlin
 game in mid-race and comparing (`live_track.ps1 -FreezeAfter 60`, `FM3_AI_PLAYER=1`), and fixed: black trees (the lightmap
 atlases' real tiles, `fm3_tex.stx_assign`), black horizon walls at Le Mans, models no layout places drawn at the origin, AI
 drivers sitting beside their cars, see-through woods on the side screens, mirrors without a sky, pop-up headlights drawn up
-and down at once. Every track rebuilt (`build_all13.ps1`). Nothing since 3545f55 is pushed.
+and down at once. **The goal of 360 fps on the triple reached hidden** (in-car 360-386 median). The game's bloom and final pass in the
+engine (FM3Post). Every track rebuilt (`build_all13.ps1`). Nothing since 3545f55 is pushed.
 **2026-12-09 evening (where we stopped; PLAN-NEXT.md "Start here (2026-12-10)", LIVE.md's last bullets):** the day's
 optimization (the user: "until midnight"): FM3's cull state and car-shadow receivers per track material (from the grid
 capture, exporter + shader copies; every scene rebuilt), the blend recipes compiled per mode, the crowd's cheer loop,

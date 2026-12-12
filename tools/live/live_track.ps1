@@ -14,7 +14,9 @@
 # Output: frame-ir\out\live\tracks\<Name>-{game,godot,cmp}.png and the compare line.
 param([Parameter(Mandatory = $true)][int]$Index, [Parameter(Mandatory = $true)][string]$Gltf, [string]$Name = '',
     [double]$FreezeAfter = 8.0, [string]$ViewerArgs = '', [int]$Cameras = 0, [switch]$Liveries, [string]$Variants = '',
-    [int]$LookBackAt = 0, [string]$GodotExe = '')
+    [int]$LookBackAt = 0, [string]$GodotExe = '', [switch]$Probe)
+# (-Probe, 2026-12-12: the frozen game's scene / 4 (<Name>-g6.png), its bloom (g7) and (0.1 - B) / (W - B) x 4 (g1) too, its
+# final pass edited as tools/research/wtrack.ps1 does; ours: a variant with FM3_POST_VIEW=2 / 3)
 # (-LookBackAt s, 2026-12-04: FM3_LOOK_BACK_AT, the right stick held down from s seconds after the first pad read: the
 # grid camera looks back at the car's nose (a sun behind the start; 120 lands in the pre-race menu); the mirror follows)
 $ErrorActionPreference = 'Continue'
@@ -73,7 +75,30 @@ foreach ($v in $vlist) {
         & python "$g\frame-ir\tools\live_liveries.py" "$r\out\run" $db "$g\frame-ir\out\cars\live_liveries" "$out\$tag-godot.log" 2>&1 | Select-Object -Last 2
         Start-Sleep 6
     }
-    if (-not (Test-Path $gameShot)) { Fm3 "shot $gameShot" | Out-Null }
+    if (-not (Test-Path $gameShot)) {
+        Fm3 "shot $gameShot" | Out-Null
+        if ($Probe) {
+            Start-Sleep 2
+            Fm3 'switch REGPU_NO_GAMMA 1' | Out-Null
+            $expr = @{ '1' = 'float4(input.o[1].yyy * 4.0, 1)'
+                '6' = 'float4(TFetch2D(0, float3(input.o[0].x, input.o[0].y, input.o[0].x), false, 0.0, float2(0.0, 0.0)).xyz * 0.25, 1)'
+                '7' = 'float4(TFetch2D(4, float3(input.o[0].x, input.o[0].y, input.o[0].x), false, 0.0, float2(0.0, 0.0)).xyz, 1)' }
+            foreach ($m_ in '6', '7', '1') {
+                Fm3 "ps 5b7efac9b0c87a00 $($expr[$m_])" | Out-Null; Start-Sleep 6
+                Fm3 "shot $out\$Name-g$m_.png" | Out-Null; Start-Sleep 1
+            }
+            # (the luminance pass's own state, g8: through W the value 0.35 = the last frame's L is NaN, 0.25 = this frame's
+            # mean is, 0.15 = neither; 2026-12-12: a boot's exposure stuck at its brightest)
+            $bad = { param($x) "((asuint($x) & 0x7fffffffu) > 0x7f800000u)" }
+            $pl = 'TFetch2D(1, float3(0.5, 0.5, 0.5), false, 0.0, float2(0.0, 0.0)).x'
+            Fm3 "ps 4a17014edfabf5f0 (($(& $bad $pl) || abs($pl - 0.35) < 0.001) ? 0.35 : (($(& $bad '(r0.x + r0.y)') || abs($pl - 0.25) < 0.001) ? 0.25 : 0.15)).xxxx" | Out-Null; Start-Sleep 4
+            Fm3 "shot $out\$Name-g8.png" | Out-Null; Start-Sleep 1
+            Fm3 'ps 4a17014edfabf5f0' | Out-Null
+            Fm3 'ps 5b7efac9b0c87a00' | Out-Null
+            Fm3 'switch REGPU_NO_GAMMA 0' | Out-Null
+            Start-Sleep 4
+        }
+    }
     New-Item -ItemType File "$liveOut.shot" | Out-Null
     for ($i = 0; $i -lt 60 -and -not (Test-Path $liveOut); $i++) { Start-Sleep 1 }
     Start-Sleep 1

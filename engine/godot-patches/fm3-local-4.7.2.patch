@@ -651,7 +651,7 @@ index a9d7889..ffb7737 100644
  			bool has_base_alpha = (uses_alpha && (!uses_alpha_clip || uses_alpha_antialiasing)) || has_read_screen_alpha;
  			bool has_blend_alpha = uses_blend_alpha;
 diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
-index fb4d422..3795759 100644
+index fb4d422..6b41548 100644
 --- a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
 +++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
 @@ -31,6 +31,7 @@
@@ -696,7 +696,27 @@ index fb4d422..3795759 100644
  		RID dest = rb->get_texture_slice(RB_SCOPE_BUFFERS, texture_name, v, 0);
  
  		if (can_use_storage) {
-@@ -1158,7 +1172,17 @@ RID RendererSceneRenderRD::render_buffers_get_default_voxel_gi_buffer() {
+@@ -452,6 +466,8 @@ void RendererSceneRenderRD::_render_buffers_copy_depth_texture(const RenderDataR
+ 	RD::get_singleton()->draw_command_end_label();
+ }
+ 
++bool (*fm3_post_hook)(RID, RID, RID, Size2i) = nullptr;
++
+ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const RenderDataRD *p_render_data, bool p_use_msaa) {
+ 	RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
+ 
+@@ -807,7 +823,9 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
+ 			}
+ 		}
+ 
+-		if (can_use_storage) {
++		if (fm3_post_hook != nullptr && can_use_effects && !using_hdr && fm3_post_hook(render_target, color_texture, dest_fb, color_size)) {
++			// (drawn by the module)
++		} else if (can_use_storage) {
+ 			tone_mapper->tonemapper(color_texture, dest_fb, tonemap);
+ 		} else {
+ 			tone_mapper->tonemapper_mobile(color_texture, dest_fb, tonemap);
+@@ -1158,7 +1176,17 @@ RID RendererSceneRenderRD::render_buffers_get_default_voxel_gi_buffer() {
  }
  
  RD::DataFormat RendererSceneRenderRD::_render_buffers_get_preferred_color_format() {
@@ -715,6 +735,21 @@ index fb4d422..3795759 100644
  }
  
  bool RendererSceneRenderRD::_render_buffers_can_be_storage() {
+diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.h b/servers/rendering/renderer_rd/renderer_scene_render_rd.h
+index 5c13984..d13e9cb 100644
+--- a/servers/rendering/renderer_rd/renderer_scene_render_rd.h
++++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.h
+@@ -54,6 +54,10 @@
+ #include "servers/rendering/renderer_rd/effects/metal_fx.h"
+ #endif
+ 
++// (FM3 local, 2026-12-12: engine/modules/fm3live fm3_post) A title's own final pass in the tonemapper's place: given a view's
++// render target, its scene colour (linear, not clipped) and the framebuffer to fill; false = Godot's tonemapper draws it.
++extern bool (*fm3_post_hook)(RID p_render_target, RID p_color, RID p_dest_fb, Size2i p_color_size);
++
+ class RendererSceneRenderRD : public RendererSceneRender, public RenderingShaderLibrary {
+ 	friend RendererRD::SkyRD;
+ 	friend RendererRD::GI;
 diff --git a/servers/rendering/renderer_rd/shaders/environment/sky.glsl b/servers/rendering/renderer_rd/shaders/environment/sky.glsl
 index 4ec8f5f..36ea44d 100644
 --- a/servers/rendering/renderer_rd/shaders/environment/sky.glsl
@@ -916,7 +951,7 @@ index 4270249..0fbf415 100644
  
  	/* Geometry Instance */
 diff --git a/servers/rendering/rendering_device.cpp b/servers/rendering/rendering_device.cpp
-index 7574038..4b8b2f5 100644
+index 7574038..03c7cf6 100644
 --- a/servers/rendering/rendering_device.cpp
 +++ b/servers/rendering/rendering_device.cpp
 @@ -151,7 +151,7 @@ static RD::HitShaderBindingTableRange _encode_hit_sbt_range(uint32_t p_offset, u
@@ -1055,6 +1090,75 @@ index 7574038..4b8b2f5 100644
  	// Free in dependency usage order, so nothing weird happens.
  	// Pipelines.
  	while (frames[p_frame].render_pipelines_to_dispose_of.front()) {
+@@ -8045,6 +8107,22 @@ uint64_t RenderingDevice::get_memory_usage(MemoryType p_type) const {
+ 	}
+ }
+ 
++// (FM3 local, 2026-12-12) FM3_RD_TIMES=1: two GPU timestamps round everything a frame submits (uploads before the first profiled
++// pass and the copy to the window after the last included): every 5 s the GPU's busy span a frame and its gap to the next.
++struct FM3GpuSpan {
++	RenderingDeviceDriver::QueryPoolID pool[8];
++	bool written[8] = {};
++	uint64_t last_end = 0;
++	double busy = 0.0, gap = 0.0;
++	uint32_t n = 0;
++	uint64_t since = 0;
++	bool on = OS::get_singleton()->get_environment("FM3_RD_TIMES") == "1";
++};
++static FM3GpuSpan &fm3_gpu_span() {
++	static FM3GpuSpan v;
++	return v;
++}
++
+ void RenderingDevice::_begin_frame(bool p_presented) {
+ 	GodotProfileZoneGroupedFirst(_profile_zone, "_stall_for_frame");
+ 	// Before writing to this frame, wait for it to be finished.
+@@ -8067,6 +8145,34 @@ void RenderingDevice::_begin_frame(bool p_presented) {
+ 	driver->begin_segment(frame, frames_drawn++);
+ 	GodotProfileZoneGrouped(_profile_zone, "driver->command_buffer_begin");
+ 	driver->command_buffer_begin(frames[frame].command_buffer);
++	if (is_main_instance && fm3_gpu_span().on && frame < 8) {
++		FM3GpuSpan &g = fm3_gpu_span();
++		if (!g.pool[frame]) {
++			g.pool[frame] = driver->timestamp_query_pool_create(2);
++		} else if (g.written[frame]) {
++			uint64_t r[2] = {};
++			driver->timestamp_query_pool_get_results(g.pool[frame], 2, r);
++			const uint64_t t0 = driver->timestamp_query_result_to_time(r[0]), t1 = driver->timestamp_query_result_to_time(r[1]);
++			if (g.last_end != 0 && t0 >= g.last_end && t1 > t0) {
++				g.busy += (t1 - t0) / 1e6;
++				g.gap += (t0 - g.last_end) / 1e6;
++				g.n++;
++			}
++			g.last_end = t1;
++			const uint64_t now = OS::get_singleton()->get_ticks_usec();
++			if (now - g.since > 5000000) {
++				if (g.since != 0 && g.n != 0) {
++					print_line(vformat("FM3 GPU span: %.2f ms busy a frame, %.2f ms to the next frame's first command (%d frames)", g.busy / g.n, g.gap / g.n, g.n));
++				}
++				g.since = now;
++				g.busy = g.gap = 0.0;
++				g.n = 0;
++			}
++		}
++		driver->command_timestamp_query_pool_reset(frames[frame].command_buffer, g.pool[frame], 2);
++		driver->command_timestamp_write(frames[frame].command_buffer, g.pool[frame], 0);
++		g.written[frame] = false;
++	}
+ 
+ 	// Reset the graph.
+ 	GodotProfileZoneGrouped(_profile_zone, "draw_graph.begin");
+@@ -8121,6 +8227,10 @@ void RenderingDevice::_end_frame() {
+ 
+ 	GodotProfileZoneGrouped(_profile_zone, "draw_graph.end");
+ 	draw_graph.end(RENDER_GRAPH_REORDER == 1, RENDER_GRAPH_FULL_BARRIERS == 1, command_buffer, frames[frame].command_buffer_pool);
++	if (is_main_instance && fm3_gpu_span().on && frame < 8 && fm3_gpu_span().pool[frame]) {
++		driver->command_timestamp_write(command_buffer, fm3_gpu_span().pool[frame], 1);
++		fm3_gpu_span().written[frame] = true;
++	}
+ 	GodotProfileZoneGrouped(_profile_zone, "driver->command_buffer_end");
+ 	driver->command_buffer_end(command_buffer);
+ 	GodotProfileZoneGrouped(_profile_zone, "driver->end_segment");
 diff --git a/servers/rendering/rendering_device.h b/servers/rendering/rendering_device.h
 index 38c4b14..efff295 100644
 --- a/servers/rendering/rendering_device.h
