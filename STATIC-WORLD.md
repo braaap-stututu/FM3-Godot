@@ -114,3 +114,9 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
 - **~10:00: every track again with the colour fix** (`out/live/alltracks3`, 42 pictures): none worse than before, 36 within 2,
   the rest as explained above; no errors. Single 2560 x 1440, all runs alone on the GPU: every track faster, +12 % at least,
   **median +47 %**, the Nordschleife 360 -> 1,085 and 1,029 fps (3x).
+- **~10:40: against the game's own frozen picture** (`live_track.ps1`, old and new path in one boot; mean over r g b): Le Mans 25.0 old /
+  25.2 new, Nordschleife 16.4 / 16.0, New York 24.5 / 23.7, Maple Valley 25.4 / 25.0. Layouts switched while running (Le Mans, New
+  York, CrownJewel): right. Found on the way, not from this path: **a driver beside the car** (New York's grid, Le Mans in a
+  race): `_surface_arrays` (2026-12-08) returns the mesh's kept arrays and `_attach_driver` shifted them in place, so every further
+  car's driver sat off by the sum of the earlier shifts (the 12-09 "driver floated beside a car" was this); the loose parts'
+  index lists had the same flaw (a car merged again after losing a part could be built from the lost part only). Fixed with copies.

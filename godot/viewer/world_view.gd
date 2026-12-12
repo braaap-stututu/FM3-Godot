@@ -2790,8 +2790,10 @@ func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
 			var src: ArrayMesh = meshes_[part]
 			if src == null or src.get_surface_count() == 0:
 				continue
-			var arrays := _surface_arrays(src, 0)
-			var pv: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			# (copies: _surface_arrays gives the mesh's kept arrays themselves. 2026-12-08 to 12-12 the shift below was written into
+			# them, so each further car's driver sat off by the sum of the earlier cars' shifts: "a driver beside the car")
+			var arrays := _surface_arrays(src, 0).duplicate()
+			var pv: PackedVector3Array = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
 			for i in pv.size():
 				pv[i] += t
 			arrays[Mesh.ARRAY_VERTEX] = pv
@@ -3945,7 +3947,7 @@ func _damage_step() -> void:
 	if pre_all[i] == null:
 		pre_all[i] = _damage_prepare(car, p)
 		var am0 := m.mesh as ArrayMesh
-		pre_all[i].append_array([_surface_arrays(am0, 0), am0.surface_get_material(0), am0.surface_get_primitive_type(0)])
+		pre_all[i].append_array([_surface_arrays(am0, 0).duplicate(), am0.surface_get_material(0), am0.surface_get_primitive_type(0)])
 	var pre: Array = pre_all[i]
 	var orig: PackedVector3Array = p[1]
 	var out := orig
@@ -4052,7 +4054,7 @@ func _parts_debris(car, debris: Array) -> void:
 			if not is_instance_valid(m) or not (m.mesh is ArrayMesh):
 				continue
 			var am := m.mesh as ArrayMesh
-			var arrays := _surface_arrays(am, 0)
+			var arrays := _surface_arrays(am, 0).duplicate()  # (a copy: its index list is replaced below)
 			var nm_ := String(m.name)
 			if m.has_meta("src_ranges"):
 				var rg: PackedInt32Array = m.get_meta("src_ranges")
@@ -4258,7 +4260,7 @@ func _parts_packet(b: PackedByteArray) -> void:
 					idx.append(idx0[t + 1])
 					idx.append(idx0[t + 2])
 		m.set_meta("idx_now", idx)
-		var arrays := _surface_arrays(am, 0)
+		var arrays := _surface_arrays(am, 0).duplicate()  # (a copy, as above)
 		arrays[Mesh.ARRAY_INDEX] = idx
 		m.mesh = _surface_mesh(am.surface_get_primitive_type(0), arrays, am.surface_get_material(0))
 		n += 1
@@ -10371,6 +10373,7 @@ func _shadow_proxy_mat(cull: int) -> ShaderMaterial:
 # A mesh's surface arrays, kept on the mesh (2026-12-08): surface_get_arrays reads the mesh back from the GPU (a stall: the
 # damage, debris and cut code read every part's mesh this way, frames of 100-1000 ms in a race with contact),
 # and the merges are built again after every damage change; a damaged or cut part gets a new mesh, so the copy follows.
+# The caller gets the kept arrays themselves: read only; duplicate() before changing anything in them.
 static func _surface_arrays(mesh: Mesh, s: int) -> Array:
 	var c: Array = mesh.get_meta("fm3_sa", []) if mesh.has_meta("fm3_sa") else []
 	if c.size() != mesh.get_surface_count():
