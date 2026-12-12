@@ -968,6 +968,8 @@ func _init() -> void:
 	print("world_view: camera ", cam.global_transform if cam.is_inside_tree() else cam.transform, " parent ", cam.get_parent().name)
 	_track_variants_commit()
 	_lod_apply()
+	_track_order_apply()
+	_static_build()
 	print("world_view: %d surfaces lit by FM3's baked lightmaps (%d without an albedo texture)" % [baked, baked_no_tex])
 	print("world_view: %d mesh instances, camera fov %.2f near %.3f" % [meshes, cam.fov, cam.near])
 	if args.has("--library-swap"):
@@ -2020,6 +2022,133 @@ func _lod_visible() -> void:
 		elif mi.has_meta("fm3_lod_layers"):
 			mi.layers = int(mi.get_meta("fm3_lod_layers"))
 			mi.remove_meta("fm3_lod_layers")
+
+
+# The static world (2026-12-12, STATIC-WORLD.md; FM3_STATIC=1, our Godot build): the opaque track meshes drawn by FM3Static from
+# GPU-culled lists inside Godot's opaque pass, instead of one Godot draw a mesh and view. Their nodes stay (the layouts' and
+# the PVS's visibility is read from them) but leave Godot's scenario. FM3_STATIC_TOGGLE=1: a same-boot A/B;
+# FM3_STATIC_CHUNK=<triangles a chunk>; FM3_STATIC_DEBUG=1: each material a flat colour.
+var _sw = null
+var _sw_nodes: Array = []
+var _sw_on := false
+
+
+func _static_build() -> void:
+	if _ev("FM3_STATIC") != "1":
+		return
+	if not ClassDB.class_exists("FM3Static"):
+		print("world_view: static world: needs our Godot build (FM3Static)")
+		return
+	var t0 := Time.get_ticks_msec()
+	_sw = ClassDB.instantiate("FM3Static")
+	_sw_nodes.clear()
+	var left_ := {}
+	var refs: Array = []  # (a fm3_blend and a fm3_baked material: what all share is read from them)
+	var ref_of := {}
+	for n in _scene.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or mi.mesh.get_surface_count() != 1:
+			continue
+		var sm := mi.get_active_material(0) as ShaderMaterial
+		if sm == null or not sm.has_meta("fm3_var"):
+			continue
+		var base_ := _shader_base(sm.shader)
+		if base_ != BAKED_SHADER and base_ != BLEND_SHADER:
+			continue
+		if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			left_["casts a shadow"] = int(left_.get("casts a shadow", 0)) + 1
+			continue
+		if base_ == BAKED_SHADER and sm.get_shader_parameter("alpha_cut") != null and float(sm.get_shader_parameter("alpha_cut")) >= 0.0:
+			left_["cut-out"] = int(left_.get("cut-out", 0)) + 1
+			continue
+		var mode_ := 0
+		if base_ == BLEND_SHADER:
+			var mv_ = sm.get_shader_parameter("mode")
+			mode_ = int(mv_) if mv_ != null else 1
+		var var_: Array = sm.get_meta("fm3_var")
+		var id_: int = _sw.call("add", mi.mesh, mi.global_transform, sm, mode_, not (bool(var_[0]) and _track_cull_on),
+			not (bool(var_[1]) and _track_nosh_on and _track_nosh_valid), mi.layers)
+		if id_ < 0:
+			continue
+		mi.set_meta("fm3_sw", id_)
+		_sw_nodes.append(mi)
+		if not ref_of.has(base_):
+			ref_of[base_] = sm
+	if ref_of.has(BLEND_SHADER):
+		refs.append(ref_of[BLEND_SHADER])
+	if ref_of.has(BAKED_SHADER):
+		refs.append(ref_of[BAKED_SHADER])
+	var err: String = _sw.call("build", "res://static", int(_ev("FM3_STATIC_CHUNK")) if _ev("FM3_STATIC_CHUNK") != "" else 128)
+	if err != "":
+		push_error("static world: " + err)
+		print("world_view: static world FAILED: " + err)
+		_sw = null
+		_sw_nodes.clear()
+		return
+	var g := {}
+	for k in ["ambient", "sun", "shadow_strength", "shadow_tint", "road_spec", "road_gloss", "sun_dir", "road_spec_on", "env_zenith", "env_horizon",
+			"env_ground", "road_gate_clamp", "road_skid_sat", "grain_lum", "alpha_mip_k", "paint_gain", "road1_gain", "unlit_level", "out_max",
+			"relief_flip", "tree_cut", "tree_fade_max"]:
+		for r_ in refs:
+			var v_ = (r_ as ShaderMaterial).get_shader_parameter(k)
+			if v_ != null:
+				g[k] = v_
+				break
+	g["debug_colors"] = _ev("FM3_STATIC_DEBUG") == "1"
+	_sw.call("set_globals", g)
+	_static_set(true)
+	print("world_view: static world: %s, left to Godot %s, %d ms" % [str(_sw.call("stats")), str(left_), Time.get_ticks_msec() - t0])
+
+
+func _static_set(on: bool) -> void:
+	if _sw == null:
+		return
+	_sw_on = on
+	for mi in _sw_nodes:
+		if is_instance_valid(mi):
+			RenderingServer.instance_set_scenario((mi as MeshInstance3D).get_instance(), RID() if on else (mi as MeshInstance3D).get_world_3d().scenario)
+	_static_hidden()
+	_sw.call("set_enabled", on)
+
+
+# The nodes the layout or the game's PVS hides, handed to FM3Static (after either changed).
+func _static_hidden() -> void:
+	if _sw == null:
+		return
+	var h := PackedByteArray()
+	h.resize(_sw_nodes.size())
+	for i in _sw_nodes.size():
+		var mi = _sw_nodes[i]
+		h[i] = 0 if is_instance_valid(mi) and (mi as MeshInstance3D).is_visible_in_tree() else 1
+	for mi in _pvs_hidden:
+		if is_instance_valid(mi) and (mi as Node).has_meta("fm3_sw"):
+			h[int((mi as Node).get_meta("fm3_sw"))] = 1
+	_sw.call("set_hidden", h)
+
+
+# The opaque draw order (2026-12-12): Godot sorts opaque surfaces by priority, then by shader / material, not by distance,
+# so the road, hills and sky were shaded in full behind the cockpit and the cars. With _track_order on: everything else
+# first (cars, cockpit: priority 0), the opaque track after it (1), the sky dome last (2), each then rejected by the depth
+# already there. The cut-outs and blends keep 0 (the transparent pass sorts by priority before distance).
+# FM3_TRACK_ORDER=0 off; FM3_ORDER_TOGGLE=1 a same-boot A/B.
+var _track_order := _ev("FM3_TRACK_ORDER") != "0"
+var _sky_mats: Array = []
+
+
+func _track_order_apply() -> void:
+	var n_ := 0
+	for e_ in _track_vmats:
+		if is_instance_valid(e_[0]) and (e_[1] == BAKED_SHADER or e_[1] == BLEND_SHADER):
+			(e_[0] as ShaderMaterial).render_priority = 1 if _track_order else 0
+			n_ += 1
+	if _sky_mats.is_empty() and _scene != null:
+		for m_ in _scene.find_children("*", "MeshInstance3D", true, false):
+			var sm_ := (m_ as MeshInstance3D).get_active_material(0) if (m_ as MeshInstance3D).mesh != null else null
+			if sm_ is ShaderMaterial and (sm_ as ShaderMaterial).shader == SKY_SHADER:
+				_sky_mats.append(sm_)
+	for m_ in _sky_mats:
+		(m_ as ShaderMaterial).render_priority = 2 if _track_order else 0
+	print("world_view: opaque order %s: %d track materials, %d sky" % ["cars, track, sky" if _track_order else "Godot's", n_, _sky_mats.size()])
 
 
 func _track_variants_commit() -> void:
@@ -5274,6 +5403,8 @@ func _merge_baked() -> void:
 			continue
 		if hybrid_ and (mi.layers & CUBE_SKIP_LAYER) != 0:
 			continue  # (the cube leaves it out anyway)
+		if _sw != null and mi.has_meta("fm3_sw"):
+			continue  # (the static world draws it in every view, the cube's faces too)
 		if mi.has_meta("fm3_lod_off"):
 			continue  # (drawn by distance: a merge would draw every level at once)
 		var at = sm.get_shader_parameter("albedo_tex")
@@ -5629,6 +5760,8 @@ func _fog_update() -> void:
 		var slope := (fden - nden) / maxf(fd - nd, 1e-3)
 		RenderingServer.global_shader_parameter_set("fm3_fog_color", col)
 		RenderingServer.global_shader_parameter_set("fm3_fog_k", Vector4(slope, nden - nd * slope, fden, 1.0))
+		if _sw != null:
+			_sw.call("set_fog", Color(col.x, col.y, col.z), Vector4(slope, nden - nd * slope, fden, 1.0))
 	if _ev("FM3_FOG_LOG") != "" and _frames % 120 == 0:
 		print("fog: heading %.0f between %.0f and %.0f (t %.2f)" % [h, float(a["angle"]), float(b["angle"]), t])
 
@@ -5973,6 +6106,7 @@ func _layout_apply(n: int) -> void:
 			_crowd_nodes.clear()
 			_crowd_sets.clear()
 			_crowd3d()
+	_static_hidden()
 	print("world_view: layout %d of %s: %d of %d layout meshes shown" % [n, str(_layout_list), shown, _layout_nodes.size()])
 	if _merge_setting() in ["1", "2"] and _merge_done:
 		_merge_baked()  # (TRACK-MERGE.md: the merged meshes made again for the layout now shown)
@@ -8111,6 +8245,12 @@ func _update_car_shadow_tex() -> void:
 	_car_shadow_tex.update(_car_shadow_img)
 	# (w 2: the shaders skip the cars' loop where the sun is not shadowed; 1 without, FM3_CSHADOW_TOGGLE)
 	RenderingServer.global_shader_parameter_set("fm3_car_k", Vector4(n, r.x, r.y, 1.0 if _cshadow_old else 2.0))
+	if _sw != null:
+		var cp_ := PackedVector2Array()
+		for car in pos:
+			if cp_.size() < 32:
+				cp_.append(Vector2(pos[car].x, pos[car].z))
+		_sw.call("set_cars", cp_, r.x, r.y)
 
 
 var _fps_log_ms := 0
@@ -8294,6 +8434,28 @@ func _process_frame(_delta: float) -> bool:
 				_track_modeconst_on = not td_
 				EXPO_HZ = 0.0 if td_ else 20.0
 				_track_variants_commit()
+			if _ev("FM3_STATIC_TOGGLE") == "1" and _sw != null:
+				print("world_view: fps log: static mode %d" % int(_sw_on))
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "static"
+					_screens_picture().save_png(_wsab_path("static_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_static_set(not _sw_on)
+			if _ev("FM3_ORDER_TOGGLE") == "1":
+				print("world_view: fps log: order mode %d" % int(_track_order))
+				if _race_started and not _race_running() and _wsk_shots < 2 and _wsk_frame < 0:
+					_ab_tag = "order"
+					_screens_picture().save_png(_wsab_path("order_%d_a" % _wsk_shots))
+					_wsk_frame = _frames
+				_track_order = not _track_order
+				_track_order_apply()
+			if _ev("FM3_RES_TOGGLE") == "1" and not _screens.is_empty():
+				# (same-boot test of what bounds the triple, 2026-12-12: the screens' 3D at full resolution (0) or a quarter
+				# of each side (1): the CPU's work is the same, the GPU's pixels 1/16)
+				var lo_: bool = (_screens[0]["viewport"] as Viewport).scaling_3d_scale < 0.9
+				print("world_view: fps log: res mode %d" % int(lo_))
+				for scr in _screens:
+					(scr["viewport"] as Viewport).scaling_3d_scale = 1.0 if lo_ else 0.25
 			if _ev("FM3_FS_TOGGLE") == "1":
 				# (same-boot A/B, 2026-12-10: the window (0), Godot's fullscreen (1: borderless, one pixel larger than the
 				# screen so the driver keeps compositing) and exclusive fullscreen (2: exactly the screen, so the driver
@@ -8683,6 +8845,16 @@ func _process_frame(_delta: float) -> bool:
 			print("world_view: fps log: render ms: main cpu %.2f gpu %.2f, cube faces cpu %.2f gpu %.2f, frame setup cpu %.2f" % [
 				rs_.viewport_get_measured_render_time_cpu(vpm.get_viewport_rid()), rs_.viewport_get_measured_render_time_gpu(vpm.get_viewport_rid()),
 				cpu_c, gpu_c, rs_.get_frame_setup_time_cpu()])
+			# (2026-12-12: the triple screens' own times, never logged before)
+			var cpu_s := 0.0
+			var gpu_s := 0.0
+			for scr in _screens:
+				var sr_: RID = (scr["viewport"] as Viewport).get_viewport_rid()
+				rs_.viewport_set_measure_render_time(sr_, true)
+				cpu_s += rs_.viewport_get_measured_render_time_cpu(sr_)
+				gpu_s += rs_.viewport_get_measured_render_time_gpu(sr_)
+			if not _screens.is_empty():
+				print("world_view: fps log: screens ms: cpu %.2f gpu %.2f" % [cpu_s, gpu_s])
 			_pf_sum.clear()
 			_pf_frames = 0
 		_pf_frames += 1
@@ -9271,6 +9443,7 @@ func _pvs_tick() -> void:
 	_pvs_cell = cell
 	_pvs_lay = int(lay)
 	if cell < 0:
+		_static_hidden()
 		return
 	for k in _pvs["layouts"][lay]["hide"][cell]:
 		var mi = _pvs_nodes[int(k)]
@@ -9290,6 +9463,7 @@ func _pvs_tick() -> void:
 			continue
 		RenderingServer.instance_set_visible((mi as MeshInstance3D).get_instance(), false)  # (merged: cast no shadow)
 		_pvs_hidden.append(mi)
+	_static_hidden()
 	if _ev("FM3_PVS_LOG") == "1":
 		print("world_view: pvs: layout %s cell %d (line point %d): %d nodes hidden" % [lay, cell, _pvs_pt, _pvs_hidden.size()])
 

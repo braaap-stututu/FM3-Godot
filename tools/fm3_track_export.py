@@ -1093,6 +1093,32 @@ def lod_cell(rng):
     return max(32.0, min(EXPORT_CELL or 1024.0, p / float(os.environ.get('FM3_LOD_CELL_DIV', '4'))))
 
 
+def compact_part(part):
+    """The part with only the vertices its triangles use (2026-12-12). A model's meshes share one vertex buffer, and every
+    mesh kept all of it: 63 % of CrownJewel's vertices were referenced by nothing (12.2 M stored, 4.6 M used), and each
+    mesh's bounding box (Godot's culling, the PVS boxes) was the whole model's. FM3_EXPORT_COMPACT=0: as before."""
+    P, T = part[0], part[1]
+    if len(T) == 0 or os.environ.get('FM3_EXPORT_COMPACT') == '0':
+        return part
+    used, inv = np.unique(T.reshape(-1), return_inverse=True)
+    n = len(P)
+    if len(used) == n:
+        return part
+
+    def sl(a):
+        return a[used] if isinstance(a, np.ndarray) and a.ndim >= 1 and len(a) == n else a
+    ex = part[5]
+    Pn = P[used]
+    KEEP_P.append(Pn)  # (PART_PVS is keyed by id(): the arrays must stay alive)
+    if id(P) in PART_PVS:
+        PART_PVS[id(Pn)] = PART_PVS.pop(id(P))  # (P is freed: its id may come back as another array)
+    return (Pn, inv.reshape(T.shape), sl(part[2]), sl(part[3]), part[4],
+            {k: sl(v) for k, v in ex.items()} if isinstance(ex, dict) else ex)
+
+
+KEEP_P = []
+
+
 def split_cells(part, cell):
     """[(cell key suffix, part)]: the part's triangles by the cell of their centroid, each with only its vertices."""
     P, T = part[0], part[1]
@@ -1867,7 +1893,7 @@ def main():
                 # NurburgringF1 7, ...) gets its triangles' winding reversed: with back faces culled (the '#1s' groups) it
                 # drew inside out, and its smoothed normals pointed inwards. FM3_EXPORT_MIRROR_WIND=0: as before.
                 tris_p = tris[:, ::-1] if (np.linalg.det(M3) < 0 and os.environ.get('FM3_EXPORT_MIRROR_WIND') != '0') else tris
-                part_ = (P, tris_p, uv, luv, rec if (uv is not None or (rec or {}).get('water')) else None, ex)
+                part_ = compact_part((P, tris_p, uv, luv, rec if (uv is not None or (rec or {}).get('water')) else None, ex))
                 if (EXPORT_CELL > 0 or rng_k) and not is_sky and not is_flare:
                     for ck_, sub_ in split_cells(part_, lod_cell(lod_rng) if rng_k else EXPORT_CELL):
                         # (the cell before the '#L<mask>' layouts suffix, which the shade map and materials read at the end)
