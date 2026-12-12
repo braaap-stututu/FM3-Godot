@@ -1558,3 +1558,16 @@ index dda5508..0bc4a23 100644
  	void add_draw_list_execute_commands(RDD::CommandBufferID p_command_buffer);
  	void add_draw_list_next_subpass(RDD::CommandBufferType p_command_buffer_type);
  	void add_draw_list_set_blend_constants(const Color &p_color);
+diff --git a/servers/rendering/rendering_shader_container.cpp b/servers/rendering/rendering_shader_container.cpp
+index 9b464f6..07e1ab5 100644
+--- a/servers/rendering/rendering_shader_container.cpp
++++ b/servers/rendering/rendering_shader_container.cpp
+@@ -604,7 +604,7 @@ Error RenderingShaderContainer::reflect_spirv(const String &p_shader_name, Span<
+ 						if (!refvar) {
+ 							continue;
+ 						}
+-						if (refvar->built_in != SpvBuiltInFragDepth) {
++						if (refvar->built_in != SpvBuiltInFragDepth && refvar->built_in != SpvBuiltInSampleMask) {
+ 							reflection.fragment_output_mask |= 1 << refvar->location;
+ 						}
+ 					}
