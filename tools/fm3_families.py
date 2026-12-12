@@ -213,9 +213,10 @@ def recipe(shader, params, stride, slots):
         return r
     if shader == 'shldr_blnd_spec_2' and len(slots) >= 2 and min(slots[:2]) >= 0 and len(params) >= 2 and stride >= 24:
         # verges as a detail product (Catalunya, Suzuka, LeMans, Autopark; SHLDR_BLND_SPEC_2.fxobj disassembled,
-        # 2026-12-01): A (slot 1, Blend_A) at UV 16 x P[1].xy times B (slot 0, Blend_B) at the lightmap's UV 20 x P[0].xy,
-        # x P[0].z, x the lightmap. No recipe before: slot 0 alone
-        return {'mode': 'mul2', 'src0': 16, 'src1': 20, 'mask': None, 'lm': 20, 'vclr': False,
+        # 2026-12-01): A (slot 1, Blend_A) at UV 20 x P[1].xy times B (slot 0, Blend_B) at the lightmap's UV 16 x P[0].xy,
+        # x P[0].z, x the lightmap. No recipe before: slot 0 alone. (2026-12-12: the two UVs were swapped: byte 16 is the one
+        # within 0..1 in all 349 meshes; Catalunya's kerbs had stripes of 2.1 m for the game's 1.0 and a light running off)
+        return {'mode': 'mul2', 'src0': 20, 'src1': 16, 'mask': None, 'lm': 16, 'vclr': False,
                 'scale0': list(params[1][:2]), 'scale1': list(params[0][:2]), 'tint0': [params[0][2]] * 3,
                 'tint1': [1.0, 1.0, 1.0], 'slots': [slots[1], slots[0]]}
     if shader in ('shldr_blnd_spec_uv2_5', 'shldr_blnd_spec_5') and len(slots) >= 5 and min(slots[:5]) >= 0 \

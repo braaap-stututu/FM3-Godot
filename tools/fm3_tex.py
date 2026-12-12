@@ -278,6 +278,8 @@ def stx_assign(stx, textures, data=None):
         for a in ids:
             if a > i:
                 break
+            if max(w, h) <= 2 and stx['atlases'][a]['format'] == 59:
+                continue  # (one light value for a whole decal or tuft: the DXT5A atlases' unused part is a grey checker there)
             if any(ox < x1 and x0 < ox + w and oy < y1 and y0 < oy + h for x0, y0, x1, y1 in taken[a]):
                 continue
             l = last.get((a, w, h))

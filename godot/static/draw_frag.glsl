@@ -359,7 +359,10 @@ void main() {
 #endif
 	Material M = materials[v_mat];
 	if (MODE == MODE_SKY) {     // fm3_sky.gdshader
-		vec4 t = TB(M.tex.x, v_uv.xy, 0.0);
+		// (the panels' UVs are 0..1 to the edge: kept half a texel inside, or the repeating filter mixes in the other edge: a hairline
+		// down the sky at every seam)
+		vec2 h = 0.5 / vec2(textureSize(sampler2D(TX(M.tex.x), samp), 0));
+		vec4 t = TB(M.tex.x, clamp(v_uv.xy, h, 1.0 - h), 0.0);
 		vec3 s = max(t.rgb * (M.tint0.x + M.tint0.y * t.a), vec3(0.0));
 		o_color = vec4(mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s)) * V.cam.w, 1.0);
 		return;

@@ -144,3 +144,9 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
 - Every track rebuilt with the exporter fixes (`work/backup-2026-11-29/build_all13.ps1`, 38 min).
 - **~12:15: road lines drawn nearer by 0.15 %** (`draw_vert.glsl`): the game draws its rdline_* materials with a polygon offset (the capture:
   those 8 draws alone), Amalfi's lines lie within 1 mm of the road: its solid edge lines were dashed.
+- **~12:40: Catalunya's kerbs and grass (exporter), the sky's seams.** `shldr_blnd_spec_2` read its two UV pairs swapped: kerb stripes of
+  2.1 m for the game's 1.0 m and a light running off (Catalunya, Suzuka, Le Mans, Autopark); every recipe's lightmap pair now
+  checked against all meshes of all tracks (scratchpad famlm.py: within 0..1 everywhere). One-texel lights (decals, grass
+  tufts): **they are in the track's first atlas, in its right-hand column** (the "source not found" of 2026-12-03); those without
+  one take the shade map's value. The sky panels' UVs are kept half a texel inside (a hairline down the sky at each seam).
+  Shaders still without a recipe of their own are single-texture ones or tiny (list: scratchpad norecipe, 2026-12-12).

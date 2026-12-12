@@ -1832,6 +1832,7 @@ def main():
                         INST_BOX[ln_][k_] = [float(lo_[0]), float(lo_[2]), float(hi_[0]), float(hi_[2])] if b_ is None else [
                             min(b_[0], float(lo_[0])), min(b_[1], float(lo_[2])), max(b_[2], float(hi_[0])), max(b_[3], float(hi_[2]))]
                 luv = lm_png = None
+                tuft_shade = False  # (the same for grass tufts and cards, which have no blend recipe)
                 decal_drop = False  # (a decal whose one-texel lightmap is black in the file: lit from the shade map below)
                 if len(places) == 1 and inst_lm is None:  # captured lightmap fits are per file mesh (world-space)
                     lmr = lmmap.get(f"{os.path.basename(path)}@{me['index_offset']}")
@@ -1872,6 +1873,8 @@ def main():
                                 if int(lmi[ty, tx, :3].max()) == 0:
                                     luv = lm_png = None
                                     decal_drop = True
+                                    if fam is None and uv is not None and ft_sh.startswith(('grass', 'diff')):
+                                        tuft_shade = True
                 if os.environ.get('FM3_EXPORT_LMDUMP') and luv is not None and lm_png and re.match(os.environ['FM3_EXPORT_LMDUMP'], name):
                     # (diagnosis: the light each part of the named materials gets from the files, one line a part)
                     if lm_png not in LM_IMG_CACHE:
@@ -1934,6 +1937,8 @@ def main():
                     # shader draws texture x lerp(DarkColor c247, LightColor c248, that colour). Drawn by Godot's own
                     # lighting before, the pit wall was greyer and darker than the game's.
                     ex = {'vlight': fm3_track.vertex_colour(me, 20)[:, :3].astype(np.float32)}
+                elif tuft_shade:
+                    ex = {'decal_shade': True, 'vlight': np.ones((len(uv), 3), np.float32)}
                 elif ft_sh.lower() == 'diff_opac_2_nolm' and uv is not None and not is_sky and luv is None:
                     # (2026-12-12, disassembled: the texture written straight out, no light at all: LeMans' and Amalfi's horizon
                     # cards, black under the viewer's own light) As a vertex light for which lerp(DarkColor, LightColor, v) = 1
@@ -2126,7 +2131,11 @@ def main():
                     (shade_maps_[n_] for n_ in sorted(shade_maps_) if gm_ >> n_ & 1), shade_json_)
                 for q_ in parts_:
                     if q_[5] is not None and q_[5].get('decal_shade'):
-                        q_[5]['dlight'] = fm3_shademap.sample(sj_, q_[0])
+                        dl_ = fm3_shademap.sample(sj_, q_[0])
+                        if 'vlight' in q_[5]:
+                            q_[5]['vlight'] = np.repeat(np.asarray(dl_, np.float32).reshape(-1, 1), 3, axis=1)
+                        else:
+                            q_[5]['dlight'] = dl_
                         n_dec += 1
             if n_dec:
                 print(f'decals lit from the shade map: {n_dec} parts')

@@ -590,11 +590,11 @@ func _init() -> void:
 			_track_nosh_valid = _track_nosh_valid or _cshadow_mark(m)
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			var vlit_ :=m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_vlit", false))
-			if lit and vlit_ and m.albedo_texture != null and not _blended(m) and _ev("FM3_NO_VLIGHT") == "":
+			if lit and vlit_ and m.albedo_texture != null and _ev("FM3_NO_VLIGHT") == "":
 				# *_nolm track shaders (fm3_track_export.py): light baked per vertex (COLOR_0), texture x lerp(dark, light,
 				# vertex light) as for a lightmap (fm3_baked.gdshader use_vlight). FM3_NO_VLIGHT=1: Godot's lighting as before.
 				var sv := ShaderMaterial.new()
-				sv.shader = BAKED_CUT_SHADER if (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _a2c and _a2c_mat(m)) else BAKED_SHADER
+				sv.shader = BAKED_BLEND_SHADER if _blended(m) else BAKED_CUT_SHADER if (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _a2c and _a2c_mat(m)) else BAKED_SHADER
 				if _clampv(m):
 					sv.set_shader_parameter("clamp_v", true)
 				sv.set_shader_parameter("albedo_tex", m.albedo_texture)
