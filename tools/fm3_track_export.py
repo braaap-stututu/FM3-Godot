@@ -1060,6 +1060,12 @@ EXPORT_CELL = float(os.environ.get('FM3_EXPORT_CELL', '1024') or 0)
 EXPORT_LOD = os.environ.get('FM3_EXPORT_LOD', '0') == '1'
 
 
+def lod_key(i):
+    """An instance's switch distances, comparable (None: always drawn)."""
+    d = [float(x) for x in i.get('lod', [-1, -1, -1])]
+    return (None, None, None) if any(x < 0 for x in d if x == x) or all(x != x for x in d) else tuple(-1.0 if x != x else x for x in d)
+
+
 def lod_ranges(instances):
     """{id(instance): (begin, end) | 'never'} for the instances drawn by distance."""
     by_pos = {}
@@ -1202,6 +1208,8 @@ def main():
             seen_ = {}
             idx_ = {id(i): k for k, i in enumerate(p_['instances'])}  # (its index in this layout's .pvs: _pvsnodes.json)
             lod0_ = set(tuple(round(float(x), 1) for x in i['pos']) for i in p_['instances'] if (i['flags'] >> 12) & 3 == 0)
+            # (2026-12-12) World-space pieces all stand at (0, 0, 0): there the near model is one with the same distances.
+            lodw_ = set(lod_key(i) for i in p_['instances'] if (i['flags'] >> 12) & 3 == 0 and not np.any(i['pos']))
             rng_ = lod_ranges(p_['instances']) if EXPORT_LOD else {}
             for i in p_['instances']:
                 oid_ = id(i)
@@ -1212,7 +1220,17 @@ def main():
                 if r_ is not None:
                     lod_ranged += 1
                     i = dict(i, lod_rng=r_)
-                elif (i['flags'] >> 12) & 3 and os.environ.get('FM3_LOD_ALL') != '1'                         and tuple(round(float(x), 1) for x in i['pos']) in lod0_:
+                elif (i['flags'] >> 12) & 3 and os.environ.get('FM3_LOD_ALL') != '1' and not np.any(i['pos']) \
+                        and os.environ.get('FM3_EXPORT_WORLDLOD') != '0':
+                    if lod_key(i) in lodw_ and lod_key(i)[0] is not None:
+                        if (i['flags'] >> 12) & 3 < 3 or i['lod'][0] <= 0:
+                            lod_dropped += 1
+                            continue
+                        # (level 3: the model beyond the first distance; LeMans' and Amalfi's horizon cards BGmatte / Matte,
+                        # their near model a dummy under the ground)
+                        i = dict(i, beyond=int(i['lod'][0]))
+                elif (i['flags'] >> 12) & 3 and os.environ.get('FM3_LOD_ALL') != '1' \
+                        and tuple(round(float(x), 1) for x in i['pos']) in lod0_:
                     lod_dropped += 1
                     continue
                 e_ = p_['textures'][i['lightmap']] if i['lightmap'] < len(p_['textures']) else None
@@ -1348,10 +1366,18 @@ def main():
     stx_path = glob.glob(os.path.join(src, '*.stx.bin'))
     stx = fm3_tex.load_stx(stx_path[0]) if (pv is not None and stx_path) else None
     stx_data = open(stx_path[0], 'rb').read() if stx else None
+    # (2026-12-12: which atlas holds an entry, from the tiles' order and places: several atlases fill at the same time, and the
+    # largest id <= the entry's gave 50-190 tiles a track an empty place (black trees on LeMans) and others a wrong one.
+    # FM3_EXPORT_ATLAS=0: as before)
+    stx_where = {}
+    if stx and os.environ.get('FM3_EXPORT_ATLAS') != '0':
+        stx_where = fm3_tex.stx_assign(stx, [t_ for l_ in (LAYOUTS.values() if LAYOUTS else [pv]) for t_ in l_['textures']], stx_data)
+        print(f'lightmap atlases: {len(stx_where)} entries placed, '
+              f'{sum(1 for i_, a_ in stx_where.items() if a_ != fm3_tex.stx_atlas_of(stx, i_))} not in the one opened last before them')
 
     def atlas_png(piece_id):
         # The stx lightmap atlas holding a .pvs atlas entry, as a PNG in tex_out; the file name, or None.
-        a = fm3_tex.stx_atlas_of(stx, piece_id) if stx else None
+        a = (stx_where.get(piece_id) or fm3_tex.stx_atlas_of(stx, piece_id)) if stx else None
         if a is None:
             return None
         key = ('atlas', a)
@@ -1466,7 +1492,7 @@ def main():
     sky_cam = sky_origin.copy()
     families_used = {}
     groups = {}
-    nfiles = textured = lit = from_files = placed = 0
+    nfiles = textured = lit = from_files = placed = unplaced = 0
     for path in sorted(glob.glob(os.path.join(src, '*.rmb.bin'))):
         data = open(path, 'rb').read()
         model = fm3_track.parse(data)
@@ -1545,6 +1571,12 @@ def main():
         places = [(np.eye(3), np.zeros(3), None, 0, ALL_MASK, None, None)]
         if is_sky:
             places = [(np.eye(3), sky_height, None, 0, ALL_MASK, None, None)]
+        if pv is not None and mm and int(mm.group(1)) not in by_model and os.environ.get('FM3_EXPORT_UNPLACED') != '1':
+            # (2026-12-12) No layout places this file (the cones' models), or only as a farther level left out above: it was
+            # taken for a world-space piece and drawn for good, at the origin (LeMans 192 files, its horizon cards in the
+            # middle of the track). World-space pieces are instances too, at (0, 0, 0).
+            unplaced += 1
+            continue
         if pv is not None and mm and int(mm.group(1)) in by_model:
             places = []
             for ins in by_model[int(mm.group(1))]:
@@ -1555,7 +1587,7 @@ def main():
                 dx_ = ins.get('data_x', 0.0)
                 pal_i = (ins['flags'] >> 9) & 31 if (os.environ.get('FM3_PAL_FLAGS') == '1' or not (0 <= dx_ < 32))                     else int(dx_)
                 places.append((F @ ins['rot'].T, F @ np.array(ins['pos']), e if (e and e['rect'][0] < 0.9) else None,
-                               pal_i, ins.get('layouts', ALL_MASK), ins.get('pvs_ix'), ins.get('lod_rng')))
+                               pal_i, ins.get('layouts', ALL_MASK), ins.get('pvs_ix'), ins.get('lod_rng') or (('beyond', ins['beyond']) if ins.get('beyond') else None)))
             placed += len(places)
         for me in model['meshes']:
             if me['indices'] is None:
@@ -1840,6 +1872,18 @@ def main():
                                 if int(lmi[ty, tx, :3].max()) == 0:
                                     luv = lm_png = None
                                     decal_drop = True
+                if os.environ.get('FM3_EXPORT_LMDUMP') and luv is not None and lm_png and re.match(os.environ['FM3_EXPORT_LMDUMP'], name):
+                    # (diagnosis: the light each part of the named materials gets from the files, one line a part)
+                    if lm_png not in LM_IMG_CACHE:
+                        LM_IMG_CACHE[lm_png] = _read_rgba_png(os.path.join(tex_out, lm_png))
+                    li_ = LM_IMG_CACHE[lm_png]
+                    if li_ is not None:
+                        c_ = li_[np.clip((luv[:, 1] * li_.shape[0]).astype(int), 0, li_.shape[0] - 1),
+                                 np.clip((luv[:, 0] * li_.shape[1]).astype(int), 0, li_.shape[1] - 1), :3]
+                        s1_ = me.get('uv1') if me.get('uv1') is not None else me.get('uv0')
+                        print('lmdump', name, ft_sh, 'stride', me['stride'], 'verts', len(luv), 'lm', lm_png, 'own' if inst_lm else 'model', 'id %x' % lm_e['id'],
+                              'rect', [round(float(v) * 512, 2) for v in lm_e['rect']], 'uv1', np.round(s1_.min(0), 3), np.round(s1_.max(0), 3), 'light', round(float(c_.mean()) / 255, 3),
+                              'at', np.round(P.mean(0)).tolist(), 'file', os.path.basename(path), me['index_offset'])
                 fam_k = fam
                 if fam is not None and fam['mode'] == 'palette':
                     # diff_clr_spec_2 / barr_shad_diff_clr_spec_2 (disassembled): the palette (material slot 2, 32 x 1) at
@@ -1864,7 +1908,9 @@ def main():
                 cshadow = (ft_sh.startswith(('road', 'rdline', 'rdedg', 'shldr', 'barr'))
                            and os.environ.get('FM3_EXPORT_CSHADOW') != '0')
                 rng_k = ''
-                if lod_rng is not None and not is_sky and not is_flare:
+                if lod_rng is not None and lod_rng[0] == 'beyond':
+                    rng_k = '#B%d' % lod_rng[1]
+                elif lod_rng is not None and not is_sky and not is_flare:
                     hd_ = 0.71 * lod_cell(lod_rng)  # (the cell's half diagonal: see lod_ranges)
                     rng_k = '#R%d_%s' % (int(max(0.0, lod_rng[0] - hd_)) if lod_rng[0] > 0 else 0,
                                          'inf' if lod_rng[1] == float('inf') else str(int(lod_rng[1] + hd_ + 0.999)))
@@ -1888,13 +1934,19 @@ def main():
                     # shader draws texture x lerp(DarkColor c247, LightColor c248, that colour). Drawn by Godot's own
                     # lighting before, the pit wall was greyer and darker than the game's.
                     ex = {'vlight': fm3_track.vertex_colour(me, 20)[:, :3].astype(np.float32)}
+                elif ft_sh.lower() == 'diff_opac_2_nolm' and uv is not None and not is_sky and luv is None:
+                    # (2026-12-12, disassembled: the texture written straight out, no light at all: LeMans' and Amalfi's horizon
+                    # cards, black under the viewer's own light) As a vertex light for which lerp(DarkColor, LightColor, v) = 1
+                    v_ = [(1.0 - a_) / (b_ - a_) if b_ > a_ else 1.0
+                          for a_, b_ in zip(light_.get('DarkColor', [0.14, 0.14, 0.18]), light_.get('LightColor', [1.58, 1.57, 1.5]))]
+                    ex = {'vlight': np.tile(np.clip(np.array(v_, np.float32), 0.0, 1.0), (len(uv), 1))}
                 # (2026-12-09) A mirrored placement (det < 0: the .pvs rotations carry det -1 by the file's convention, F
                 # makes them proper; the few with det +1 are real mirror images: RoadAmerica 26, RoadAtlanta 17, Tsukuba 16,
                 # NurburgringF1 7, ...) gets its triangles' winding reversed: with back faces culled (the '#1s' groups) it
                 # drew inside out, and its smoothed normals pointed inwards. FM3_EXPORT_MIRROR_WIND=0: as before.
                 tris_p = tris[:, ::-1] if (np.linalg.det(M3) < 0 and os.environ.get('FM3_EXPORT_MIRROR_WIND') != '0') else tris
                 part_ = compact_part((P, tris_p, uv, luv, rec if (uv is not None or (rec or {}).get('water')) else None, ex))
-                if (EXPORT_CELL > 0 or rng_k) and not is_sky and not is_flare:
+                if (EXPORT_CELL > 0 or rng_k) and not is_sky and not is_flare and '#B' not in rng_k:
                     for ck_, sub_ in split_cells(part_, lod_cell(lod_rng) if rng_k else EXPORT_CELL):
                         # (the cell before the '#L<mask>' layouts suffix, which the shade map and materials read at the end)
                         kn_ = re.sub(r'(#L[0-9a-f]+)?$', lambda m_, c_=ck_: c_ + (m_.group(1) or ''), key[0], count=1)
@@ -2057,7 +2109,7 @@ def main():
             if n_ != DEFAULT_LAYOUT and os.environ.get('FM3_SHADE_LAYOUTS') == 'default':
                 continue
             # (farther levels of detail out: the near model stands at the same place)
-            g_ = {k_: v_ for k_, v_ in groups.items() if gmask(k_) >> n_ & 1 and not re.search(r'#R[1-9]', k_[0])}
+            g_ = {k_: v_ for k_, v_ in groups.items() if gmask(k_) >> n_ & 1 and not re.search(r'#R[1-9]|#B', k_[0])}
             j_ = fm3_shademap.build(g_, tex_out, os.path.splitext(out)[0] + ('' if n_ == DEFAULT_LAYOUT else f'_L{n_:02d}'),
                                     _read_rgba_png, tlm_dl[0], tlm_dl[1], lines=lines_)
             if j_:
@@ -2096,6 +2148,9 @@ def main():
         rng_m = re.search(r'#R(\d+)_(\d+|inf)', name)  # (drawn by distance: lod_ranges)
         if rng_m:
             name = name[:rng_m.start()] + name[rng_m.end():]
+        bey_m = re.search(r'#B(\d+)', name)  # (drawn only farther than this from the camera: extras fm3_beyond)
+        if bey_m:
+            name = name[:bey_m.start()] + name[bey_m.end():]
         pbr = {'baseColorFactor': (list(colour_for(name)) + [1.0]) if base is None else list(rec.get('factor', [1, 1, 1, 1])),
                'metallicFactor': 0.0, 'roughnessFactor': 1.0}
         lay_m = re.search(r'#L([0-9a-f]+)$', name)  # (the layouts that place this group, when not all of them)
@@ -2198,6 +2253,8 @@ def main():
             mat['extras'] = dict(mat.get('extras', {}), fm3=fam)
         if lay_m:
             mat['extras'] = dict(mat.get('extras', {}), fm3_layouts=int(lay_m.group(1), 16))
+        if bey_m:
+            mat['extras'] = dict(mat.get('extras', {}), fm3_beyond=int(bey_m.group(1)))
         if rng_m:
             mat['extras'] = dict(mat.get('extras', {}), fm3_range=[int(rng_m.group(1)),
                                                                      -1 if rng_m.group(2) == 'inf' else int(rng_m.group(2))])
@@ -2259,7 +2316,7 @@ def main():
                               images, textures, meshes, nodes, tex_out)
         print(f'dynamic objects from the capture (cars, people, crowd): {ndyn} nodes')
     print(f'meshes textured: {textured} ({from_files} from the game files), with lightmaps: {lit}; '
-          f'props placed by .pvs instances: {placed}; shader families: {families_used}')
+          f'props placed by .pvs instances: {placed}; files no layout places: {unplaced}; shader families: {families_used}')
 
     gltf = {'asset': {'version': '2.0', 'generator': 'frame-ir fm3_track_export.py'}, 'scene': 0, 'nodes': nodes,
             'meshes': meshes, 'materials': materials, 'accessors': accessors, 'bufferViews': views}

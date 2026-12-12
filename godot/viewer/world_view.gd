@@ -471,6 +471,9 @@ func _init() -> void:
 					and (lm0.get_meta("extras") as Dictionary).has("fm3_range"):
 				var r_: Array = lm0.get_meta("extras")["fm3_range"]
 				_lod_nodes.append([mi, float(r_[0]), float(r_[1])])
+			if lm0 != null and lm0.has_meta("extras") and lm0.get_meta("extras") is Dictionary \
+					and (lm0.get_meta("extras") as Dictionary).has("fm3_beyond"):
+				_beyond_nodes.append([mi, float(lm0.get_meta("extras")["fm3_beyond"]), false])
 		if id_mode and _ev("FM3_ID_HIDE") != "" and String(mi.name).contains(_ev("FM3_ID_HIDE")):
 			mi.visible = false  # (debug: FM3_ID_HIDE=<text> hides meshes whose name contains it, to see what is behind)
 			continue
@@ -2209,6 +2212,35 @@ func _static_people_show() -> void:
 			(n as Node3D).visible = not (_sw_on and _sw_people)
 
 
+# Horizon cards the game draws only beyond a distance (2026-12-12, extras fm3_beyond from fm3_track_export.py: LeMans' BGmatte,
+# Amalfi's Matte; their near model is a dummy under the ground): hidden while the camera is nearer. The game's own metres:
+# no detail level, so not scaled by the resolution.
+var _beyond_nodes: Array = []  # [MeshInstance3D, metres, hidden now]
+
+
+func _beyond_update() -> void:
+	if _beyond_nodes.is_empty() or _cam == null:
+		return
+	var at := _cam.global_position
+	var changed := false
+	for e in _beyond_nodes:
+		if not is_instance_valid(e[0]):
+			continue
+		var mi: MeshInstance3D = e[0]
+		var near_: bool = at.distance_to(mi.global_transform * mi.get_aabb().get_center()) < float(e[1])
+		if near_ != bool(e[2]):
+			e[2] = near_
+			changed = true
+			# (through the layers: visible stays the layouts' and the PVS's)
+			if near_:
+				mi.set_meta("fm3_beyond_layers", mi.layers)
+				mi.layers = 0
+			else:
+				mi.layers = int(mi.get_meta("fm3_beyond_layers", 1))
+	if changed:
+		_static_hidden()
+
+
 # The nodes the layout or the game's PVS hides, handed to FM3Static (after either changed).
 func _static_hidden() -> void:
 	if _sw == null:
@@ -2221,6 +2253,9 @@ func _static_hidden() -> void:
 	for mi in _pvs_hidden:
 		if is_instance_valid(mi) and (mi as Node).has_meta("fm3_sw"):
 			h[int((mi as Node).get_meta("fm3_sw"))] = 1
+	for e in _beyond_nodes:
+		if bool(e[2]) and is_instance_valid(e[0]) and (e[0] as Node).has_meta("fm3_sw"):
+			h[int((e[0] as Node).get_meta("fm3_sw"))] = 1
 	_sw.call("set_hidden", h)
 
 
@@ -8997,6 +9032,8 @@ func _process_frame(_delta: float) -> bool:
 		_update_car_shadow_tex()
 		_pf("car_shadow_tex", tp_)
 		return false
+	if _frames > 3 and (_frames & 7) == 4:
+		_beyond_update()
 	if _fly and _frames > 3:
 		if _frames == 4:
 			_fly_xf = _cam.global_transform

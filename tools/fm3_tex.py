@@ -253,6 +253,50 @@ def stx_atlas_of(stx, piece_id):
     return best
 
 
+def stx_assign(stx, textures, data=None):
+    """{entry id: atlas id} for a .pvs texture table (or several, joined), 2026-12-12. Several atlases are filled at the same
+    time (LeMans: 0x54f gets slots 0-17, then 0x581 opens for three tiles while 0x54f goes on with 18-99), so "the largest
+    atlas id <= the entry's id" (stx_atlas_of) read ~100 of LeMans' tree lightmaps from 0x581's empty part: black trees.
+    Here each entry, in id order, goes to the atlas (opened before it) where its rectangle is free and follows the last one
+    of its size most closely (the tiles of one size are laid out row by row); ties: the newer atlas. With data (the whole
+    .stx.bin) an atlas whose picture is empty there comes after every one that has something."""
+    ids = sorted(stx['atlases'])
+    ents = {}
+    for e in textures:
+        sx, sy, ox, oy = e['rect']
+        if sx < 0.5 and sy < 0.5 and e['id'] not in ents:
+            ents[e['id']] = e['rect']
+    taken = {a: [] for a in ids}
+    last = {}  # (atlas, w, h) -> the position of its last tile of that size
+    img = {a: decode_stx(data, stx, stx['atlases'][a]) for a in ids} if data is not None else {}
+    out = {}
+    for i in sorted(ents):
+        sx, sy, ox, oy = (round(v * 512) for v in ents[i])
+        w, h = max(sx, 1), max(sy, 1)
+        pos = oy * 512 + ox
+        best = None
+        for a in ids:
+            if a > i:
+                break
+            if any(ox < x1 and x0 < ox + w and oy < y1 and y0 < oy + h for x0, y0, x1, y1 in taken[a]):
+                continue
+            l = last.get((a, w, h))
+            gap = pos - l if l is not None and pos > l else 1 << 20  # (its first tile of this size, or behind the last one)
+            if i == a:
+                gap = -1  # (the atlas is named after its first tile)
+            im = img.get(a)
+            empty = im is not None and int(im[oy:oy + h, ox:ox + w, :3].max(initial=0)) == 0
+            if best is None or (empty, gap, -a) < best[0]:
+                best = ((empty, gap, -a), a)
+        if best is None:
+            continue
+        a = best[1]
+        out[i] = a
+        taken[a].append((ox, oy, ox + w, oy + h))
+        last[(a, w, h)] = pos
+    return out
+
+
 def load_xpr_cube(path):
     """A track's staticcarcubemap.xpr (XPR2: 'XPR2', u32 header size, u32 data size, u32 count, entries 'TXCM' + offsets
     + name, then a D3D texture header whose last 6 dwords are the fetch constant; data from header size + 12): the

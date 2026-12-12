@@ -120,3 +120,16 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   race): `_surface_arrays` (2026-12-08) returns the mesh's kept arrays and `_attach_driver` shifted them in place, so every further
   car's driver sat off by the sum of the earlier shifts (the 12-09 "driver floated beside a car" was this); the loose parts'
   index lists had the same flaw (a car merged again after losing a part could be built from the lost part only). Fixed with copies.
+- **~12:00: Le Mans' black trees and horizon (exporter, both paths): the frozen race picture 23.1 -> 14.3 against the game.** Found by
+  freezing the game in mid-race with its own drawing on (`live_track.ps1 -FreezeAfter 118`, `FM3_AI_PLAYER=1`; a variant may
+  name its own scene: `LT_GLTF=<file>`):
+  1. **The lightmap atlases fill in parallel**, so "the largest atlas id <= the entry's" was wrong for 50-370 entries a track: 50-190 of
+     them read an empty place (black), the others another object's light. `fm3_tex.stx_assign` follows each atlas's own
+     sequence of tiles (and its picture): on all 23 tracks every filled tile now has its entry, nearly none is black
+     (Le Mans 119 -> 0, Laguna Seca 187 -> 1, Nurburgring GP 210 -> 1). `FM3_EXPORT_ATLAS=0`: as before.
+  2. **A model no layout places was drawn for good at the origin** (its instances left out as farther levels of detail: Le Mans 191
+     files), among them the horizon cards BGmatte, a black wall across the track. Now left out (`FM3_EXPORT_UNPLACED=1`: as
+     before). World-space pieces all stand at (0, 0, 0): their near model is looked for by the same switch distances.
+  3. **Horizon cards** (Le Mans' BGmatte, Amalfi's Matte): the game swaps a dummy under the ground for the card beyond 440-900 m:
+     extras `fm3_beyond`, hidden by the viewer while nearer (`_beyond_update`). Their shader (diff_opac_2_nolm) writes the
+     texture straight out: exported as the vertex light that gives 1.

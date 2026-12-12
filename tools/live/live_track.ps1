@@ -61,7 +61,7 @@ foreach ($v in $vlist) {
     foreach ($e in ($venv -split ';')) { if ($e) { $k_, $val_ = $e -split '=', 2; Set-Item "env:$k_" $val_; $set += $k_ } }
     $liveOut = "$out\$tag-godot-raw.png"
     Remove-Item $liveOut, "$liveOut.shot", "$out\$tag-godot.png", "$out\$tag-cmp.png" -ErrorAction SilentlyContinue  # (no stale picture: a viewer that failed to start once left the last run's to be compared)
-    $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf', "`"$Gltf`"", '--lit',
+    $vargs = @('--path', "`"$g\frame-ir\godot`"", '-s', 'res://viewer/world_view.gd', '--', '--gltf', "`"$(if ($env:LT_GLTF) { $env:LT_GLTF } else { $Gltf })`"", '--lit',
         '--live', '7342', '--size', '1280x720', '--out', "`"$liveOut`"") + @($ViewerArgs -split ' ' | Where-Object { $_ })
     $p = Start-Process ($godot -replace "_console", "") -ArgumentList $vargs -RedirectStandardOutput "$out\$tag-godot.log" `
         -RedirectStandardError "$out\$tag-godot.err.log" -PassThru -WindowStyle Normal
