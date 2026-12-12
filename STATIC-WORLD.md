@@ -68,3 +68,11 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   0.1 (the trees' order). The blended decals and grass (road lines, edges, grass cards: fixed slots in the list, so their
   order holds; 1,024-triangle chunks): picture 0.0 against Godot's blending, offline 398.6 -> 402.0 fps. With the
   compacted scene (in-car 235 before it, another boot) the morning's total is ~235 -> ~304 in-car.
+- **~07:20: what bounds it now, and the sky.** The resolution test on the new path (`sw_res`, live in-car): full 305 fps, a quarter
+  resolution **407 fps**: the CPU's side of a frame is 2.46 ms (3.47 this morning), under the 2.78 ms of 360 Hz. The GPU is the
+  one limit left. Offline, where a 2.43 ms frame goes: the track's texture reads 0.40 ms (16x filtering 0.14 of it), its
+  triangles 0.28, its arithmetic 0.13, everything else 1.63. **The sky dome** (Godot painted it over all three screens before
+  the track covered most of it) now goes last in the static path (class 4, kept on each view's camera): picture 0.0,
+  offline +5.2 % in both views (446 -> 469, 414 -> 436 fps).
+- The screen copy for the car glass no longer builds its blurred mip chain (our patch; nothing read it;
+  `FM3_GD_SCREEN_MIPS=1` as upstream).

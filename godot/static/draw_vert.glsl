@@ -1,3 +1,4 @@
+layout(constant_id = 0) const int MODE = 0;
 layout(location = 0) in vec3 a_pos;
 layout(location = 1) in vec4 a_nrm;
 layout(location = 2) in vec2 a_uv;
@@ -15,7 +16,7 @@ layout(location = 5) out flat uint v_mat;
 invariant gl_Position;  // (the prepass and the colour pass must agree to the bit)
 
 void main() {
-	v_wpos = a_pos;
+	v_wpos = MODE == MODE_SKY ? a_pos + V.cam.xyz + vec3(0.0, V.shadow_tint.w, 0.0) : a_pos;
 	v_nrm = a_nrm.xyz;
 	v_uv = vec4(a_uv, a_uv2);
 	v_uv23 = a_uv23;
@@ -23,6 +24,6 @@ void main() {
 	v_mat = chunks[gl_InstanceIndex].material;
 	// (view, then projection, as Godot's own vertex shader: its blended decals lie on these surfaces and must get the
 	// same depth)
-	vec3 vertex = (V.view * vec4(a_pos, 1.0)).xyz;
+	vec3 vertex = (V.view * vec4(v_wpos, 1.0)).xyz;
 	gl_Position = V.projection * vec4(vertex, 1.0);
 }

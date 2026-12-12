@@ -12,6 +12,9 @@ struct Chunk {
 	uint room;          // the commands each distance bin has room for; 0: a fixed slot at base (blended)
 };
 
+const uint CHUNK_SKY = 0x80000000u;    // (Chunk.layers: on the camera)
+const int MODE_SKY = 100;
+
 struct Material {       // fm3_baked / fm3_blend's uniforms, one record per scene material
 	uvec4 tex;          // albedo, tex1, tex2, tex3 (numbers in the texture table)
 	uvec4 tex_b;        // tex4, lightmap, flags (MF_*), mode
@@ -40,7 +43,7 @@ layout(set = 0, binding = 0, std140) uniform ViewBlock {
 	vec4 cars[16];      // world x, z, x, z
 	vec4 ambient;
 	vec4 sun;           // w: shadow_strength
-	vec4 shadow_tint;
+	vec4 shadow_tint;   // w: the sky dome's height over the camera
 	vec4 road_spec;
 	vec4 road_gloss;
 	vec4 sun_dir;       // w: road_spec_on

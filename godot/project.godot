@@ -16,6 +16,10 @@ window/size/viewport_height=1440
 window/size/borderless=true
 window/vsync/vsync_mode=0
 
+[debug]
+
+settings/profiler/max_timestamp_query_elements=2048
+
 [rendering]
 
 driver/depth_prepass/enable=false

@@ -2050,6 +2050,9 @@ func _static_build() -> void:
 		if mi.mesh == null or mi.mesh.get_surface_count() != 1:
 			continue
 		var sm := mi.get_active_material(0) as ShaderMaterial
+		if sm != null and sm.shader == SKY_SHADER and _ev("FM3_STATIC_SKY") != "0":
+			take_.append([4, take_.size(), mi, sm, 100, [false, true], 4, SKY_SHADER])
+			continue
 		if sm == null or not sm.has_meta("fm3_var"):
 			continue
 		var base_ := _shader_base(sm.shader)
@@ -2079,7 +2082,7 @@ func _static_build() -> void:
 		var var_: Array = t_[5]
 		var cut_: int = t_[6]
 		var base_: Shader = t_[7]
-		var id_: int = _sw.call("add", mi.mesh, mi.global_transform, sm, mode_, not (bool(var_[0]) and _track_cull_on),
+		var id_: int = _sw.call("add", mi.mesh, mi.global_transform if cut_ != 4 else Transform3D(mi.global_transform.basis, Vector3.ZERO), sm, mode_, not (bool(var_[0]) and _track_cull_on),
 			not (bool(var_[1]) and _track_nosh_on and _track_nosh_valid), mi.layers, cut_)
 		if id_ < 0:
 			continue
@@ -2107,6 +2110,7 @@ func _static_build() -> void:
 			if v_ != null:
 				g[k] = v_
 				break
+	g["sky_dy"] = _sky_dy
 	g["debug_colors"] = _ev("FM3_STATIC_DEBUG") == "1"
 	_sw.call("set_globals", g)
 	if _ev("FM3_STATIC_PREPASS") == "1":

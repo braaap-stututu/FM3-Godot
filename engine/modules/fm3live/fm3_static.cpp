@@ -148,6 +148,10 @@ void FM3Static::_fill_material(uint32_t p_i) {
 	put3(o.add0, param(m, "add0", Vector3()), float(param(m, "grain_mean", 0.5)));
 	put3(o.add1, param(m, "add1", Vector3()), float(param(m, "alpha_cut", -1.0)));
 	put4(o.color, param(m, "albedo_color", Vector4(1, 1, 1, 1)));
+	if (m->get_shader_parameter("sky_scale").get_type() != Variant::NIL) { // (fm3_sky.gdshader)
+		o.tint0[0] = float(param(m, "sky_scale", 1.0)) * float(param(m, "test_k", 1.0));
+		o.tint0[1] = float(param(m, "sky_gain", 0.0)) * float(param(m, "test_k", 1.0));
+	}
 	o.bias[0] = float(param(m, "tex_bias", 0.0));
 	o.bias[1] = float(param(m, "lm_bias", 0.0));
 	o.bias[2] = float(param(m, "grain_bias", -1.0));
@@ -257,7 +261,7 @@ String FM3Static::build(const String &p_dir, int p_chunk_tris) {
 			ch.material = it.material;
 			ch.cls = it.cls;
 			ch.node = it.node;
-			ch.layers = it.layers;
+			ch.layers = it.layers | (classes[it.cls].cut == 4 ? 0x80000000u : 0);
 			AABB cb;
 			for (int t = t0; t < t1; t++) {
 				for (int k = 0; k < 3; k++) {
@@ -340,7 +344,9 @@ String FM3Static::build(const String &p_dir, int p_chunk_tris) {
 	ss.repeat_v = RD::SAMPLER_REPEAT_MODE_REPEAT;
 	ss.repeat_w = RD::SAMPLER_REPEAT_MODE_REPEAT;
 	ss.use_anisotropy = true;
-	ss.anisotropy_max = 16;
+	const String an = OS::get_singleton()->get_environment("FM3_STATIC_ANISO"); // (tests)
+	ss.anisotropy_max = an.is_empty() ? 16.0f : float(an.to_float());
+	ss.use_anisotropy = ss.anisotropy_max > 1.0f;
 	sampler = rd->sampler_create(ss);
 	RD::SamplerState sh;
 	sh.mag_filter = RD::SAMPLER_FILTER_LINEAR;
@@ -609,13 +615,13 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 	cur_slot = -1;
 	RD *rd = RD::get_singleton();
 	const RD::FramebufferFormatID fmt = rd->framebuffer_get_format(p_fb);
-	// solid near to far, the cut-outs near to far, the blended in their order (the cut-outs: their coverage is known only after shading: what stands before them
+	// solid near to far, the cut-outs near to far, the sky, the blended in their order (the cut-outs: their coverage is known only after shading: what stands before them
 	// should be in the depth buffer by then)
 	for (int pass = prepass ? 1 : 0; pass <= (prepass ? 2 : 0); pass++) {
-		for (int group = 0; group < (pass == 1 ? 1 : 3); group++) {
-			for (uint32_t bin = 0; bin < (group == 2 ? 1 : BINS); bin++) {
+		for (int group = 0; group < (pass == 1 ? 1 : 4); group++) {
+			for (uint32_t bin = 0; bin < (group == 3 ? 1 : BINS); bin++) {
 				for (uint32_t c = 0; c < classes.size(); c++) {
-					if ((classes[c].cut == 0 ? 0 : (classes[c].cut == 3 ? 2 : 1)) != group) {
+					if ((classes[c].cut == 0 ? 0 : (classes[c].cut == 4 ? 2 : (classes[c].cut == 3 ? 3 : 1))) != group) {
 						continue;
 					}
 					const RID p = _pipeline(c, fmt, p_reverse_cull, pass);
@@ -629,7 +635,7 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 					}
 					rd->draw_list_bind_vertex_array(p_list, varray);
 					rd->draw_list_bind_index_array(p_list, iarray);
-					if (group == 2) {
+					if (group == 3) {
 						rd->draw_list_draw_indirect(p_list, true, s.commands, classes[c].first_chunk * BINS * COMMAND_SIZE, classes[c].chunk_count, COMMAND_SIZE);
 						continue;
 					}
@@ -675,7 +681,7 @@ void FM3Static::set_globals(const Dictionary &p_g) {
 	};
 	put3(globals.ambient, g("ambient", Vector3(0.14, 0.14, 0.18)), 1.0);
 	put3(globals.sun, g("sun", Vector3(1.58, 1.57, 1.5)), float(g("shadow_strength", 0.85)));
-	put3(globals.shadow_tint, g("shadow_tint", Vector3(-1, -1, -1)), 0);
+	put3(globals.shadow_tint, g("shadow_tint", Vector3(-1, -1, -1)), float(g("sky_dy", 0.0)));
 	put4(globals.road_spec, g("road_spec", Vector4(0.4, 0.7, -2.0, -0.5)));
 	put4(globals.road_gloss, g("road_gloss", Vector4(10.0, 20.0, 0.5, 0.75)));
 	put3(globals.sun_dir, g("sun_dir", Vector3(0, 1, 0)), bool(g("road_spec_on", false)) ? 1.0 : 0.0);
