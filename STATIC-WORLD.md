@@ -159,3 +159,10 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   test tracks since 2026-11). Now in build_all13; the Benchmark's three own shaders read (blend modes 26 skid4, 27 vclrmix,
   terr_2_blnd_spec_vclr_3). clr_0 (cables, wires, some roofs): the plain unlit colour of the material, as a 4 x 4 texture. What still has no
   recipe: water, glowing signs, a few rocks (ranked by area: the largest is under 0.02 km2).
+- **~13:50: 360 fps in-car on the triple (hidden), the goal of 2.78 ms, for the first time** (`out/live/span_cj`, CrownJewel race, full
+  resolution, non-PGO DLL: in-car 360 median, outside 427; the next boot 386 / 426; this morning ~305, at the start of the rewrite 235).
+  What came on top since the morning: the cut-outs' coverage without Godot's edge formula (`cow` / `cov` runs; fewer discards, more depth).
+  `FM3_RD_TIMES=1` now also prints **the GPU's span a frame**: 1.5 ms busy, 0.6 idle until the next frame: the CPU waits 0.45 ms in
+  the present. With the present on its own thread (`FM3_PTHREAD_TOGGLE=1`, one boot, n 69) **+3.6 %**, on by default for the triple
+  now; the gap stays 0.45 ms (the copy to the hidden desktop: other on real screens). The game's own frames cost
+  0.5 ms of GPU at 60 Hz (3 %): nothing left there.
