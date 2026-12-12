@@ -28,6 +28,14 @@ static Span<uint8_t> bytes_of(const LocalVector<T> &v) {
 	return Span<uint8_t>((const uint8_t *)v.ptr(), uint64_t(v.size()) * sizeof(T));
 }
 
+static RD::Uniform uni(RD::UniformType p_type, int p_binding, RID p_id) {
+	RD::Uniform u;
+	u.uniform_type = p_type;
+	u.binding = p_binding;
+	u.append_id(p_id);
+	return u;
+}
+
 static Variant param(const Ref<ShaderMaterial> &m, const char *name, const Variant &def) {
 	const Variant v = m->get_shader_parameter(name);
 	return v.get_type() == Variant::NIL ? def : v;
@@ -289,6 +297,41 @@ String FM3Static::build(const String &p_dir, int p_chunk_tris) {
 	if (idx.is_empty()) {
 		return "nothing to draw";
 	}
+	const String oa = OS::get_singleton()->get_environment("FM3_STATIC_OCC_AREA"); // (tests)
+	const float occ_area = oa.is_empty() ? 1.0f : float(oa.to_float());
+	LocalVector<uint32_t> occ_idx;
+	occ_chunks.clear();
+	occ_tris = 0;
+	for (int side = 0; side < 2; side++) {
+		occ_first[side] = occ_chunks.size();
+		for (uint32_t c = 0; c < classes.size(); c++) {
+			if (classes[c].cut != 0 || int(classes[c].two_sided) != side) {
+				continue;
+			}
+			for (const Chunk &ch : per_class[c]) {
+				Chunk o = ch;
+				o.first_index = occ_idx.size();
+				for (uint32_t k = ch.first_index; k < ch.first_index + ch.index_count; k += 3) {
+					const float *a = &pos[idx[k] * 3], *b = &pos[idx[k + 1] * 3], *d = &pos[idx[k + 2] * 3];
+					const Vector3 p0(a[0], a[1], a[2]);
+					if ((Vector3(b[0], b[1], b[2]) - p0).cross(Vector3(d[0], d[1], d[2]) - p0).length() * 0.5 >= occ_area) {
+						occ_idx.push_back(idx[k]);
+						occ_idx.push_back(idx[k + 1]);
+						occ_idx.push_back(idx[k + 2]);
+					}
+				}
+				o.index_count = occ_idx.size() - o.first_index;
+				if (o.index_count == 0) {
+					continue;
+				}
+				o.cls = side;
+				o.base = occ_first[side];
+				occ_chunks.push_back(o);
+			}
+		}
+		occ_count[side] = occ_chunks.size() - occ_first[side];
+	}
+	occ_tris = occ_idx.size() / 3;
 	for (uint32_t c = 0; c < classes.size(); c++) {
 		classes[c].first_chunk = chunks.size();
 		classes[c].chunk_count = per_class[c].size();
@@ -330,6 +373,15 @@ String FM3Static::build(const String &p_dir, int p_chunk_tris) {
 	}
 	vformat = rd->vertex_format_create(va);
 	varray = rd->vertex_array_create(vertex_total, vformat, src);
+	if (!occ_chunks.is_empty()) {
+		occ_ibuf = rd->index_buffer_create(occ_idx.size(), RD::INDEX_BUFFER_FORMAT_UINT32, bytes_of(occ_idx));
+		occ_iarray = rd->index_array_create(occ_ibuf, 0, occ_idx.size());
+		occ_chunk_buf = rd->storage_buffer_create(occ_chunks.size() * sizeof(Chunk), bytes_of(occ_chunks));
+		Vector<RD::VertexAttribute> ov;
+		ov.push_back(va[0]);
+		occ_vformat = rd->vertex_format_create(ov);
+		occ_varray = rd->vertex_array_create(vertex_total, occ_vformat, { vbuf_pos });
+	}
 	chunk_buf = rd->storage_buffer_create(chunks.size() * sizeof(Chunk), bytes_of(chunks));
 	mat_buf = rd->storage_buffer_create(mats.size() * sizeof(Mat), bytes_of(mats));
 	hidden.resize(node_total / 32 + 1);
@@ -382,6 +434,15 @@ bool FM3Static::_compile(const String &p_dir) {
 		(level ? hiz_shader1 : hiz_shader0) = rd->shader_create_from_spirv(hs, "fm3_static_hiz");
 		(level ? hiz_pipeline1 : hiz_pipeline0) = rd->compute_pipeline_create(level ? hiz_shader1 : hiz_shader0);
 	}
+	Vector<RD::ShaderStageSPIRVData> oc, od;
+	if (!_spirv(RD::SHADER_STAGE_COMPUTE, p_dir, { "common.glsl", "occ_cull.glsl" }, "", oc) ||
+			!_spirv(RD::SHADER_STAGE_VERTEX, p_dir, { "common.glsl", "occ_vert.glsl" }, "", od) ||
+			!_spirv(RD::SHADER_STAGE_FRAGMENT, p_dir, { "occ_frag.glsl" }, "", od)) {
+		return false;
+	}
+	occ_cull_shader = rd->shader_create_from_spirv(oc, "fm3_static_occ_cull");
+	occ_cull_pipeline = rd->compute_pipeline_create(occ_cull_shader);
+	occ_shader = rd->shader_create_from_spirv(od, "fm3_static_occ");
 	const String occl = FileAccess::get_file_as_string(p_dir.path_join("occlusion.glsl"));
 	auto stage = [&](RD::ShaderStage p_stage, const String &p_file, Vector<RD::ShaderStageSPIRVData> &r_out) {
 		String err;
@@ -504,25 +565,62 @@ void FM3Static::_hook_cull(RenderDataRD *p_rd, bool p_reverse_cull) {
 	}
 }
 
-void FM3Static::_hook_after(RenderDataRD *p_rd) {
-	if (active) {
-		active->_hiz(p_rd);
-	}
-}
-
-// After a view's opaque pass: its depth reduced for the next frame's occlusion test.
-void FM3Static::_hiz(RenderDataRD *p_rd) {
-	if (drawn_slot < 0) {
-		return;
-	}
-	Slot &s = slots[drawn_slot];
-	drawn_slot = -1;
-	if (!s.hiz_now || s.hiz0.is_null() || s.hiz_set0.is_null() || s.hiz_set1.is_null()) {
-		return;
-	}
+// This frame's occluders of a view into its small depth, then its reductions (before the culling that reads them).
+void FM3Static::_occluders(Slot &s) {
 	RD *rd = RD::get_singleton();
-	const uint32_t w = (s.hiz_size.x + 7) / 8, h = (s.hiz_size.y + 7) / 8;
+	if (s.occ_cmd.is_null()) {
+		s.occ_cmd = rd->storage_buffer_create(occ_chunks.size() * COMMAND_SIZE, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
+		s.occ_counts = rd->storage_buffer_create(8, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
+		Vector<RD::Uniform> us;
+		us.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, s.view_ub));
+		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, occ_chunk_buf));
+		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 2, hidden_buf));
+		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 3, s.occ_cmd));
+		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 4, s.occ_counts));
+		s.occ_cull_set = rd->uniform_set_create(us, occ_cull_shader, 0);
+		Vector<RD::Uniform> ds;
+		ds.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, s.view_ub));
+		s.occ_draw_set = rd->uniform_set_create(ds, occ_shader, 0);
+	}
+	rd->buffer_clear(s.occ_counts, 0, 8);
 	RD::ComputeListID cl = rd->compute_list_begin();
+	rd->compute_list_bind_compute_pipeline(cl, occ_cull_pipeline);
+	rd->compute_list_bind_uniform_set(cl, s.occ_cull_set, 0);
+	rd->compute_list_dispatch(cl, (occ_chunks.size() + 63) / 64, 1, 1);
+	rd->compute_list_end();
+
+	const RD::FramebufferFormatID fmt = rd->framebuffer_get_format(s.occ_fb);
+	RD::DrawListID dl = rd->draw_list_begin(s.occ_fb, RD::DRAW_CLEAR_ALL, Vector<Color>(), 0.0f);
+	for (int side = 0; side < 2; side++) {
+		if (occ_count[side] == 0) {
+			continue;
+		}
+		const uint64_t key = (uint64_t(fmt) << 1) | side;
+		const RID *pf = occ_pipelines.getptr(key);
+		if (!pf) {
+			RD::PipelineRasterizationState rs;
+			rs.cull_mode = side ? RD::POLYGON_CULL_DISABLED : RD::POLYGON_CULL_BACK;
+			RD::PipelineDepthStencilState dss;
+			dss.enable_depth_test = true;
+			dss.enable_depth_write = true;
+			dss.depth_compare_operator = RD::COMPARE_OP_GREATER_OR_EQUAL;
+			occ_pipelines[key] = rd->render_pipeline_create(occ_shader, fmt, occ_vformat, RD::RENDER_PRIMITIVE_TRIANGLES, rs, RD::PipelineMultisampleState(), dss,
+					RD::PipelineColorBlendState());
+			pf = occ_pipelines.getptr(key);
+		}
+		if (pf->is_null()) {
+			continue;
+		}
+		rd->draw_list_bind_render_pipeline(dl, *pf);
+		rd->draw_list_bind_uniform_set(dl, s.occ_draw_set, 0);
+		rd->draw_list_bind_vertex_array(dl, occ_varray);
+		rd->draw_list_bind_index_array(dl, occ_iarray);
+		rd->draw_list_draw_indexed_indirect_count(dl, s.occ_cmd, occ_first[side] * COMMAND_SIZE, s.occ_counts, side * 4, occ_count[side], COMMAND_SIZE);
+	}
+	rd->draw_list_end();
+
+	const uint32_t w = (s.hiz_size.x + 7) / 8, h = (s.hiz_size.y + 7) / 8;
+	cl = rd->compute_list_begin();
 	rd->compute_list_bind_compute_pipeline(cl, hiz_pipeline0);
 	rd->compute_list_bind_uniform_set(cl, s.hiz_set0, 0);
 	rd->compute_list_dispatch(cl, (w + 7) / 8, (h + 7) / 8, 1);
@@ -531,12 +629,11 @@ void FM3Static::_hiz(RenderDataRD *p_rd) {
 	rd->compute_list_bind_uniform_set(cl, s.hiz_set1, 0);
 	rd->compute_list_dispatch(cl, (w + 63) / 64, (h + 63) / 64, 1);
 	rd->compute_list_end();
-	s.hiz_frame = RSG::rasterizer->get_frame_number();
 }
 
 void FM3Static::_slot_free(Slot &s) {
 	RD *rd = RD::get_singleton();
-	for (RID *r : { &s.view_ub, &s.commands, &s.counts, &s.people_cmd, &s.people_vis, &s.hiz0, &s.hiz1 }) { // (the sets go with them)
+	for (RID *r : { &s.view_ub, &s.commands, &s.counts, &s.people_cmd, &s.people_vis, &s.occ_fb, &s.occ_depth, &s.occ_cmd, &s.occ_counts, &s.hiz0, &s.hiz1 }) { // (the sets go with them)
 		if (r->is_valid()) {
 			rd->free_rid(*r);
 			*r = RID();
@@ -548,14 +645,6 @@ void FM3Static::_hook_draw(int64_t p_list, RID p_fb, RenderDataRD *p_rd, bool p_
 	if (active) {
 		active->_draw(p_list, p_fb, p_reverse_cull);
 	}
-}
-
-static RD::Uniform uni(RD::UniformType p_type, int p_binding, RID p_id) {
-	RD::Uniform u;
-	u.uniform_type = p_type;
-	u.binding = p_binding;
-	u.append_id(p_id);
-	return u;
 }
 
 void FM3Static::_cull(RenderDataRD *p_rd) {
@@ -596,10 +685,9 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 	Slot &s = slots[si];
 	// the view's reduced depth (occlusion.glsl): large views with MSAA alone
 	const Size2i vsize = p_rd->render_buffers->get_internal_size();
-	const bool can_hiz = vsize.x >= 512 && p_rd->render_buffers->get_msaa_3d() != RSE::VIEWPORT_MSAA_DISABLED;
-	const RID depth_ms = can_hiz ? p_rd->render_buffers->get_depth_msaa(0) : RID();
-	if (s.hiz_size != (can_hiz ? vsize : Size2i(-1, -1)) || s.hiz_depth != depth_ms) {
-		for (RID *r : { &s.hiz0, &s.hiz1 }) { // (their uniform sets go with them)
+	const bool can_hiz = vsize.x >= 512 && !occ_chunks.is_empty();
+	if (s.hiz_size != (can_hiz ? vsize : Size2i(-1, -1))) {
+		for (RID *r : { &s.occ_fb, &s.occ_depth, &s.hiz0, &s.hiz1 }) { // (their uniform sets go with them)
 			if (r->is_valid()) {
 				rd->free_rid(*r);
 				*r = RID();
@@ -612,8 +700,6 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 			*r = RID();
 		}
 		s.hiz_size = can_hiz ? vsize : Size2i(-1, -1);
-		s.hiz_depth = depth_ms;
-		s.hiz_frame = 0;
 		if (can_hiz) {
 			RD::TextureFormat tf;
 			tf.format = RD::DATA_FORMAT_R32_SFLOAT;
@@ -625,7 +711,14 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 			tf.height = (tf.height + 7) / 8;
 			s.hiz1 = rd->texture_create(tf, RD::TextureView());
 			Vector<RD::Uniform> a, b;
-			a.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 0, depth_ms));
+			RD::TextureFormat df;
+			df.format = RD::DATA_FORMAT_D32_SFLOAT;
+			df.usage_bits = RD::TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT;
+			df.width = (vsize.x + 7) / 8;
+			df.height = (vsize.y + 7) / 8;
+			s.occ_depth = rd->texture_create(df, RD::TextureView());
+			s.occ_fb = rd->framebuffer_create({ s.occ_depth });
+			a.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 0, s.occ_depth));
 			a.push_back(uni(RD::UNIFORM_TYPE_IMAGE, 1, s.hiz0));
 			s.hiz_set0 = rd->uniform_set_create(a, hiz_shader0, 0);
 			b.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 0, s.hiz0));
@@ -713,29 +806,14 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 	v.viewport[0] = vs.x;
 	v.viewport[1] = vs.y;
 	v.viewport[2] = Math::abs(sd->cam_projection.columns[1][1]) * vs.y * 0.5;
-	// occlusion against this view's last frame, unless it is older or the camera jumped
-	const Vector3 fwd = -sd->cam_transform.basis.get_column(2).normalized();
-	const bool usable = occlusion && can_hiz && s.hiz_frame != 0 && frame - s.hiz_frame <= uint64_t(hiz_every) + 1 && s.last_eye.distance_squared_to(eye) < 16.0 && s.last_fwd.dot(fwd) > 0.98;
-	memcpy(v.prev_view, s.last_view, sizeof(v.prev_view));
-	memcpy(v.prev_proj, s.last_proj, sizeof(v.prev_proj));
-	memcpy(v.prev_z, s.last_z, sizeof(v.prev_z));
+	const bool occ_now = occlusion && can_hiz;
 	v.hiz[0] = (vsize.x + 7) / 8;
 	v.hiz[1] = (vsize.y + 7) / 8;
-	v.hiz[2] = usable ? 1.0 : 0.0;
-	v.hiz[3] = MIN(hiz_every, 4); // (texels of margin: the older the depth, the more may have been uncovered)
-	s.hiz_now = occlusion && can_hiz && (hiz_every <= 1 || s.hiz_frame == 0 || (frame + si) % hiz_every == 0 || frame - s.hiz_frame > uint64_t(hiz_every));
-	if (s.hiz_now) {
-	memcpy(s.last_view, v.view, sizeof(v.view));
-	s.last_proj[0] = proj.columns[0][0];
-	s.last_proj[1] = proj.columns[1][1];
-	s.last_proj[2] = proj.columns[2][0];
-	s.last_proj[3] = proj.columns[2][1];
-	s.last_z[0] = proj.columns[2][2];
-	s.last_z[1] = proj.columns[3][2];
-	s.last_eye = eye;
-	s.last_fwd = fwd;
-	}
+	v.hiz[2] = occ_now ? 1.0 : 0.0;
 	rd->buffer_update(s.view_ub, 0, sizeof(View), &v);
+	if (occ_now) {
+		_occluders(s);
+	}
 	people_now = people_ready && (sd->camera_visible_layers & people_layers) != 0;
 	if (people_now) {
 		_people_slot(s);
@@ -755,7 +833,6 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 		return;
 	}
 	const Slot &s = slots[cur_slot];
-	drawn_slot = cur_slot;
 	cur_slot = -1;
 	RD *rd = RD::get_singleton();
 	const RD::FramebufferFormatID fmt = rd->framebuffer_get_format(p_fb);
@@ -1079,12 +1156,10 @@ void FM3Static::set_enabled(bool p_on) {
 		active = this;
 		RendererSceneRenderImplementation::fm3_static_hooks.cull = _hook_cull;
 		RendererSceneRenderImplementation::fm3_static_hooks.draw = _hook_draw;
-		RendererSceneRenderImplementation::fm3_static_hooks.after = _hook_after;
 	} else if (active == this) {
 		active = nullptr;
 		RendererSceneRenderImplementation::fm3_static_hooks.cull = nullptr;
 		RendererSceneRenderImplementation::fm3_static_hooks.draw = nullptr;
-		RendererSceneRenderImplementation::fm3_static_hooks.after = nullptr;
 	}
 }
 
@@ -1194,6 +1269,7 @@ Dictionary FM3Static::stats() {
 		occ.push_back(((const uint32_t *)b.ptr())[classes.size() * BINS]);
 	}
 	d["occluded_chunks"] = occ;
+	d["occluder_triangles"] = occ_tris;
 	d["visible_chunks"] = vis;
 	d["mb"] = (vertex_total * 56.0 + index_total * 4.0) / 1048576.0;
 	return d;
@@ -1219,6 +1295,13 @@ void FM3Static::_free_gpu() {
 	fr(hiz_shader0);
 	fr(hiz_shader1);
 	fr(hiz_none);
+	occ_pipelines.clear();
+	fr(occ_shader);
+	fr(occ_cull_shader);
+	fr(occ_iarray);
+	fr(occ_ibuf);
+	fr(occ_varray);
+	fr(occ_chunk_buf);
 	fr(draw_shader);
 	fr(depth_shader);
 	fr(cull_shader);
@@ -1262,7 +1345,6 @@ void FM3Static::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_enabled"), &FM3Static::get_enabled);
 	ClassDB::bind_method(D_METHOD("set_prepass", "on"), &FM3Static::set_prepass);
 	ClassDB::bind_method(D_METHOD("set_occlusion", "on"), &FM3Static::set_occlusion);
-	ClassDB::bind_method(D_METHOD("set_hiz_every", "frames"), &FM3Static::set_hiz_every);
 	ClassDB::bind_method(D_METHOD("get_occlusion"), &FM3Static::get_occlusion);
 	ClassDB::bind_method(D_METHOD("get_prepass"), &FM3Static::get_prepass);
 	ClassDB::bind_method(D_METHOD("set_hidden", "hidden"), &FM3Static::set_hidden);

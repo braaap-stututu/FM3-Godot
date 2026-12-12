@@ -544,7 +544,7 @@ index a9d7889..ffb7737 100644
  			bool has_base_alpha = (uses_alpha && (!uses_alpha_clip || uses_alpha_antialiasing)) || has_read_screen_alpha;
  			bool has_blend_alpha = uses_blend_alpha;
 diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
-index fb4d422..078159e 100644
+index fb4d422..3795759 100644
 --- a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
 +++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
 @@ -31,6 +31,7 @@
@@ -555,7 +555,28 @@ index fb4d422..078159e 100644
  #include "core/io/image.h"
  #include "servers/rendering/renderer_rd/environment/fog.h"
  #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
-@@ -376,6 +377,12 @@ void RendererSceneRenderRD::_render_buffers_copy_screen_texture(const RenderData
+@@ -326,6 +327,10 @@ void RendererSceneRenderRD::_render_buffers_ensure_screen_texture(const RenderDa
+ 		return;
+ 	}
+ 
++	if (rb->fm3_screen_direct()) {
++		return; // (FM3 local: read without a copy)
++	}
++
+ 	bool can_use_storage = _render_buffers_can_be_storage();
+ 	Size2i size = rb->get_internal_size();
+ 
+@@ -356,6 +361,9 @@ void RendererSceneRenderRD::_render_buffers_copy_screen_texture(const RenderData
+ 		return;
+ 	}
+ 
++	if (rb->fm3_screen_direct()) {
++		return;
++	}
+ 	RD::get_singleton()->draw_command_begin_label("Copy Screen Texture");
+ 
+ 	StringName texture_name;
+@@ -376,6 +384,12 @@ void RendererSceneRenderRD::_render_buffers_copy_screen_texture(const RenderData
  	for (uint32_t v = 0; v < rb->get_view_count(); v++) {
  		RID texture = rb->get_internal_texture(v);
  		int mipmaps = int(rb->get_texture_format(RB_SCOPE_BUFFERS, texture_name).mipmaps);
@@ -568,7 +589,7 @@ index fb4d422..078159e 100644
  		RID dest = rb->get_texture_slice(RB_SCOPE_BUFFERS, texture_name, v, 0);
  
  		if (can_use_storage) {
-@@ -1158,7 +1165,17 @@ RID RendererSceneRenderRD::render_buffers_get_default_voxel_gi_buffer() {
+@@ -1158,7 +1172,17 @@ RID RendererSceneRenderRD::render_buffers_get_default_voxel_gi_buffer() {
  }
  
  RD::DataFormat RendererSceneRenderRD::_render_buffers_get_preferred_color_format() {
@@ -628,6 +649,46 @@ index 99ecf3a..cb4b514 100644
  
  #include "../decal_data_inc.glsl"
  #include "../oct_inc.glsl"
+diff --git a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
+index 610ab92..242e03b 100644
+--- a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp
+@@ -29,6 +29,7 @@
+ /**************************************************************************/
+ 
+ #include "render_scene_buffers_rd.h"
++#include "core/os/os.h" // (FM3 local)
+ #include "render_scene_buffers_rd.compat.inc"
+ 
+ #include "core/object/class_db.h"
+@@ -863,3 +864,8 @@ float RenderSceneBuffersRD::get_luminance_multiplier() const {
+ 	// to fit 0-2 range color values into a UNORM buffer.
+ 	return (force_hdr || can_be_storage) ? 1.0 : 2.0;
+ }
++
++bool RenderSceneBuffersRD::fm3_screen_direct() const {
++	static const bool copy = OS::get_singleton()->get_environment("FM3_GD_SCREEN_COPY") == "1";
++	return !copy && msaa_3d != RSE::VIEWPORT_MSAA_DISABLED && !has_upscaled_texture() && has_texture(RB_SCOPE_BUFFERS, RB_TEX_COLOR);
++}
+diff --git a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h
+index cae09e1..261b045 100644
+--- a/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h
++++ b/servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h
+@@ -292,7 +292,14 @@ public:
+ 	RID get_depth_msaa_subsampled();
+ 
+ 	// back buffer (color)
++	// (FM3 local, 2026-12-12) With MSAA the transparent pass draws into the multisampled buffer, so the resolved picture beside it
++	// is free to be read: materials reading the screen get it directly, without Godot's full-size copy of it.
++	// FM3_GD_SCREEN_COPY=1: the copy, as upstream.
++	bool fm3_screen_direct() const;
+ 	RID get_back_buffer_texture() const {
++		if (fm3_screen_direct()) {
++			return get_texture(RB_SCOPE_BUFFERS, RB_TEX_COLOR);
++		}
+ 		// Prefer returning the dedicated backbuffer color texture if it was created. Return the reused blur texture otherwise.
+ 		if (has_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_COLOR)) {
+ 			return get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_COLOR);
 diff --git a/servers/rendering/renderer_scene_cull.cpp b/servers/rendering/renderer_scene_cull.cpp
 index 26a7879..10883d0 100644
 --- a/servers/rendering/renderer_scene_cull.cpp

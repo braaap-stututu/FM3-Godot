@@ -2120,10 +2120,8 @@ func _static_build() -> void:
 	g["sky_dy"] = _sky_dy
 	g["debug_colors"] = _ev("FM3_STATIC_DEBUG") == "1"
 	_sw.call("set_globals", g)
-	if _ev("FM3_STATIC_OCCL") != "1":
-		_sw.call("set_occlusion", false)  # (the test against the last frame's depth: reading the MSAA depth back costs more than it saves)
-	if _ev("FM3_STATIC_HIZ_EVERY") != "":
-		_sw.call("set_hiz_every", int(_ev("FM3_STATIC_HIZ_EVERY")))
+	if _ev("FM3_STATIC_OCCL") == "0":
+		_sw.call("set_occlusion", false)
 	if _ev("FM3_STATIC_PREPASS") == "1":
 		_sw.call("set_prepass", true)
 	_static_set(true)

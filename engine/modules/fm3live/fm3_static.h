@@ -32,7 +32,7 @@ class FM3Static : public RefCounted {
 		uint32_t cull[4];
 		float fog_color[4], fog_k[4], car_k[4], cars[16][4], ambient[4], sun[4], shadow_tint[4], road_spec[4], road_gloss[4], sun_dir[4];
 		float env_zenith[4], env_horizon[4], env_ground[4], bias[4], misc[4], misc2[4], shadow_px[4], kernel[32][4], viewport[4];
-		float prev_view[16], prev_proj[4], prev_z[4], hiz[4];
+		float hiz[4];
 	};
 	struct Class { // one pipeline
 		int mode = 0;
@@ -47,14 +47,10 @@ class FM3Static : public RefCounted {
 	struct Slot { // one view's buffers, reused every frame in the order the views are drawn
 		RID view_ub, commands, counts, cull_set, depth_set, draw_set, shadow_tex, light_buf;
 		RID people_cmd, people_vis, people_cull_set, people_draw_set;
-		// (kept by the view's render buffers: its depth of the last frame belongs to it)
+		// (one a view: kept by its render buffers)
 		ObjectID owner;
-		RID hiz0, hiz1, hiz_set0, hiz_set1, hiz_depth;
+		RID hiz0, hiz1, hiz_set0, hiz_set1, occ_depth, occ_fb, occ_cmd, occ_counts, occ_cull_set, occ_draw_set;
 		Size2i hiz_size;
-		bool hiz_now = false;
-		uint64_t hiz_frame = 0; // the frame whose depth they hold
-		float last_view[16] = {}, last_proj[4] = {}, last_z[4] = {};
-		Vector3 last_eye, last_fwd;
 	};
 	struct Item {
 		Ref<Mesh> mesh;
@@ -75,7 +71,6 @@ class FM3Static : public RefCounted {
 	LocalVector<uint32_t> hidden;
 	View globals = {};
 	LocalVector<Slot> slots;
-	int drawn_slot = -1;
 	int cur_slot = -1;
 
 	bool ready = false;
@@ -125,11 +120,15 @@ class FM3Static : public RefCounted {
 	static const uint32_t BINS = 8; // distance bins a view's draws are sorted into, near to far (each doubles)
 	static FM3Static *active;
 	static void _hook_cull(RenderDataRD *p_rd, bool p_reverse_cull);
-	static void _hook_after(RenderDataRD *p_rd);
-	void _hiz(RenderDataRD *p_rd);
+	void _occluders(Slot &s);
 	void _slot_free(Slot &s);
 	bool occlusion = true;
-	int hiz_every = 1; // a view's depth reduced every so many frames, the views taking turns
+	// occluders: the solid meshes' large triangles in chunks of their own, one-sided first
+	LocalVector<Chunk> occ_chunks;
+	uint32_t occ_first[2] = {}, occ_count[2] = {}, occ_tris = 0;
+	RID occ_ibuf, occ_iarray, occ_chunk_buf, occ_varray, occ_cull_shader, occ_cull_pipeline, occ_shader;
+	RD::VertexFormatID occ_vformat = 0;
+	HashMap<uint64_t, RID> occ_pipelines;
 	RID hiz_shader0, hiz_shader1, hiz_pipeline0, hiz_pipeline1, hiz_none;
 	static void _hook_draw(int64_t p_list, RID p_fb, RenderDataRD *p_rd, bool p_reverse_cull);
 	void _cull(RenderDataRD *p_rd);
@@ -155,7 +154,6 @@ public:
 	bool get_enabled() const { return enabled; }
 	void set_prepass(bool p_on) { prepass = p_on; }
 	void set_occlusion(bool p_on) { occlusion = p_on; }
-	void set_hiz_every(int p_n) { hiz_every = MAX(1, p_n); }
 	bool get_occlusion() const { return occlusion; }
 	bool get_prepass() const { return prepass; }
 	// The hidden nodes (layouts, the PVS): one byte per node, 1 = hidden.

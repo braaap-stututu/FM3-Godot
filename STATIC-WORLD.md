@@ -81,3 +81,14 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   decided once a person in the culling pass), three levels of detail by height on screen (full from 220 px, middle from 60,
   simple below; before: the middle one for all). Picture 0.0; offline 436 -> 444 (one level) / 438 (three) fps of the 484
   without any crowd: in that view the people fill the near stand behind its wall, hidden but posed. Next: occlusion.
+- **~08:30: occlusion.** (a) Against the last frame's depth, reduced from the MSAA buffer: up to half of the chunks fall out,
+  picture 0.0, but reading the MSAA depth back costs ~0.3 ms a frame for the three screens (439 -> 409 fps); refreshed every 6
+  frames +6 % offline, but up to 20 ms old: things would pop in at speed. Dropped. (b) **This frame's occluders** (kept, default
+  on; `FM3_STATIC_OCCL=0` off, `FM3_STATIC_OCCL_TOGGLE=1` same-boot A/B): the solid meshes' triangles of at least 1 m2
+  (`FM3_STATIC_OCC_AREA`) in chunks of their own, culled, drawn depth-only at 1/8 of the view a side (no MSAA), reduced to the
+  farthest of each 3 x 3 and of 8 x 8 of those; chunks and people tested against it (`occlusion.glsl`). Always the frame's own
+  camera, so nothing is late. Offline 444 -> 469 and 474 -> 484 fps, picture 0.0 in both views. Occluders from 4 / 20 m2:
+  less; from 0.5 / 0.2 / 0.05 m2: the same as 1; chunks of 32 / 64 triangles instead of 128: slower.
+- Every track rebuilt with the compacted vertices (`build_all12.ps1`).
+- The car glass reads the resolved picture itself instead of a full-size copy of it (our patch, with MSAA only;
+  `FM3_GD_SCREEN_COPY=1` as upstream).
