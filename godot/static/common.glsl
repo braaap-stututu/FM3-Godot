@@ -9,7 +9,7 @@ struct Chunk {
 	uint node;          // the scene node it came from: hidden bit (layouts, PVS)
 	uint layers;        // the render layers it is in
 	uint base;          // the class's first command (bin 0)
-	uint room;          // the commands each distance bin has room for
+	uint room;          // the commands each distance bin has room for; 0: a fixed slot at base (blended)
 };
 
 struct Material {       // fm3_baked / fm3_blend's uniforms, one record per scene material
@@ -26,7 +26,7 @@ struct Material {       // fm3_baked / fm3_blend's uniforms, one record per scen
 	vec4 color;
 	vec4 bias;          // tex_bias, lm_bias, grain_bias, gain
 };
-const uint MF_LIGHTMAP = 1u, MF_VCLR = 2u, MF_VLIGHT = 4u, MF_CLAMPV = 8u, MF_TREEFADE = 16u, MF_SHLDR_SWAP = 32u;
+const uint MF_LIGHTMAP = 1u, MF_VCLR = 2u, MF_VLIGHT = 4u, MF_CLAMPV = 8u, MF_TREEFADE = 16u, MF_SHLDR_SWAP = 32u, MF_DLIGHT = 64u;
 
 layout(set = 0, binding = 0, std140) uniform ViewBlock {
 	mat4 projection;

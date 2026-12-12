@@ -14,6 +14,7 @@
 FM3Static *FM3Static::active = nullptr;
 
 static const uint32_t COMMAND_SIZE = 20;
+static const int BLEND_CHUNK = 1024; // (blended chunks keep a slot each, drawn empty when culled: fewer, larger ones)
 
 struct Attr {
 	int16_t n[4];
@@ -126,6 +127,7 @@ void FM3Static::_fill_material(uint32_t p_i) {
 	fl |= bool(param(m, "clamp_v", false)) ? 8 : 0;
 	fl |= bool(param(m, "tree_fade", false)) ? 16 : 0;
 	fl |= bool(param(m, "shldr5_swap", false)) ? 32 : 0;
+	fl |= bool(param(m, "use_dlight", false)) ? 64 : 0;
 	o.tex_b[2] = fl;
 	const Vector2 s0 = param(m, "scale0", Vector2(1, 1));
 	const Vector2 s1 = param(m, "scale1", Vector2(1, 1));
@@ -246,8 +248,9 @@ String FM3Static::build(const String &p_dir, int p_chunk_tris) {
 			keys[t].tri = t;
 		}
 		keys.sort();
-		for (int t0 = 0; t0 < tn; t0 += p_chunk_tris) {
-			const int t1 = MIN(tn, t0 + p_chunk_tris);
+		const int step = classes[it.cls].cut == 3 ? BLEND_CHUNK : p_chunk_tris;
+		for (int t0 = 0; t0 < tn; t0 += step) {
+			const int t1 = MIN(tn, t0 + step);
 			Chunk ch = {};
 			ch.first_index = idx.size();
 			ch.index_count = (t1 - t0) * 3;
@@ -288,6 +291,10 @@ String FM3Static::build(const String &p_dir, int p_chunk_tris) {
 		for (Chunk &ch : per_class[c]) {
 			ch.base = classes[c].first_chunk * BINS;
 			ch.pad = classes[c].chunk_count; // (each bin has room for the whole class)
+			if (classes[c].cut == 3) {
+				ch.base += chunks.size() - classes[c].first_chunk; // (its own slot, always written)
+				ch.pad = 0;
+			}
 			chunks.push_back(ch);
 		}
 	}
@@ -442,11 +449,22 @@ RID FM3Static::_pipeline(uint32_t p_cls, RD::FramebufferFormatID p_fmt, bool p_r
 	dss.enable_depth_test = true;
 	dss.enable_depth_write = true;
 	dss.depth_compare_operator = RD::COMPARE_OP_GREATER_OR_EQUAL; // (reversed depth)
-	if (p_pass == 2 && c.cut == 0) {
+	if (c.cut == 3) {
+		dss.enable_depth_write = false;
+	} else if (p_pass == 2 && c.cut == 0) {
 		dss.enable_depth_write = false;
 		dss.depth_compare_operator = RD::COMPARE_OP_EQUAL;
 	}
 	RD::PipelineColorBlendState bs = RD::PipelineColorBlendState::create_disabled(3);
+	if (c.cut == 3) { // (as Godot's blend_mix)
+		RD::PipelineColorBlendState::Attachment at = bs.attachments[0];
+		at.enable_blend = true;
+		at.src_color_blend_factor = RD::BLEND_FACTOR_SRC_ALPHA;
+		at.dst_color_blend_factor = RD::BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+		at.src_alpha_blend_factor = RD::BLEND_FACTOR_ONE;
+		at.dst_alpha_blend_factor = RD::BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+		bs.attachments.write[0] = at;
+	}
 	if (p_pass == 1) {
 		for (int i = 0; i < 3; i++) {
 			RD::PipelineColorBlendState::Attachment at = bs.attachments[i];
@@ -591,13 +609,13 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 	cur_slot = -1;
 	RD *rd = RD::get_singleton();
 	const RD::FramebufferFormatID fmt = rd->framebuffer_get_format(p_fb);
-	// solid near to far, then the cut-outs near to far (their coverage is known only after shading: what stands before them
+	// solid near to far, the cut-outs near to far, the blended in their order (the cut-outs: their coverage is known only after shading: what stands before them
 	// should be in the depth buffer by then)
 	for (int pass = prepass ? 1 : 0; pass <= (prepass ? 2 : 0); pass++) {
-		for (int cut = 0; cut < (pass == 1 ? 1 : 2); cut++) {
-			for (uint32_t bin = 0; bin < BINS; bin++) {
+		for (int group = 0; group < (pass == 1 ? 1 : 3); group++) {
+			for (uint32_t bin = 0; bin < (group == 2 ? 1 : BINS); bin++) {
 				for (uint32_t c = 0; c < classes.size(); c++) {
-					if ((classes[c].cut != 0) != (cut != 0)) {
+					if ((classes[c].cut == 0 ? 0 : (classes[c].cut == 3 ? 2 : 1)) != group) {
 						continue;
 					}
 					const RID p = _pipeline(c, fmt, p_reverse_cull, pass);
@@ -611,6 +629,10 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 					}
 					rd->draw_list_bind_vertex_array(p_list, varray);
 					rd->draw_list_bind_index_array(p_list, iarray);
+					if (group == 2) {
+						rd->draw_list_draw_indirect(p_list, true, s.commands, classes[c].first_chunk * BINS * COMMAND_SIZE, classes[c].chunk_count, COMMAND_SIZE);
+						continue;
+					}
 					rd->draw_list_draw_indexed_indirect_count(p_list, s.commands, (classes[c].first_chunk * BINS + bin * classes[c].chunk_count) * COMMAND_SIZE,
 							s.counts, (c * BINS + bin) * 4, classes[c].chunk_count, COMMAND_SIZE);
 				}

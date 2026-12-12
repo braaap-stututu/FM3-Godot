@@ -37,7 +37,8 @@ class FM3Static : public RefCounted {
 		int mode = 0;
 		bool two_sided = false;
 		bool car_shadow = false;
-		int cut = 0; // 0 solid, 1 cut out below alpha_cut, 2 the same with alpha to coverage (fm3_baked_cut)
+		int cut = 0; // 0 solid, 1 cut out below alpha_cut, 2 the same with alpha to coverage (fm3_baked_cut),
+				// 3 blended, in the order added (decals, grass: after everything else, no depth written)
 		uint32_t first_chunk = 0;
 		uint32_t chunk_count = 0;
 	};

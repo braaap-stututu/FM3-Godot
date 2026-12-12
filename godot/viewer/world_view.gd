@@ -2044,6 +2044,7 @@ func _static_build() -> void:
 	var left_ := {}
 	var refs: Array = []  # (a fm3_blend and a fm3_baked material: what all share is read from them)
 	var ref_of := {}
+	var take_: Array = []
 	for n in _scene.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		if mi.mesh == null or mi.mesh.get_surface_count() != 1:
@@ -2052,19 +2053,32 @@ func _static_build() -> void:
 		if sm == null or not sm.has_meta("fm3_var"):
 			continue
 		var base_ := _shader_base(sm.shader)
-		if base_ != BAKED_SHADER and base_ != BLEND_SHADER and (base_ != BAKED_CUT_SHADER or _ev("FM3_STATIC_CUT") == "0"):
+		var blended_ := base_ == BAKED_BLEND_SHADER or base_ == BLEND_ALPHA_SHADER
+		if base_ != BAKED_SHADER and base_ != BLEND_SHADER and (base_ != BAKED_CUT_SHADER or _ev("FM3_STATIC_CUT") == "0") \
+				and (not blended_ or _ev("FM3_STATIC_BLEND") == "0"):
 			continue
 		if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			left_["casts a shadow"] = int(left_.get("casts a shadow", 0)) + 1
 			continue
 		var cut_ := 0
-		if base_ != BLEND_SHADER and sm.get_shader_parameter("alpha_cut") != null and float(sm.get_shader_parameter("alpha_cut")) >= 0.0:
+		if base_ != BLEND_SHADER and not blended_ and sm.get_shader_parameter("alpha_cut") != null and float(sm.get_shader_parameter("alpha_cut")) >= 0.0:
 			cut_ = 2 if base_ == BAKED_CUT_SHADER else 1
+		if blended_:
+			cut_ = 3
 		var mode_ := 0
-		if base_ == BLEND_SHADER:
+		if base_ == BLEND_SHADER or base_ == BLEND_ALPHA_SHADER:
 			var mv_ = sm.get_shader_parameter("mode")
 			mode_ = int(mv_) if mv_ != null else 1
 		var var_: Array = sm.get_meta("fm3_var")
+		take_.append([{0: 0, 13: 1, 22: 2}.get(mode_, 3) if blended_ else 0, take_.size(), mi, sm, mode_, var_, cut_, base_])
+	take_.sort()  # (the blended ones in their drawing order: grass, the road's edges, then the lines)
+	for t_ in take_:
+		var mi: MeshInstance3D = t_[2]
+		var sm: ShaderMaterial = t_[3]
+		var mode_: int = t_[4]
+		var var_: Array = t_[5]
+		var cut_: int = t_[6]
+		var base_: Shader = t_[7]
 		var id_: int = _sw.call("add", mi.mesh, mi.global_transform, sm, mode_, not (bool(var_[0]) and _track_cull_on),
 			not (bool(var_[1]) and _track_nosh_on and _track_nosh_valid), mi.layers, cut_)
 		if id_ < 0:

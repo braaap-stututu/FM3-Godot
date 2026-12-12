@@ -15,13 +15,16 @@ void main() {
 		return;
 	}
 	Chunk c = chunks[i];
-	if ((c.layers & V.cull.y) == 0u || (hidden_bits[c.node >> 5u] & (1u << (c.node & 31u))) != 0u) {
+	bool seen = (c.layers & V.cull.y) != 0u && (hidden_bits[c.node >> 5u] & (1u << (c.node & 31u))) == 0u;
+	for (int p = 0; p < 6 && seen; p++) {
+		seen = dot(V.planes[p].xyz, c.sphere.xyz) - V.planes[p].w <= c.sphere.w;
+	}
+	if (c.room == 0u) {     // (blended: drawn in the order they were added, so each has its own slot)
+		commands[c.base] = Command(c.index_count, seen ? 1u : 0u, c.first_index, 0, i);
 		return;
 	}
-	for (int p = 0; p < 6; p++) {
-		if (dot(V.planes[p].xyz, c.sphere.xyz) - V.planes[p].w > c.sphere.w) {
-			return;
-		}
+	if (!seen) {
+		return;
 	}
 	// the bin by the distance to the chunk's near side: below 8 m, 16, 32, ... (near to far drawing: less drawn over)
 	float d = max(distance(V.cam.xyz, c.sphere.xyz) - c.sphere.w, 1.0);

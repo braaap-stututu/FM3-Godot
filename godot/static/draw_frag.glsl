@@ -3,7 +3,7 @@
 layout(constant_id = 0) const int MODE = 0;
 layout(constant_id = 1) const bool TWO_SIDED = false;
 layout(constant_id = 2) const bool CAR_SHADOW = false;
-layout(constant_id = 3) const int CUT = 0;   // 1 cut out below alpha_cut, 2 with alpha to coverage (fm3_baked_cut)
+layout(constant_id = 3) const int CUT = 0;   // 1 cut out below alpha_cut, 2 with alpha to coverage (fm3_baked_cut), 3 blended
 
 layout(location = 0) in vec3 v_wpos;
 layout(location = 1) in vec3 v_nrm;
@@ -137,7 +137,9 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 			uv.y = clamp(uv.y, hv, 1.0 - hv);
 		}
 		vec4 t = TB(M.tex.x, uv, M.bias.x) * M.color;
-		if (CUT != 0) {
+		if (CUT == 3) {
+			g_alpha = t.a;
+		} else if (CUT != 0) {
 			cut_out(M, uv, t.a, VIEW);
 		}
 		a = t.rgb;
@@ -280,7 +282,7 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 	vec3 light = ((M.tex_b.z & MF_LIGHTMAP) != 0u) ? mix(V.ambient.rgb, V.sun.rgb, TB(M.tex_b.y, UV2, M.bias.y).rgb) : vec3(V.misc.z);
 	if (!((M.tex_b.z & MF_LIGHTMAP) != 0u) && (MODE == 13 || MODE == 14 || MODE == 17)) {
 		light = V.sun.rgb;  // (road decals whose one-texel lightmap is missing from the file's atlas: fm3_track_export.py, 2026-12-03)
-		if (false) {
+		if ((M.tex_b.z & MF_DLIGHT) != 0u) {
 			// (2026-12-04) their light from the shade map under them (the exporter's COLOR_0: the lightmap value of the
 			// surface below, as the game fills their texel at load), not the full light: dark lines in the shade
 			light = mix(V.ambient.rgb, V.sun.rgb, COLOR.rgb);
@@ -331,6 +333,9 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		float k = clamp(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).a * M.tint0.x, 0.0, 1.0);
 		float fres = 0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 		c = mix(c, env, k * fres);  // reflective glazing replaces the base where the mask says so
+	}
+	if (CUT == 3) {
+		g_alpha = clamp(alpha_v, 0.0, 1.0);
 	}
 	return c;
 }

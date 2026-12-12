@@ -63,3 +63,8 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
     0.8 apart, all of it the trees / seats now in the right order.
   - No difference: chunk size (32 to 4,096 triangles), the per-pixel texture index, a depth prepass of its own.
   - Found on the way: every offline triple before today lit the track twice (its cameras saw both suns): fixed.
+- **~07:15: cut-outs live, the blended family in.** Live triple, same boot (`sw_live2`, solid + cut-outs, no profiler): **+14.6 %
+  median (mean +19.2 %, n 81)**, in-car 264 -> 304 fps, draws 3,440 -> 1,121, the screens' CPU 1.03 -> 0.53 ms; paused pairs
+  0.1 (the trees' order). The blended decals and grass (road lines, edges, grass cards: fixed slots in the list, so their
+  order holds; 1,024-triangle chunks): picture 0.0 against Godot's blending, offline 398.6 -> 402.0 fps. With the
+  compacted scene (in-car 235 before it, another boot) the morning's total is ~235 -> ~304 in-car.
