@@ -1,0 +1,28 @@
+layout(location = 0) in vec3 a_pos;
+layout(location = 1) in vec4 a_nrm;
+layout(location = 2) in vec2 a_uv;
+layout(location = 3) in vec2 a_uv2;
+layout(location = 4) in vec4 a_uv23;
+layout(location = 5) in vec4 a_col;
+layout(set = 0, binding = 1, std430) readonly buffer Chunks { Chunk chunks[]; };
+
+layout(location = 0) out vec3 v_wpos;
+layout(location = 1) out vec3 v_nrm;
+layout(location = 2) out vec4 v_uv;     // UV, UV2
+layout(location = 3) out vec4 v_uv23;
+layout(location = 4) out vec4 v_col;
+layout(location = 5) out flat uint v_mat;
+invariant gl_Position;  // (the prepass and the colour pass must agree to the bit)
+
+void main() {
+	v_wpos = a_pos;
+	v_nrm = a_nrm.xyz;
+	v_uv = vec4(a_uv, a_uv2);
+	v_uv23 = a_uv23;
+	v_col = a_col;
+	v_mat = chunks[gl_InstanceIndex].material;
+	// (view, then projection, as Godot's own vertex shader: its blended decals lie on these surfaces and must get the
+	// same depth)
+	vec3 vertex = (V.view * vec4(a_pos, 1.0)).xyz;
+	gl_Position = V.projection * vec4(vertex, 1.0);
+}

@@ -1,0 +1,123 @@
+// FM3Static (2026-12-12, STATIC-WORLD.md): what never moves, drawn from GPU-written draw lists inside Godot's opaque pass. The
+// scene's opaque meshes go into one vertex and one index buffer, cut into chunks; a compute pass per view picks the
+// visible chunks; one counted multi-draw per class (pipeline) draws them, every texture bound at once. Hooks: our Godot
+// patch (render_forward_clustered.h FM3StaticHooks). Shaders: res://static/*.glsl. Render thread = main thread only.
+#pragma once
+
+#include "core/object/ref_counted.h"
+#include "core/templates/hash_map.h"
+#include "core/templates/local_vector.h"
+#include "core/variant/dictionary.h"
+#include "scene/resources/material.h"
+#include "scene/resources/mesh.h"
+#include "scene/resources/texture.h"
+#include "servers/rendering/rendering_device.h"
+
+class RenderDataRD;
+
+class FM3Static : public RefCounted {
+	GDCLASS(FM3Static, RefCounted);
+
+	struct Chunk {
+		float sphere[4];
+		uint32_t first_index, index_count, material, cls;
+		uint32_t node, layers, base, pad;
+	};
+	struct Mat {
+		uint32_t tex[4], tex_b[4];
+		float scale01[4], scale23[4], rot4[4], tint0[4], tint1[4], tint2[4], add0[4], add1[4], color[4], bias[4];
+	};
+	struct View { // std140, common.glsl ViewBlock
+		float projection[16], view[16], cam[4], planes[6][4];
+		uint32_t cull[4];
+		float fog_color[4], fog_k[4], car_k[4], cars[16][4], ambient[4], sun[4], shadow_tint[4], road_spec[4], road_gloss[4], sun_dir[4];
+		float env_zenith[4], env_horizon[4], env_ground[4], bias[4], misc[4], misc2[4], shadow_px[4], kernel[32][4];
+	};
+	struct Class { // one pipeline
+		int mode = 0;
+		bool two_sided = false;
+		bool car_shadow = false;
+		int cut = 0; // 0 solid, 1 cut out below alpha_cut, 2 the same with alpha to coverage (fm3_baked_cut)
+		uint32_t first_chunk = 0;
+		uint32_t chunk_count = 0;
+	};
+	struct Slot { // one view's buffers, reused every frame in the order the views are drawn
+		RID view_ub, commands, counts, cull_set, depth_set, draw_set, shadow_tex, light_buf;
+	};
+	struct Item {
+		Ref<Mesh> mesh;
+		Transform3D xform;
+		uint32_t material = 0;
+		uint32_t layers = 1;
+		uint32_t node = 0;
+		int cls = 0;
+	};
+
+	LocalVector<Item> items;
+	LocalVector<Class> classes;
+	LocalVector<Chunk> chunks;
+	LocalVector<Mat> mats;
+	LocalVector<Ref<ShaderMaterial>> mat_src;
+	LocalVector<Ref<Texture2D>> textures;
+	HashMap<RID, uint32_t> tex_index;
+	LocalVector<uint32_t> hidden;
+	View globals = {};
+	LocalVector<Slot> slots;
+	uint32_t slot_used = 0;
+	uint64_t slot_frame = UINT64_MAX;
+	int cur_slot = -1;
+
+	bool ready = false;
+	bool enabled = false;
+	bool debug_colors = false;
+	uint32_t vertex_total = 0, index_total = 0, node_total = 0;
+
+	RID vbuf_pos, vbuf_attr, varray, ibuf, iarray, chunk_buf, mat_buf, hidden_buf;
+	RID sampler, shadow_sampler;
+	RID cull_shader, cull_pipeline, draw_shader, depth_shader, tex_set;
+	// (2026-12-12) the static world's own depth first (positions only, no colour), then each pixel shaded once (depth equal)
+	bool prepass = false;
+	RD::VertexFormatID vformat = 0;
+	HashMap<uint64_t, RID> pipelines;
+	String last_error;
+
+	static const uint32_t BINS = 8; // distance bins a view's draws are sorted into, near to far (each doubles)
+	static FM3Static *active;
+	static void _hook_cull(RenderDataRD *p_rd, bool p_reverse_cull);
+	static void _hook_draw(int64_t p_list, RID p_fb, RenderDataRD *p_rd, bool p_reverse_cull);
+	void _cull(RenderDataRD *p_rd);
+	void _draw(int64_t p_list, RID p_fb, bool p_reverse_cull);
+
+	uint32_t _texture(const Variant &p_tex);
+	void _fill_material(uint32_t p_i);
+	RID _pipeline(uint32_t p_cls, RD::FramebufferFormatID p_fmt, bool p_reverse_cull, int p_pass);
+	bool _compile(const String &p_dir);
+	void _free_gpu();
+
+protected:
+	static void _bind_methods();
+
+public:
+	// A mesh of the static world: its first surface, its ShaderMaterial (fm3_baked: p_mode 0, or fm3_blend: the recipe),
+	// two-sided, drawn with the cars' shadow, its render layers, cut out (Class::cut). Returns its node number (set_hidden), -1 = not taken.
+	int add(const Ref<Mesh> &p_mesh, const Transform3D &p_xform, const Ref<ShaderMaterial> &p_mat, int p_mode, bool p_two_sided, bool p_car_shadow,
+			int p_layers, int p_cut);
+	// Builds the buffers, compiles the shaders in p_dir. "" or the error.
+	String build(const String &p_dir, int p_chunk_tris);
+	void set_enabled(bool p_on);
+	bool get_enabled() const { return enabled; }
+	void set_prepass(bool p_on) { prepass = p_on; }
+	bool get_prepass() const { return prepass; }
+	// The hidden nodes (layouts, the PVS): one byte per node, 1 = hidden.
+	void set_hidden(const PackedByteArray &p_hidden);
+	// What every material shares (a Dictionary by the shader parameters' names).
+	void set_globals(const Dictionary &p_g);
+	// The cars' shadow windows: world x, z per car.
+	void set_cars(const PackedVector2Array &p_cars, double p_full, double p_zero);
+	void set_fog(const Color &p_color, const Vector4 &p_k);
+	// The materials' parameters read again (after the viewer changed some).
+	void sync_materials();
+	Dictionary stats();
+	void clear();
+	~FM3Static();
+};

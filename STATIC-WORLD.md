@@ -47,3 +47,19 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
 - Real-screen runs only when the user offers them; hidden runs for A/B.
 
 ## Log
+
+- **2026-12-12 ~06:45: the core works.** `engine/modules/fm3live/fm3_static.*` (class FM3Static), `godot/static/*.glsl`, the Godot
+  patch (counted indirect draws in RD and the render graph, `FM3StaticHooks` in the opaque pass,
+  `VK_KHR_draw_indirect_count`, the non-uniform indexing feature asked for), `world_view.gd _static_build` (`FM3_STATIC=1`,
+  `FM3_STATIC_TOGGLE=1` same-boot A/B, `FM3_STATIC_CUT=0` without the cut-outs, `FM3_STATIC_DEFS` shader test switches,
+  `FM3_STATIC_CHUNK`). CrownJewel: 3,530 solid meshes -> 15,216 chunks of 128 triangles in 15 classes, 815 textures in one
+  table, 120 MB of buffers, built in ~1 s at load; culling 0.015 ms GPU for all views.
+  - Pictures against Godot's path: solid **0.0** offline (two views) and live (two paused pairs).
+  - **Live triple, same boot (`sw_live1`, solid only, with the profiler): +8.6 % median** (n 82; in-car 204 -> 226), draws
+    4,153 -> 2,444, the screens' CPU 1.10 -> 0.88 ms.
+  - **Cut-outs** (fences, trees, seats): Godot drew them blended, back to front by group, without depth writes: every hidden
+    layer shaded, and far trees painted over near ones (the 1 km groups sort wrongly). Here: alpha to coverage with depth,
+    near to far, as the game (alpha to mask). Offline 360 -> 400 fps (+11 %), the transparent pass 0.39 -> 0.09 ms; picture
+    0.8 apart, all of it the trees / seats now in the right order.
+  - No difference: chunk size (32 to 4,096 triangles), the per-pixel texture index, a depth prepass of its own.
+  - Found on the way: every offline triple before today lit the track twice (its cameras saw both suns): fixed.

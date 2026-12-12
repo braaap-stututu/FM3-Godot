@@ -1,0 +1,810 @@
+#include "fm3_static.h"
+
+#include "core/io/file_access.h"
+#include "core/math/projection.h"
+#include "core/object/class_db.h"
+#include "core/os/os.h"
+#include "servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h"
+#include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
+#include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
+#include "servers/rendering/renderer_rd/storage_rd/material_storage.h"
+#include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
+#include "servers/rendering/rendering_server_globals.h"
+
+FM3Static *FM3Static::active = nullptr;
+
+static const uint32_t COMMAND_SIZE = 20;
+
+struct Attr {
+	int16_t n[4];
+	float uv[2], uv2[2], uv23[4];
+	uint8_t col[4];
+};
+static_assert(sizeof(Attr) == 44);
+
+template <class T>
+static Span<uint8_t> bytes_of(const LocalVector<T> &v) {
+	return Span<uint8_t>((const uint8_t *)v.ptr(), uint64_t(v.size()) * sizeof(T));
+}
+
+static Variant param(const Ref<ShaderMaterial> &m, const char *name, const Variant &def) {
+	const Variant v = m->get_shader_parameter(name);
+	return v.get_type() == Variant::NIL ? def : v;
+}
+
+static void put3(float *d, const Variant &v, float w) {
+	Vector3 a;
+	if (v.get_type() == Variant::COLOR) {
+		const Color c = v;
+		a = Vector3(c.r, c.g, c.b);
+	} else {
+		a = v;
+	}
+	d[0] = a.x;
+	d[1] = a.y;
+	d[2] = a.z;
+	d[3] = w;
+}
+
+static void put4(float *d, const Variant &v) {
+	if (v.get_type() == Variant::COLOR) {
+		const Color c = v;
+		d[0] = c.r;
+		d[1] = c.g;
+		d[2] = c.b;
+		d[3] = c.a;
+		return;
+	}
+	const Vector4 a = v;
+	d[0] = a.x;
+	d[1] = a.y;
+	d[2] = a.z;
+	d[3] = a.w;
+}
+
+int FM3Static::add(const Ref<Mesh> &p_mesh, const Transform3D &p_xform, const Ref<ShaderMaterial> &p_mat, int p_mode, bool p_two_sided,
+		bool p_car_shadow, int p_layers, int p_cut) {
+	ERR_FAIL_COND_V(ready, -1);
+	if (p_mesh.is_null() || p_mat.is_null() || p_mesh->get_surface_count() < 1) {
+		return -1;
+	}
+	int cls = -1;
+	for (uint32_t i = 0; i < classes.size(); i++) {
+		if (classes[i].mode == p_mode && classes[i].two_sided == p_two_sided && classes[i].car_shadow == p_car_shadow && classes[i].cut == p_cut) {
+			cls = i;
+			break;
+		}
+	}
+	if (cls < 0) {
+		Class c;
+		c.mode = p_mode;
+		c.two_sided = p_two_sided;
+		c.car_shadow = p_car_shadow;
+		c.cut = p_cut;
+		cls = classes.size();
+		classes.push_back(c);
+	}
+	Item it;
+	it.mesh = p_mesh;
+	it.xform = p_xform;
+	it.material = mat_src.size();
+	it.layers = p_layers;
+	it.node = node_total++;
+	it.cls = cls;
+	mat_src.push_back(p_mat);
+	items.push_back(it);
+	return it.node;
+}
+
+uint32_t FM3Static::_texture(const Variant &p_tex) {
+	const Ref<Texture2D> t = p_tex;
+	if (t.is_null()) {
+		return 0; // (white)
+	}
+	const uint32_t *f = tex_index.getptr(t->get_rid());
+	if (f) {
+		return *f;
+	}
+	textures.push_back(t);
+	tex_index[t->get_rid()] = textures.size(); // (0 is white: the table is one longer than this list)
+	return textures.size();
+}
+
+void FM3Static::_fill_material(uint32_t p_i) {
+	const Ref<ShaderMaterial> &m = mat_src[p_i];
+	Mat o = {};
+	const char *tn[4] = { "albedo_tex", "tex1", "tex2", "tex3" };
+	for (int k = 0; k < 4; k++) {
+		o.tex[k] = _texture(m->get_shader_parameter(tn[k]));
+	}
+	o.tex_b[0] = _texture(m->get_shader_parameter("tex4"));
+	o.tex_b[1] = _texture(m->get_shader_parameter("light_tex"));
+	uint32_t fl = 0;
+	fl |= bool(param(m, "has_lightmap", true)) ? 1 : 0;
+	fl |= bool(param(m, "vclr", false)) ? 2 : 0;
+	fl |= bool(param(m, "use_vlight", false)) ? 4 : 0;
+	fl |= bool(param(m, "clamp_v", false)) ? 8 : 0;
+	fl |= bool(param(m, "tree_fade", false)) ? 16 : 0;
+	fl |= bool(param(m, "shldr5_swap", false)) ? 32 : 0;
+	o.tex_b[2] = fl;
+	const Vector2 s0 = param(m, "scale0", Vector2(1, 1));
+	const Vector2 s1 = param(m, "scale1", Vector2(1, 1));
+	const Vector2 s2 = param(m, "scale2", Vector2(1, 1));
+	const Vector2 s3 = param(m, "scale3", Vector2(1, 1));
+	o.scale01[0] = s0.x;
+	o.scale01[1] = s0.y;
+	o.scale01[2] = s1.x;
+	o.scale01[3] = s1.y;
+	o.scale23[0] = s2.x;
+	o.scale23[1] = s2.y;
+	o.scale23[2] = s3.x;
+	o.scale23[3] = s3.y;
+	put4(o.rot4, param(m, "rot4", Vector4()));
+	put3(o.tint0, param(m, "tint0", Vector3(1, 1, 1)), float(param(m, "relief_k", 0.0)));
+	put3(o.tint1, param(m, "tint1", Vector3(1, 1, 1)), float(param(m, "nrm_scale", 1.0)));
+	put3(o.tint2, param(m, "tint2", Vector3()), float(param(m, "paint_chan", 0.0)));
+	put3(o.add0, param(m, "add0", Vector3()), float(param(m, "grain_mean", 0.5)));
+	put3(o.add1, param(m, "add1", Vector3()), float(param(m, "alpha_cut", -1.0)));
+	put4(o.color, param(m, "albedo_color", Vector4(1, 1, 1, 1)));
+	o.bias[0] = float(param(m, "tex_bias", 0.0));
+	o.bias[1] = float(param(m, "lm_bias", 0.0));
+	o.bias[2] = float(param(m, "grain_bias", -1.0));
+	o.bias[3] = float(param(m, "gain", 1.0));
+	mats[p_i] = o;
+}
+
+static uint32_t part1by2(uint32_t x) {
+	x &= 0x3ff;
+	x = (x | (x << 16)) & 0x30000ff;
+	x = (x | (x << 8)) & 0x300f00f;
+	x = (x | (x << 4)) & 0x30c30c3;
+	x = (x | (x << 2)) & 0x9249249;
+	return x;
+}
+
+struct TriKey {
+	uint32_t key = 0, tri = 0;
+	bool operator<(const TriKey &o) const { return key == o.key ? tri < o.tri : key < o.key; }
+};
+
+static uint8_t unorm8(float x) {
+	return uint8_t(CLAMP(x * 255.0f + 0.5f, 0.0f, 255.0f));
+}
+
+String FM3Static::build(const String &p_dir, int p_chunk_tris) {
+	RD *rd = RD::get_singleton();
+	ERR_FAIL_NULL_V(rd, "no RenderingDevice");
+	ERR_FAIL_COND_V(ready, "already built");
+	LocalVector<float> pos;
+	LocalVector<Attr> attr;
+	LocalVector<uint32_t> idx;
+	LocalVector<LocalVector<Chunk>> per_class;
+	per_class.resize(classes.size());
+	LocalVector<TriKey> keys;
+	for (const Item &it : items) {
+		const Array a = it.mesh->surface_get_arrays(0);
+		const PackedVector3Array v = a[Mesh::ARRAY_VERTEX];
+		const PackedVector3Array n = a[Mesh::ARRAY_NORMAL];
+		const PackedVector2Array u = a[Mesh::ARRAY_TEX_UV];
+		const PackedVector2Array u2 = a[Mesh::ARRAY_TEX_UV2];
+		const PackedColorArray c = a[Mesh::ARRAY_COLOR];
+		PackedFloat32Array c0;
+		if (a[Mesh::ARRAY_CUSTOM0].get_type() == Variant::PACKED_FLOAT32_ARRAY) {
+			c0 = a[Mesh::ARRAY_CUSTOM0];
+		}
+		const PackedInt32Array ix = a[Mesh::ARRAY_INDEX];
+		const int vn = v.size();
+		const int tn = (ix.size() ? ix.size() : vn) / 3;
+		if (tn == 0) {
+			continue;
+		}
+		const uint32_t v0 = pos.size() / 3;
+		const bool identity = it.xform == Transform3D();
+		const Basis nb = it.xform.basis.inverse().transposed();
+		pos.resize(pos.size() + vn * 3);
+		attr.resize(attr.size() + vn);
+		float *pp = &pos[v0 * 3];
+		Attr *ap = &attr[v0];
+		for (int i = 0; i < vn; i++) {
+			const Vector3 p = identity ? v[i] : it.xform.xform(v[i]);
+			pp[i * 3] = p.x;
+			pp[i * 3 + 1] = p.y;
+			pp[i * 3 + 2] = p.z;
+			Attr &q = ap[i];
+			const Vector3 nn = n.size() == vn ? (identity ? n[i] : nb.xform(n[i]).normalized()) : Vector3(0, 1, 0);
+			q.n[0] = int16_t(CLAMP(nn.x, -1.0f, 1.0f) * 32767);
+			q.n[1] = int16_t(CLAMP(nn.y, -1.0f, 1.0f) * 32767);
+			q.n[2] = int16_t(CLAMP(nn.z, -1.0f, 1.0f) * 32767);
+			q.n[3] = 0;
+			q.uv[0] = u.size() == vn ? u[i].x : 0;
+			q.uv[1] = u.size() == vn ? u[i].y : 0;
+			q.uv2[0] = u2.size() == vn ? u2[i].x : 0;
+			q.uv2[1] = u2.size() == vn ? u2[i].y : 0;
+			for (int k = 0; k < 4; k++) {
+				q.uv23[k] = c0.size() == vn * 4 ? c0[i * 4 + k] : 0;
+			}
+			const Color cc = c.size() == vn ? c[i] : Color(1, 1, 1, 1);
+			q.col[0] = unorm8(cc.r);
+			q.col[1] = unorm8(cc.g);
+			q.col[2] = unorm8(cc.b);
+			q.col[3] = unorm8(cc.a);
+		}
+		const int32_t *ixp = ix.size() ? ix.ptr() : nullptr;
+		auto vi = [&](int k) { return ixp ? uint32_t(ixp[k]) : uint32_t(k); };
+		auto at = [&](uint32_t i) { return Vector3(pp[i * 3], pp[i * 3 + 1], pp[i * 3 + 2]); };
+		// the triangles along a space-filling curve, then cut into chunks
+		AABB box(at(vi(0)), Vector3());
+		for (int k = 1; k < tn * 3; k++) {
+			box.expand_to(at(vi(k)));
+		}
+		const real_t side = MAX(MAX(box.size.x, box.size.y), MAX(box.size.z, real_t(0.001)));
+		keys.resize(tn);
+		for (int t = 0; t < tn; t++) {
+			Vector3 m = (at(vi(t * 3)) + at(vi(t * 3 + 1)) + at(vi(t * 3 + 2))) / 3.0;
+			m = (m - box.position) / side * 1023.0;
+			keys[t].key = part1by2(uint32_t(m.x)) | (part1by2(uint32_t(m.y)) << 1) | (part1by2(uint32_t(m.z)) << 2);
+			keys[t].tri = t;
+		}
+		keys.sort();
+		for (int t0 = 0; t0 < tn; t0 += p_chunk_tris) {
+			const int t1 = MIN(tn, t0 + p_chunk_tris);
+			Chunk ch = {};
+			ch.first_index = idx.size();
+			ch.index_count = (t1 - t0) * 3;
+			ch.material = it.material;
+			ch.cls = it.cls;
+			ch.node = it.node;
+			ch.layers = it.layers;
+			AABB cb;
+			for (int t = t0; t < t1; t++) {
+				for (int k = 0; k < 3; k++) {
+					const uint32_t i = vi(keys[t].tri * 3 + k);
+					idx.push_back(v0 + i);
+					if (t == t0 && k == 0) {
+						cb = AABB(at(i), Vector3());
+					} else {
+						cb.expand_to(at(i));
+					}
+				}
+			}
+			const Vector3 ce = cb.get_center();
+			real_t r2 = 0;
+			for (uint32_t k = ch.first_index; k < idx.size(); k++) {
+				r2 = MAX(r2, ce.distance_squared_to(at(idx[k] - v0)));
+			}
+			ch.sphere[0] = ce.x;
+			ch.sphere[1] = ce.y;
+			ch.sphere[2] = ce.z;
+			ch.sphere[3] = Math::sqrt(r2) + 0.01;
+			per_class[it.cls].push_back(ch);
+		}
+	}
+	if (idx.is_empty()) {
+		return "nothing to draw";
+	}
+	for (uint32_t c = 0; c < classes.size(); c++) {
+		classes[c].first_chunk = chunks.size();
+		classes[c].chunk_count = per_class[c].size();
+		for (Chunk &ch : per_class[c]) {
+			ch.base = classes[c].first_chunk * BINS;
+			ch.pad = classes[c].chunk_count; // (each bin has room for the whole class)
+			chunks.push_back(ch);
+		}
+	}
+	mats.resize(mat_src.size());
+	for (uint32_t i = 0; i < mats.size(); i++) {
+		_fill_material(i);
+	}
+	vertex_total = pos.size() / 3;
+	index_total = idx.size();
+	items.clear();
+
+	vbuf_pos = rd->vertex_buffer_create(pos.size() * 4, bytes_of(pos));
+	vbuf_attr = rd->vertex_buffer_create(attr.size() * sizeof(Attr), bytes_of(attr));
+	ibuf = rd->index_buffer_create(idx.size(), RD::INDEX_BUFFER_FORMAT_UINT32, bytes_of(idx));
+	iarray = rd->index_array_create(ibuf, 0, idx.size());
+	Vector<RD::VertexAttribute> va;
+	const RD::DataFormat fm[6] = { RD::DATA_FORMAT_R32G32B32_SFLOAT, RD::DATA_FORMAT_R16G16B16A16_SNORM, RD::DATA_FORMAT_R32G32_SFLOAT,
+		RD::DATA_FORMAT_R32G32_SFLOAT, RD::DATA_FORMAT_R32G32B32A32_SFLOAT, RD::DATA_FORMAT_R8G8B8A8_UNORM };
+	const uint32_t of[6] = { 0, 0, 8, 16, 24, 40 };
+	Vector<RID> src;
+	for (int i = 0; i < 6; i++) {
+		RD::VertexAttribute d;
+		d.location = i;
+		d.offset = of[i];
+		d.format = fm[i];
+		d.stride = i == 0 ? 12 : sizeof(Attr);
+		va.push_back(d);
+		src.push_back(i == 0 ? vbuf_pos : vbuf_attr);
+	}
+	vformat = rd->vertex_format_create(va);
+	varray = rd->vertex_array_create(vertex_total, vformat, src);
+	chunk_buf = rd->storage_buffer_create(chunks.size() * sizeof(Chunk), bytes_of(chunks));
+	mat_buf = rd->storage_buffer_create(mats.size() * sizeof(Mat), bytes_of(mats));
+	hidden.resize(node_total / 32 + 1);
+	memset(hidden.ptr(), 0, hidden.size() * 4);
+	hidden_buf = rd->storage_buffer_create(hidden.size() * 4, bytes_of(hidden));
+
+	RD::SamplerState ss;
+	ss.mag_filter = RD::SAMPLER_FILTER_LINEAR;
+	ss.min_filter = RD::SAMPLER_FILTER_LINEAR;
+	ss.mip_filter = RD::SAMPLER_FILTER_LINEAR;
+	ss.repeat_u = RD::SAMPLER_REPEAT_MODE_REPEAT;
+	ss.repeat_v = RD::SAMPLER_REPEAT_MODE_REPEAT;
+	ss.repeat_w = RD::SAMPLER_REPEAT_MODE_REPEAT;
+	ss.use_anisotropy = true;
+	ss.anisotropy_max = 16;
+	sampler = rd->sampler_create(ss);
+	RD::SamplerState sh;
+	sh.mag_filter = RD::SAMPLER_FILTER_LINEAR;
+	sh.min_filter = RD::SAMPLER_FILTER_LINEAR;
+	sh.enable_compare = true;
+	sh.compare_op = RD::COMPARE_OP_GREATER;
+	shadow_sampler = rd->sampler_create(sh);
+
+	if (!_compile(p_dir)) {
+		const String e = last_error;
+		_free_gpu();
+		return e;
+	}
+	ready = true;
+	return "";
+}
+
+bool FM3Static::_compile(const String &p_dir) {
+	RD *rd = RD::get_singleton();
+	const uint32_t tex_n = textures.size() + 1;
+	const String head = "#version 450\n#extension GL_EXT_nonuniform_qualifier : require\n#define TEX_COUNT " + itos(tex_n) +
+			"\n#define BINS " + itos(BINS) + "\n#define MAX_DIR_LIGHTS " + itos(RendererRD::LightStorage::get_singleton()->get_max_directional_lights()) + "\n";
+	String defs; // (tests: FM3_STATIC_DEFS="NAME,NAME2=3")
+	for (const String &d : OS::get_singleton()->get_environment("FM3_STATIC_DEFS").split(",", false)) {
+		defs += "#define " + d.replace_first("=", " ") + "\n";
+	}
+	const String common = defs + FileAccess::get_file_as_string(p_dir.path_join("common.glsl"));
+	auto stage = [&](RD::ShaderStage p_stage, const String &p_file, Vector<RD::ShaderStageSPIRVData> &r_out) {
+		String err;
+		RD::ShaderStageSPIRVData d;
+		d.shader_stage = p_stage;
+		d.spirv = rd->shader_compile_spirv_from_source(p_stage, head + common + FileAccess::get_file_as_string(p_dir.path_join(p_file)),
+				RD::SHADER_LANGUAGE_GLSL, &err);
+		if (d.spirv.is_empty()) {
+			last_error = p_file + ": " + (err.is_empty() ? String("no SPIR-V") : err);
+			return false;
+		}
+		r_out.push_back(d);
+		return true;
+	};
+	Vector<RD::ShaderStageSPIRVData> cs, ds;
+	if (!stage(RD::SHADER_STAGE_COMPUTE, "cull.glsl", cs) || !stage(RD::SHADER_STAGE_VERTEX, "draw_vert.glsl", ds) ||
+			!stage(RD::SHADER_STAGE_FRAGMENT, "draw_frag.glsl", ds)) {
+		return false;
+	}
+	Vector<RD::ShaderStageSPIRVData> zs; // (depth only)
+	if (!stage(RD::SHADER_STAGE_VERTEX, "draw_vert.glsl", zs) || !stage(RD::SHADER_STAGE_FRAGMENT, "depth_frag.glsl", zs)) {
+		return false;
+	}
+	depth_shader = rd->shader_create_from_spirv(zs, "fm3_static_depth");
+	cull_shader = rd->shader_create_from_spirv(cs, "fm3_static_cull");
+	draw_shader = rd->shader_create_from_spirv(ds, "fm3_static_draw");
+	if (cull_shader.is_null() || draw_shader.is_null()) {
+		last_error = "shader_create_from_spirv failed";
+		return false;
+	}
+	cull_pipeline = rd->compute_pipeline_create(cull_shader);
+	RendererRD::TextureStorage *ts = RendererRD::TextureStorage::get_singleton();
+	const RID white = ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
+	RD::Uniform u;
+	u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+	u.binding = 0;
+	u.append_id(white);
+	for (const Ref<Texture2D> &t : textures) {
+		const RID r = ts->texture_get_rd_texture(t->get_rid());
+		u.append_id(r.is_valid() ? r : white);
+	}
+	Vector<RD::Uniform> us;
+	us.push_back(u);
+	tex_set = rd->uniform_set_create(us, draw_shader, 1);
+	if (tex_set.is_null()) {
+		last_error = "the texture table (" + itos(tex_n) + ") was refused";
+		return false;
+	}
+	return true;
+}
+
+static RD::PipelineSpecializationConstant spec(int p_id, bool p_bool, int p_value) {
+	RD::PipelineSpecializationConstant k;
+	k.constant_id = p_id;
+	if (p_bool) {
+		k.type = RD::PIPELINE_SPECIALIZATION_CONSTANT_TYPE_BOOL;
+		k.bool_value = p_value != 0;
+	} else {
+		k.type = RD::PIPELINE_SPECIALIZATION_CONSTANT_TYPE_INT;
+		k.int_value = p_value;
+	}
+	return k;
+}
+
+// p_pass: 0 colour and depth, 1 depth alone (the prepass), 2 colour where the depth is equal (after it).
+RID FM3Static::_pipeline(uint32_t p_cls, RD::FramebufferFormatID p_fmt, bool p_reverse_cull, int p_pass) {
+	const uint64_t key = (uint64_t(p_fmt) << 16) | (uint64_t(p_cls) << 3) | (p_pass << 1) | (p_reverse_cull ? 1 : 0);
+	const RID *f = pipelines.getptr(key);
+	if (f) {
+		return *f;
+	}
+	const Class &c = classes[p_cls];
+	RD *rd = RD::get_singleton();
+	RD::PipelineRasterizationState rs;
+	rs.cull_mode = c.two_sided ? RD::POLYGON_CULL_DISABLED : (p_reverse_cull ? RD::POLYGON_CULL_FRONT : RD::POLYGON_CULL_BACK);
+	RD::PipelineMultisampleState ms;
+	ms.enable_alpha_to_coverage = c.cut == 2;
+	ms.sample_count = rd->framebuffer_format_get_texture_samples(p_fmt, 0);
+	RD::PipelineDepthStencilState dss;
+	dss.enable_depth_test = true;
+	dss.enable_depth_write = true;
+	dss.depth_compare_operator = RD::COMPARE_OP_GREATER_OR_EQUAL; // (reversed depth)
+	if (p_pass == 2 && c.cut == 0) {
+		dss.enable_depth_write = false;
+		dss.depth_compare_operator = RD::COMPARE_OP_EQUAL;
+	}
+	RD::PipelineColorBlendState bs = RD::PipelineColorBlendState::create_disabled(3);
+	if (p_pass == 1) {
+		for (int i = 0; i < 3; i++) {
+			RD::PipelineColorBlendState::Attachment at = bs.attachments[i];
+			at.write_r = at.write_g = at.write_b = at.write_a = false;
+			bs.attachments.write[i] = at;
+		}
+	}
+	Vector<RD::PipelineSpecializationConstant> sc;
+	sc.push_back(spec(0, false, c.mode));
+	sc.push_back(spec(1, true, c.two_sided));
+	sc.push_back(spec(2, true, c.car_shadow));
+	sc.push_back(spec(3, false, c.cut));
+	const RID p = rd->render_pipeline_create(p_pass == 1 ? depth_shader : draw_shader, p_fmt, vformat, RD::RENDER_PRIMITIVE_TRIANGLES, rs, ms, dss, bs, 0, 0,
+			p_pass == 1 ? Vector<RD::PipelineSpecializationConstant>() : sc);
+	pipelines[key] = p;
+	return p;
+}
+
+void FM3Static::_hook_cull(RenderDataRD *p_rd, bool p_reverse_cull) {
+	if (active) {
+		active->_cull(p_rd);
+	}
+}
+
+void FM3Static::_hook_draw(int64_t p_list, RID p_fb, RenderDataRD *p_rd, bool p_reverse_cull) {
+	if (active) {
+		active->_draw(p_list, p_fb, p_reverse_cull);
+	}
+}
+
+static RD::Uniform uni(RD::UniformType p_type, int p_binding, RID p_id) {
+	RD::Uniform u;
+	u.uniform_type = p_type;
+	u.binding = p_binding;
+	u.append_id(p_id);
+	return u;
+}
+
+void FM3Static::_cull(RenderDataRD *p_rd) {
+	cur_slot = -1;
+	if (!ready || !enabled) {
+		return;
+	}
+	RD *rd = RD::get_singleton();
+	const uint64_t frame = RSG::rasterizer->get_frame_number();
+	if (frame != slot_frame) {
+		slot_frame = frame;
+		slot_used = 0;
+	}
+	RendererRD::LightStorage *ls = RendererRD::LightStorage::get_singleton();
+	RID shadow = ls->directional_shadow_get_texture();
+	if (shadow.is_null()) {
+		shadow = RendererRD::TextureStorage::get_singleton()->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_DEPTH);
+	}
+	const RID lights = ls->get_directional_light_buffer();
+	if (slot_used >= slots.size()) {
+		Slot s;
+		s.view_ub = rd->uniform_buffer_create(sizeof(View));
+		s.commands = rd->storage_buffer_create(chunks.size() * BINS * COMMAND_SIZE, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
+		s.counts = rd->storage_buffer_create(classes.size() * BINS * 4, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
+		slots.push_back(s);
+	}
+	Slot &s = slots[slot_used];
+	if (s.cull_set.is_null()) {
+		Vector<RD::Uniform> us;
+		us.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, s.view_ub));
+		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, chunk_buf));
+		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 2, hidden_buf));
+		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 3, s.commands));
+		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 4, s.counts));
+		s.cull_set = rd->uniform_set_create(us, cull_shader, 0);
+		Vector<RD::Uniform> zs;
+		zs.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, s.view_ub));
+		zs.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, chunk_buf));
+		s.depth_set = rd->uniform_set_create(zs, depth_shader, 0);
+	}
+	if (s.draw_set.is_null() || !rd->uniform_set_is_valid(s.draw_set) || s.shadow_tex != shadow || s.light_buf != lights) {
+		if (s.draw_set.is_valid() && rd->uniform_set_is_valid(s.draw_set)) {
+			rd->free_rid(s.draw_set);
+		}
+		Vector<RD::Uniform> us;
+		us.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, s.view_ub));
+		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, chunk_buf));
+		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 5, mat_buf));
+		us.push_back(uni(RD::UNIFORM_TYPE_SAMPLER, 6, sampler));
+		us.push_back(uni(RD::UNIFORM_TYPE_SAMPLER, 7, shadow_sampler));
+		us.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 8, shadow));
+		us.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 9, lights));
+		s.draw_set = rd->uniform_set_create(us, draw_shader, 0);
+		s.shadow_tex = shadow;
+		s.light_buf = lights;
+	}
+	if (s.cull_set.is_null() || s.draw_set.is_null()) {
+		return;
+	}
+
+	View v = globals;
+	const RenderSceneDataRD *sd = p_rd->scene_data;
+	Projection corr;
+	corr.set_depth_correction(sd->flip_y);
+	corr.add_jitter_offset(sd->taa_jitter);
+	RendererRD::MaterialStorage::store_camera(corr * sd->cam_projection, v.projection);
+	RendererRD::MaterialStorage::store_transform(sd->cam_transform.affine_inverse(), v.view);
+	const Vector3 eye = sd->cam_transform.origin;
+	v.cam[0] = eye.x;
+	v.cam[1] = eye.y;
+	v.cam[2] = eye.z;
+	v.cam[3] = p_rd->render_buffers.is_valid() ? p_rd->render_buffers->get_luminance_multiplier() : 1.0;
+	const Vector<Plane> pl = sd->cam_projection.get_projection_planes(sd->cam_transform);
+	for (int i = 0; i < 6; i++) {
+		v.planes[i][0] = pl[i].normal.x;
+		v.planes[i][1] = pl[i].normal.y;
+		v.planes[i][2] = pl[i].normal.z;
+		v.planes[i][3] = pl[i].d;
+	}
+	v.cull[0] = chunks.size();
+	v.cull[1] = sd->camera_visible_layers;
+	v.cull[2] = classes.size();
+	v.cull[3] = p_rd->directional_light_count;
+	RendererSceneRenderRD *sr = RendererSceneRenderRD::get_singleton();
+	v.shadow_px[0] = sd->directional_shadow_pixel_size.x;
+	v.shadow_px[1] = sd->directional_shadow_pixel_size.y;
+	v.shadow_px[2] = MIN(32, sr->directional_soft_shadow_samples_get());
+	v.shadow_px[3] = debug_colors ? 1.0 : 0.0;
+	RendererRD::MaterialStorage::store_soft_shadow_kernel(sr->directional_soft_shadow_kernel_get(), &v.kernel[0][0]);
+	rd->buffer_update(s.view_ub, 0, sizeof(View), &v);
+	rd->buffer_clear(s.counts, 0, classes.size() * BINS * 4);
+
+	RD::ComputeListID cl = rd->compute_list_begin();
+	rd->compute_list_bind_compute_pipeline(cl, cull_pipeline);
+	rd->compute_list_bind_uniform_set(cl, s.cull_set, 0);
+	rd->compute_list_dispatch(cl, (chunks.size() + 63) / 64, 1, 1);
+	rd->compute_list_end();
+	cur_slot = slot_used++;
+}
+
+void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
+	if (cur_slot < 0) {
+		return;
+	}
+	const Slot &s = slots[cur_slot];
+	cur_slot = -1;
+	RD *rd = RD::get_singleton();
+	const RD::FramebufferFormatID fmt = rd->framebuffer_get_format(p_fb);
+	// solid near to far, then the cut-outs near to far (their coverage is known only after shading: what stands before them
+	// should be in the depth buffer by then)
+	for (int pass = prepass ? 1 : 0; pass <= (prepass ? 2 : 0); pass++) {
+		for (int cut = 0; cut < (pass == 1 ? 1 : 2); cut++) {
+			for (uint32_t bin = 0; bin < BINS; bin++) {
+				for (uint32_t c = 0; c < classes.size(); c++) {
+					if ((classes[c].cut != 0) != (cut != 0)) {
+						continue;
+					}
+					const RID p = _pipeline(c, fmt, p_reverse_cull, pass);
+					if (p.is_null()) {
+						continue;
+					}
+					rd->draw_list_bind_render_pipeline(p_list, p);
+					rd->draw_list_bind_uniform_set(p_list, pass == 1 ? s.depth_set : s.draw_set, 0);
+					if (pass != 1) {
+						rd->draw_list_bind_uniform_set(p_list, tex_set, 1);
+					}
+					rd->draw_list_bind_vertex_array(p_list, varray);
+					rd->draw_list_bind_index_array(p_list, iarray);
+					rd->draw_list_draw_indexed_indirect_count(p_list, s.commands, (classes[c].first_chunk * BINS + bin * classes[c].chunk_count) * COMMAND_SIZE,
+							s.counts, (c * BINS + bin) * 4, classes[c].chunk_count, COMMAND_SIZE);
+				}
+			}
+		}
+	}
+}
+
+void FM3Static::set_enabled(bool p_on) {
+	enabled = p_on && ready;
+	if (enabled) {
+		active = this;
+		RendererSceneRenderImplementation::fm3_static_hooks.cull = _hook_cull;
+		RendererSceneRenderImplementation::fm3_static_hooks.draw = _hook_draw;
+	} else if (active == this) {
+		active = nullptr;
+		RendererSceneRenderImplementation::fm3_static_hooks.cull = nullptr;
+		RendererSceneRenderImplementation::fm3_static_hooks.draw = nullptr;
+	}
+}
+
+void FM3Static::set_hidden(const PackedByteArray &p_hidden) {
+	if (!ready) {
+		return;
+	}
+	memset(hidden.ptr(), 0, hidden.size() * 4);
+	const int n = MIN((int)p_hidden.size(), (int)node_total);
+	for (int i = 0; i < n; i++) {
+		if (p_hidden[i]) {
+			hidden[i >> 5] |= 1u << (i & 31);
+		}
+	}
+	RD::get_singleton()->buffer_update(hidden_buf, 0, hidden.size() * 4, hidden.ptr());
+}
+
+void FM3Static::set_globals(const Dictionary &p_g) {
+	auto g = [&](const char *k, const Variant &d) {
+		const Variant v = p_g.get(k, d);
+		return v.get_type() == Variant::NIL ? d : v;
+	};
+	put3(globals.ambient, g("ambient", Vector3(0.14, 0.14, 0.18)), 1.0);
+	put3(globals.sun, g("sun", Vector3(1.58, 1.57, 1.5)), float(g("shadow_strength", 0.85)));
+	put3(globals.shadow_tint, g("shadow_tint", Vector3(-1, -1, -1)), 0);
+	put4(globals.road_spec, g("road_spec", Vector4(0.4, 0.7, -2.0, -0.5)));
+	put4(globals.road_gloss, g("road_gloss", Vector4(10.0, 20.0, 0.5, 0.75)));
+	put3(globals.sun_dir, g("sun_dir", Vector3(0, 1, 0)), bool(g("road_spec_on", false)) ? 1.0 : 0.0);
+	put3(globals.env_zenith, g("env_zenith", Vector3(0.40, 0.58, 0.74)), bool(g("road_gate_clamp", true)) ? 1.0 : 0.0);
+	put3(globals.env_horizon, g("env_horizon", Vector3(0.45, 0.52, 0.56)), bool(g("road_skid_sat", true)) ? 1.0 : 0.0);
+	put3(globals.env_ground, g("env_ground", Vector3(0.16, 0.16, 0.14)), bool(g("grain_lum", true)) ? 1.0 : 0.0);
+	globals.bias[3] = float(g("alpha_mip_k", 0.25));
+	globals.misc[0] = float(g("paint_gain", 1.1));
+	globals.misc[1] = float(g("road1_gain", 1.0));
+	globals.misc[2] = float(g("unlit_level", 0.6));
+	globals.misc[3] = float(g("out_max", 1.0));
+	const Vector2 rf = g("relief_flip", Vector2(1, 1));
+	globals.misc2[0] = rf.x;
+	globals.misc2[1] = rf.y;
+	globals.misc2[2] = float(g("tree_cut", 0.25));
+	globals.misc2[3] = float(g("tree_fade_max", 20.0));
+	debug_colors = bool(g("debug_colors", false));
+}
+
+void FM3Static::set_cars(const PackedVector2Array &p_cars, double p_full, double p_zero) {
+	const int n = MIN((int)p_cars.size(), 32);
+	for (int i = 0; i < n; i++) {
+		globals.cars[i >> 1][(i & 1) * 2] = p_cars[i].x;
+		globals.cars[i >> 1][(i & 1) * 2 + 1] = p_cars[i].y;
+	}
+	globals.car_k[0] = n;
+	globals.car_k[1] = p_full;
+	globals.car_k[2] = p_zero;
+	globals.car_k[3] = p_full > 0.0 ? 1.0 : 0.0;
+}
+
+void FM3Static::set_fog(const Color &p_color, const Vector4 &p_k) {
+	put4(globals.fog_color, p_color);
+	put4(globals.fog_k, p_k);
+}
+
+void FM3Static::sync_materials() {
+	if (!ready) {
+		return;
+	}
+	const uint32_t tn = textures.size();
+	for (uint32_t i = 0; i < mats.size(); i++) {
+		_fill_material(i);
+	}
+	if (textures.size() != tn) {
+		// (a texture the table has not: the table is fixed at build)
+		for (Mat &m : mats) {
+			for (int k = 0; k < 4; k++) {
+				m.tex[k] = m.tex[k] > tn ? 0 : m.tex[k];
+			}
+			m.tex_b[0] = m.tex_b[0] > tn ? 0 : m.tex_b[0];
+			m.tex_b[1] = m.tex_b[1] > tn ? 0 : m.tex_b[1];
+		}
+		for (uint32_t i = tn; i < textures.size(); i++) {
+			tex_index.erase(textures[i]->get_rid());
+		}
+		textures.resize(tn);
+	}
+	RD::get_singleton()->buffer_update(mat_buf, 0, mats.size() * sizeof(Mat), mats.ptr());
+}
+
+Dictionary FM3Static::stats() {
+	Dictionary d;
+	d["nodes"] = node_total;
+	d["materials"] = mats.size();
+	d["textures"] = textures.size() + 1;
+	d["vertices"] = vertex_total;
+	d["triangles"] = index_total / 3;
+	d["chunks"] = chunks.size();
+	d["classes"] = classes.size();
+	d["views"] = slots.size();
+	Array vis; // (tests: the visible chunks per view, all classes; reads back from the GPU)
+	for (const Slot &s : slots) {
+		const Vector<uint8_t> b = RD::get_singleton()->buffer_get_data(s.counts);
+		uint32_t n = 0;
+		for (uint32_t i = 0; i < classes.size() * BINS; i++) {
+			n += ((const uint32_t *)b.ptr())[i];
+		}
+		vis.push_back(n);
+	}
+	d["visible_chunks"] = vis;
+	d["mb"] = (vertex_total * 56.0 + index_total * 4.0) / 1048576.0;
+	return d;
+}
+
+void FM3Static::_free_gpu() {
+	RD *rd = RD::get_singleton();
+	if (!rd) {
+		return;
+	}
+	auto fr = [&](RID &r) {
+		if (r.is_valid()) {
+			rd->free_rid(r);
+			r = RID();
+		}
+	};
+	for (Slot &s : slots) { // (the uniform sets go with their buffers, the pipelines with their shader)
+		fr(s.view_ub);
+		fr(s.commands);
+		fr(s.counts);
+	}
+	slots.clear();
+	pipelines.clear();
+	fr(draw_shader);
+	fr(depth_shader);
+	fr(cull_shader);
+	fr(iarray);
+	fr(ibuf);
+	fr(varray);
+	fr(vbuf_pos);
+	fr(vbuf_attr);
+	fr(chunk_buf);
+	fr(mat_buf);
+	fr(hidden_buf);
+	fr(sampler);
+	fr(shadow_sampler);
+	tex_set = RID();
+	cull_pipeline = RID();
+}
+
+void FM3Static::clear() {
+	set_enabled(false);
+	_free_gpu();
+	items.clear();
+	classes.clear();
+	chunks.clear();
+	mats.clear();
+	mat_src.clear();
+	textures.clear();
+	tex_index.clear();
+	hidden.clear();
+	node_total = 0;
+	ready = false;
+}
+
+FM3Static::~FM3Static() {
+	clear();
+}
+
+void FM3Static::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("add", "mesh", "xform", "material", "mode", "two_sided", "car_shadow", "layers", "cut"), &FM3Static::add);
+	ClassDB::bind_method(D_METHOD("build", "shader_dir", "chunk_triangles"), &FM3Static::build);
+	ClassDB::bind_method(D_METHOD("set_enabled", "on"), &FM3Static::set_enabled);
+	ClassDB::bind_method(D_METHOD("get_enabled"), &FM3Static::get_enabled);
+	ClassDB::bind_method(D_METHOD("set_prepass", "on"), &FM3Static::set_prepass);
+	ClassDB::bind_method(D_METHOD("get_prepass"), &FM3Static::get_prepass);
+	ClassDB::bind_method(D_METHOD("set_hidden", "hidden"), &FM3Static::set_hidden);
+	ClassDB::bind_method(D_METHOD("set_globals", "globals"), &FM3Static::set_globals);
+	ClassDB::bind_method(D_METHOD("set_cars", "cars", "full", "zero"), &FM3Static::set_cars);
+	ClassDB::bind_method(D_METHOD("set_fog", "color", "k"), &FM3Static::set_fog);
+	ClassDB::bind_method(D_METHOD("sync_materials"), &FM3Static::sync_materials);
+	ClassDB::bind_method(D_METHOD("stats"), &FM3Static::stats);
+	ClassDB::bind_method(D_METHOD("clear"), &FM3Static::clear);
+}

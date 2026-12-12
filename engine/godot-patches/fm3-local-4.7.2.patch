@@ -18,7 +18,7 @@ index 9320206..74193a2 100644
  // Memory allocation
  #ifdef GODOT_PROFILER_TRACK_MEMORY
 diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
-index 4b1bd9f..a143112 100644
+index 4b1bd9f..b348a01 100644
 --- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
 +++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
 @@ -33,6 +33,7 @@
@@ -29,7 +29,31 @@ index 4b1bd9f..a143112 100644
  #include "core/templates/fixed_vector.h"
  #include "drivers/vulkan/vulkan_hooks.h"
  
-@@ -3259,6 +3260,7 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+@@ -563,6 +564,7 @@ Error RenderingDeviceDriverVulkan::_initialize_device_extensions() {
+ 	enabled_device_extension_names.clear();
+ 
+ 	_register_requested_device_extension(VK_KHR_SWAPCHAIN_EXTENSION_NAME, true);
++	_register_requested_device_extension(VK_KHR_DRAW_INDIRECT_COUNT_EXTENSION_NAME, false); // (FM3 local: the static world; 1.2 has it in core, but the feature must be asked for)
+ 	_register_requested_device_extension(VK_KHR_MULTIVIEW_EXTENSION_NAME, false);
+ 	_register_requested_device_extension(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME, false);
+ 	_register_requested_device_extension(VK_EXT_FRAGMENT_DENSITY_MAP_EXTENSION_NAME, false);
+@@ -1441,6 +1443,15 @@ Error RenderingDeviceDriverVulkan::_initialize_device(const LocalVector<VkDevice
+ 		create_info_next = &raytracing_validation_features;
+ 	}
+ 
++	// (FM3 local, 2026-12-12: the static world indexes its texture table per pixel)
++	VkPhysicalDeviceDescriptorIndexingFeatures descriptor_indexing_features = {};
++	if (physical_device_properties.apiVersion >= VK_API_VERSION_1_2) {
++		descriptor_indexing_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
++		descriptor_indexing_features.pNext = create_info_next;
++		descriptor_indexing_features.shaderSampledImageArrayNonUniformIndexing = VK_TRUE; // (checked above: Godot requires it)
++		create_info_next = &descriptor_indexing_features;
++	}
++
+ 	VkPhysicalDeviceVulkan11Features vulkan_1_1_features = {};
+ 	VkPhysicalDevice16BitStorageFeaturesKHR storage_features = {};
+ 	VkPhysicalDeviceMultiviewFeatures multiview_features = {};
+@@ -3259,6 +3270,7 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
  		submit_info.signalSemaphoreCount = signal_semaphores.size();
  		submit_info.pSignalSemaphores = signal_semaphores.ptr();
  
@@ -37,7 +61,7 @@ index 4b1bd9f..a143112 100644
  		device_queue.submit_mutex.lock();
  		err = vkQueueSubmit(device_queue.queue, 1, &submit_info, vk_fence);
  		device_queue.submit_mutex.unlock();
-@@ -3286,6 +3288,30 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+@@ -3286,6 +3298,30 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
  		}
  	}
  
@@ -68,7 +92,7 @@ index 4b1bd9f..a143112 100644
  	if (p_swap_chains.size() > 0) {
  		thread_local LocalVector<VkSwapchainKHR> swapchains;
  		thread_local LocalVector<uint32_t> image_indices;
-@@ -3311,6 +3337,7 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+@@ -3311,6 +3347,7 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
  		present_info.pImageIndices = image_indices.ptr();
  		present_info.pResults = results.ptr();
  
@@ -76,7 +100,7 @@ index 4b1bd9f..a143112 100644
  		device_queue.submit_mutex.lock();
  #if defined(SWAPPY_FRAME_PACING_ENABLED)
  		if (swappy_frame_pacer_enable) {
-@@ -3362,6 +3389,70 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
+@@ -3362,6 +3399,70 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
  	return OK;
  }
  
@@ -147,7 +171,7 @@ index 4b1bd9f..a143112 100644
  void RenderingDeviceDriverVulkan::command_queue_free(CommandQueueID p_cmd_queue) {
  	DEV_ASSERT(p_cmd_queue);
  
-@@ -3672,6 +3763,7 @@ Error RenderingDeviceDriverVulkan::swap_chain_resize(CommandQueueID p_cmd_queue,
+@@ -3672,6 +3773,7 @@ Error RenderingDeviceDriverVulkan::swap_chain_resize(CommandQueueID p_cmd_queue,
  	DEV_ASSERT(p_cmd_queue.id != 0);
  	DEV_ASSERT(p_swap_chain.id != 0);
  
@@ -155,7 +179,7 @@ index 4b1bd9f..a143112 100644
  	CommandQueue *command_queue = (CommandQueue *)(p_cmd_queue.id);
  	SwapChain *swap_chain = (SwapChain *)(p_swap_chain.id);
  
-@@ -3989,6 +4081,7 @@ RDD::FramebufferID RenderingDeviceDriverVulkan::swap_chain_acquire_framebuffer(C
+@@ -3989,6 +4091,7 @@ RDD::FramebufferID RenderingDeviceDriverVulkan::swap_chain_acquire_framebuffer(C
  	DEV_ASSERT(p_cmd_queue);
  	DEV_ASSERT(p_swap_chain);
  
@@ -163,7 +187,7 @@ index 4b1bd9f..a143112 100644
  	CommandQueue *command_queue = (CommandQueue *)(p_cmd_queue.id);
  	SwapChain *swap_chain = (SwapChain *)(p_swap_chain.id);
  	if ((swap_chain->vk_swapchain == VK_NULL_HANDLE) || context_driver->surface_get_needs_resize(swap_chain->surface)) {
-@@ -4023,6 +4116,7 @@ RDD::FramebufferID RenderingDeviceDriverVulkan::swap_chain_acquire_framebuffer(C
+@@ -4023,6 +4126,7 @@ RDD::FramebufferID RenderingDeviceDriverVulkan::swap_chain_acquire_framebuffer(C
  	swap_chain->command_queues_acquired.push_back(command_queue);
  	swap_chain->command_queues_acquired_semaphores.push_back(semaphore_index);
  
@@ -171,7 +195,7 @@ index 4b1bd9f..a143112 100644
  	err = device_functions.AcquireNextImageKHR(vk_device, swap_chain->vk_swapchain, UINT64_MAX, semaphore, VK_NULL_HANDLE, &swap_chain->image_index);
  	if (err == VK_ERROR_OUT_OF_DATE_KHR) {
  		// Out of date leaves the semaphore in a signaled state that will never finish, so it's necessary to recreate it.
-@@ -4166,6 +4260,7 @@ void RenderingDeviceDriverVulkan::swap_chain_set_max_fps(SwapChainID p_swap_chai
+@@ -4166,6 +4270,7 @@ void RenderingDeviceDriverVulkan::swap_chain_set_max_fps(SwapChainID p_swap_chai
  void RenderingDeviceDriverVulkan::swap_chain_free(SwapChainID p_swap_chain) {
  	DEV_ASSERT(p_swap_chain.id != 0);
  
@@ -179,7 +203,7 @@ index 4b1bd9f..a143112 100644
  	SwapChain *swap_chain = (SwapChain *)(p_swap_chain.id);
  	_swap_chain_release(swap_chain);
  
-@@ -7480,6 +7575,16 @@ RenderingDeviceDriverVulkan::RenderingDeviceDriverVulkan(RenderingContextDriverV
+@@ -7480,6 +7585,16 @@ RenderingDeviceDriverVulkan::RenderingDeviceDriverVulkan(RenderingContextDriverV
  }
  
  RenderingDeviceDriverVulkan::~RenderingDeviceDriverVulkan() {
@@ -304,7 +328,7 @@ index dd92f0f..865e31c 100644
  #ifdef TOOLS_ENABLED
  #ifndef _3D_DISABLED
 diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
-index 370d3b6..a5ce270 100644
+index 370d3b6..054eab5 100644
 --- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
 +++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp
 @@ -28,9 +28,11 @@
@@ -319,15 +343,27 @@ index 370d3b6..a5ce270 100644
  #include "servers/rendering/renderer_rd/environment/fog.h"
  #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
  #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
-@@ -680,6 +682,7 @@ void RenderForwardClustered::_render_list(RenderingDevice::DrawListID p_draw_lis
+@@ -679,12 +681,19 @@ void RenderForwardClustered::_render_list(RenderingDevice::DrawListID p_draw_lis
+ 	}
  }
  
++RendererSceneRenderImplementation::FM3StaticHooks RendererSceneRenderImplementation::fm3_static_hooks;
++static RenderDataRD *fm3_static_pending = nullptr; // (set around the opaque pass alone)
++
  void RenderForwardClustered::_render_list_with_draw_list(RenderListParameters *p_params, RID p_framebuffer, BitField<RD::DrawFlags> p_draw_flags, const Vector<Color> &p_clear_color_values, float p_clear_depth_value, uint32_t p_clear_stencil_value, const Rect2 &p_region) {
 +	GodotProfileZone("FC _render_list_with_draw_list"); // FM3 local zone
  	RD::FramebufferFormatID fb_format = RD::get_singleton()->framebuffer_get_format(p_framebuffer);
  	p_params->framebuffer_format = fb_format;
  
-@@ -919,6 +922,7 @@ _FORCE_INLINE_ static uint32_t _indices_to_primitives(RSE::PrimitiveType p_primi
+ 	RD::DrawListID draw_list = RD::get_singleton()->draw_list_begin(p_framebuffer, p_draw_flags, p_clear_color_values, p_clear_depth_value, p_clear_stencil_value, p_region);
+ 	_render_list(draw_list, fb_format, p_params, 0, p_params->element_count);
++	if (fm3_static_pending != nullptr) {
++		fm3_static_hooks.draw(draw_list, p_framebuffer, fm3_static_pending, p_params->reverse_cull);
++	}
+ 	RD::get_singleton()->draw_list_end();
+ }
+ 
+@@ -919,6 +928,7 @@ _FORCE_INLINE_ static uint32_t _indices_to_primitives(RSE::PrimitiveType p_primi
  	return (p_indices - subtractor[p_primitive]) / divisor[p_primitive];
  }
  void RenderForwardClustered::_fill_render_list(RenderListType p_render_list, const RenderDataRD *p_render_data, PassMode p_pass_mode, bool p_using_sdfgi, bool p_using_opaque_gi, bool p_using_motion_pass, bool p_append) {
@@ -335,7 +371,7 @@ index 370d3b6..a5ce270 100644
  	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
  	uint64_t frame = RSG::rasterizer->get_frame_number();
  
-@@ -1515,6 +1519,7 @@ void RenderForwardClustered::_copy_framebuffer_to_ss_effects(Ref<RenderSceneBuff
+@@ -1515,6 +1525,7 @@ void RenderForwardClustered::_copy_framebuffer_to_ss_effects(Ref<RenderSceneBuff
  }
  
  void RenderForwardClustered::_pre_opaque_render(RenderDataRD *p_render_data, bool p_use_ssao, bool p_use_ssil, bool p_use_ssr, bool p_use_gi, const RID *p_normal_roughness_slices, RID p_voxel_gi_buffer) {
@@ -343,7 +379,7 @@ index 370d3b6..a5ce270 100644
  	// Render shadows while GI is rendering, due to how barriers are handled, this should happen at the same time
  	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
  	RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
-@@ -1702,6 +1707,7 @@ void RenderForwardClustered::_process_sss(Ref<RenderSceneBuffersRD> p_render_buf
+@@ -1702,6 +1713,7 @@ void RenderForwardClustered::_process_sss(Ref<RenderSceneBuffersRD> p_render_buf
  }
  
  void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Color &p_default_bg_color) {
@@ -351,7 +387,30 @@ index 370d3b6..a5ce270 100644
  	scene_state.used_uniform_buffer_count = 0;
  
  	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
-@@ -2434,9 +2440,20 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
+@@ -2185,6 +2197,12 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
+ 		base_specialization.cluster_has_area_light = current_cluster_builder->get_cluster_count_by_type(ClusterBuilderRD::ELEMENT_TYPE_AREA_LIGHT) != 0;
+ 	}
+ 
++	if (fm3_static_hooks.cull != nullptr && rb_data.is_valid()) {
++		RENDER_TIMESTAMP("FM3 Static Cull");
++		p_render_data->scene_data->directional_light_count = p_render_data->directional_light_count;
++		fm3_static_hooks.cull(p_render_data, reverse_cull);
++	}
++
+ 	RENDER_TIMESTAMP("Render Opaque Pass");
+ 
+ 	RD::get_singleton()->draw_command_begin_label("Render Opaque Pass");
+@@ -2221,7 +2239,9 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
+ 			uint32_t opaque_color_pass_flags = using_motion_pass ? (color_pass_flags & ~uint32_t(COLOR_PASS_FLAG_MOTION_VECTORS)) : color_pass_flags;
+ 			RID opaque_framebuffer = using_motion_pass ? rb_data->get_color_pass_fb(opaque_color_pass_flags) : color_framebuffer;
+ 			RenderListParameters render_list_params(render_list[RENDER_LIST_OPAQUE].elements.ptr(), render_list[RENDER_LIST_OPAQUE].element_info.ptr(), render_list[RENDER_LIST_OPAQUE].elements.size(), reverse_cull, PASS_MODE_COLOR, opaque_color_pass_flags, rb_data.is_null(), p_render_data->directional_light_soft_shadows, rp_uniform_set, get_debug_draw_mode() == RSE::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), p_render_data->scene_data->lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold, p_render_data->scene_data->view_count, 0, base_specialization);
++			fm3_static_pending = (fm3_static_hooks.draw != nullptr && rb_data.is_valid()) ? p_render_data : nullptr;
+ 			_render_list_with_draw_list(&render_list_params, opaque_framebuffer, RD::DrawFlags(load_color ? RD::DRAW_DEFAULT_ALL : RD::DRAW_CLEAR_COLOR_ALL) | (depth_pre_pass ? RD::DRAW_DEFAULT_ALL : RD::DRAW_CLEAR_DEPTH), c, 0.0f, 0u, p_render_data->render_region);
++			fm3_static_pending = nullptr;
+ 		}
+ 
+ 		RD::get_singleton()->draw_command_end_label();
+@@ -2434,9 +2454,20 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
  
  	if (rb_data.is_valid() && use_msaa) {
  		bool resolve_velocity_buffer = (using_taa || using_upscaling || ce_needs_motion_vectors) && rb->has_velocity_buffer(true);
@@ -373,7 +432,7 @@ index 370d3b6..a5ce270 100644
  
  			if (resolve_velocity_buffer) {
  				RD::get_singleton()->texture_resolve_multisample(rb->get_velocity_buffer(true, v), rb->get_velocity_buffer(false, v));
-@@ -2794,6 +2811,7 @@ void RenderForwardClustered::_render_shadow_pass(RID p_light, RID p_shadow_atlas
+@@ -2794,6 +2825,7 @@ void RenderForwardClustered::_render_shadow_pass(RID p_light, RID p_shadow_atlas
  }
  
  void RenderForwardClustered::_render_shadow_begin() {
@@ -381,7 +440,7 @@ index 370d3b6..a5ce270 100644
  	scene_state.shadow_passes.clear();
  	RD::get_singleton()->draw_command_begin_label("Shadow Setup");
  	_update_render_base_uniform_set();
-@@ -2896,6 +2914,7 @@ void RenderForwardClustered::_render_shadow_process() {
+@@ -2896,6 +2928,7 @@ void RenderForwardClustered::_render_shadow_process() {
  	RD::get_singleton()->draw_command_end_label();
  }
  void RenderForwardClustered::_render_shadow_end() {
@@ -389,7 +448,7 @@ index 370d3b6..a5ce270 100644
  	RD::get_singleton()->draw_command_begin_label("Shadow Render");
  
  	for (SceneState::ShadowPass &shadow_pass : scene_state.shadow_passes) {
-@@ -4196,7 +4215,9 @@ void RenderForwardClustered::_geometry_instance_add_surface_with_material(Geomet
+@@ -4196,7 +4229,9 @@ void RenderForwardClustered::_geometry_instance_add_surface_with_material(Geomet
  		}
  	} else {
  		flags |= GeometryInstanceSurfaceDataCache::FLAG_PASS_OPAQUE;
@@ -399,6 +458,25 @@ index 370d3b6..a5ce270 100644
 +		}
  		flags |= GeometryInstanceSurfaceDataCache::FLAG_PASS_SHADOW;
  	}
+ 
+diff --git a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
+index be97ee2..4b1b529 100644
+--- a/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
++++ b/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.h
+@@ -57,6 +57,14 @@
+ 
+ namespace RendererSceneRenderImplementation {
+ 
++// (FM3 local, 2026-12-12: engine/modules/fm3live fm3_static) A static world drawn from its own GPU-culled lists inside the opaque
++// pass, after Godot's opaque objects. cull runs before the pass (compute allowed), draw inside its draw list.
++struct FM3StaticHooks {
++	void (*cull)(RenderDataRD *p_render_data, bool p_reverse_cull) = nullptr;
++	void (*draw)(int64_t p_draw_list, RID p_framebuffer, RenderDataRD *p_render_data, bool p_reverse_cull) = nullptr;
++};
++extern FM3StaticHooks fm3_static_hooks;
++
+ class RenderForwardClustered : public RendererSceneRenderRD {
+ 	friend SceneShaderForwardClustered;
  
 diff --git a/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp b/servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp
 index 44a97f3..54217e9 100644
@@ -657,7 +735,7 @@ index 4270249..0fbf415 100644
  
  	/* Geometry Instance */
 diff --git a/servers/rendering/rendering_device.cpp b/servers/rendering/rendering_device.cpp
-index 7574038..7e57b6b 100644
+index 7574038..4b8b2f5 100644
 --- a/servers/rendering/rendering_device.cpp
 +++ b/servers/rendering/rendering_device.cpp
 @@ -151,7 +151,7 @@ static RD::HitShaderBindingTableRange _encode_hit_sbt_range(uint32_t p_offset, u
@@ -669,7 +747,41 @@ index 7574038..7e57b6b 100644
  
  RenderingDevice *RenderingDevice::singleton = nullptr;
  
-@@ -7607,6 +7607,12 @@ void RenderingDevice::free_rid(RID p_rid) {
+@@ -6157,6 +6157,14 @@ void RenderingDevice::draw_list_draw(DrawListID p_list, bool p_use_indices, uint
+ }
+ 
+ void RenderingDevice::draw_list_draw_indirect(DrawListID p_list, bool p_use_indices, RID p_buffer, uint32_t p_offset, uint32_t p_draw_count, uint32_t p_stride) {
++	_draw_list_draw_indirect(p_list, p_use_indices, p_buffer, p_offset, p_draw_count, p_stride, RID(), 0);
++}
++
++void RenderingDevice::draw_list_draw_indexed_indirect_count(DrawListID p_list, RID p_buffer, uint32_t p_offset, RID p_count_buffer, uint32_t p_count_offset, uint32_t p_max_draw_count, uint32_t p_stride) {
++	_draw_list_draw_indirect(p_list, true, p_buffer, p_offset, p_max_draw_count, p_stride, p_count_buffer, p_count_offset);
++}
++
++void RenderingDevice::_draw_list_draw_indirect(DrawListID p_list, bool p_use_indices, RID p_buffer, uint32_t p_offset, uint32_t p_draw_count, uint32_t p_stride, RID p_count_buffer, uint32_t p_count_offset) {
+ 	ERR_RENDER_THREAD_GUARD();
+ 
+ 	ERR_FAIL_COND(!draw_list.active);
+@@ -6249,7 +6257,17 @@ void RenderingDevice::draw_list_draw_indirect(DrawListID p_list, bool p_use_indi
+ 
+ 		ERR_FAIL_COND_MSG(p_offset + 20 > buffer->size, "Offset provided (+20) is past the end of buffer.");
+ 
+-		draw_graph.add_draw_list_draw_indexed_indirect(buffer->driver_id, p_offset, p_draw_count, p_stride);
++		if (p_count_buffer.is_valid()) {
++			Buffer *count_buffer = storage_buffer_owner.get_or_null(p_count_buffer);
++			ERR_FAIL_NULL(count_buffer);
++			draw_graph.add_draw_list_draw_indexed_indirect_count(buffer->driver_id, p_offset, count_buffer->driver_id, p_count_offset, p_draw_count, p_stride);
++			if (count_buffer->draw_tracker != nullptr) {
++				draw_graph.add_draw_list_usage(count_buffer->draw_tracker, RDG::RESOURCE_USAGE_INDIRECT_BUFFER_READ);
++			}
++			_check_transfer_worker_buffer(count_buffer);
++		} else {
++			draw_graph.add_draw_list_draw_indexed_indirect(buffer->driver_id, p_offset, p_draw_count, p_stride);
++		}
+ 	} else {
+ 		ERR_FAIL_COND_MSG(p_offset + 16 > buffer->size, "Offset provided (+16) is past the end of buffer.");
+ 
+@@ -7607,6 +7625,12 @@ void RenderingDevice::free_rid(RID p_rid) {
  	_free_internal(p_rid);
  }
  
@@ -682,7 +794,7 @@ index 7574038..7e57b6b 100644
  void RenderingDevice::_free_internal(RID p_id) {
  #ifdef DEV_ENABLED
  	String resource_name;
-@@ -7662,6 +7668,7 @@ void RenderingDevice::_free_internal(RID p_id) {
+@@ -7662,6 +7686,7 @@ void RenderingDevice::_free_internal(RID p_id) {
  		_check_transfer_worker_buffer(vertex_buffer);
  
  		RDG::resource_tracker_free(vertex_buffer->draw_tracker);
@@ -690,7 +802,7 @@ index 7574038..7e57b6b 100644
  		frames[frame].buffers_to_dispose_of.push_back(*vertex_buffer);
  		vertex_buffer_owner.free(p_id);
  	} else if (vertex_array_owner.owns(p_id)) {
-@@ -7671,6 +7678,7 @@ void RenderingDevice::_free_internal(RID p_id) {
+@@ -7671,6 +7696,7 @@ void RenderingDevice::_free_internal(RID p_id) {
  		_check_transfer_worker_buffer(index_buffer);
  
  		RDG::resource_tracker_free(index_buffer->draw_tracker);
@@ -698,7 +810,7 @@ index 7574038..7e57b6b 100644
  		frames[frame].buffers_to_dispose_of.push_back(*index_buffer);
  		index_buffer_owner.free(p_id);
  	} else if (index_array_owner.owns(p_id)) {
-@@ -7686,6 +7694,7 @@ void RenderingDevice::_free_internal(RID p_id) {
+@@ -7686,6 +7712,7 @@ void RenderingDevice::_free_internal(RID p_id) {
  		_check_transfer_worker_buffer(uniform_buffer);
  
  		RDG::resource_tracker_free(uniform_buffer->draw_tracker);
@@ -706,7 +818,7 @@ index 7574038..7e57b6b 100644
  		frames[frame].buffers_to_dispose_of.push_back(*uniform_buffer);
  		uniform_buffer_owner.free(p_id);
  	} else if (texture_buffer_owner.owns(p_id)) {
-@@ -7693,6 +7702,7 @@ void RenderingDevice::_free_internal(RID p_id) {
+@@ -7693,6 +7720,7 @@ void RenderingDevice::_free_internal(RID p_id) {
  		_check_transfer_worker_buffer(texture_buffer);
  
  		RDG::resource_tracker_free(texture_buffer->draw_tracker);
@@ -714,7 +826,7 @@ index 7574038..7e57b6b 100644
  		frames[frame].buffers_to_dispose_of.push_back(*texture_buffer);
  		texture_buffer_owner.free(p_id);
  	} else if (storage_buffer_owner.owns(p_id)) {
-@@ -7700,6 +7710,7 @@ void RenderingDevice::_free_internal(RID p_id) {
+@@ -7700,6 +7728,7 @@ void RenderingDevice::_free_internal(RID p_id) {
  		_check_transfer_worker_buffer(storage_buffer);
  
  		RDG::resource_tracker_free(storage_buffer->draw_tracker);
@@ -722,7 +834,7 @@ index 7574038..7e57b6b 100644
  		frames[frame].buffers_to_dispose_of.push_back(*storage_buffer);
  		storage_buffer_owner.free(p_id);
  	} else if (uniform_set_owner.owns(p_id)) {
-@@ -7901,6 +7912,39 @@ void RenderingDevice::sync() {
+@@ -7901,6 +7930,39 @@ void RenderingDevice::sync() {
  }
  
  void RenderingDevice::_free_pending_resources(int p_frame) {
@@ -762,8 +874,22 @@ index 7574038..7e57b6b 100644
  	// Free in dependency usage order, so nothing weird happens.
  	// Pipelines.
  	while (frames[p_frame].render_pipelines_to_dispose_of.front()) {
+diff --git a/servers/rendering/rendering_device.h b/servers/rendering/rendering_device.h
+index 38c4b14..efff295 100644
+--- a/servers/rendering/rendering_device.h
++++ b/servers/rendering/rendering_device.h
+@@ -1556,6 +1556,9 @@ public:
+ 
+ 	void draw_list_draw(DrawListID p_list, bool p_use_indices, uint32_t p_instances = 1, uint32_t p_procedural_vertices = 0);
+ 	void draw_list_draw_indirect(DrawListID p_list, bool p_use_indices, RID p_buffer, uint32_t p_offset = 0, uint32_t p_draw_count = 1, uint32_t p_stride = 0);
++	// (FM3 local, 2026-12-12) with p_count_buffer: an indexed draw list of up to p_draw_count commands, the count read from it.
++	void draw_list_draw_indexed_indirect_count(DrawListID p_list, RID p_buffer, uint32_t p_offset, RID p_count_buffer, uint32_t p_count_offset, uint32_t p_max_draw_count, uint32_t p_stride);
++	void _draw_list_draw_indirect(DrawListID p_list, bool p_use_indices, RID p_buffer, uint32_t p_offset, uint32_t p_draw_count, uint32_t p_stride, RID p_count_buffer, uint32_t p_count_offset);
+ 
+ 	void draw_list_set_viewport(DrawListID p_list, const Rect2 &p_rect);
+ 	void draw_list_enable_scissor(DrawListID p_list, const Rect2 &p_rect);
 diff --git a/servers/rendering/rendering_device_graph.cpp b/servers/rendering/rendering_device_graph.cpp
-index fc17ed3..5f76de1 100644
+index fc17ed3..bbffad4 100644
 --- a/servers/rendering/rendering_device_graph.cpp
 +++ b/servers/rendering/rendering_device_graph.cpp
 @@ -28,8 +28,11 @@
@@ -778,7 +904,19 @@ index fc17ed3..5f76de1 100644
  #define PRINT_RENDER_GRAPH 0
  #define FORCE_FULL_ACCESS_BITS 0
  #define PRINT_RESOURCE_TRACKER_TOTAL 0
-@@ -1063,6 +1066,230 @@ void RenderingDeviceGraph::_run_secondary_command_buffer_task(const SecondaryCom
+@@ -976,6 +979,11 @@ void RenderingDeviceGraph::_run_draw_list_command(RDD::CommandBufferID p_command
+ 				driver->command_render_draw_indirect(p_command_buffer, draw_indirect_instruction->buffer, draw_indirect_instruction->offset, draw_indirect_instruction->draw_count, draw_indirect_instruction->stride);
+ 				instruction_data_cursor += sizeof(DrawListDrawIndirectInstruction);
+ 			} break;
++			case DrawListInstruction::TYPE_DRAW_INDEXED_INDIRECT_COUNT: {
++				const DrawListDrawIndexedIndirectCountInstruction *dic = reinterpret_cast<const DrawListDrawIndexedIndirectCountInstruction *>(instruction);
++				driver->command_render_draw_indexed_indirect_count(p_command_buffer, dic->buffer, dic->offset, dic->count_buffer, dic->count_offset, dic->max_draw_count, dic->stride);
++				instruction_data_cursor += sizeof(DrawListDrawIndexedIndirectCountInstruction);
++			} break;
+ 			case DrawListInstruction::TYPE_DRAW_INDEXED_INDIRECT: {
+ 				const DrawListDrawIndexedIndirectInstruction *draw_indexed_indirect_instruction = reinterpret_cast<const DrawListDrawIndexedIndirectInstruction *>(instruction);
+ 				driver->command_render_draw_indexed_indirect(p_command_buffer, draw_indexed_indirect_instruction->buffer, draw_indexed_indirect_instruction->offset, draw_indexed_indirect_instruction->draw_count, draw_indexed_indirect_instruction->stride);
+@@ -1063,6 +1071,232 @@ void RenderingDeviceGraph::_run_secondary_command_buffer_task(const SecondaryCom
  	driver->command_buffer_end(p_secondary->command_buffer);
  }
  
@@ -807,6 +945,8 @@ index fc17ed3..5f76de1 100644
 +			return sizeof(DrawListDrawIndexedInstruction);
 +		case DrawListInstruction::TYPE_DRAW_INDIRECT:
 +			return sizeof(DrawListDrawIndirectInstruction);
++		case DrawListInstruction::TYPE_DRAW_INDEXED_INDIRECT_COUNT:
++			return sizeof(DrawListDrawIndexedIndirectCountInstruction);
 +		case DrawListInstruction::TYPE_DRAW_INDEXED_INDIRECT:
 +			return sizeof(DrawListDrawIndexedIndirectInstruction);
 +		case DrawListInstruction::TYPE_EXECUTE_COMMANDS:
@@ -1009,7 +1149,7 @@ index fc17ed3..5f76de1 100644
  void RenderingDeviceGraph::_wait_for_secondary_command_buffer_tasks() {
  	for (uint32_t i = 0; i < frames[frame].secondary_command_buffers_used; i++) {
  		WorkerThreadPool::TaskID &task = frames[frame].secondary_command_buffers[i].task;
-@@ -1074,6 +1301,7 @@ void RenderingDeviceGraph::_wait_for_secondary_command_buffer_tasks() {
+@@ -1074,6 +1308,7 @@ void RenderingDeviceGraph::_wait_for_secondary_command_buffer_tasks() {
  }
  
  void RenderingDeviceGraph::_run_render_commands(int32_t p_level, const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, RDD::CommandBufferID &r_command_buffer, CommandBufferPool &r_command_buffer_pool, int32_t &r_current_label_index, int32_t &r_current_label_level) {
@@ -1017,7 +1157,7 @@ index fc17ed3..5f76de1 100644
  	for (uint32_t i = 0; i < p_sorted_commands_count; i++) {
  		const uint32_t command_index = p_sorted_commands[i].index;
  		const uint32_t command_data_offset = command_data_offsets[command_index];
-@@ -1178,7 +1406,10 @@ void RenderingDeviceGraph::_run_render_commands(int32_t p_level, const RecordedC
+@@ -1178,7 +1413,10 @@ void RenderingDeviceGraph::_run_render_commands(int32_t p_level, const RecordedC
  					framebuffer = draw_list_command->framebuffer;
  				}
  
@@ -1029,7 +1169,7 @@ index fc17ed3..5f76de1 100644
  					driver->command_begin_render_pass(r_command_buffer, render_pass, framebuffer, draw_list_command->command_buffer_type, draw_list_command->region, clear_values);
  					_run_draw_list_command(r_command_buffer, draw_list_command->instruction_data(), draw_list_command->instruction_data_size);
  					driver->command_end_render_pass(r_command_buffer);
-@@ -1353,6 +1584,7 @@ void RenderingDeviceGraph::_boost_priority_for_render_commands(RecordedCommandSo
+@@ -1353,6 +1591,7 @@ void RenderingDeviceGraph::_boost_priority_for_render_commands(RecordedCommandSo
  }
  
  void RenderingDeviceGraph::_group_barriers_for_render_commands(RDD::CommandBufferID p_command_buffer, const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, bool p_full_memory_barrier) {
@@ -1037,7 +1177,37 @@ index fc17ed3..5f76de1 100644
  	if (!driver_honors_barriers) {
  		return;
  	}
-@@ -2581,6 +2813,7 @@ void RenderingDeviceGraph::end_label() {
+@@ -1569,6 +1808,10 @@ void RenderingDeviceGraph::_print_draw_list(const uint8_t *p_instruction_data, u
+ 				print_line("\tDRAW INDIRECT BUFFER ID", itos(draw_indirect_instruction->buffer.id), "OFFSET", draw_indirect_instruction->offset, "DRAW COUNT", draw_indirect_instruction->draw_count, "STRIDE", draw_indirect_instruction->stride);
+ 				instruction_data_cursor += sizeof(DrawListDrawIndirectInstruction);
+ 			} break;
++			case DrawListInstruction::TYPE_DRAW_INDEXED_INDIRECT_COUNT: {
++				print_line("\tDRAW INDEXED INDIRECT COUNT");
++				instruction_data_cursor += sizeof(DrawListDrawIndexedIndirectCountInstruction);
++			} break;
+ 			case DrawListInstruction::TYPE_DRAW_INDEXED_INDIRECT: {
+ 				const DrawListDrawIndexedIndirectInstruction *draw_indexed_indirect_instruction = reinterpret_cast<const DrawListDrawIndexedIndirectInstruction *>(instruction);
+ 				print_line("\tDRAW INDEXED INDIRECT BUFFER ID", itos(draw_indexed_indirect_instruction->buffer.id), "OFFSET", draw_indexed_indirect_instruction->offset, "DRAW COUNT", draw_indexed_indirect_instruction->draw_count, "STRIDE", draw_indexed_indirect_instruction->stride);
+@@ -2244,6 +2487,18 @@ void RenderingDeviceGraph::add_draw_list_draw_indexed_indirect(RDD::BufferID p_b
+ 	draw_instruction_list.stages.set_flag(RDD::PIPELINE_STAGE_DRAW_INDIRECT_BIT);
+ }
+ 
++void RenderingDeviceGraph::add_draw_list_draw_indexed_indirect_count(RDD::BufferID p_buffer, uint32_t p_offset, RDD::BufferID p_count_buffer, uint32_t p_count_offset, uint32_t p_max_draw_count, uint32_t p_stride) {
++	DrawListDrawIndexedIndirectCountInstruction *instruction = reinterpret_cast<DrawListDrawIndexedIndirectCountInstruction *>(_allocate_draw_list_instruction(sizeof(DrawListDrawIndexedIndirectCountInstruction)));
++	instruction->type = DrawListInstruction::TYPE_DRAW_INDEXED_INDIRECT_COUNT;
++	instruction->buffer = p_buffer;
++	instruction->count_buffer = p_count_buffer;
++	instruction->offset = p_offset;
++	instruction->count_offset = p_count_offset;
++	instruction->max_draw_count = p_max_draw_count;
++	instruction->stride = p_stride;
++	draw_instruction_list.stages.set_flag(RDD::PIPELINE_STAGE_DRAW_INDIRECT_BIT);
++}
++
+ void RenderingDeviceGraph::add_draw_list_execute_commands(RDD::CommandBufferID p_command_buffer) {
+ 	DrawListExecuteCommandsInstruction *instruction = reinterpret_cast<DrawListExecuteCommandsInstruction *>(_allocate_draw_list_instruction(sizeof(DrawListExecuteCommandsInstruction)));
+ 	instruction->type = DrawListInstruction::TYPE_EXECUTE_COMMANDS;
+@@ -2581,6 +2836,7 @@ void RenderingDeviceGraph::end_label() {
  }
  
  void RenderingDeviceGraph::end(bool p_reorder_commands, bool p_full_barriers, RDD::CommandBufferID &r_command_buffer, CommandBufferPool &r_command_buffer_pool) {
@@ -1045,7 +1215,7 @@ index fc17ed3..5f76de1 100644
  	if (command_count == 0) {
  		// No commands have been logged, do nothing.
  		return;
-@@ -2696,7 +2929,10 @@ void RenderingDeviceGraph::end(bool p_reorder_commands, bool p_full_barriers, RD
+@@ -2696,7 +2952,10 @@ void RenderingDeviceGraph::end(bool p_reorder_commands, bool p_full_barriers, RD
  		}
  	}
  
@@ -1058,10 +1228,34 @@ index fc17ed3..5f76de1 100644
  	if (command_count > 0) {
  		int32_t current_label_index = -1;
 diff --git a/servers/rendering/rendering_device_graph.h b/servers/rendering/rendering_device_graph.h
-index dda5508..10e69f6 100644
+index dda5508..0bc4a23 100644
 --- a/servers/rendering/rendering_device_graph.h
 +++ b/servers/rendering/rendering_device_graph.h
-@@ -875,6 +875,9 @@ private:
+@@ -86,6 +86,7 @@ public:
+ 			TYPE_DRAW,
+ 			TYPE_DRAW_INDEXED,
+ 			TYPE_DRAW_INDIRECT,
++			TYPE_DRAW_INDEXED_INDIRECT_COUNT, // (FM3 local, 2026-12-12: the static world's GPU-written draw lists)
+ 			TYPE_DRAW_INDEXED_INDIRECT,
+ 			TYPE_EXECUTE_COMMANDS,
+ 			TYPE_NEXT_SUBPASS,
+@@ -632,6 +633,15 @@ private:
+ 		uint32_t stride = 0;
+ 	};
+ 
++	struct DrawListDrawIndexedIndirectCountInstruction : DrawListInstruction {
++		RDD::BufferID buffer;
++		RDD::BufferID count_buffer;
++		uint32_t offset = 0;
++		uint32_t count_offset = 0;
++		uint32_t max_draw_count = 0;
++		uint32_t stride = 0;
++	};
++
+ 	struct DrawListEndRenderPassInstruction : DrawListInstruction {
+ 		// No contents.
+ 	};
+@@ -875,6 +885,9 @@ private:
  	void _add_draw_list_begin(FramebufferCache *p_framebuffer_cache, RDD::RenderPassID p_render_pass, RDD::FramebufferID p_framebuffer, Rect2i p_region, VectorView<AttachmentOperation> p_attachment_operations, VectorView<RDD::RenderPassClearValue> p_attachment_clear_values, BitField<RDD::PipelineStageBits> p_stages, uint32_t p_breadcrumb, bool p_split_cmd_buffer);
  	void _run_secondary_command_buffer_task(const SecondaryCommandBuffer *p_secondary);
  	void _wait_for_secondary_command_buffer_tasks();
@@ -1071,3 +1265,11 @@ index dda5508..10e69f6 100644
  	void _run_render_commands(int32_t p_level, const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, RDD::CommandBufferID &r_command_buffer, CommandBufferPool &r_command_buffer_pool, int32_t &r_current_label_index, int32_t &r_current_label_level);
  	void _run_label_command_change(RDD::CommandBufferID p_command_buffer, int32_t p_new_label_index, int32_t p_new_level, bool p_ignore_previous_value, bool p_use_label_for_empty, const RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, int32_t &r_current_label_index, int32_t &r_current_label_level);
  	void _boost_priority_for_render_commands(RecordedCommandSort *p_sorted_commands, uint32_t p_sorted_commands_count, uint32_t &r_boosted_priority);
+@@ -929,6 +942,7 @@ public:
+ 	void add_draw_list_draw_indexed(uint32_t p_index_count, uint32_t p_instance_count, uint32_t p_first_index);
+ 	void add_draw_list_draw_indirect(RDD::BufferID p_buffer, uint32_t p_offset, uint32_t p_draw_count, uint32_t p_stride);
+ 	void add_draw_list_draw_indexed_indirect(RDD::BufferID p_buffer, uint32_t p_offset, uint32_t p_draw_count, uint32_t p_stride);
++	void add_draw_list_draw_indexed_indirect_count(RDD::BufferID p_buffer, uint32_t p_offset, RDD::BufferID p_count_buffer, uint32_t p_count_offset, uint32_t p_max_draw_count, uint32_t p_stride);
+ 	void add_draw_list_execute_commands(RDD::CommandBufferID p_command_buffer);
+ 	void add_draw_list_next_subpass(RDD::CommandBufferType p_command_buffer_type);
+ 	void add_draw_list_set_blend_constants(const Color &p_color);

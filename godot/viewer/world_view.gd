@@ -969,7 +969,6 @@ func _init() -> void:
 	_track_variants_commit()
 	_lod_apply()
 	_track_order_apply()
-	_static_build()
 	print("world_view: %d surfaces lit by FM3's baked lightmaps (%d without an albedo texture)" % [baked, baked_no_tex])
 	print("world_view: %d mesh instances, camera fov %.2f near %.3f" % [meshes, cam.fov, cam.near])
 	if args.has("--library-swap"):
@@ -2053,21 +2052,21 @@ func _static_build() -> void:
 		if sm == null or not sm.has_meta("fm3_var"):
 			continue
 		var base_ := _shader_base(sm.shader)
-		if base_ != BAKED_SHADER and base_ != BLEND_SHADER:
+		if base_ != BAKED_SHADER and base_ != BLEND_SHADER and (base_ != BAKED_CUT_SHADER or _ev("FM3_STATIC_CUT") == "0"):
 			continue
 		if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			left_["casts a shadow"] = int(left_.get("casts a shadow", 0)) + 1
 			continue
-		if base_ == BAKED_SHADER and sm.get_shader_parameter("alpha_cut") != null and float(sm.get_shader_parameter("alpha_cut")) >= 0.0:
-			left_["cut-out"] = int(left_.get("cut-out", 0)) + 1
-			continue
+		var cut_ := 0
+		if base_ != BLEND_SHADER and sm.get_shader_parameter("alpha_cut") != null and float(sm.get_shader_parameter("alpha_cut")) >= 0.0:
+			cut_ = 2 if base_ == BAKED_CUT_SHADER else 1
 		var mode_ := 0
 		if base_ == BLEND_SHADER:
 			var mv_ = sm.get_shader_parameter("mode")
 			mode_ = int(mv_) if mv_ != null else 1
 		var var_: Array = sm.get_meta("fm3_var")
 		var id_: int = _sw.call("add", mi.mesh, mi.global_transform, sm, mode_, not (bool(var_[0]) and _track_cull_on),
-			not (bool(var_[1]) and _track_nosh_on and _track_nosh_valid), mi.layers)
+			not (bool(var_[1]) and _track_nosh_on and _track_nosh_valid), mi.layers, cut_)
 		if id_ < 0:
 			continue
 		mi.set_meta("fm3_sw", id_)
@@ -2096,6 +2095,8 @@ func _static_build() -> void:
 				break
 	g["debug_colors"] = _ev("FM3_STATIC_DEBUG") == "1"
 	_sw.call("set_globals", g)
+	if _ev("FM3_STATIC_PREPASS") == "1":
+		_sw.call("set_prepass", true)
 	_static_set(true)
 	print("world_view: static world: %s, left to Godot %s, %d ms" % [str(_sw.call("stats")), str(left_), Time.get_ticks_msec() - t0])
 
@@ -8895,6 +8896,8 @@ func _process_frame(_delta: float) -> bool:
 			print("world_view: free-fly mode (WASD, Q/E, right mouse to look, Shift/Ctrl speed, Esc quits)")
 		_fly_step(_delta)
 		return false
+	if _frames == 3:
+		_static_build()  # (the scene in the tree; before the merge, which leaves these meshes out)
 	if _frames == 3 and _merge_setting() in ["1", "2"]:
 		_merge_baked()
 	if _frames == 3 and _ev("FM3_OCCLUDERS") == "1":
@@ -8912,6 +8915,7 @@ func _process_frame(_delta: float) -> bool:
 			root.size = Vector2i(_screen_size.x * 3, _screen_size.y)
 			DisplayServer.window_set_size(root.size)
 		_screens = TripleCameras.make_screens(root, _screen_size)
+		_sun_layers()  # (offline the new cameras saw both suns, the track lit twice: every offline triple before 2026-12-12)
 		root.disable_3d = true  # (the window's own camera: not a fourth view behind the three, 2026-12-05)
 		for scr in _screens:
 			scr["viewport"].mesh_lod_threshold = 0.0
@@ -8963,6 +8967,8 @@ func _process_frame(_delta: float) -> bool:
 		_hide_shader_test()  # (FM3_HIDE_SHADER, before the warm-up's end)
 	if _bench > 0 and _frames == 8 + 60:
 		_bench_t0 = Time.get_ticks_usec()  # (after 60 warm-up frames)
+	if _bench > 0 and _frames == 8 + 60 + _bench and _sw != null:
+		print("world_view: static at the end: ", (_sw.call("stats") as Dictionary).get("visible_chunks"))
 	if _bench > 0 and _frames == 8 + 60 + _bench:
 		var secs := (Time.get_ticks_usec() - _bench_t0) / 1e6
 		print("world_view: bench %d frames in %.3f s = %.1f fps (%s, %d draws visible to the renderer)" % [_bench, secs, _bench / secs,

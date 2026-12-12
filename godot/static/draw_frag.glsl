@@ -1,0 +1,358 @@
+// Every opaque track material (STATIC-WORLD.md 5). The recipes are viewer/fm3_blend.gdshaderinc's, taken over mechanically
+// (2026-12-12; view space became world space), mode 0 is viewer/fm3_baked: keep them in step with those files.
+layout(constant_id = 0) const int MODE = 0;
+layout(constant_id = 1) const bool TWO_SIDED = false;
+layout(constant_id = 2) const bool CAR_SHADOW = false;
+layout(constant_id = 3) const int CUT = 0;   // 1 cut out below alpha_cut, 2 with alpha to coverage (fm3_baked_cut)
+
+layout(location = 0) in vec3 v_wpos;
+layout(location = 1) in vec3 v_nrm;
+layout(location = 2) in vec4 v_uv;
+layout(location = 3) in vec4 v_uv23;
+layout(location = 4) in vec4 v_col;
+layout(location = 5) in flat uint v_mat;
+layout(location = 0) out vec4 o_color;
+
+layout(set = 0, binding = 5, std430) readonly buffer Materials { Material materials[]; };
+layout(set = 0, binding = 6) uniform sampler samp;
+layout(set = 0, binding = 7) uniform samplerShadow shadow_samp;
+layout(set = 0, binding = 8) uniform texture2D shadow_atlas;
+struct DirLight {       // light_data_inc.glsl DirectionalLightData
+	vec3 direction; float energy; vec3 color; float size; float specular; uint mask; float softshadow_angle; float soft_shadow_scale;
+	uint blend_splits; float shadow_opacity; float fade_from; float fade_to; uvec2 pad; uint bake_mode; float volumetric_fog_energy;
+	vec4 shadow_bias; vec4 shadow_normal_bias; vec4 shadow_transmittance_bias; vec4 shadow_z_range; vec4 shadow_range_begin;
+	vec4 shadow_split_offsets; mat4 shadow_matrix[4]; vec4 uv_scale12; vec4 uv_scale34;
+};
+layout(set = 0, binding = 9, std140) uniform DirLights { DirLight lights[MAX_DIR_LIGHTS]; };
+layout(set = 1, binding = 0) uniform texture2D textures_[TEX_COUNT];
+
+#ifdef UNIFORM_TEX      // (test: the index taken as the same for the whole wave; AMD may mix draws in one)
+#define TX(t) textures_[t]
+#else
+#define TX(t) textures_[nonuniformEXT(t)]
+#endif
+#define TB(t, uv, b) texture(sampler2D(TX(t), samp), uv, b)
+#define T(t, uv) TB(t, uv, M.bias.x)
+
+vec3 to_linear(vec3 c) {
+	c = clamp(c, 0.0, V.misc.w);
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+vec3 fm3_fog(vec3 c) {
+	float f = clamp(distance(v_wpos, V.cam.xyz) * V.fog_k.x + V.fog_k.y, 0.0, V.fog_k.z) * V.fog_k.w;
+	return mix(c, V.fog_color.rgb, f);
+}
+vec3 fm3_grain(vec3 g) {
+	return V.env_ground.w > 0.5 ? vec3(dot(g, vec3(0.299, 0.587, 0.114))) : g;
+}
+vec2 fm3_rot(vec2 p, float a) {
+	return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a));
+}
+
+// Godot's directional shadow (scene_forward_clustered.glsl, the path without light angular size), but only where a car's
+// shadow may show at all: fm3_carshadow.gdshaderinc's weight first, the map only when it is above 0.
+float car_shadow() {
+	if (V.cull.w == 0u || V.car_k.w < 0.5) {
+		return 1.0;
+	}
+	float w = 0.0;
+	int n = int(V.car_k.x);
+	for (int i = 0; i < n; i++) {
+		vec2 c = (i & 1) == 0 ? V.cars[i >> 1].xy : V.cars[i >> 1].zw;
+		w = max(w, 1.0 - smoothstep(V.car_k.y, V.car_k.z, distance(v_wpos.xz, c)));
+	}
+	if (w <= 0.0) {
+		return 1.0;
+	}
+	int li = -1;    // the sun that lights the track (the cabin's own sun has only the cockpit's layers)
+	for (int i = 0; i < int(min(V.cull.w, uint(MAX_DIR_LIGHTS))) && li < 0; i++) {
+		li = (lights[i].mask & 1u) != 0u ? i : -1;
+	}
+	if (li < 0 || lights[li].shadow_opacity <= 0.001) {
+		return 1.0;
+	}
+	vec3 vertex = (V.view * vec4(v_wpos, 1.0)).xyz;
+	vec3 gn = normalize(mat3(V.view) * v_nrm);
+	if (TWO_SIDED && !gl_FrontFacing) {
+		gn = -gn;
+	}
+	vec3 ld = lights[li].direction;
+	float depth_z = -vertex.z;
+	int s = depth_z < lights[li].shadow_split_offsets.x ? 0 : (depth_z < lights[li].shadow_split_offsets.y ? 1 : (depth_z < lights[li].shadow_split_offsets.z ? 2 : 3));
+	float blur = lights[li].shadow_split_offsets.x / lights[li].shadow_split_offsets[s];
+	vec3 nb = gn * (1.0 - max(0.0, dot(ld, -gn))) * lights[li].shadow_normal_bias[s];
+	nb -= ld * dot(ld, nb);
+	vec4 pc = lights[li].shadow_matrix[s] * vec4(vertex + ld * lights[li].shadow_bias[s] + nb, 1.0);
+	pc /= pc.w;
+	float sh = 0.0;
+	int ns = int(V.shadow_px.z);
+	if (ns == 0) {
+		sh = texture(sampler2DShadow(shadow_atlas, shadow_samp), vec3(pc.xy, pc.z));
+	} else {
+		vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
+		float r = fract(magic.z * fract(dot(gl_FragCoord.xy, magic.xy))) * 2.0 * 3.14159265359;
+		mat2 rot = mat2(vec2(cos(r), -sin(r)), vec2(sin(r), cos(r)));
+		vec2 px = V.shadow_px.xy * lights[li].soft_shadow_scale * (blur + (1.0 - blur) * float(lights[li].blend_splits));
+		for (int i = 0; i < ns; i++) {
+			sh += texture(sampler2DShadow(shadow_atlas, shadow_samp), vec3(pc.xy + px * (rot * V.kernel[i].xy), pc.z));
+		}
+		sh /= float(ns);
+	}
+	sh = mix(sh, 1.0, smoothstep(lights[li].fade_from, lights[li].fade_to, vertex.z));
+	sh = mix(1.0, sh, lights[li].shadow_opacity);
+	return mix(1.0, sh, w);
+}
+
+float g_alpha = 1.0;
+
+// fm3_baked.gdshaderinc's alpha: kept up in the smaller mips, or the tree cards' factor by their angle to the view
+// (fm3_tree_factor), then Godot's alpha antialiasing edge (scene_forward_aa_inc.glsl) for the coverage.
+void cut_out(Material M, vec2 uv, float a, vec3 VIEW) {
+	float cut = M.add1.w;
+	if ((M.tex_b.z & MF_TREEFADE) != 0u) {
+		vec3 fn = normalize(cross(dFdx(v_wpos), dFdy(v_wpos)));
+		float k = 3.5151 * (abs(dot(fn, VIEW)) - 0.4226);
+		a *= clamp(k > 0.0 ? 1.2 * k * (1.0 + 0.0066 * distance(v_wpos, V.cam.xyz)) : 0.0, 0.0, V.misc2.w);
+	} else {
+		a *= 1.0 + max(textureQueryLod(sampler2D(TX(M.tex.x), samp), uv).x, 0.0) * V.bias.w;
+	}
+	if (CUT == 2) {
+		vec2 tc = uv * vec2(textureSize(sampler2D(TX(M.tex.x), samp), 0));
+		vec2 dx = dFdx(tc), dy = dFdy(tc);
+		float e = a * (1.0 + max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))) * 0.25);
+		e = clamp((e - clamp(cut + cut, 0.0, 1.0)) / max(fwidth(e), 0.0001) + 0.5, 0.0, 1.0);
+		g_alpha = e;
+	}
+	if (a < cut || g_alpha <= 0.0) {
+		discard;
+	}
+}
+
+vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, vec3 VIEW) {
+	vec3 a;
+	if (MODE == 0) {    // fm3_baked
+		vec2 uv = UV;
+		if ((M.tex_b.z & MF_CLAMPV) != 0u) {
+			float hv = 0.5 / float(textureSize(sampler2D(TX(M.tex.x), samp), 0).y);
+			uv.y = clamp(uv.y, hv, 1.0 - hv);
+		}
+		vec4 t = TB(M.tex.x, uv, M.bias.x) * M.color;
+		if (CUT != 0) {
+			cut_out(M, uv, t.a, VIEW);
+		}
+		a = t.rgb;
+		vec3 lm = (M.tex_b.z & MF_VLIGHT) != 0u ? COLOR.rgb : TB(M.tex_b.y, UV2, M.bias.y).rgb;
+		return a * mix(V.ambient.rgb, V.sun.rgb, lm) * M.bias.w;
+	}
+	float alpha_v = 1.0;
+	float spec_mask = -1.0;  // >= 0: this MODE has the road specular (the base texture's alpha)
+	float spec_skid = 0.0;
+	if (MODE == 1) {
+		vec3 t0 = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb * M.tint0.rgb;
+		vec3 t1 = T(M.tex.y, uv23.xy * M.scale01.zw).rgb;
+		float m = T(M.tex.z, uv23.zw).r;
+		if (((M.tex_b.z & MF_VCLR) != 0u)) {
+			t0 *= COLOR.rgb;
+			t1 *= mix(vec3(1.0), M.tint1.rgb, COLOR.a);
+		} else {
+			t1 *= M.tint1.rgb;  // (the second layer's own tint: shldr_blnd_3's P[1]; 1 in the older recipes)
+		}
+		a = mix(t0 + M.add0.rgb, t1 + M.add1.rgb, m);  // (the rdedg_* edges' offsets: low kinds A + P[0], high kinds B + P[3])
+	} else if (MODE == 23) {
+		// rdedg_ovly_blnd_diff_spec_3 (disassembled): the overlay of V.rgb on lerp(A, B, V.a)
+		vec3 ea = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
+		vec3 eb = T(M.tex.y, UV * M.scale01.zw).rgb;
+		vec4 ev = T(M.tex.z, uv23.zw * M.scale23.xy);
+		vec3 em = mix(ea, eb, ev.a);
+		a = mix(2.0 * em * ev.rgb, 1.0 - 2.0 * (1.0 - em) * (1.0 - ev.rgb), step(0.5, ev.rgb));
+	} else if (MODE == 22) {
+		// rdedg_blnd_diff_opac_3 (disassembled): the road_blnd_2 colour, opacity = tex2's red at uv23.zw x M.scale23.xy
+		vec3 g = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
+		vec3 v = T(M.tex.y, uv23.xy * M.scale01.zw).rgb;
+		a = g * M.tint0.rgb + v * (g + M.tint1.rgb - g * M.tint0.rgb);
+		alpha_v = T(M.tex.z, uv23.zw * M.scale23.xy).r;
+	} else if (MODE == 21) {
+		// shldr_blnd_spec_2 (disassembled): A x B x P[0].z, A at UV x M.scale01.xy, B at the lightmap's UV x M.scale01.zw
+		a = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb * T(M.tex.y, uv23.xy * M.scale01.zw).rgb * M.tint0.x;
+	} else if (MODE == 20) {
+		// shldr_blnd_spec_uv2_5 (the Nordschleife's verges, disassembled): lerp(lerp(A, B, Blend_A.a), C, Blend_B.a)
+		vec2 b = UV;
+		vec2 s2 = uv23.xy;
+		vec3 la = TB(M.tex.x, b * M.scale01.xy, M.bias.z + M.bias.x).rgb;
+		vec3 lb = T(M.tex.y, fm3_rot(b * M.scale01.xy, M.rot4.x)).rgb;
+		float ma = T(M.tex.z, fm3_rot(s2 * M.scale01.zw, M.rot4.y)).a;
+		vec3 lc = T(M.tex.w, fm3_rot(b * M.scale23.xy, M.rot4.z)).rgb;
+		float mb = T(M.tex_b.x, fm3_rot((((M.tex_b.z & MF_SHLDR_SWAP) != 0u) ? uv23.wz : uv23.zw) * M.scale23.zw, M.rot4.w)).a;  // (Blend_B's UV: the second's or the lightmap's)
+		a = mix(mix(la, lb, ma), lc, mb);
+	} else if (MODE == 16) {
+		// shldr_blnd_spec_vclr_dualmix_4 (disassembled, simplified): lerp(A * M.tint0.rgb, B * M.tint1.rgb, v.g) * vertex colour
+		vec3 la = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb * M.tint0.rgb;
+		vec3 lb = T(M.tex.y, uv23.xy * M.scale01.zw).rgb * M.tint1.rgb;
+		a = mix(la, lb, T(M.tex.w, uv23.zw).g) * COLOR.rgb;
+	} else if (MODE == 15) {
+		// palette props (diff_clr_spec_2, disassembled): t0 * gain * lerp(t0, palette colour, mask.a)
+		vec3 t0 = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
+		a = t0 * M.tint0.x * mix(t0, M.tint1.rgb, T(M.tex.y, uv23.xy * M.scale01.zw).a);
+	} else if (MODE == 13) {
+		// rdedg_diff_opac_2 (road-edge decals, disassembled): t0 at UV * M.scale01.xy, opacity = t1.a at CUSTOM0.xy * M.scale01.zw
+		a = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
+		alpha_v = T(M.tex.y, uv23.xy * M.scale01.zw).a;
+	} else if (MODE == 18) {
+		// road_blnd_2 (disassembled): g * M.tint0.rgb + v * (g + M.tint1.rgb - g * M.tint0.rgb)
+		vec4 g = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x);
+		vec3 v = T(M.tex.y, uv23.xy * M.scale01.zw).rgb;
+		// (2026-11-25: the 1.11-1.22x was the console's display table, now in fm3_exposure.gdshader; V.misc.y is 1)
+		// x V.misc.y: FITTED, not from the code: with the formula alone the road came out 1.11-1.22x the game's on both
+		// CrownJewel's grid and Motegi (cause open: the grain's sampling?)
+		vec3 gg = fm3_grain(g.rgb);
+		a = (gg * M.tint0.rgb + v * (gg + M.tint1.rgb - gg * M.tint0.rgb)) * V.misc.y;
+		spec_mask = g.a;
+		spec_skid = v.r;
+	} else if (MODE == 19) {
+		// shldr_4clr_blnd_mask (painted asphalt, disassembled): g' = grain + mask * P[2],
+		// g' * P[0] + v * (g' + P[4] - g' * P[0]) (fm3_families.py paint4)
+		vec3 g = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
+		vec4 mk = T(M.tex.y, uv23.xy * M.scale01.zw);
+		vec3 gp = g + (M.tint2.w == 0.0 ? mk.r : mk.g) * M.tint2.rgb;
+		vec3 v = T(M.tex.z, uv23.zw * M.scale23.xy).rgb;
+		a = gp * M.tint0.rgb + v * (gp + M.tint1.rgb - gp * M.tint0.rgb);
+	} else if (MODE == 17) {
+		// rdline_blnd_diff_spec_opac_3 (disassembled): lerp(M.tint0.rgb, t0, t1) * M.tint1.x, opacity = tex2.a at UV * M.scale23.xy
+		vec4 t0 = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x);
+		a = mix(M.tint0.rgb, t0.rgb, T(M.tex.y, uv23.xy * M.scale01.zw).rgb) * M.tint1.x;
+		alpha_v = T(M.tex.z, UV * M.scale23.xy).a;
+	} else if (MODE == 14) {
+		// rdline_blnd_diff_opac_2 (road lines, disassembled): lerp(M.tint0.rgb, t0, t1) * M.tint1.x, opacity t0.a
+		vec4 t0 = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x);
+		a = mix(M.tint0.rgb, t0.rgb, T(M.tex.y, uv23.xy * M.scale01.zw).rgb) * M.tint1.x;
+		alpha_v = t0.a;
+	} else if (MODE == 11 || MODE == 12) {
+		// road_2blnd_uv3_3 (11) / road_2blnd_3 (12), disassembled
+		vec4 g = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x);
+		vec3 c = T(M.tex.y, uv23.xy * M.scale01.zw).rgb;
+		float v = T(M.tex.z, uv23.zw * M.scale23.xy).g;
+		vec3 gg = fm3_grain(g.rgb);
+		a = MODE == 11 ? mix(g.a * M.tint0.rgb, (gg + M.tint1.rgb) * c, v) : gg * M.tint0.rgb + v * c * (gg + M.tint1.rgb - gg * M.tint0.rgb);
+		spec_mask = g.a;
+		spec_skid = MODE == 11 ? c.g * v : v;
+	} else if (MODE == 10) {
+		// road_3clr_blnd_2 (disassembled): grain * M.tint0.rgb + v * (grain + M.tint1.rgb - grain * M.tint0.rgb), v = t1.rgb * t1.a
+		vec3 g = fm3_grain(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb);
+		vec4 t1 = T(M.tex.y, uv23.xy * M.scale01.zw);
+		a = g * M.tint0.rgb + t1.rgb * t1.a * (g + M.tint1.rgb - g * M.tint0.rgb);
+		spec_mask = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).a;
+		spec_skid = t1.r * t1.a;
+	} else if (MODE == 9) {
+		// three layers by a value texture (terr_blnd_spec_norm_5, disassembled): lerp(lerp(A, B, v.g), C, v.b) * v.r * M.tint0.rgb
+		vec3 v = T(M.tex.z, uv23.zw).rgb;
+		vec3 la = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
+		vec3 lb = T(M.tex.y, uv23.xy * M.scale01.zw).rgb;
+		vec3 lc = T(M.tex.w, UV * M.scale23.xy).rgb;
+		a = mix(mix(la, lb, v.g), lc, v.b) * v.r * M.tint0.rgb;
+	} else if (MODE == 8) {
+		// overlay blend (road_diff_spec_ovly_2, disassembled): t1 < 0.5 ? 2 t0 t1 : 1 - 2 (1 - t0)(1 - t1)
+		vec3 t0 = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
+		vec3 t1 = T(M.tex.y, uv23.xy * M.scale01.zw).rgb;
+		a = mix(2.0 * t0 * t1, 1.0 - 2.0 * (1.0 - t0) * (1.0 - t1), step(0.5, t1));
+		spec_mask = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).a;
+		spec_skid = t1.r;
+	} else if (MODE == 7) {
+		a = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
+	} else if (MODE == 6) {
+		a = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb * mix(M.tint0.rgb, vec3(1.0), T(M.tex.y, uv23.xy * M.scale01.zw).g);
+	} else if (MODE == 5) {
+		a = mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb, T(M.tex.y, uv23.xy * M.scale01.zw).rgb, T(M.tex.z, uv23.zw).r);
+	} else {
+		vec3 grain = vec3(dot(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb, vec3(0.299, 0.587, 0.114))) / max(M.add0.w, 0.05);  // (luminance: the game's asphalt is neutral grey)
+		vec4 s = T(M.tex.y, uv23.xy * M.scale01.zw);
+		if (MODE == 2) {
+			a = s.rgb * 0.34 * grain;
+			spec_mask = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).a;
+			spec_skid = s.r;
+		} else if (MODE == 4) {
+			vec3 dirt = T(M.tex.z, uv23.xy * M.scale23.xy).rgb;
+			float m = T(M.tex.w, uv23.zw).r;
+			a = mix(dirt, s.rgb * 0.34 * grain, m);
+		} else {
+			a = mix(vec3(0.16) * grain, M.tint1.rgb * V.misc.x, s.a);
+		}
+	}
+	vec3 light = ((M.tex_b.z & MF_LIGHTMAP) != 0u) ? mix(V.ambient.rgb, V.sun.rgb, TB(M.tex_b.y, UV2, M.bias.y).rgb) : vec3(V.misc.z);
+	if (!((M.tex_b.z & MF_LIGHTMAP) != 0u) && (MODE == 13 || MODE == 14 || MODE == 17)) {
+		light = V.sun.rgb;  // (road decals whose one-texel lightmap is missing from the file's atlas: fm3_track_export.py, 2026-12-03)
+		if (false) {
+			// (2026-12-04) their light from the shade map under them (the exporter's COLOR_0: the lightmap value of the
+			// surface below, as the game fills their texel at load), not the full light: dark lines in the shade
+			light = mix(V.ambient.rgb, V.sun.rgb, COLOR.rgb);
+		}
+	}
+	if (MODE == 9 && M.tint0.w > 0.0) {
+		// (2026-12-01) the terrain's normal map (tex4, at UV x M.tint1.w) lights it as the game's in-race shader does:
+		// light x (1 + k (N_map.L - N.L)); the tangent frame from screen derivatives (no tangents in the scene)
+		vec2 nuv = UV * M.tint1.w;
+		vec2 nt = TB(M.tex_b.x, nuv, 0.0).rg * 2.0 - 1.0;
+		nt *= V.misc2.xy;
+		vec3 nn = vec3(nt, sqrt(max(1.0 - dot(nt, nt), 0.0)));
+		vec3 N0 = normalize(NORMAL);
+		vec3 dp1 = dFdx(v_wpos), dp2 = dFdy(v_wpos);
+		vec2 du1 = dFdx(nuv), du2 = dFdy(nuv);
+		vec3 dp2p = cross(dp2, N0), dp1p = cross(N0, dp1);
+		vec3 Tt = dp2p * du1.x + dp1p * du2.x;
+		vec3 Bt = dp2p * du1.y + dp1p * du2.y;
+		float im = inversesqrt(max(max(dot(Tt, Tt), dot(Bt, Bt)), 1e-12));
+		vec3 Nm = normalize(Tt * im * nn.x + Bt * im * nn.y + N0 * nn.z);
+		vec3 Lv = normalize(V.sun_dir.xyz);
+		light *= max(1.0 + M.tint0.w * (dot(Nm, Lv) - dot(N0, Lv)), 0.0);
+	}
+	vec3 c = a * light;
+	if ((V.sun_dir.w > 0.5) && spec_mask >= 0.0 && ((M.tex_b.z & MF_LIGHTMAP) != 0u) && 0 == 1) {
+		spec_mask = 0.0;
+	} else if ((V.sun_dir.w > 0.5) && spec_mask >= 0.0 && ((M.tex_b.z & MF_LIGHTMAP) != 0u) && 0 == 2) {
+		spec_mask = dot(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb, vec3(0.299, 0.587, 0.114));
+	}
+	if ((V.sun_dir.w > 0.5) && spec_mask >= 0.0 && ((M.tex_b.z & MF_LIGHTMAP) != 0u)) {
+		// (2026-12-04, the road's ps bd874dc8 in ReGPU's HLSL: the skid term is saturated, lerp(RoadSkid2, RoadSkid,
+		// skid) in 0..1: MapleValley's RoadSkid2 2.01 put ours at 2 where the game's stops at 1, its glare; FM3_SKID_SAT=0
+		// = unclamped as before)
+		float skid_t = mix(V.road_spec.w, V.road_spec.z, spec_skid);
+		float m = mix(V.road_spec.x, V.road_spec.y, spec_mask) + ((V.env_horizon.w > 0.5) ? clamp(skid_t, 0.0, 1.0) : skid_t);
+		float gate = max(0.0, (TB(M.tex_b.y, UV2, M.bias.y).r - V.road_gloss.z) / max(V.road_gloss.w - V.road_gloss.z, 1e-4));
+		if ((V.env_zenith.w > 0.5)) {
+			gate = min(gate, 1.0);
+		}
+		vec3 l = normalize(V.sun_dir.xyz);
+		vec3 h = normalize(VIEW + l);
+		float nh = max(dot(normalize(NORMAL), h), 0.0);
+		c += vec3(max(m, 0.0) * gate * pow(nh, max(mix(V.road_gloss.x, V.road_gloss.y, m), 1.0)));
+	}
+	if (MODE == 7) {
+		vec3 r = reflect(-VIEW, NORMAL);
+		vec3 env = r.y > 0.0 ? mix(V.env_horizon.rgb, V.env_zenith.rgb, sqrt(r.y)) : mix(V.env_horizon.rgb, V.env_ground.rgb, sqrt(-r.y));
+		float k = clamp(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).a * M.tint0.x, 0.0, 1.0);
+		float fres = 0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+		c = mix(c, env, k * fres);  // reflective glazing replaces the base where the mask says so
+	}
+	return c;
+}
+
+void main() {
+#ifdef FLAT_COLOR
+	o_color = vec4(0.2, 0.2, 0.2, 1.0);     // (test: what everything but the shading costs)
+	return;
+#endif
+	Material M = materials[v_mat];
+	vec3 n = normalize(v_nrm);
+	if (TWO_SIDED && !gl_FrontFacing) {
+		n = -n;
+	}
+	vec3 c = recipe(M, v_uv.xy, v_uv.zw, v_uv23, v_col, n, normalize(V.cam.xyz - v_wpos));
+	c = to_linear(fm3_fog(c));
+	if (CAR_SHADOW) {
+		float s = car_shadow();
+		c *= V.shadow_tint.r >= 0.0 ? mix(V.shadow_tint.rgb, vec3(1.0), s) : vec3(1.0 - V.sun.w + V.sun.w * s);
+	}
+	o_color = vec4(c * V.cam.w, g_alpha);
+	if (V.shadow_px.w > 0.5) {
+		o_color.rgb = fract(vec3(v_mat) * vec3(0.137, 0.311, 0.721)) * 0.6 + 0.2;  // (debug: the materials)
+	}
+}
