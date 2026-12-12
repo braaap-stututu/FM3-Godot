@@ -96,7 +96,7 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   no track fails; 33 of 41 pictures within 2. The larger ones looked at: Maple Valley 5-6 and Road America 3.4 (trees in the
   right order now), New York 4 (Godot's path drew the buildings' sun shadow on the road offline; the game draws only the
   cars'), Amalfi 3.2 and Autopark 4.2 (a house there twice in one place; seats in order). Speed, the first 22 runs (the rest ran beside a live
-  race by mistake: void): +12 to +91 % on one screen, median ~+36 %.
+  race by mistake: void): +12 to +91 % on one screen, median +41 %.
 - **Doubles:** the tracks hold surfaces twice in one place (parked cars, tyre walls, flags in two colours: CrownJewel 16,664
   triangles within one layout). Which one showed was the drawing order; the GPU's lists have none within a distance bin, so
   they would flicker: each node now gets a rank above the earlier nodes it shares triangles with and lies that many
