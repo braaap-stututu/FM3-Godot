@@ -111,3 +111,6 @@ Generic (no FM3 in it): 1, 3, 4 and the buffers of 2. FM3's: the recipes, the PV
   quarter of the resolution 2.0-2.4 ms with ~0.6 in present. With the present on its own thread (`FM3_GD_PRESENT_THREAD=1`,
   `FM3_PTHREAD_TOGGLE=1`, one boot, n 70) the wait moves to the fence (0.7 + 0.45): +1.4 %, off stays the default. So the
   CPU has ~1.5-1.9 ms of its own work a frame and the GPU is the limit.
+- **~10:00: every track again with the colour fix** (`out/live/alltracks3`, 42 pictures): none worse than before, 36 within 2,
+  the rest as explained above; no errors. Single 2560 x 1440, all runs alone on the GPU: every track faster, +12 % at least,
+  **median +47 %**, the Nordschleife 360 -> 1,085 and 1,029 fps (3x).
