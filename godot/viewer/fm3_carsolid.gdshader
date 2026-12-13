@@ -36,11 +36,20 @@ uniform float fresnel_power = 1.5;
 uniform float cube_scale = 1.0;
 uniform float env_damp = 0.5;
 uniform vec3 env_fallback = vec3(0.45, 0.52, 0.56);
+uniform samplerCube env_cube : filter_linear_mipmap;
+uniform bool has_env = false;
+uniform vec3 env_flip = vec3(1.0, 1.0, -1.0);
+uniform float static_cube_gain = 1.0;
+// The wheels' rims (2026-12-13, shaders_v11 container 119, ShaderSettings <rim>, <inner_rim>, ...): the same light at PaintScale, the
+// reflection added in full (the paint's way, not traded against the lit colour), the sky by the normal (no baked pair there)
+uniform bool rim = false;
+uniform float paint_scale = 1.0;
 varying vec3 v_env;
 varying float v_f;
 
 varying vec3 base_gamma;
 varying vec2 env_ab;
+varying vec2 v_ab;  // (the pair used: a varying set in vertex() may not be set again)
 
 vec3 to_linear(vec3 c) {
 	c = max(c, vec3(0.0));
@@ -77,6 +86,12 @@ void fragment() {
 	vec4 t = texture(albedo_tex, UV);
 	base_gamma = t.rgb * albedo_color.rgb * (use_vertex_color ? COLOR.rgb : vec3(1.0));
 	ALBEDO = vec3(1.0);
+	v_ab = env_ab;
+	if (rim) {
+		base_gamma *= paint_scale;
+		float up = (INV_VIEW_MATRIX * vec4(FRONT_FACING ? NORMAL : -NORMAL, 0.0)).y;
+		v_ab = vec2(0.5 + 0.5 * up, 0.5 - 0.5 * up);
+	}
 	v_env = vec3(0.0);
 	v_f = 0.0;
 	if (refl_on) {
@@ -84,7 +99,7 @@ void fragment() {
 		vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, n), 0.0)).xyz;
 		float cosv = clamp(abs(dot(n, VIEW)), 0.0, 1.0);
 		v_f = min(max(fresnel_scale * pow(1.0 - cosv, fresnel_power), fresnel_min), fresnel_max);
-		v_env = (has_live ? live_cube(r) : env_fallback) * cube_scale * v_f;
+		v_env = (has_live ? live_cube(r) : (has_env ? texture(env_cube, r * env_flip).rgb * static_cube_gain : env_fallback)) * cube_scale * v_f;
 	}
 	if (alpha_cut >= 0.0) {
 		ALPHA = t.a * albedo_color.a;
@@ -94,7 +109,7 @@ void fragment() {
 
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		vec3 amb = max(sh_top * env_ab.x + sh_bottom * env_ab.y, vec3(0.0));
+		vec3 amb = max(sh_top * v_ab.x + sh_bottom * v_ab.y, vec3(0.0));
 		float o2w = max(sun_sh.x + sun_sh.y * dot(NORMAL, LIGHT), 0.0);
 		float x = clamp((o2w * sh_dir.r - (sh_transition - sh_transition_width)) / (2.0 * sh_transition_width), 0.0, 1.0);
 		float sh = min(v_ts, max(ATTENUATION, min_shadow));
@@ -102,6 +117,6 @@ void light() {
 		float rl = max(dot(reflect(-LIGHT, NORMAL), VIEW), 0.0);
 		vec3 spec = sh_dir * pow(rl, spec_power) * spec_amount * sh;
 		vec3 refl = v_env * (1.0 - env_damp * (1.0 - sh));
-		DIFFUSE_LIGHT += to_linear(base_gamma * lit * (1.0 - v_f) + spec + refl);
+		DIFFUSE_LIGHT += to_linear(base_gamma * lit * (rim ? 1.0 : 1.0 - v_f) + spec + refl);
 	}
 }

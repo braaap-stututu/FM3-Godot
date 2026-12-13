@@ -15,7 +15,7 @@ uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, hint_default_wh
 uniform samplerCube env_cube : filter_linear_mipmap;
 uniform bool has_env = false;
 uniform vec3 env_fallback = vec3(0.45, 0.52, 0.56);
-uniform vec3 env_flip = vec3(-1.0, 1.0, 1.0);
+uniform vec3 env_flip = vec3(1.0, 1.0, -1.0);
 uniform float static_cube_gain = 1.0;
 uniform float cube_scale = 1.0;
 uniform float fresnel_min = 0.15;

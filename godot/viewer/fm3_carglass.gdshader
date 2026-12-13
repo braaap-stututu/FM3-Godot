@@ -17,7 +17,7 @@ uniform vec4 albedo_color = vec4(1.0);  // (the glTF material's colour: unused, 
 uniform samplerCube env_cube : filter_linear_mipmap;
 uniform bool has_env = false;
 uniform vec3 env_fallback = vec3(0.45, 0.52, 0.56);
-uniform vec3 env_flip = vec3(-1.0, 1.0, 1.0);
+uniform vec3 env_flip = vec3(1.0, 1.0, -1.0);
 uniform vec4 glass_color = vec4(0.0, 0.07, 0.06, 0.1);  // GlassColor c219
 uniform float max_opacity = 1.0;  // GlassMaxOpacity c218
 uniform float fresnel_min = 0.4;  // c189

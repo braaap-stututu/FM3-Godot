@@ -11,7 +11,7 @@ render_mode blend_add, cull_disabled, depth_draw_never, depth_test_default, unsh
 uniform samplerCube env_cube : filter_linear_mipmap;
 uniform bool has_env = false;
 uniform vec3 env_fallback = vec3(0.45, 0.52, 0.56);
-uniform vec3 env_flip = vec3(-1.0, 1.0, 1.0);
+uniform vec3 env_flip = vec3(1.0, 1.0, -1.0);
 uniform float static_cube_gain = 1.0;
 uniform float cube_scale = 1.5;
 uniform float fresnel_min = 0.15;

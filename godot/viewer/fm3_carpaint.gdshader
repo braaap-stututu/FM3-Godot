@@ -17,7 +17,7 @@ uniform float env_lod = 2.5;
 // The player's live cube (has_live) against the static cube the paint was fitted on: brighter (open sky, no cars)
 uniform float live_scale = 0.3;  // (fitted live: the CR-X 24.9 at 1.0, 14.0 at 0.5, 10.4 at 0.3; static cube 12.5)
 uniform vec3 env_fallback = vec3(0.45, 0.52, 0.56);
-uniform vec3 env_flip = vec3(-1.0, 1.0, 1.0);
+uniform vec3 env_flip = vec3(1.0, 1.0, -1.0);
 uniform float env_yaw = 0.0;  // (tests: the static cube turned about the vertical, degrees; FM3_ENV_YAW)  // (this scene's x is the game's mirrored)
 // Fitted on the grid (tools/car_regions.py, 7 cars). Refitted 2026-11-23 for the LOD 0 bodies with the file's own
 // normals (they face the sky more than the old rebuilt ones): sky 0.5 -> 0.24; CR-X mean colour then 135 vs the game's

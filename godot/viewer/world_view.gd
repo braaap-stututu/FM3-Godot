@@ -244,6 +244,7 @@ const GAUGE_GAIN := 0.25
 var _world_env: WorldEnvironment = null
 var _base_exposure := 1.0
 var _was_in_car := false
+var _live_in_car := false  # (the player's car on the fixed cube: the cockpit view)
 var _shot_held_since := -1  # (ms: a requested picture waiting for the library cars)
 var _shot_settle := 3
 var _cars_with_parts := {}  # cars with meshes attached
@@ -614,6 +615,13 @@ func _init() -> void:
 					sk.set_shader_parameter("test_k", float(_ev("FM3_SKY_K")))
 				mi.set_surface_override_material(s, sk)
 				continue
+			if _blended(m) and _a2c_mat(m) and _ev("FM3_GRASS_BLEND") != "1":
+				# grass cards (the only blended materials marked a2c): coverage, as the game draws them (2026-12-13): cards lying over
+				# each other cover the same samples; blended they added up, dark streaks on Silverstone's verges. FM3_GRASS_BLEND=1: blended
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				m.alpha_scissor_threshold = 0.4
+				if not m.get_meta("extras").has("fm3_cov"):
+					m.get_meta("extras")["fm3_cov"] = 50
 			if m.has_meta("extras") and m.get_meta("extras") is Dictionary and m.get_meta("extras").has("fm3_sky_gain"):
 				# the sky dome's brightness against CrownJewel's (TrackSettings skyScale / tone white point; fm3_track_export)
 				var sg := float(m.get_meta("extras")["fm3_sky_gain"])
@@ -1096,6 +1104,10 @@ func _env_cube(gltf_path: String, tex_dir: String) -> Cubemap:
 	return _env[key]
 
 
+static func _static_k() -> float:  # (tests: FM3_AI_STATIC_K=<k> on the static cube's brightness)
+	return float(_ev("FM3_AI_STATIC_K")) if _ev("FM3_AI_STATIC_K") != "" else 1.0
+
+
 func _env_cube_gain(gltf_path: String) -> float:
 	var f := gltf_path.get_basename() + "_tex/envcube.json"
 	if FileAccess.file_exists(f):
@@ -1224,7 +1236,7 @@ func _lamp_material(m: BaseMaterial3D, nm: String, gltf_path: String) -> ShaderM
 	sm.set_shader_parameter("has_env", cube != null)
 	if cube != null:
 		sm.set_shader_parameter("env_cube", cube)
-		sm.set_shader_parameter("static_cube_gain", _env_cube_gain(gltf_path))
+		sm.set_shader_parameter("static_cube_gain", _env_cube_gain(gltf_path) * _static_k())
 	sm.set_shader_parameter("cube_scale", 0.2 if bulb else (1.0 if nm.contains("textured_reflector") else 1.5))
 	var ls := _lamp_settings(nm, gltf_path)
 	if not ls.is_empty():
@@ -1257,6 +1269,8 @@ func _lamp_material(m: BaseMaterial3D, nm: String, gltf_path: String) -> ShaderM
 				sm.set_shader_parameter("live%d" % k_, _live_cube_texs[k_])
 			sm.set_shader_parameter("live_hdr", _live_cube_hdr())
 			sm.set_shader_parameter("has_live", true)
+			if _ev("FM3_AI_LAMP_LIVE") != "1":  # (2026-12-13: the static cube on the other cars, as their paint: _ai_live)
+				_car_mats.append(sm)
 		if _ev("FM3_HDR_CLAMP") != "":
 			sm.set_shader_parameter("hdr_clamp", float(_ev("FM3_HDR_CLAMP")))
 		sm.set_shader_parameter("lm_shade", float(_ev("FM3_LAMP_SHADE")) if _ev("FM3_LAMP_SHADE") != "" else LAMP_SHADE)
@@ -1386,7 +1400,7 @@ func _add_reflector_pass(m: BaseMaterial3D, nm: String, gltf_path: String) -> vo
 	rp.set_shader_parameter("has_env", cube != null)
 	if cube != null:
 		rp.set_shader_parameter("env_cube", cube)
-		rp.set_shader_parameter("static_cube_gain", _env_cube_gain(gltf_path))
+		rp.set_shader_parameter("static_cube_gain", _env_cube_gain(gltf_path) * _static_k())
 	if nm.contains("textured_reflector"):
 		rp.set_shader_parameter("cube_scale", 1.0)
 		rp.set_shader_parameter("spec_amount", 10.0)
@@ -1440,6 +1454,81 @@ func _car_light_ratio(gltf_path: String) -> Array:
 # A library car's plain opaque part lit by the game's car SH light (fm3_carsolid.gdshader), or null: only parts with the
 # baked sky pair (UV2), not chrome / metal, glass, lamps or the cabin. FM3_CAR_SH=0: off (Godot's lighting).
 const CARSOLID_SHADER := preload("res://viewer/fm3_carsolid.gdshader")
+
+
+const CHROME_SHADER := preload("res://viewer/fm3_chrome.gdshader")
+# The wheels' rims, ShaderSettings Normal.xml: PaintScale, SpecularAmount, SpecularPower, SHTransitionWidth
+const RIM_SETS := {"blur_rim": [1.0, 5.0, 1.5, 0.1], "blur_lip": [1.0, 4.0, 128.0, 0.1], "inner_rim": [1.0, 4.0, 128.0, 0.1], "outer_rim": [1.0, 4.0, 128.0, 0.1], "_rim": [0.75, 0.0, 1.5, 0.1]}
+var _chrome_sets = null  # <cars>/chrome.json (tools/fm3_car_chrome.py): the cars whose shadersettings.xml change their chrome
+
+
+# A library car's chrome and rims with the game's own formulas (2026-12-13; fm3_chrome.gdshader, fm3_carsolid.gdshader rim), or
+# null. FM3_CHROME=0: Godot's metal and dimmed rims as before; =1: the chrome only.
+func _car_chrome_material(m: BaseMaterial3D, nm: String, mesh: Mesh, s: int) -> ShaderMaterial:
+	if _ev("FM3_CHROME") == "0" or _blended(m) or nm.begins_with("cockpit_") or nm.contains("_interior_"):
+		return null
+	var shs := _track_sh(_gltf_path)
+	if shs.is_empty():
+		return null
+	var sm: ShaderMaterial = null
+	if m.metallic >= 0.9 and nm.contains("chrome"):
+		sm = ShaderMaterial.new()
+		sm.shader = CHROME_SHADER
+		var second_ := nm.contains("chrome_2") or nm.contains("chrome_3")
+		sm.set_shader_parameter("cube_scale", 0.45 if nm.contains("badge_chrome") or nm.contains("chrome_rim") else (0.6 if nm.contains("chrome_blur") else 1.0))
+		sm.set_shader_parameter("sh_lerp", 0.15 if second_ else 1.0)
+		if nm.contains("badge_chrome") or nm.contains("chrome_rim") or nm.contains("chrome_blur"):
+			sm.set_shader_parameter("min_diffuse", 0.0)
+			sm.set_shader_parameter("use_diffuse", 0.0)
+		sm.set_shader_parameter("has_ab", bool(mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_TEX_UV2))
+		if _chrome_sets == null:
+			var cf := ProjectSettings.globalize_path("res://").path_join("../out/cars/chrome.json").simplify_path()
+			_chrome_sets = JSON.parse_string(FileAccess.get_file_as_string(cf)) if FileAccess.file_exists(cf) else {}
+		for c_ in (_chrome_sets if _chrome_sets is Dictionary else {}):
+			if nm.contains(String(c_)):
+				var o_ = _chrome_sets[c_].get("chrome_2" if nm.contains("chrome_2") else "chrome_3" if nm.contains("chrome_3") else "chrome", {})
+				for k_ in o_:
+					sm.set_shader_parameter(k_, float(o_[k_]))
+	elif nm.begins_with("wheel_") and _ev("FM3_CHROME") != "1":
+		for r_ in RIM_SETS:
+			if nm.contains(r_):
+				var v_: Array = RIM_SETS[r_]
+				sm = ShaderMaterial.new()
+				sm.shader = CARSOLID_SHADER
+				sm.set_shader_parameter("albedo_color", _vec4(m.albedo_color))
+				if m.albedo_texture != null:
+					sm.set_shader_parameter("albedo_tex", m.albedo_texture)
+				sm.set_shader_parameter("use_vertex_color", bool(mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_COLOR))
+				sm.set_shader_parameter("rim", true)
+				sm.set_shader_parameter("paint_scale", v_[0])
+				sm.set_shader_parameter("spec_amount", v_[1])
+				sm.set_shader_parameter("spec_power", v_[2])
+				sm.set_shader_parameter("sh_transition_width", v_[3])
+				sm.set_shader_parameter("refl_on", true)
+				sm.set_shader_parameter("cube_scale", 1.5)
+				if _ev("FM3_RIM_TEST") != "":  # (tests: paint scale, highlight, cube scale multipliers)
+					var rt_ := _ev("FM3_RIM_TEST").split_floats(",")
+					sm.set_shader_parameter("paint_scale", v_[0] * rt_[0])
+					sm.set_shader_parameter("spec_amount", v_[1] * rt_[1])
+					sm.set_shader_parameter("cube_scale", 1.5 * rt_[2])
+				if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+					sm.set_shader_parameter("alpha_cut", m.alpha_scissor_threshold)
+				break
+	if sm == null:
+		return null
+	sm.set_shader_parameter("sh_top", shs["top"])
+	sm.set_shader_parameter("sh_bottom", shs["bottom"])
+	sm.set_shader_parameter("sh_dir", shs["dir"])
+	for k_ in _live_cube_texs.size():
+		sm.set_shader_parameter("live%d" % k_, _live_cube_texs[k_])
+	sm.set_shader_parameter("live_hdr", _live_cube_hdr())
+	var cube := _env_cube(_gltf_path, _gltf_path.get_file().get_basename() + "_tex")
+	if cube != null:
+		sm.set_shader_parameter("env_cube", cube)
+		sm.set_shader_parameter("has_env", true)
+		sm.set_shader_parameter("static_cube_gain", _env_cube_gain(_gltf_path) * _static_k())
+	_car_mats.append(sm)  # (the live cube's faces and has_live follow, as the paint's)
+	return sm
 
 
 func _car_solid_material(m: BaseMaterial3D, nm: String, mesh: Mesh, s: int) -> ShaderMaterial:
@@ -2500,11 +2589,14 @@ func _hud_feed(player: int, moves: Dictionary) -> void:
 # The AI cars' paint reflecting the per-frame cube too (2026-11-26 late: the game's AI paint reads a near-field dynamic
 # cube through its "static" slot t7, not the track's static car cube; LIVE.md). FM3_AI_LIVE=0: the static cube again.
 func _ai_live(sm: ShaderMaterial) -> bool:
-	if _ev("FM3_AI_LIVE") == "0":
+	# (2026-12-13: the static cube again, for everything on the other cars, as the constant's name says (useStaticCubeMap): seven frames
+	# in the race on six tracks, the pixels that differ: error 27.8 -> 26.1 on paint, 25.3 -> 23.6, 17.7 -> 15.7, 31.1 -> 29.6 ...; a red
+	# door 67/5/8 -> 79/11/15 against the game's 83/9/14, its rear window 50/60/51 -> 70/82/71 against 68/85/87. The live cube had
+	# been chosen on the starting grid of 11-25, where the game fills that slot with a cube of the moment.) FM3_AI_LIVE=1: the live cube
+	if _ev("FM3_AI_LIVE") != "1" and not (_ev("FM3_AI_LIVE") == "glass" and sm.shader == CARGLASS_SHADER):
 		return false
-	# (the AI windows too: their sky blue, 27.5 -> 19.3 on the windows, 38/42/41 -> 51/61/67 against the game's 45/55/63;
-	# FM3_AI_LIVE_GLASS=0: the static cube)
-	return sm.shader == CARPAINT_SHADER or (sm.shader == CARGLASS_SHADER and _ev("FM3_AI_LIVE_GLASS") != "0") 		or (sm.shader == CARSOLID_SHADER and bool(sm.get_shader_parameter("refl_on")))
+	return sm.shader == CARPAINT_SHADER or sm.shader == CARGLASS_SHADER or sm.shader == CHROME_SHADER \
+		or (sm.shader == CARSOLID_SHADER and bool(sm.get_shader_parameter("refl_on")))
 
 
 # The track's TrackSettings <Crowds> dark / light colours (<track>_track.json 'Crowds'): [dark, light], or [] (the
@@ -2566,7 +2658,7 @@ func _car_material(shader: Shader, m: BaseMaterial3D, gltf_path: String, env: St
 	if (shader == CARPAINT_SHADER or shader == CARGLASS_SHADER) and cube != null:
 		# the static cube's own scale (fm3_track_export.py envcube.json: its fetch constant's exponent adjust; x2 on
 		# every race track but CrownJewel, x1 there; scenes exported before it get x2)
-		sm.set_shader_parameter("static_cube_gain", _env_cube_gain(gltf_path))
+		sm.set_shader_parameter("static_cube_gain", _env_cube_gain(gltf_path) * _static_k())
 	if cube != null:
 		sm.set_shader_parameter("env_cube", cube)
 	if shader == CARGLASS_SHADER and _ev("FM3_PLAYER_ENV") != "":
@@ -5141,7 +5233,7 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 			# (a car attached after the player was chosen, e.g. its library model arriving a moment later: the
 			# player switch in _update_live_cars had already run, so its paint reflected the static cube; 2026-11-25)
 			if not _live_cube_cams.is_empty():
-				(sm2_ as ShaderMaterial).set_shader_parameter("has_live", car == _live_player or _ai_live(sm2_))
+				(sm2_ as ShaderMaterial).set_shader_parameter("has_live", (car == _live_player and not _live_in_car) or _ai_live(sm2_))
 				if _ai_live(sm2_):  # (the AI branch damps by StaticEnvLightmapDampner 0.5: AI paint 13.28 -> 13.10; FM3_AI_DAMP)
 					(sm2_ as ShaderMaterial).set_shader_parameter("lm_dampen_live", 0.3 if car == _live_player else (float(_ev("FM3_AI_DAMP")) if _ev("FM3_AI_DAMP") != "" else 0.5))
 	var nm_ := String(m.name)
@@ -7583,6 +7675,10 @@ func _setup_library_mesh(mi: MeshInstance3D, cm: Dictionary, paint_col: Color, m
 			mi.set_surface_override_material(s, gg)
 			continue
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		var chrome_ := _car_chrome_material(m, nm, mi.mesh, s)
+		if chrome_ != null:
+			mi.set_surface_override_material(s, chrome_)
+			continue
 		if nm.contains("_interior_") or nm.contains("_seat"):
 			# the exterior model's own cabin, seen through the windows: dark in the game (CABIN_K)
 			m.albedo_color = Color(m.albedo_color.r * CABIN_K, m.albedo_color.g * CABIN_K, m.albedo_color.b * CABIN_K, m.albedo_color.a)
@@ -8423,11 +8519,15 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 	_update_engine_audio(player, moves)
 	_hud_feed(player, moves)
 	tuc0_ = _pf("cars_state", tuc0_)
-	if player != _live_player and not _live_cube_cams.is_empty():
+	# (2026-12-13, the game's own switch painted on its cars (BoolConstant 130, work cubeprobe): in the race every car reads the track's
+	# fixed cube, the player's too in the cockpit view. So there the live cube is neither read nor drawn. FM3_INCAR_CUBE=1: as before)
+	var cube_in_ := in_car and _ev("FM3_INCAR_CUBE") != "1"
+	if (player != _live_player or cube_in_ != _live_in_car) and not _live_cube_cams.is_empty():
 		_live_player = player
+		_live_in_car = cube_in_
 		for c_ in _car_shader_mats:
 			for sm_ in _car_shader_mats[c_]:
-				(sm_ as ShaderMaterial).set_shader_parameter("has_live", c_ == player or _ai_live(sm_))
+				(sm_ as ShaderMaterial).set_shader_parameter("has_live", (c_ == player and not _live_in_car) or _ai_live(sm_))
 				if _ai_live(sm_):  # (the AI branch damps by StaticEnvLightmapDampner 0.5: AI paint 13.28 -> 13.10; FM3_AI_DAMP)
 					(sm_ as ShaderMaterial).set_shader_parameter("lm_dampen_live", 0.3 if c_ == player else (float(_ev("FM3_AI_DAMP")) if _ev("FM3_AI_DAMP") != "" else 0.5))
 	# (the parts' in-car state only changes with the player, the view, the steering mode or new parts: set then, not
@@ -8611,7 +8711,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 	_cabin_update(moves, player, in_car)
 	_update_mirrors(player, in_car, cam)
 	tuc0_ = _pf("cars_shade", tuc0_)
-	if not _live_cube_cams.is_empty():
+	if not _live_cube_cams.is_empty() and not (_live_in_car and _ev("FM3_AI_LIVE") == ""):
 		# the live reflection cube follows the player car (the car nearest the camera), 0.8 m above its origin
 		var pc := Vector3.ZERO
 		var pd := INF
