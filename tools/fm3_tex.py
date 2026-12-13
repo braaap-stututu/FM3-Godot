@@ -163,11 +163,23 @@ def _blocks(raw, w, h, bs, bpb, x0=0, y0=0):
     return np.frombuffer(raw, np.uint8)[(offs.ravel()[:, None] + np.arange(bpb)[None, :])].tobytes()
 
 
+def packed_base(w, h, fmt, mips):
+    """(x, y) in texels of the largest level of a texture 16 texels or less across, or None: the console keeps all its levels in one
+    page, this one at an offset too (2026-12-13: 65 track textures, thin strips: signs, poles, lamps, were read from the page's start:
+    small copies and black)."""
+    if mips < 2 or min(w, h) > 16 or FORMATS.get(fmt, (0, 0, ''))[2] not in ('dxt1', 'dxt3', 'dxt5', 'dxt5a'):
+        return None
+    return (0, 16) if w > h else (16, 0)
+
+
 def mip_levels(base, chain, w, h, fmt, endian, mips):
     """The texture's own levels as linear blocks, [level 0, level 1, ...] (2026-12-13). The chain: each level tiled like a base level
     of its size (padded to 32 x 32 blocks, whole 4 KB pages), from 16 texels on all in one page (Xenia GetPackedMipOffset)."""
     bs, bpb, _ = FORMATS[fmt]
-    out = [_blocks(swap(bytes(base), endian), w, h, bs, bpb)]
+    pk = packed_base(w, h, fmt, mips)
+    if pk:
+        chain = base  # (every level in the base's page)
+    out = [_blocks(swap(bytes(base), endian), w, h, bs, bpb, *((pk[0] // bs, pk[1] // bs) if pk else (0, 0)))]
     if out[0] is None:
         return None
     raw, o = swap(bytes(chain), endian), 0
@@ -243,7 +255,7 @@ def bc_of(data, at, ent, mips, chain_at=None):
     if FORMATS.get(fmt, (0, 0, ''))[2] not in BC_KINDS or w & (w - 1) or h & (h - 1) or w < 4 or h < 4 or mips < 2:
         return None
     bs, bpb, _ = FORMATS[fmt]
-    size = max(32, w // bs) * max(32, h // bs) * bpb
+    size = max(32, w // bs) * max(32, h // bs) * bpb * (2 if packed_base(w, h, fmt, mips) else 1)
     cd, co = chain_at or (data, at + (size + 4095) // 4096 * 4096)
     lv = mip_levels(data[at:at + size], cd[co:co + 2 * size + 65536], w, h, fmt, ent['endian'], mips)
     if not lv or len(lv) < 2:
@@ -341,6 +353,11 @@ def decode_stx(data, stx, ent):
     o = stx['gpu'] + ent['offset']
     bs, bpb, _ = FORMATS.get(ent['format'], (4, 16, ''))
     size = max(32, (ent['w'] + bs - 1) // bs) * max(32, (ent['h'] + bs - 1) // bs) * bpb
+    pk = packed_base(ent['w'], ent['h'], ent['format'], ent.get('mips', 1))
+    if pk:
+        b = _blocks(swap(bytes(data[o:o + 2 * size]), ent['endian']), ent['w'], ent['h'], bs, bpb, pk[0] // bs, pk[1] // bs)
+        if b is not None:
+            return _linear(b, ent['w'], ent['h'], ent['format']).astype(np.uint8)
     return decode(data[o:o + size], ent['w'], ent['h'], ent['format'], ent['endian'])
 
 

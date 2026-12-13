@@ -243,7 +243,7 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		a = b_ * M.tint0.rgb * COLOR.rgb * mix(vec3(1.0), sk, COLOR.a);
 	} else if (MODE == 26) {
 		// shldr_blnd_skid_spec_4 (the Benchmark track's shoulders, disassembled)
-		vec4 f_ = mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x), T(M.tex.y, UV * M.scale01.zw), T(M.tex.z, uv23.xy).a);
+		vec4 f_ = mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x), T(M.tex.y, UV * M.scale01.zw), T(M.tex.z, uv23.xy).r);
 		vec3 b_ = f_.rgb;
 		la_ = f_.a;
 		f1_ = T(M.tex.w, uv23.xy);
@@ -272,9 +272,9 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		vec2 s2 = uv23.xy;
 		vec4 la = TB(M.tex.x, b * M.scale01.xy, M.bias.z + M.bias.x);
 		vec4 lb = T(M.tex.y, fm3_rot(b * M.scale01.xy, M.rot4.x));
-		float ma = T(M.tex.z, fm3_rot(s2 * M.scale01.zw, M.rot4.y)).a;
+		float ma = T(M.tex.z, fm3_rot(s2 * M.scale01.zw, M.rot4.y)).b;  // (2026-12-13: the masks' blue, as the shader; their alpha is 1 all over: only the last layer showed)
 		vec4 lc = T(M.tex.w, fm3_rot(b * M.scale23.xy, M.rot4.z));
-		float mb = T(M.tex_b.x, fm3_rot((((M.tex_b.z & MF_SHLDR_SWAP) != 0u) ? uv23.wz : uv23.zw) * M.scale23.zw, M.rot4.w)).a;  // (Blend_B's UV: the second's or the lightmap's)
+		float mb = T(M.tex_b.x, fm3_rot((((M.tex_b.z & MF_SHLDR_SWAP) != 0u) ? uv23.wz : uv23.zw) * M.scale23.zw, M.rot4.w)).b;  // (Blend_B's UV: the second's or the lightmap's)
 		la = mix(mix(la, lb, ma), lc, mb);
 		a = la.rgb;
 		la_ = la.a;
@@ -288,7 +288,7 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		// palette props (diff_clr_spec_2, disassembled): t0 * gain * lerp(t0, palette colour, mask.a)
 		vec3 t0 = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
 		vec4 pm = T(M.tex.y, uv23.xy * M.scale01.zw);
-		a = t0 * M.tint0.x * (M.rot4.w > 0.5 ? mix(t0 * M.rot4.rgb, M.tint1.rgb, pm.r) : mix(t0, M.tint1.rgb, pm.a));  // (rot4: the second colour of diff_2clr_spec_2)
+		a = t0 * M.tint0.x * (M.rot4.w > 0.5 ? mix(t0 * M.rot4.rgb, M.tint1.rgb, pm.r) : mix(t0, M.tint1.rgb, pm.r));  // (rot4: the second colour of diff_2clr_spec_2)
 	} else if (MODE == 13) {
 		// rdedg_diff_opac_2 (road-edge decals, disassembled): t0 at UV * M.scale01.xy, opacity = t1.a at CUSTOM0.xy * M.scale01.zw
 		a = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
@@ -324,7 +324,7 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		vec4 t0 = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x);
 		f0_ = t0;
 		f1_ = T(M.tex.y, uv23.xy * M.scale01.zw);
-		a = mix(M.tint0.rgb, t0.rgb, f1_.rgb) * M.tint1.x;
+		a = mix(M.tint0.rgb, t0.rgb, M.add0.z > 0.5 ? f1_.aaa : f1_.rgb) * M.tint1.x;  // (add0.z: rdline_blnd_spec_opac_alph_3 mixes by the alpha)
 		alpha_v = t0.a;
 	} else if (MODE == 11 || MODE == 12) {
 		// road_2blnd_uv3_3 (11) / road_2blnd_3 (12), disassembled
@@ -352,7 +352,7 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		// terr_blnd_spec_4 (disassembled): lerp(A x B.a, C, V), each channel by its own
 		vec4 la = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x), lc = T(M.tex.w, UV * M.scale23.xy);
 		vec3 v = T(M.tex.z, uv23.zw).rgb;
-		a = mix(la.rgb * T(M.tex.y, uv23.xy * M.scale01.zw).a, lc.rgb, v);
+		a = mix(la.rgb * T(M.tex.y, uv23.xy * M.scale01.zw).r, lc.rgb, v);  // (its alpha: a one-channel texture, grey here)
 		la_ = mix(la.a, lc.a, v.r);
 	} else if (MODE == 8) {
 		// overlay blend (road_diff_spec_ovly_2, disassembled): t1 < 0.5 ? 2 t0 t1 : 1 - 2 (1 - t0)(1 - t1)
