@@ -60,6 +60,18 @@ uniform int kind = 0;  // 0 plain, 1 bump (its highlight is not shadowed), 2 gau
 uniform vec4 spec = vec4(0.0, 1.0, 0.0, 1.0);  // CockpitSpecularAmount, Power, Amount2, Power2
 uniform float ms = 0.25;  // MinShadowValue
 uniform vec3 gauge = vec3(0.0, 0.0, 1.0);  // MinDiffuse, UseDiffuseInsteadOfSH, GaugeEmissiveScale (the plastics: CockpitPlasticPaintScale)
+// the bump parts' second highlight on the normal of their map (2026-12-13, c57d2035: the light and the first highlight keep the
+// smooth one; tools/fm3_car_bump.py): CockpitNormalScale, CockpitBumpScale, CockpitBumpBias (the map's mip bias), 1 = on
+uniform vec4 bump = vec4(1.0, 0.2, -1.0, 0.0);
+uniform sampler2D nrm_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+varying vec2 v_buv;
+varying vec3 v_nb;
+// the driver's arms (2026-12-13; Media/Shaders/DriverHands, ReGPU's HLSL of d9ffc007, 51168794, 386338ae with their constants):
+// 1 the sleeves' and fingers' fabric, 2 the gloves' suede, 3 their red piping; nrm_tex the arms' own normal map (its alpha: creases),
+// nrm_b the cloth's. No track colours in them, the sun's direction only
+uniform int glove = 0;
+uniform sampler2D nrm_b : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+varying vec2 v_gl;
 uniform int dbg = 0;  // (tests, live_track.ps1 -Cabin: 1 the light x 2, 2 the highlight x 4, 3 the texture x 4, 4 / 5 the transfer's terms)
 varying vec4 v_t;
 varying vec3 v_fw;
@@ -119,6 +131,7 @@ mat3 quat_mat(vec4 q) {
 
 void vertex() {
 	prt_use = 0.0;
+	v_buv = CUSTOM0.xy;
 	if (mode == 6) {
 		v_sm = (fm3_cabin_m * vec4((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, 1.0)).xyz;
 	}
@@ -190,6 +203,38 @@ void fragment() {
 		discard;  // (the driver's arms: the in-car camera sits inside its shoulders)
 	}
 	v_ts = fm3_shade_px((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+	v_nb = NORMAL;
+	if (glove > 0) {
+		vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX);
+		vec2 ux = dFdx(UV), uy = dFdy(UV);
+		vec3 px = cross(dy, NORMAL), py = cross(NORMAL, dx);
+		vec3 T = px * ux.x + py * uy.x, B = px * ux.y + py * uy.y;
+		float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+		T *= k;
+		B *= k;
+		vec4 A = texture(nrm_tex, UV, -0.5), D = texture(nrm_b, glove == 3 ? UV2 : UV * (glove == 1 ? 33.76 : 30.0), -0.5);
+		vec3 a_ = A.xyz * 2.0 - 1.0, d_ = D.xyz * 2.0 - 1.0;
+		if (glove == 1) {
+			v_nb = normalize(normalize(NORMAL * d_.z + T * (1.65 * d_.x) + B * (1.65 * d_.y)) + normalize(NORMAL * a_.z + T * (1.63 * a_.x) - B * (1.63 * a_.y)));
+		} else {
+			vec2 f = glove == 2 ? vec2(1.5, 4.0) : vec2(1.67, 1.5);
+			v_nb = normalize(NORMAL * (d_.z + a_.z) + T * (f.x * d_.x + f.y * a_.x) - B * (f.x * d_.y + f.y * a_.y));
+		}
+		v_gl = vec2(A.a, D.a);
+	}
+	if (bump.w > 0.5) {
+		vec2 uv = v_buv * bump.x;
+		vec2 b = (texture(nrm_tex, uv, bump.z).rg * 2.0 - 1.0) * bump.y;
+		vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX);
+		vec2 ux = dFdx(uv), uy = dFdy(uv);
+		vec3 px = cross(dy, NORMAL), py = cross(NORMAL, dx);
+		vec3 T = px * ux.x + py * uy.x, B = px * ux.y + py * uy.y;
+		float l = max(dot(T, T), dot(B, B));
+		if (l > 1e-20) {
+			float k = inversesqrt(l);
+			v_nb = normalize(NORMAL * sqrt(max(1.0 - dot(b, b), 0.0)) + T * (k * b.x) + B * (k * b.y));
+		}
+	}
 	vec4 t = texture(albedo_tex, UV);
 	if (alpha_cut >= 0.0 && t.a * albedo_color.a < alpha_cut) {
 		discard;
@@ -211,7 +256,33 @@ void fragment() {
 }
 
 void light() {
-	if (LIGHT_IS_DIRECTIONAL) {
+	if (LIGHT_IS_DIRECTIONAL && glove > 0) {
+		float nl = dot(v_nb, LIGHT);
+		float w = glove == 1 ? clamp(pow(clamp(nl * 0.5 + 0.5, 0.0, 1.0), 2.0), 0.0, 1.0) : clamp(nl, 0.0, 1.0);
+		float vis = 1.0;
+		if (fm3_cabin_m[3].w > 0.5 && all(greaterThan(v_sm, vec3(0.0))) && all(lessThan(v_sm, vec3(1.0)))) {
+			vec2 t = 0.5 / vec2(textureSize(fm3_cabin_map, 0));
+			vec2 e = 0.25 * (textureLod(fm3_cabin_map, v_sm.xy + t, 0.0).rg + textureLod(fm3_cabin_map, v_sm.xy - t, 0.0).rg
+				+ textureLod(fm3_cabin_map, v_sm.xy + vec2(t.x, -t.y), 0.0).rg + textureLod(fm3_cabin_map, v_sm.xy + vec2(-t.x, t.y), 0.0).rg);
+			float d = v_sm.z - e.x;
+			if (d > 0.0) {
+				float v = e.y - e.x * e.x + 0.001;
+				float p = v / (v + d * d);
+				vis = 1.0 - w * (1.0 - p * p * p * p);
+			}
+		}
+		float g = max(min(v_ts, vis), 0.25);
+		float hs = pow(clamp(dot(v_nb, normalize(VIEW + LIGHT)), 1e-4, 1.0), glove == 1 ? 15.0 : 10.72);
+		vec3 c;
+		if (glove == 1) {
+			c = vec3(0.55 * 0.1 + (w * 0.55 + hs * 0.05098) * 0.9 * g);
+		} else if (glove == 2) {
+			c = vec3(0.345098 * v_gl.y * (0.1 + v_gl.x * (2.0 - clamp(dot(v_nb, VIEW), 0.0, 1.0)) * w * g));
+		} else {
+			c = vec3(0.94, 0.26, 0.14) * 0.2 + (w * vec3(0.94, 0.26, 0.14) + hs * 0.22) * 0.8 * g;
+		}
+		DIFFUSE_LIGHT += to_linear(c);
+	} else if (LIGHT_IS_DIRECTIONAL) {
 		if (mode == 6 && prt_use > 0.5 && dbg >= 4) {
 			DIFFUSE_LIGHT += to_linear(dbg == 4 ? 4.0 * vec3(3.0 * v_t.x, 0.5 + 2.5 * v_t.y, 0.5 + 2.5 * v_t.z) : 4.0 * vec3(0.5 + 2.5 * v_t.w, 0.5 + 0.5 * v_fw.x, 0.5 + 0.5 * v_fw.z));
 		} else if (mode == 6 && prt_use > 0.5) {
@@ -229,7 +300,8 @@ void light() {
 					l *= 0.5 + 0.5 * clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 				}
 				float rl = clamp(dot(reflect(-VIEW, NORMAL), LIGHT), 1e-4, 1.0);
-				float sp = spec.x * pow(rl, spec.y) + spec.z * pow(rl, spec.w);
+				float rb = bump.w > 0.5 ? clamp(dot(reflect(-VIEW, v_nb), LIGHT), 1e-4, 1.0) : rl;
+				float sp = spec.x * pow(rl, spec.y) + spec.z * pow(rb, spec.w);
 				sp *= dir_scale * (kind == 1 ? 1.0 : g);
 				DIFFUSE_LIGHT += to_linear(dbg == 1 ? 2.0 * l : (dbg == 2 ? vec3(4.0 * sp) : (dbg == 3 ? 4.0 * alb_g : alb_g * l + sp)));
 			}

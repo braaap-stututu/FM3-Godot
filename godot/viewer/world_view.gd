@@ -4000,11 +4000,20 @@ func _damage_parts_finish(st: Dictionary) -> void:
 		car, parts.size(), missed, total, (tq_[1] - tq_[0]) / 1000, (tq_[2] - tq_[1]) / 1000, tsa_ / 1000, tmt_ / 1000, (Time.get_ticks_usec() - tq_[2]) / 1000])
 
 
+# CUSTOM0's floats a vertex (the paint's damage amounts 1, the cockpit's bump UV 2), and its format flags for a new surface.
+static func _c0_width(arrays: Array) -> int:
+	var c = arrays[Mesh.ARRAY_CUSTOM0] if arrays.size() > Mesh.ARRAY_CUSTOM0 else null
+	return maxi(1, (c as PackedFloat32Array).size() / maxi(1, (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())) if c is PackedFloat32Array else 0
+
+
+static func _c0_flags(arrays: Array) -> int:
+	var w := _c0_width(arrays)
+	return 0 if w == 0 else ((Mesh.ARRAY_CUSTOM_RG_FLOAT if w == 2 else Mesh.ARRAY_CUSTOM_R_FLOAT) << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+
+
 # One surface from arrays (with the damage amounts in CUSTOM0 as one float when present) and its material.
 static func _surface_mesh(prim: int, arrays: Array, mat: Material) -> ArrayMesh:
-	var flags := 0
-	if arrays.size() > Mesh.ARRAY_CUSTOM0 and arrays[Mesh.ARRAY_CUSTOM0] != null:
-		flags = Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	var flags := _c0_flags(arrays)
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(prim, arrays, [], {}, flags)
 	am.surface_set_material(0, mat)
@@ -5200,6 +5209,8 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # (the cockpit's glass: no shadow on the cabin)
 			if bm_ != null and bm_.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA:
 				var cm_ := _cockpit_material(bm_)
+				if String(m.name).begins_with("cockpit_driver_"):
+					_glove_material(cm_, String(m.name), m.mesh, s_)
 				if String(m.name).contains("_cockpit_headliner") and _ev("FM3_HEADLINER_FLAT") != "0":
 					# (the game's flat roof liner: fm3_cockpit.gdshader flat_prt; FM3_HEADLINER_FLAT=0 the textured one,
 					# FM3_HEADLINER_COLOR=<grey> another colour)
@@ -5388,6 +5399,34 @@ func _cabin_car(node: String) -> Dictionary:
 	return _cabin_data().get("cars", {}).get(node.trim_prefix("cockpit_").get_slice("_cockpit_", 0), {})
 
 
+var _cabin_nrms := {}
+
+
+# The first-person arms with the game's own materials (2026-12-13; fm3_cockpit_prt.gdshader glove, maps from tools/fm3_driver_maps.py):
+# only arms that carry their two UVs. FM3_GLOVES=0: the flat colours as before.
+func _glove_material(sm: ShaderMaterial, node: String, mesh: Mesh, s: int) -> void:
+	var k := 1 if node.contains("_dark") else (2 if node.contains("_grey_a") else (3 if node.contains("_red") else 0))
+	if k == 0 or _ev("FM3_GLOVES") == "0" or not COCKPIT_PRT or (mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_TEX_UV2) == 0:
+		return
+	var d := ProjectSettings.globalize_path("res://").path_join("../out/cars/driver_fp").simplify_path()
+	var a := _cabin_nrm(d.path_join("arms.png"))
+	var b := _cabin_nrm(d.path_join(["fabric.png", "suede.png", "piping.png"][k - 1]))
+	if a == null or b == null:
+		return
+	sm.set_shader_parameter("nrm_tex", a)
+	sm.set_shader_parameter("nrm_b", b)
+	sm.set_shader_parameter("glove", k)
+
+
+func _cabin_nrm(f: String) -> Texture2D:  # (tools/fm3_car_bump.py's pictures)
+	if not _cabin_nrms.has(f):
+		var im := Image.load_from_file(f) if FileAccess.file_exists(f) else null
+		if im != null:
+			im.generate_mipmaps()
+		_cabin_nrms[f] = ImageTexture.create_from_image(im) if im != null else null
+	return _cabin_nrms[f]
+
+
 func _cabin_material(sm: ShaderMaterial, node: String, res: String) -> void:
 	var mat := res.replace("_interior_lod0", "").replace("_nodamage_lod0", "")
 	var v: Dictionary = (_cabin_data().get("materials", {}).get(mat, {}) as Dictionary).duplicate()
@@ -5408,6 +5447,16 @@ func _cabin_material(sm: ShaderMaterial, node: String, res: String) -> void:
 	sm.set_shader_parameter("ms", float(v.get("ms", 0.25)))
 	if _ev("FM3_CABIN_SPEC") != "0":
 		sm.set_shader_parameter("spec", Vector4(float(v.get("a1", 0.0)), maxf(float(v.get("p1", 1.0)), 0.01), float(v.get("a2", 0.0)), maxf(float(v.get("p2", 1.0)), 0.01)))
+	if kind == 1 and _ev("FM3_CABIN_BUMP") != "0":
+		var map_: String = {"cockpit_bump_stitching": "stitches"}.get(mat, mat.trim_prefix("cockpit_bump_"))
+		var car_ := node.trim_prefix("cockpit_").get_slice("_cockpit_", 0)
+		var dir_ := ProjectSettings.globalize_path("res://").path_join("../out/cars").simplify_path()
+		var nt_ := _cabin_nrm(dir_.path_join("%s_tex/nrm_%s.png" % [car_, map_]))
+		if nt_ == null:
+			nt_ = _cabin_nrm(dir_.path_join("nrm/%s.png" % map_))
+		if nt_ != null:
+			sm.set_shader_parameter("nrm_tex", nt_)
+			sm.set_shader_parameter("bump", Vector4(float(v.get("ns", 1.0)), float(v.get("bs", 0.2)), float(v.get("bb", -1.0)), 1.0))
 	sm.set_shader_parameter("gauge", Vector3(float(v.get("md", 0.0)), float(v.get("ud", 0.0)), float(v.get("em", v.get("ps", 1.0)))))
 
 
@@ -10486,10 +10535,12 @@ func _wheel_skin_arrays(items: Array, skin := true) -> Array:
 	var wts := PackedFloat32Array()
 	# (the paint's damage amounts, CUSTOM0 one float a vertex (_surface_mesh): carried over, 0 where a part has none)
 	var has_c0 := false
+	var w_c0 := 1  # (two with the cockpit's bump UV, 2026-12-13)
 	for it in items:
 		var a0: Array = it[0]
 		if a0.size() > Mesh.ARRAY_CUSTOM0 and a0[Mesh.ARRAY_CUSTOM0] != null:
 			has_c0 = true
+			w_c0 = maxi(w_c0, _c0_width(a0))
 	var c0 := PackedFloat32Array()
 	for it in items:
 		var a: Array = it[0]
@@ -10501,11 +10552,11 @@ func _wheel_skin_arrays(items: Array, skin := true) -> Array:
 		pos.append_array(xf * p)
 		if has_c0:
 			var src_c0 = a[Mesh.ARRAY_CUSTOM0] if a.size() > Mesh.ARRAY_CUSTOM0 else null
-			if src_c0 is PackedFloat32Array and (src_c0 as PackedFloat32Array).size() == n:
+			if src_c0 is PackedFloat32Array and (src_c0 as PackedFloat32Array).size() == n * w_c0:
 				c0.append_array(src_c0)
 			else:
 				var z0 := PackedFloat32Array()
-				z0.resize(n)
+				z0.resize(n * w_c0)
 				c0.append_array(z0)
 		var nb := xf.basis.inverse().transposed()
 		var flip := xf.basis.determinant() < 0.0
@@ -10874,7 +10925,7 @@ func _body_merge_task(job: Dictionary) -> void:
 			# (a shadows-only group, the player's body seen from in-car, is never drawn: no split, it casts as it is)
 			var cull := _shadow_proxy_cull(mat) if (bool(job["proxy_on"]) and casts and int(key[2]) != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY) else -1
 			var am: ArrayMesh = meshes["p" if cull >= 0 else "n"]
-			var fl_ := (Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) if arr[Mesh.ARRAY_CUSTOM0] != null else 0
+			var fl_ := _c0_flags(arr)
 			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fl_)
 			am.surface_set_material(am.get_surface_count() - 1, mat)
 			verts += (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()

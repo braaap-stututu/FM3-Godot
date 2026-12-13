@@ -137,7 +137,7 @@ def steer_main(dump, anchors, out, steer_dir):
         raise SystemExit('no cap_0.txt in %s' % steer_dir)
     base_draws = capture(os.path.join(dump, 'cap.txt'))
     raw = np.frombuffer(bytes.fromhex(open(os.path.join(dump, 'vb.hex')).read()), np.uint8).reshape(-1, 40)
-    uv1 = raw[:, 36:40].copy().view('>f2').astype(np.float64).reshape(-1, 2)
+    uv0, uv1 = [raw[:, o_:o_ + 4].copy().view('>f2').astype(np.float64).reshape(-1, 2) for o_ in (32, 36)]  # (2026-12-13: the normal maps' UVs)
     logo_png = None
     if os.path.exists(os.path.join(dump, 'logo.hex')):
         import fm3_tex
@@ -180,7 +180,7 @@ def steer_main(dump, anchors, out, steer_dir):
             parts[nm] = (Pc + nn * 0.0005, Nc, tr, uv1)
             mats[nm] = 'logo.png'
         else:
-            parts[nm] = (Pc, Nc, tr)
+            parts[nm] = (Pc, Nc, tr, uv0, uv1)
             mats[nm] = col
         tl = []
         for s in order:
@@ -214,7 +214,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     draws = capture(os.path.join(dump, 'cap.txt'))
     raw = np.frombuffer(bytes.fromhex(open(os.path.join(dump, 'vb.hex')).read()), np.uint8).reshape(-1, 40)
-    uv1 = raw[:, 36:40].copy().view('>f2').astype(np.float64).reshape(-1, 2)  # (dword 9: the halves in memory order)
+    uv0, uv1 = [raw[:, o_:o_ + 4].copy().view('>f2').astype(np.float64).reshape(-1, 2) for o_ in (32, 36)]  # (dwords 8, 9: the halves in memory order)
     logo_png = None
     if os.path.exists(os.path.join(dump, 'logo.hex')):
         import fm3_tex
@@ -267,7 +267,7 @@ def main():
                     parts[nm] = (Pc + nn * 0.0005, Nc, sel, uv1)
                     mats[nm] = 'logo.png'
                 else:
-                    parts[nm] = (Pc, Nc, sel)
+                    parts[nm] = (Pc, Nc, sel, uv0, uv1)
                     mats[nm] = col
         print('draw %d %s: %d triangles, colour %s, hands %d / %d vertices, near the grips: min %.3f / %.3f m' % (
             d['n'], ARM_VS[d['vs']], len(tr), 'logo.png' if ARM_VS[d['vs']] == 'logo' and logo_png else np.round(col, 3), (hand == 1).sum(), (hand == 2).sum(), dl[np.unique(tr)].min(), drr[np.unique(tr)].min()))
@@ -329,6 +329,8 @@ def write_gltf(path, parts, mats, targets=None):
                 'indices': add(remap[tr].astype(np.uint32).ravel(), 5125, 'SCALAR', 34963), 'material': len(materials) - 1}
         if len(part) > 3:
             prim['attributes']['TEXCOORD_0'] = add(part[3][used].astype(np.float32), 5126, 'VEC2', 34962)
+        if len(part) > 4:
+            prim['attributes']['TEXCOORD_1'] = add(part[4][used].astype(np.float32), 5126, 'VEC2', 34962)
         mesh = {'name': nm, 'primitives': [prim]}
         if targets and targets.get(nm):
             # (blend shapes: position and normal offsets from the base pose, one per steering sample)
