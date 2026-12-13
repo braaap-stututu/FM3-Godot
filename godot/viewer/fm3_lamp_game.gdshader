@@ -35,6 +35,12 @@ uniform float hdr_clamp = 1.0;  // (as the paint's: highlights capped at 1 in ga
 
 #include "res://viewer/fm3_livecube.gdshaderinc"
 
+// A broken lamp (2026-12-13, the game's lamp and lens shaders, shaders_v11 95 / 96): where the vertex's damage amount (CUSTOM0.r, as the
+// paint's) is above 0 the car's damagelights texture takes the place of its lights texture, its alpha on the opacity.
+uniform sampler2D damagelights_tex : filter_linear_mipmap_anisotropic, hint_default_white;
+uniform bool has_damage = false;
+varying float v_dmg;
+
 varying vec3 v_env;  // the reflection term (linear), damped in light() by the shadow
 
 vec3 to_linear(vec3 c) {
@@ -42,8 +48,12 @@ vec3 to_linear(vec3 c) {
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 
+void vertex() {
+	v_dmg = has_damage ? CUSTOM0.r : 0.0;
+}
+
 void fragment() {
-	vec4 t = texture(albedo_tex, UV);
+	vec4 t = v_dmg > 0.0 ? texture(damagelights_tex, UV) : texture(albedo_tex, UV);
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
 	vec3 nw = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, n), 0.0)).xyz;

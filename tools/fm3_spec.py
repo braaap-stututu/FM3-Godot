@@ -11,6 +11,7 @@ set for a known n.h, at a few texture values; what is left is the highlight.
 """
 import math
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -97,10 +98,156 @@ def highlight(path, params):
     return _FIT[key]
 
 
+_FIT2 = {}
+
+
+def _probe(c, params, tx, vc, nh, uvlog=None, road=(0.0,) * 4):
+    """The highlight's red with a colour per texture slot (tx: slot -> 4 values, the rest 1) and vertex values vc."""
+    K = {r: (0.0, 0.0, 1.0, 1.0) for r in range(110, 130)}
+    for i in range(12):
+        K[i] = tuple(params[i]) if i < len(params) else (0.0,) * 4
+    K.update({247: (0.0,) * 4, 248: (0.0,) * 4, 221: (0.0,) * 4, 240: (1.0,) * 4, 242: (0.0,) * 4, 249: (0.0, 0.0, 0.0, 1.0),
+              250: (0.0, 0.0, 1.0, 0.0), 251: (1.0,) * 4, 223: road, 224: (60.0, 10.0, 0.4, 0.65), 148: (0.0,) * 4})
+    if any(k['name'] == 'ambColor' for k in c['constants']):
+        K[251] = (0.0, 0.0, 0.0, 1.0)
+    K.update(c['literals'])
+
+    def tex(s):
+        def f(uv):
+            if uvlog is not None and s not in uvlog:
+                uvlog[s] = uv
+            return tx.get(s, (1.0,) * 4)
+        f.flat = uvlog is None
+        return f
+    a = math.acos(nh)
+    inp = {0: [math.sin(a), 0.0, math.cos(a), 1.0], 1: [0.0, 0.0, 1.0, 1.0], 2: [0.0] * 4}
+    for i in range(3, 8):
+        inp[i] = [i + 0.13, i + 0.29, i + 0.41, i + 0.67] if uvlog is not None else list(vc)
+    _, o = u2.translate(c['words'], K, inputs=inp, textures={s: tex(s) for s in range(16)}, outputs={'c': (0, 'x')})
+    return float(o['c'][0]) if uvlog is None else 0.0
+
+
+def highlight2(path, params):
+    """The highlights of more than the base texture (2026-12-13), as {'k', 'p', 'p1', 'kind'} or None:
+    kind 'mix': strength k x (the layers' alphas, mixed as their colours are): the blended verges and terrain;
+    kind 'tex': strength k0 + k x the red of the texture in material slot 'slot', power p + p1 x that red, read at the base
+    texture's own coordinates x 'scale'."""
+    key = (path, tuple(tuple(q) for q in params))
+    if key not in _FIT2:
+        try:
+            _FIT2[key] = _highlight2(path, params)
+        except (ValueError, KeyError, IndexError, OverflowError, ZeroDivisionError):
+            _FIT2[key] = None
+    return _FIT2[key]
+
+
+# The shaders whose highlight takes the track's road settings (RoadSpecularParams) too (2026-12-13, probed): kind, the number the
+# renderer reads the strength's texture by, the channel of the skid map
+ROAD_KINDS = {
+    'rdline_blnd_diff_opac_2': ('line', 0, 0), 'rdline_blnd_diff_spec_opac_3': ('line', 1, 0), 'rdline_blnd_spec_opac_3': ('line', 2, 0),
+    'rdline_blnd_spec_opac_alph_3': ('line', 0, 1), 'shldr_blnd_skid_spec_4': ('skid', 0, 0),
+    'rdedg_blnd_diff_spec_low_3': ('edgelow', 0, 0), 'rdedg_blnd_diff_spec_low_4': ('edgelow', 0, 0), 'rdedg_blnd_diff_spec_decal_low_6': ('edgelow', 0, 0),
+    'rdedg_blnd_diff_spec_high_4': ('edgehigh', 0, 0), 'rdedg_blnd_diff_spec_decal_high_6': ('edgehigh', 0, 0),
+    'rdedg_ovly_blnd_diff_spec_3': ('noskid', 0, 0), 'shldr_diff_spec_ovly_vendor_2': ('noskid', 0, 0), 'road_diff_spec_ovly_blur_detailscale_2': ('noskid', 0, 0)}
+
+
+def highlight_road(path, params):
+    """{'kind', 'k', 'p', 'p1', 'src', 'ch', ['slot']} of a shader in ROAD_KINDS (world_view.gd _highlight2), or None.
+    line: strength k s + skid (skid = the road's, lerp(RoadSkid2, RoadSkid, the map) in 0..1), power p; skid: the same with s the
+    layers' alphas mixed and the power p + p1 x the strength; edgelow / edgehigh: the road's highlight on one layer (its amount by the
+    layer's alpha, + RoadSkid), k x the alpha at power p on the other, mixed as the layers are; noskid: the road's without skid."""
+    key = ('road', path, tuple(tuple(q) for q in params))
+    if key in _FIT2:
+        return _FIT2[key]
+    _FIT2[key] = None
+    kind = ROAD_KINDS.get(os.path.basename(path)[:-6].lower())
+    c = main_ps(path) if kind else None
+    if c is None:
+        return None
+    half = (0.5,) * 4
+    every = [k['register'] for k in c['constants'] if k['set'] == 'sampler' and 'shadow' not in k['name'].lower() and 'light' not in k['name'].lower()]
+
+    def at(v, nh=1.0, road=(0.0,) * 4):
+        return _probe(c, params, {r: (v,) * 4 for r in every}, half, nh, None, road)
+
+    def power(v, road=(0.0,) * 4):
+        a = at(v, 1.0, road)
+        return math.log(at(v, 0.98, road) / a) / math.log(0.98) if a > 1e-5 else None
+    out = {'kind': kind[0], 'k': 0.0, 'p': 10.0, 'p1': 0.0, 'src': kind[1], 'ch': kind[2]}
+    try:
+        if kind[0] in ('line', 'skid'):
+            sk = (0.0, 0.0, 1.0, 1.0)
+            out['k'] = round(at(1.0), 4)
+            out['p'] = round(power(0.0, sk), 2)  # (strength 1: the skid alone)
+            if kind[0] == 'skid':
+                p0 = power(1.0)
+                out['p1'] = round((out['p'] - p0) / (1.0 - out['k']), 2) if p0 else 0.0
+                out['p'] = round(out['p'] - out['p1'], 2)
+            if kind[1] == 2:
+                out['slot'] = 2
+        elif kind[0] != 'noskid':
+            # (the mask at 1 / 0 leaves the shoulder alone: its strength at alpha 1, its power)
+            m = next(k['register'] for k in c['constants'] if k['set'] == 'sampler' and 'value' in k['name'].lower())
+            dec = [k['register'] for k in c['constants'] if k['set'] == 'sampler' and 'decal' in k['name'].lower()]
+            tx = {r: (1.0,) * 4 for r in every}
+            tx[m] = (1.0 if kind[0] == 'edgelow' else 0.0,) * 4
+            tx.update({r: (0.0,) * 4 for r in dec})
+            a, b = _probe(c, params, tx, half, 1.0), _probe(c, params, tx, half, 0.98)
+            out['k'] = round(a, 4)
+            out['p'] = round(math.log(b / a) / math.log(0.98), 2) if a > 1e-5 else 10.0
+        _FIT2[key] = out
+    except (ValueError, KeyError, IndexError, OverflowError, ZeroDivisionError, StopIteration, TypeError):
+        pass
+    return _FIT2[key]
+
+
+def _highlight2(path, params):
+    c = main_ps(path)
+    if c is None:
+        return None
+    sm = {k['register']: k['name'].lower() for k in c['constants'] if k['set'] == 'sampler'}
+    sm = {r: n for r, n in sm.items() if 'shadow' not in n and 'light' not in n}
+    half = (0.5,) * 4
+
+    def at(v, nh=1.0, vc=half):
+        return _probe(c, params, {r: v.get(r, (0.4,) * 4) for r in sm}, vc, nh)
+    base = at({})
+    sens = {}
+    for r in sm:
+        for ch in range(4):
+            d = (at({r: tuple(0.9 if i == ch else 0.4 for i in range(4))}) - base) / 0.5
+            if abs(d) > 1e-3:
+                sens[(r, ch)] = d
+    k = sum(sens.values())
+    k0 = base - 0.4 * k  # (a part of the strength whatever the textures say: the palette props)
+    if not sens or k < 0.02 or k0 < -0.02 * k or abs(at({}, vc=(1.0,) * 4) - base) > 0.02 * k:
+        return None
+
+    def power(v):
+        one = {r: (v,) * 4 for r in sm}
+        return math.log(at(one, 0.98) / at(one)) / math.log(0.98)
+    p = [power(v) for v in (0.25, 0.5, 1.0)]
+    if len(sens) == 1 and 'spec' in sm[next(iter(sens))[0]]:
+        (r, ch), = sens
+        base_r = next((q for q, n in sorted(sm.items()) if 'diffuse' in n), None)
+        if ch != 0 or base_r is None or max(p) > 400:
+            return None
+        log = {}
+        _probe(c, params, {}, half, 1.0, log)
+        uv = {q: [float(x) for x in re.findall(r'-?[0-9.]+(?:e-?[0-9]+)?', log[q][5:] if log[q].startswith('vec2(') else log[q])] for q in (r, base_r)}
+        u, b = uv[r], uv[base_r]
+        # (the same interpolator: its two values' ratio 0.13 : 0.29 above a whole number, so the scales are round)
+        sc = [u[0] / b[0], u[1] / b[1]]
+        p1 = (p[2] - p[0]) / 0.75
+        return {'kind': 'tex', 'slot': r, 'k': round(k, 4), 'k0': round(max(k0, 0.0), 4), 'p': round(p[0] - 0.25 * p1, 2), 'p1': round(p1, 2), 'scale': [round(v, 5) for v in sc]}
+    if k0 <= 0.02 * k and all(ch == 3 and ('blend_a' in sm[r] or 'blend_b' in sm[r] or 'blend_c' in sm[r] or 'diffuse_' in sm[r]) and d > 0 for (r, ch), d in sens.items()):
+        return {'kind': 'mix', 'k': round(k, 4), 'p': round(p[1], 2), 'p1': 0.0}
+    return None
+
+
 if __name__ == '__main__':
     import collections
     import glob
-    import re
     import fm3_track
     n = collections.defaultdict(collections.Counter)
     root = sys.argv[1]

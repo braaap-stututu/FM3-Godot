@@ -153,6 +153,109 @@ def decode(data, w, h, fmt, endian, tiled=True, pitch=None):
     return np.clip(img, 0, 255).astype(np.uint8)
 
 
+def _blocks(raw, w, h, bs, bpb, x0=0, y0=0):
+    """The linear blocks of one tiled surface w x h (already byte-swapped), from block (x0, y0) of its 32-block tiles."""
+    bw, bh = (w + bs - 1) // bs, (h + bs - 1) // bs
+    pb = (x0 + bw + 31) // 32 * 32
+    offs = tiled_offsets(x0 + bw, y0 + bh, pb, int(np.log2(bpb)))[y0:, x0:]
+    if int(offs.max()) + bpb > len(raw):
+        return None
+    return np.frombuffer(raw, np.uint8)[(offs.ravel()[:, None] + np.arange(bpb)[None, :])].tobytes()
+
+
+def mip_levels(base, chain, w, h, fmt, endian, mips):
+    """The texture's own levels as linear blocks, [level 0, level 1, ...] (2026-12-13). The chain: each level tiled like a base level
+    of its size (padded to 32 x 32 blocks, whole 4 KB pages), from 16 texels on all in one page (Xenia GetPackedMipOffset)."""
+    bs, bpb, _ = FORMATS[fmt]
+    out = [_blocks(swap(bytes(base), endian), w, h, bs, bpb)]
+    if out[0] is None:
+        return None
+    raw, o = swap(bytes(chain), endian), 0
+    lw, lh = int(np.ceil(np.log2(w))), int(np.ceil(np.log2(h)))
+    first = max(1, min(lw, lh) - 4)  # (the first level in the packed page)
+    for m in range(1, mips):
+        mw, mh = max(w >> m, 1), max(h >> m, 1)
+        x = y = 0
+        if min(lw, lh) - m < 4 or m >= first and min(mw, mh) <= 16:
+            pb = max(0, min(lw, lh) - 4)
+            k = m - pb
+            if k < 3:
+                x, y = (0, 16 >> k) if lw > lh else (16 >> k, 0)
+            else:
+                d = (1 << (max(lw, lh) - pb)) >> (k - 2)
+                x, y = (d, 0) if lw > lh else (0, d)
+            lv = _blocks(raw[o:], mw, mh, bs, bpb, x // bs, y // bs)
+        else:
+            lv = _blocks(raw[o:], mw, mh, bs, bpb)
+            o += (max(32, ((mw + bs - 1) // bs + 31) // 32 * 32) * max(32, ((mh + bs - 1) // bs + 31) // 32 * 32) * bpb + 4095) // 4096 * 4096
+        if lv is None:
+            break
+        out.append(lv)
+    return out
+
+
+BC_KINDS = {'dxt1': 1, 'dxt3': 3, 'dxt5': 5, 'dxt5a': 4}  # (4: one channel, read as grey)
+
+
+def bc_file(levels, w, h, fmt):
+    """The viewer's texture file (.bct): 'BCT1', u32 kind (1 / 3 / 5 = DXT, 4 = one channel, BC4), width, height, levels; then their blocks."""
+    return b'BCT1' + struct.pack('<4I', BC_KINDS[FORMATS[fmt][2]], w, h, len(levels)) + b''.join(levels)
+
+
+def _linear(blocks, w, h, fmt):
+    """RGBA of a level's linear blocks."""
+    bs, bpb, kind = FORMATS[fmt]
+    b = np.frombuffer(blocks, np.uint8).reshape(-1, bpb)
+    bw, bh = (w + 3) // 4, (h + 3) // 4
+    if kind == 'dxt5a':
+        a = _dxt5_alpha(b)
+        return np.stack([a, a, a, np.full_like(a, 255)], 2).reshape(bh, bw, 4, 4, 4).transpose(0, 2, 1, 3, 4).reshape(bh * 4, bw * 4, 4)[:h, :w]
+    rgb, a = _dxt_colour(b if kind == 'dxt1' else b[:, 8:], kind == 'dxt1')
+    if kind == 'dxt5':
+        a = _dxt5_alpha(b[:, :8])
+    elif kind == 'dxt3':
+        a = np.stack([((b[:, i // 2] >> (4 * (i & 1))) & 15).astype(np.int32) * 17 for i in range(16)], 1)
+    return np.concatenate([rgb, a[:, :, None]], 2).reshape(bh, bw, 4, 4, 4).transpose(0, 2, 1, 3, 4).reshape(bh * 4, bw * 4, 4)[:h, :w]
+
+
+def _flat_blocks(img, fmt):
+    """img (h, w, 4) as blocks of one colour each: for levels the file does not have (a few texels, or far past its last)."""
+    kind = FORMATS[fmt][2]
+    h, w = img.shape[:2]
+    bh, bw = (h + 3) // 4, (w + 3) // 4
+    p = np.pad(img, ((0, bh * 4 - h), (0, bw * 4 - w), (0, 0)), mode='edge').reshape(bh, 4, bw, 4, 4).mean((1, 3)).reshape(-1, 4)
+    out = b''
+    for r, g, b, a in p:
+        c = int(r * 31 / 255 + 0.5) << 11 | int(g * 63 / 255 + 0.5) << 5 | int(b * 31 / 255 + 0.5)
+        al = int(a + 0.5)
+        if kind == 'dxt5a':
+            out += struct.pack('<BB6x', int(r + 0.5), int(r + 0.5))
+            continue
+        out += (struct.pack('<BB6x', al, al) if kind == 'dxt5' else bytes([(al >> 4) * 17] * 8) if kind == 'dxt3' else b'')
+        out += struct.pack('<HHI', c, c, 0xFFFFFFFF if kind == 'dxt1' and al < 128 else 0)
+    return out
+
+
+def bc_of(data, at, ent, mips, chain_at=None):
+    """The .bct file of a texture at data[at:] (its chain behind its base level's whole pages, or at chain_at in (data, offset)), or
+    None: not a DXT format, not a power of two, or no levels of its own (the viewer then makes its own from the PNG)."""
+    w, h, fmt = ent['w'], ent['h'], ent['format']
+    if FORMATS.get(fmt, (0, 0, ''))[2] not in BC_KINDS or w & (w - 1) or h & (h - 1) or w < 4 or h < 4 or mips < 2:
+        return None
+    bs, bpb, _ = FORMATS[fmt]
+    size = max(32, w // bs) * max(32, h // bs) * bpb
+    cd, co = chain_at or (data, at + (size + 4095) // 4096 * 4096)
+    lv = mip_levels(data[at:at + size], cd[co:co + 2 * size + 65536], w, h, fmt, ent['endian'], mips)
+    if not lv or len(lv) < 2:
+        return None
+    while max(w >> (len(lv) - 1), h >> (len(lv) - 1)) > 1:
+        m = len(lv)
+        pw, ph, mw, mh = max(w >> (m - 1), 1), max(h >> (m - 1), 1), max(w >> m, 1), max(h >> m, 1)
+        im = _linear(lv[-1], pw, ph, fmt).astype(np.float64)
+        lv.append(_flat_blocks(im.reshape(mh, ph // mh, mw, pw // mw, 4).mean((1, 3)), fmt))
+    return bc_file(lv, w, h, fmt)
+
+
 def load_bix(path_header, path_base=None):
     """The base level of a BIX texture as RGBA8, or None."""
     hdr = bix_header(open(path_header, 'rb').read(64))
@@ -189,7 +292,7 @@ def load_stx(path):
     ('...\compiled\_0x<id>_s.bin' / '_a.bin'), then a 28-byte table per texture whose words 5 and 6 give the GPU
     offset: (w5 & 0xFFFF) << 16 | w6 >> 16.
 
-    Returns {'atlases': {id: entry}, 'stream': {id: entry}} with entry = {'w', 'h', 'format', 'endian', 'offset'};
+    Returns {'atlases': {id: entry}, 'stream': {id: entry}} with entry = {'w', 'h', 'format', 'endian', 'mips', 'offset'};
     use decode_stx(path_bytes, entry) for the pixels."""
     import re
     b = open(path, 'rb').read()
@@ -207,7 +310,7 @@ def load_stx(path):
         word = struct.unpack_from('>I', d, r + 0x18)[0]
         w, h = struct.unpack_from('>HH', d, r + 0x24)
         w5, w6 = struct.unpack_from('>II', d, table + 28 * i + 20)
-        ent = {'w': w, 'h': h, 'format': word & 63, 'endian': (word >> 6) & 3,
+        ent = {'w': w, 'h': h, 'format': word & 63, 'endian': (word >> 6) & 3, 'mips': d[r + 0x30],
                'offset': ((w5 & 0xFFFF) << 16) | (w6 >> 16)}
         out['atlases' if n.endswith('_a') else 'stream'][int(n[:8], 16)] = ent
     return out
@@ -230,7 +333,7 @@ def load_caff_texture(path):
     r = m.start()
     word = struct.unpack_from('>I', d, r + 0x18)[0]
     w, h = struct.unpack_from('>HH', d, r + 0x24)
-    return b, {'gpu': 0x190 + dsize}, {'w': w, 'h': h, 'format': word & 63, 'endian': (word >> 6) & 3, 'offset': 0}
+    return b, {'gpu': 0x190 + dsize}, {'w': w, 'h': h, 'format': word & 63, 'endian': (word >> 6) & 3, 'mips': d[r + 0x30], 'offset': 0}
 
 
 def decode_stx(data, stx, ent):

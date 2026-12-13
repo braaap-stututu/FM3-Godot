@@ -130,6 +130,68 @@ def simple_terms(path):
     return out
 
 
+_UV_BYTES = {}
+
+
+def uv_bytes(path):
+    """Which vertex bytes feed which texture of a track shader (2026-12-13): ({sampler register: (byte offset, name)}, stride) from
+    its own vertex and pixel code: the k-th element fetched after the position is at byte 12 + 4 k, where the shader fetches every
+    element of the layout (the returned stride says which). None when the code is not plain enough."""
+    import fm3_ucode2gd as u2
+    import re
+    if path in _UV_BYTES:
+        return _UV_BYTES[path]
+    _UV_BYTES[path] = None
+    try:
+        cs = containers(open(path, 'rb').read())
+        vs = next(c for c in cs if c['kind'] == 'vs')
+        ps = next((c for c in cs if c['kind'] == 'ps' and any(k['name'] == 'TimeGain' for k in c['constants'])), None) or plain_ps(cs)
+        nf = [0]
+
+        class Fetches(list):
+            def __getitem__(self, i):
+                nf[0] = max(nf[0], i + 1)
+                return ['v%d.%s' % (i, x) for x in 'xyzw']
+        K = {r: ['1.0'] * 4 for r in range(256)}
+        K.update(vs['literals'])
+        ln, out = u2.translate(vs['words'], K, fetches=Fetches(), outputs={i: (i, 'xyzw') for i in range(12)})
+        defs = dict(re.findall(r'(?:float|vec\d) (t\d+) = (.*);', '\n'.join(ln)))
+
+        def root(x, d=0):
+            # the fetched value an output comes from, through scales and offsets
+            m = re.findall(r'\bv(\d+)\.([xyzw])', x)
+            for t in re.findall(r'\bt\d+\b', x) if d < 12 else []:
+                m += root(defs.get(t, ''), d + 1)
+            return m
+        K = {r: ['1.0'] * 4 for r in range(256)}
+        K.update(ps['literals'])
+        used = {}
+        names = {k['register']: k['name'] for k in ps['constants'] if k['set'] == 'sampler'}
+
+        def tex(s):
+            def f(uv):
+                used.setdefault(s, uv)
+                return 'tex%d' % s
+            return f
+        ln, _ = u2.translate(ps['words'], K, inputs={i: ['i%d.%s' % (i, x) for x in 'xyzw'] for i in range(12)}, textures={s: tex(s) for s in range(16)}, outputs={'c': (0, 'xyzw')})
+        pd = dict(re.findall(r'(?:float|vec\d) (t\d+) = (.*);', '\n'.join(ln)))
+
+        def inp(x, d=0):
+            m = re.findall(r'\bi(\d+)\.([xyzw])', x)
+            for t in re.findall(r'\bt\d+\b', x) if d < 12 else []:
+                m += inp(pd.get(t, ''), d + 1)
+            return m
+        res = {}
+        for s, uv in used.items():
+            src = {int(f) for i, c in inp(uv) for f, _ in root(str(out[int(i)]['xyzw'.index(c)]) if int(i) in out else '')}
+            if len(src) == 1:
+                res[s] = (12 + 4 * (src.pop() - 1), names.get(s, '?'))
+        _UV_BYTES[path] = (res, 12 + 4 * (nf[0] - 1))
+    except (ValueError, KeyError, IndexError, StopIteration, TypeError):
+        pass
+    return _UV_BYTES[path]
+
+
 def main():
     a = [x for x in sys.argv[1:] if not x.startswith('--')]
     if not a:

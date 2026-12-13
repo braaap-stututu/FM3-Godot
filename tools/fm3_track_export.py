@@ -1294,6 +1294,16 @@ def main():
     # the track's own shader files (shaders/track/<NAME>.fxobj), by lower-case name
     shader_files = {os.path.basename(f_)[:-6].lower(): f_ for f_ in glob.glob(os.path.join(src, 'shaders', 'track', '*.fxobj'))}
 
+    def write_bct(name, bc):
+        # The texture's own compressed levels beside its PNG (2026-12-13, fm3_tex.bc_of; world_view.gd _load_bct): the game's
+        # mips are ~2 darker a level and keep their one-bit alpha. FM3_EXPORT_BCT=0: none
+        p_ = os.path.join(tex_out, name[:-4] + '.bct')
+        if bc and os.environ.get('FM3_EXPORT_BCT') != '0':
+            with open(p_, 'wb') as f_:
+                f_.write(bc)
+        elif os.path.exists(p_):
+            os.remove(p_)
+
     def bix_png(tid):
         # Decode _0x<tid>.bix (+ _B) to a PNG in tex_out; the file name, or None.
         if tid in bix_cache:
@@ -1310,6 +1320,7 @@ def main():
                     os.makedirs(tex_out, exist_ok=True)
                     name = 'bix_%05x.png' % tid
                     fr.write_png(os.path.join(tex_out, name), img.shape[1], img.shape[0], img.tobytes())
+                    write_bct(name, fm3_tex.bc_of(base, 0, hdr, hdr['mips'], (open(hp, 'rb').read(), hdr['header_size'])))
         if name is None and os.path.exists(os.path.join(src, '_0x%08X.bin' % tid)):
             # a texture in its own CAFF container (no .bix pair; 290 on CrownJewel): its full size, where the .stx
             # stream holds a smaller copy (the grandstand canopy: 64 x 64 vs 32 x 32)
@@ -1319,6 +1330,7 @@ def main():
                 os.makedirs(tex_out, exist_ok=True)
                 name = 'bin_%05x.png' % tid
                 fr.write_png(os.path.join(tex_out, name), img.shape[1], img.shape[0], img.tobytes())
+                write_bct(name, fm3_tex.bc_of(got[0], got[1]['gpu'], got[2], got[2]['mips']))
         if name is None and stx is not None and tid in stx['stream']:
             # textures without a .bix live only in the stx (77 on Ladera, some full size: the grass tufts' cards)
             img = fm3_tex.decode_stx(stx_data, stx, stx['stream'][tid])
@@ -1326,6 +1338,8 @@ def main():
                 os.makedirs(tex_out, exist_ok=True)
                 name = 'stx_%05x.png' % tid
                 fr.write_png(os.path.join(tex_out, name), img.shape[1], img.shape[0], img.tobytes())
+                e_ = stx['stream'][tid]
+                write_bct(name, fm3_tex.bc_of(stx_data, stx['gpu'] + e_['offset'], e_, e_['mips']))
         bix_cache[tid] = name
         return name
 
@@ -1405,6 +1419,8 @@ def main():
                 os.makedirs(tex_out, exist_ok=True)
                 name = 'lmatlas_%05x.png' % a
                 fr.write_png(os.path.join(tex_out, name), img.shape[1], img.shape[0], img.tobytes())
+                e_ = stx['atlases'][a]
+                write_bct(name, fm3_tex.bc_of(stx_data, stx['gpu'] + e_['offset'], e_, e_['mips']))
             bix_cache[key] = name
         return bix_cache[key]
 
@@ -1509,6 +1525,7 @@ def main():
             if light_:
                 with open(os.path.splitext(out)[0] + '_track.json', 'w', newline='') as f_:
                     json.dump(light_, f_)
+    uv_fixed, uv_differs = {}, {}
     n_specs = {}  # (shader -> meshes with a sun highlight)
     ANIM = fm3_anim.Collector(src, out, bix_png)  # (flags, Ferris wheels)
     sky_cam = sky_origin.copy()
@@ -1732,6 +1749,21 @@ def main():
                 u12 = fm3_track.uv_pair(me, 12)
                 if np.ptp(u12[:, 0]) > 0.9 and np.ptp(u12[:, 1]) > 0.9:
                     me = dict(me, uv0=u12, uv1=fm3_track.uv_pair(me, 16))
+            if os.environ.get('FM3_EXPORT_UVCODE') != '0' and shader_files.get(shader_) and me.get('uv0') is not None:
+                # (2026-12-13) the shader's own vertex and pixel code says which bytes feed which texture (fm3_trackshader.uv_bytes):
+                # the rules above missed the grass tufts whose texture strip is not the full 0..1 (the whole texture squeezed flat
+                # into every card, its light from a wrong place: 1 of 17,000 meshes looked at by eye). FM3_EXPORT_UVCODE=0: the rules
+                ub_ = fm3_trackshader.uv_bytes(shader_files[shader_])
+                if ub_ and ub_[1] == me['stride']:
+                    by_ = {n_.lower(): o_ for o_, n_ in ub_[0].values()}
+                    db_ = next((o_ for n_, o_ in by_.items() if n_.startswith('diffuse')), None)
+                    lb_ = by_.get('light_mapsampler')
+                    n0_ = fm3_track.uv_pair(me, db_) if db_ is not None and 12 <= db_ < me['stride'] else me['uv0']
+                    n1_ = fm3_track.uv_pair(me, lb_) if lb_ is not None and 12 <= lb_ < me['stride'] else me.get('uv1')
+                    ch_ = (not np.allclose(n0_, me['uv0'], atol=1e-4), n1_ is not None and (me.get('uv1') is None or not np.allclose(n1_, me['uv1'], atol=1e-4)))
+                    if any(ch_):
+                        uv_fixed[(shader_, me['stride'], ch_)] = uv_fixed.get((shader_, me['stride'], ch_), 0) + 1
+                        me = dict(me, uv0=n0_, uv1=n1_)
             # Captured texture for this very mesh, else the game files' own, else a capture of the same material name.
             rec = texmesh.get(f"{os.path.basename(path)}@{me['index_offset']}")
             uv = apply_uv(rec['chan'], rec['a'], rec['b'], me) if rec else None
@@ -1880,6 +1912,16 @@ def main():
                                 return me['uv1'] if me.get('uv1') is not None else me['uv0']
                             return me['positions'][:, [0, 2]] if o == 'xz' else fm3_track.uv_pair(me, o)
                         base_png, uv = pngs[0], uv_src(r_['src0']).astype(np.float32)
+                        ub_ = fm3_trackshader.uv_bytes(shader_files[mm_[0]]) if shader_files.get(mm_[0]) else None
+                        if ub_ and ub_[1] == me['stride']:  # (the recipe's bytes against the shader's code: reported only)
+                            sl_ = mm_[1]['slots']
+                            want_ = [8 if o_ == 'xz' else o_ for o_ in (r_['src0'], r_['src1'], r_['mask'])]
+                            have_ = [ub_[0].get(sl_.index(q_), (None, ''))[0] if q_ in sl_ else None for q_ in r_['slots'][:3]]
+                            lb_ = next((o_ for o_, n_ in ub_[0].values() if n_.lower().startswith('light_map')), None)
+                            bad_ = [(k_, w_, h_) for k_, w_, h_ in zip('012L', want_ + [r_['lm']], have_ + [None] * (3 - len(have_)) + [lb_])
+                                    if w_ is not None and h_ is not None and w_ != h_ and w_ != 'uv1']
+                            if bad_:
+                                uv_differs[(mm_[0], r_['mode'], str(bad_))] = uv_differs.get((mm_[0], r_['mode'], str(bad_)), 0) + 1
                         fam = dict(r_, tex=pngs, slots=None)
                         if r_['mode'] == 'palette':
                             fam.pop('palette_slot', None)
@@ -1998,6 +2040,41 @@ def main():
                     hd_ = 0.71 * lod_cell(lod_rng)  # (the cell's half diagonal: see lod_ranges)
                     rng_k = '#R%d_%s' % (int(max(0.0, lod_rng[0] - hd_)) if lod_rng[0] > 0 else 0,
                                          'inf' if lod_rng[1] == float('inf') else str(int(lod_rng[1] + hd_ + 0.999)))
+                # (2026-12-13) the sun's highlight, measured from the shader's own code (fm3_spec.py): of the base texture alone
+                # ('spec': A = a0 + a1 t.a + a2 t.r, power p0 + p1 t.a), or of the mixed layers' alphas or a specular texture ('hl');
+                # with the file's normals. FM3_EXPORT_SPEC=0: none, as before
+                sp_ = hl_ = None
+                if uv is not None and not is_sky and not is_flare and me.get('normals') is not None and mesh_mat.get(me['index_offset']) is not None \
+                        and os.environ.get('FM3_EXPORT_SPEC') != '0':
+                    _, mt_h, tl_h = mesh_mat[me['index_offset']]
+                    fx_h, md_h = shader_files.get(ft_sh.lower(), ''), (fam_k or {}).get('mode')
+                    if fam_k is None or md_h == 'palette':
+                        sp_ = fm3_spec.highlight(fx_h, mt_h['params'])
+                    if sp_ is None and os.environ.get('FM3_EXPORT_SPEC') != '1':
+                        hr_ = fm3_spec.highlight_road(fx_h, mt_h['params']) if fam_k is not None else None
+                        hl_ = hr_ or fm3_spec.highlight2(fx_h, mt_h['params'])
+                        if hr_ is not None:
+                            if md_h not in {'line': ('rdline2', 'rdline3'), 'skid': ('skid4',), 'noskid': ('ovly', 'edgeovly')}.get(hr_['kind'], ('blend',)):
+                                hl_ = None
+                            elif hr_.get('slot') is not None:
+                                sl_h = mt_h['slots'][hr_['slot']]
+                                png_h = bix_png(pv['textures'][tl_h[sl_h]]['id']) if 0 <= sl_h < len(tl_h) else None
+                                hl_ = dict(hr_, png=png_h, scale=list(fam_k['scale0'])) if png_h else None
+                        elif hl_ and hl_['kind'] == 'mix' and md_h not in ('blend', 'mix', 'dualmix', 'shldr5', 'mul2', 'vclr2uv', 'skid4', 'vclrmix', 'blend3'):
+                            hl_ = None
+                        elif hl_ and hl_['kind'] == 'tex':
+                            sl_h = mt_h['slots'][hl_['slot']] if hl_['slot'] < len(mt_h['slots']) else -1
+                            png_h = bix_png(pv['textures'][tl_h[sl_h]]['id']) if 0 <= sl_h < len(tl_h) else None
+                            s0_h = fam_k['scale0'] if fam_k is not None and md_h != 'refl' else [1.0, 1.0]
+                            hl_ = dict(hl_, png=png_h, scale=[round(a_ * b_, 5) for a_, b_ in zip(hl_['scale'], s0_h)]) \
+                                if png_h and md_h in (None, 'palette', 'rdline3', 'refl') else None
+                    if sp_ is not None or hl_ is not None:
+                        n_specs[ft_sh.lower()] = n_specs.get(ft_sh.lower(), 0) + 1
+                        add_h = {'spec': list(sp_)} if sp_ is not None else {'hl': hl_}
+                        if fam_k is not None:
+                            fam_k = dict(fam_k, **add_h)
+                        elif rec is not None:
+                            rec = dict(rec, **add_h)
                 key = (name + ('#1s' if one_sided else '') + ('#cs' if cshadow else '') + ('#sky' if is_sky else '#flare' if is_flare else '') + rng_k + (f'#L{lay_mask:x}' if lay_mask != ALL_MASK else ''),
                        base_png, lm_png,
                        json.dumps(fam_k, sort_keys=True) if fam_k else None)
@@ -2061,19 +2138,9 @@ def main():
                 # makes them proper; the few with det +1 are real mirror images: RoadAmerica 26, RoadAtlanta 17, Tsukuba 16,
                 # NurburgringF1 7, ...) gets its triangles' winding reversed: with back faces culled (the '#1s' groups) it
                 # drew inside out, and its smoothed normals pointed inwards. FM3_EXPORT_MIRROR_WIND=0: as before.
-                if uv is not None and not is_sky and (fam_k is None or fam_k.get('mode') == 'palette') and me.get('normals') is not None \
-                        and mesh_mat.get(me['index_offset']) is not None and os.environ.get('FM3_EXPORT_SPEC') != '0':
-                    # (2026-12-13) the sun's highlight, measured from the shader's own code (fm3_spec.py): A = a0 + a1 t.a + a2 t.r,
-                    # power p0 + p1 t.a; with the file's normals. FM3_EXPORT_SPEC=0: none, as before
-                    sp_ = fm3_spec.highlight(shader_files.get(ft_sh.lower(), ''), mesh_mat[me['index_offset']][1]['params'])
-                    if sp_ is not None:
-                        n_specs[ft_sh.lower()] = n_specs.get(ft_sh.lower(), 0) + 1
-                        if fam_k is not None:
-                            fam_k = dict(fam_k, spec=list(sp_))
-                        elif rec is not None:
-                            rec = dict(rec, spec=list(sp_))
-                        nw_ = np.asarray(me['normals'], np.float64) @ np.asarray(M3).T
-                        ex = dict(ex or {}, fnormal=nw_.astype(np.float32))
+                if sp_ is not None or hl_ is not None:
+                    nw_ = np.asarray(me['normals'], np.float64) @ np.asarray(M3).T
+                    ex = dict(ex or {}, fnormal=nw_.astype(np.float32))
                 tris_p = tris[:, ::-1] if (np.linalg.det(M3) < 0 and os.environ.get('FM3_EXPORT_MIRROR_WIND') != '0') else tris
                 if rec is not None and ft_sh.lower().startswith('anim_diff_') and mesh_mat.get(me['index_offset']) is not None \
                         and os.environ.get('FM3_EXPORT_ANIM') != '0':
@@ -2192,6 +2259,7 @@ def main():
         print(f'crowd: {npeople} people in {ncell} cells from {os.path.basename(crowd_file)}')
 
     if n_specs:
+        print('texture coordinates by the shader code:', uv_fixed, 'recipes that differ from it:', uv_differs)
         print('sun highlights:', dict(sorted(n_specs.items(), key=lambda kv: -kv[1])[:12]))
     n_anim_ = ANIM.write()
     if n_anim_:
@@ -2425,6 +2493,13 @@ def main():
             mat['extensions'] = {'KHR_materials_unlit': {}}
         if rec and rec.get('spec') and not famj:
             mat['extras'] = dict(mat.get('extras', {}), fm3_spec=rec['spec'])
+        hl_ = json.loads(famj).get('hl') if famj else (rec or {}).get('hl')
+        if hl_:
+            hl_ = dict(hl_)
+            if hl_.get('png'):
+                image(hl_['png'])
+                hl_['tex'] = os.path.basename(tex_out) + '/' + hl_.pop('png')
+            mat['extras'] = dict(mat.get('extras', {}), fm3_hl=hl_)
         if rec and rec.get('sign'):
             mat['extras'] = dict(mat.get('extras', {}), fm3_sign=rec['sign'])
         if rec and rec.get('rt'):
@@ -2494,6 +2569,7 @@ def main():
             mat['extras'] = dict(mat.get('extras', {}), fm3_vtint=True)
         if famj:
             fam = json.loads(famj)
+            fam.pop('hl', None)
             for attr, k in (('TEXCOORD_2', 'uv2'), ('TEXCOORD_3', 'uv3')):
                 A = np.ascontiguousarray(np.concatenate([q[5][k] for q in parts]).astype(np.float32))
                 accessors.append({'bufferView': add_view(A.tobytes(), 34962), 'componentType': 5126, 'count': len(A),

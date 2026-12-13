@@ -28,13 +28,14 @@ def main():
     cars = a[2:] or sorted(os.path.splitext(f)[0] for f in os.listdir(lib) if f.endswith('.gltf'))
     n = 0
     for car in cars:
-        src = os.path.join(cdir, car, 'damage_lod0.xds')
-        out = os.path.join(lib, car + '_tex', 'damage_lod0.png')
-        if not os.path.exists(src) or not os.path.isdir(os.path.dirname(out)) or (os.path.exists(out) and not force):
-            continue
-        img = fm3_tex.load_xds(src)
-        fr.write_png(out, img.shape[1], img.shape[0], np.ascontiguousarray(img).tobytes())
-        n += 1
+        for tex in ('damage_lod0', 'damagelights_lod0'):  # (the second: the broken lamps, 2026-12-13)
+            src = os.path.join(cdir, car, tex + '.xds')
+            out = os.path.join(lib, car + '_tex', tex + '.png')
+            if not os.path.exists(src) or not os.path.isdir(os.path.dirname(out)) or (os.path.exists(out) and not force):
+                continue
+            img = fm3_tex.load_xds(src)
+            fr.write_png(out, img.shape[1], img.shape[0], np.ascontiguousarray(img).tobytes())
+            n += 1
     print(f'{n} damage textures written')
     return 0
 

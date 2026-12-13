@@ -146,7 +146,7 @@ func _texture(png: String, gltf_path: String) -> Texture2D:
 		if img != null:
 			img.generate_mipmaps()
 			if img.get_width() % 4 == 0 and img.get_height() % 4 == 0:
-				img.compress(Image.COMPRESS_S3TC, Image.COMPRESS_SOURCE_GENERIC)
+				img.compress_from_channels(Image.COMPRESS_S3TC, Image.USED_CHANNELS_RGBA if img.detect_alpha() != Image.ALPHA_NONE else Image.USED_CHANNELS_RGB)
 		_textures[png] = ImageTexture.create_from_image(img) if img != null else null
 	return _textures[png]
 

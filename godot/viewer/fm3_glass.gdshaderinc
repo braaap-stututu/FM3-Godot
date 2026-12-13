@@ -28,6 +28,10 @@ uniform vec3 tint1 = vec3(1.0);  // reflection tint (P[2].rgb: (0.5, 1, 1) on th
 uniform vec3 ambient = vec3(0.14, 0.14, 0.18);  // FM3 PS c247
 uniform vec3 sun = vec3(1.58, 1.57, 1.5);  // FM3 PS c248
 uniform float unlit_level = 0.6;
+// the sun's highlight (2026-12-13, fm3_spec.highlight2): strength x the mask's red, power, its slope, a strength whatever the mask
+uniform vec4 hl = vec4(0.0);
+uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
+uniform vec4 road_gloss = vec4(10.0, 20.0, 0.5, 0.75);  // (.zw: the lightmap values the highlight fades between)
 uniform vec3 shadow_tint = vec3(-1.0);  // (the track's ShadowColor, as fm3_baked; _apply_track_light)
 uniform bool glass_shadow_raw = false;
 uniform float shadow_strength = 0.85;  // (linear: FM3 darkens shadowed ground to ~0.42 of its gamma-space value, 0.42^2.2 = 0.15)
@@ -56,7 +60,13 @@ void fragment() {
 		// the game's own combine (DIFF_SPEC_REFL_NORM_4.fxobj, disassembled): (diffuse + P[0].x * spec.a * cube) * P[2].z,
 		// lit by the lightmap like every surface (the reflection is added, not blended: MapleValley's office front lost its
 		// window frames under a fully reflective blend)
-		ALBEDO = to_linear(fm3_fog((base + t.a * tint0.x * env * cube_gain) * gain * light, VERTEX));
+		vec3 c = (base + t.a * tint0.x * env * cube_gain) * gain * light;
+		if (hl.x > 0.0 && has_lightmap) {
+			float nh = dot(NORMAL, normalize(VIEW + normalize((VIEW_MATRIX * vec4(sun_dir, 0.0)).xyz)));
+			float gate = clamp((texture(light_tex, UV2).r - road_gloss.z) / max(road_gloss.w - road_gloss.z, 1e-4), 0.0, 1.0);
+			c += nh > 0.0 ? (hl.w + hl.x * t.r) * gate * pow(min(nh, 1.0), max(hl.y + hl.z * t.r, 1.0)) : 0.0;
+		}
+		ALBEDO = to_linear(fm3_fog(c, VERTEX));
 #ifdef FM3_GLASS_OPAC
 		ALPHA = mix(opacity, 1.0, texture(tex1, UV * scale1).a);
 #endif

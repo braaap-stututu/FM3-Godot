@@ -639,6 +639,7 @@ func _init() -> void:
 				sv.set_shader_parameter("gain", baked_gain)
 				sv.set_shader_parameter("use_vlight", true)
 				_highlight(sv, m.get_meta("extras").get("fm3_spec") if m.has_meta("extras") and m.get_meta("extras") is Dictionary else null)
+				_highlight2(sv, m, gltf_path)
 				_apply_track_light(sv, gltf_path)
 				if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
 					sv.set_shader_parameter("alpha_cut", m.alpha_scissor_threshold)
@@ -686,6 +687,7 @@ func _init() -> void:
 					if _ev("FM3_TREE_CUT") != "":
 						sm.set_shader_parameter("tree_cut", float(_ev("FM3_TREE_CUT")))
 				_highlight(sm, m.get_meta("extras").get("fm3_spec") if m.has_meta("extras") and m.get_meta("extras") is Dictionary else null)
+				_highlight2(sm, m, gltf_path)
 				sm.set_shader_parameter("albedo_tex", m.albedo_texture)
 				if m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_vtint", false)):
 					sm.set_shader_parameter("use_vtint", true)
@@ -3119,6 +3121,22 @@ static func _is_car_mesh(mi: Node) -> bool:
 var _tex_cache := {}
 
 
+# A track texture's own compressed levels (<name>.bct beside its PNG, tools/fm3_tex.py bc_of, 2026-12-13), or null: no PNG to decode,
+# no second compression, and the game's mips. Only with our engine (its BC1 keeps the one-bit alpha). FM3_BCT=0: off; =1: the
+# textures but the lightmaps.
+func _load_bct(png: String) -> Image:
+	if _ev("FM3_BCT") == "0" or not ClassDB.class_exists("FM3Static") or (_ev("FM3_BCT") == "1" and png.get_file().begins_with("lmatlas")):
+		return null
+	var p := png.get_basename() + ".bct"
+	if not FileAccess.file_exists(p):
+		return null
+	var b := FileAccess.get_file_as_bytes(p)
+	if b.size() < 24 or b.slice(0, 4).get_string_from_ascii() != "BCT1":
+		return null
+	var fmt: int = {1: Image.FORMAT_DXT1, 3: Image.FORMAT_DXT3, 5: Image.FORMAT_DXT5, 4: Image.FORMAT_RGTC_R}[b.decode_u32(4)]  # (4: our engine reads it as grey)
+	return Image.create_from_data(b.decode_u32(8), b.decode_u32(12), true, fmt, b.slice(20))
+
+
 func _load_tex(gltf_path: String, rel: String) -> Texture2D:
 	var p := gltf_path.get_base_dir().path_join(rel)
 	if not _tex_cache.has(p):
@@ -3129,6 +3147,10 @@ func _load_tex(gltf_path: String, rel: String) -> Texture2D:
 		_lib_mutex.unlock()
 		if pre_ is Image:
 			_tex_cache[p] = ImageTexture.create_from_image(pre_)  # (decoded with mipmaps on the library worker)
+			return _tex_cache[p]
+		img = _load_bct(p)
+		if img != null:
+			_tex_cache[p] = ImageTexture.create_from_image(img)
 			return _tex_cache[p]
 		img = Image.load_from_file(p)
 		if img == null:
@@ -3256,6 +3278,12 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	sm.set_shader_parameter("has_lightmap", m.ao_enabled and m.ao_texture != null)
 	if m.ao_texture != null:
 		sm.set_shader_parameter("light_tex", m.ao_texture)
+	if mode_name == "refl":
+		var hl = m.get_meta("extras").get("fm3_hl") if m.has_meta("extras") and m.get_meta("extras") is Dictionary else null
+		if hl is Dictionary and not (_ev("FM3_HIGHLIGHT") in ["0", "1"]):
+			sm.set_shader_parameter("hl", Vector4(hl["k"], hl["p"], hl["p1"], hl.get("k0", 0.0)))
+	else:
+		_highlight2(sm, m, gltf_path)
 	return sm
 
 
@@ -3836,6 +3864,22 @@ func _damage_parts_finish(st: Dictionary) -> void:
 						sm.set_shader_parameter("damage_tex", dtex)  # (has_damage once its mesh carries the amounts)
 						np_ += 1
 			print("world_view: car %08X damage texture on %d paint surfaces (%d ms)" % [car, np_, (Time.get_ticks_usec() - tdt_) / 1000])
+	# ... and its broken lamps (2026-12-13; FM3_LAMP_DAMAGE=0: never)
+	var lpath := dpath.get_base_dir().path_join("damagelights_lod0.png")
+	if FileAccess.file_exists(lpath) and _ev("FM3_LAMP_DAMAGE") != "0":
+		var limg := Image.load_from_file(lpath)
+		if limg != null:
+			limg.generate_mipmaps()
+			var ltex := ImageTexture.create_from_image(limg)
+			var nl_ := 0
+			for p in parts:
+				var m := p[0] as MeshInstance3D
+				for si in m.get_surface_override_material_count():
+					var sm := m.get_surface_override_material(si) as ShaderMaterial
+					if sm != null and (sm.shader.resource_path.ends_with("fm3_lamp_game.gdshader") or (sm.shader == CARGLASS_SHADER and bool(sm.get_shader_parameter("game_lens")))):
+						sm.set_shader_parameter("damagelights_tex", ltex)
+						nl_ += 1
+			print("world_view: car %08X broken-lamp texture on %d lamp surfaces" % [car, nl_])
 	print("world_view: car %08X damage directions on %d meshes (%d of %d vertices not found by position; ms: parse %d, parts %d (arrays %d, match %d), texture %d)" % [
 		car, parts.size(), missed, total, (tq_[1] - tq_[0]) / 1000, (tq_[2] - tq_[1]) / 1000, tsa_ / 1000, tmt_ / 1000, (Time.get_ticks_usec() - tq_[2]) / 1000])
 
@@ -4156,7 +4200,7 @@ func _damage_step() -> void:
 	m.mesh = _surface_mesh(int(pre[6]), arrays, pre[5])
 	for si in m.get_surface_override_material_count():
 		var sm := m.get_surface_override_material(si) as ShaderMaterial
-		if sm != null and sm.shader == CARPAINT_SHADER:
+		if sm != null and (sm.shader == CARPAINT_SHADER or sm.get_shader_parameter("damagelights_tex") != null):
 			sm.set_shader_parameter("has_damage", true)  # (CUSTOM0 holds the amounts now; before, it is undefined)
 	j["us"] = int(j["us"]) + Time.get_ticks_usec() - t0
 
@@ -4959,13 +5003,18 @@ func _bind_textures(state: GLTFState, gltf_path: String, compress := true) -> vo
 		if uri == "":
 			return null
 		if not cache.has(uri):
-			var img := Image.load_from_file(base.path_join(uri.uri_decode()))
+			var img := _load_bct(base.path_join(uri.uri_decode()))
+			if img != null:
+				cache[uri] = ImageTexture.create_from_image(img)
+				return cache[uri]
+			img = Image.load_from_file(base.path_join(uri.uri_decode()))
 			if img == null:
 				cache[uri] = null
 			else:
 				if compress and img.get_width() >= 4 and img.get_height() >= 4 and img.get_width() % 4 == 0 and img.get_height() % 4 == 0:
 					img.generate_mipmaps()
-					img.compress(Image.COMPRESS_S3TC, Image.COMPRESS_SOURCE_GENERIC)
+					# (the channels named: a picture that only uses red would become one-channel, which our engine shows as grey)
+					img.compress_from_channels(Image.COMPRESS_S3TC, Image.USED_CHANNELS_RGBA if img.detect_alpha() != Image.ALPHA_NONE else Image.USED_CHANNELS_RGB)
 				else:
 					img.generate_mipmaps()
 				cache[uri] = ImageTexture.create_from_image(img)
@@ -5989,6 +6038,30 @@ func _highlight(sm: ShaderMaterial, sp) -> void:
 	if sp is Array and (sp as Array).size() >= 5 and _ev("FM3_HIGHLIGHT") != "0":
 		sm.set_shader_parameter("add0", Vector3(sp[0], sp[1], sp[2]))
 		sm.set_shader_parameter("tint2", Vector3(sp[3], sp[4], 2.0))
+
+
+# ... and the highlights of more than the base texture (extras fm3_hl, fm3_spec.highlight2): 'mix', the layers' alphas mixed as
+# their colours; 'tex', a specular texture of its own (tex3). FM3_HIGHLIGHT=1: only the first kind above.
+func _highlight2(sm: ShaderMaterial, m: BaseMaterial3D, gltf_path: String) -> void:
+	var hl = m.get_meta("extras").get("fm3_hl") if m.has_meta("extras") and m.get_meta("extras") is Dictionary else null
+	if not (hl is Dictionary) or _ev("FM3_HIGHLIGHT") in ["0", "1"]:
+		return
+	var kind_ := {"line": 5.0, "skid": 6.0, "edgelow": 7.0, "edgehigh": 8.0, "noskid": 9.0}.get(String(hl["kind"]), 0.0) as float
+	if kind_ > 0.0:
+		# (with the track's road settings: the lines, the skidded shoulders, the road's edges: fm3_spec.highlight_road)
+		sm.set_shader_parameter("tint2", Vector3(hl["k"], hl["p"], kind_))
+		if kind_ < 7.0:
+			sm.set_shader_parameter("add0", Vector3(hl["p1"], hl["src"], hl["ch"]))
+		if hl.has("tex"):
+			sm.set_shader_parameter("tex3", _load_tex(gltf_path, String(hl["tex"])))
+			sm.set_shader_parameter("scale3", Vector2(hl["scale"][0], hl["scale"][1]))
+		return
+	var tex_ := String(hl["kind"]) == "tex"
+	sm.set_shader_parameter("tint2", Vector3(hl["k"], hl["p"], 4.0 if tex_ else 3.0))
+	if tex_:
+		sm.set_shader_parameter("add0", Vector3(hl["p1"], hl.get("k0", 0.0), 0.0))
+		sm.set_shader_parameter("tex3", _load_tex(gltf_path, String(hl["tex"])))
+		sm.set_shader_parameter("scale3", Vector2(hl["scale"][0], hl["scale"][1]))
 
 
 func _apply_track_light(sm: ShaderMaterial, gltf_path: String) -> void:

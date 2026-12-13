@@ -114,7 +114,14 @@ uniform float metallic = 0.0;
 uniform float lens_lift = 0.0;
 uniform bool lens_debug = false;  // (tests: FM3_LENS_DEBUG=1, lenses solid magenta)
 
+// A broken lamp (2026-12-13, the game's lamp and lens shaders, shaders_v11 95 / 96): where the vertex's damage amount (CUSTOM0.r, as the
+// paint's) is above 0 the car's damagelights texture takes the place of its lights texture, its alpha on the opacity.
+uniform sampler2D damagelights_tex : filter_linear_mipmap_anisotropic, hint_default_white;
+uniform bool has_damage = false;
+varying float v_dmg;
+
 void vertex() {
+	v_dmg = has_damage ? CUSTOM0.r : 0.0;
 	if (lens) {
 		VERTEX += NORMAL * lens_lift;
 	}
@@ -147,11 +154,12 @@ void fragment() {
 		spec = 0.0;
 	}
 	if (lens && game_lens) {
-		vec4 lt = has_lens_tex ? texture(lens_tex, UV) : vec4(1.0);
+		bool broken = v_dmg > 0.0;
+		vec4 lt = broken ? texture(damagelights_tex, UV) : (has_lens_tex ? texture(lens_tex, UV) : vec4(1.0));
 		vec3 nw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		float hl = clamp(dot(nw, normalize(sun_dir)) * 0.5 + 0.5, 0.0, 1.0);
 		vec3 cl = mix(lt.rgb * glass_color.rgb * (0.4 + 0.6 * hl * hl), env, f);
-		float al_ = clamp(f + max(lt.a, glass_color.a), 0.0, max_opacity);
+		float al_ = broken ? clamp(f + max((has_lens_tex ? texture(lens_tex, UV).a : 1.0), glass_color.a), 0.0, max_opacity) * lt.a : clamp(f + max(lt.a, glass_color.a), 0.0, max_opacity);
 		vec3 lampc = glass_color.rgb / max(max(glass_color.r, glass_color.g), max(glass_color.b, 0.001));
 		cl = mix(cl, lampc, clamp(glow, 0.0, 1.0));
 		al_ = clamp(max(al_, glow * 0.95), 0.0, 1.0);
