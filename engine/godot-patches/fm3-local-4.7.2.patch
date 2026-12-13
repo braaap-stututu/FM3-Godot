@@ -651,7 +651,7 @@ index a9d7889..ffb7737 100644
  			bool has_base_alpha = (uses_alpha && (!uses_alpha_clip || uses_alpha_antialiasing)) || has_read_screen_alpha;
  			bool has_blend_alpha = uses_blend_alpha;
 diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
-index fb4d422..6b41548 100644
+index fb4d422..430b4ca 100644
 --- a/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
 +++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.cpp
 @@ -31,6 +31,7 @@
@@ -700,7 +700,7 @@ index fb4d422..6b41548 100644
  	RD::get_singleton()->draw_command_end_label();
  }
  
-+bool (*fm3_post_hook)(RID, RID, RID, Size2i) = nullptr;
++bool (*fm3_post_hook)(RID, RID, RID, Size2i, const RenderDataRD *) = nullptr;
 +
  void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const RenderDataRD *p_render_data, bool p_use_msaa) {
  	RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
@@ -710,7 +710,7 @@ index fb4d422..6b41548 100644
  		}
  
 -		if (can_use_storage) {
-+		if (fm3_post_hook != nullptr && can_use_effects && !using_hdr && fm3_post_hook(render_target, color_texture, dest_fb, color_size)) {
++		if (fm3_post_hook != nullptr && can_use_effects && !using_hdr && fm3_post_hook(render_target, color_texture, dest_fb, color_size, p_render_data)) {
 +			// (drawn by the module)
 +		} else if (can_use_storage) {
  			tone_mapper->tonemapper(color_texture, dest_fb, tonemap);
@@ -736,7 +736,7 @@ index fb4d422..6b41548 100644
  
  bool RendererSceneRenderRD::_render_buffers_can_be_storage() {
 diff --git a/servers/rendering/renderer_rd/renderer_scene_render_rd.h b/servers/rendering/renderer_rd/renderer_scene_render_rd.h
-index 5c13984..d13e9cb 100644
+index 5c13984..b2e8cb1 100644
 --- a/servers/rendering/renderer_rd/renderer_scene_render_rd.h
 +++ b/servers/rendering/renderer_rd/renderer_scene_render_rd.h
 @@ -54,6 +54,10 @@
@@ -745,7 +745,7 @@ index 5c13984..d13e9cb 100644
  
 +// (FM3 local, 2026-12-12: engine/modules/fm3live fm3_post) A title's own final pass in the tonemapper's place: given a view's
 +// render target, its scene colour (linear, not clipped) and the framebuffer to fill; false = Godot's tonemapper draws it.
-+extern bool (*fm3_post_hook)(RID p_render_target, RID p_color, RID p_dest_fb, Size2i p_color_size);
++extern bool (*fm3_post_hook)(RID p_render_target, RID p_color, RID p_dest_fb, Size2i p_color_size, const RenderDataRD *p_render_data);
 +
  class RendererSceneRenderRD : public RendererSceneRender, public RenderingShaderLibrary {
  	friend RendererRD::SkyRD;
@@ -854,7 +854,7 @@ index cae09e1..261b045 100644
  		if (has_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_COLOR)) {
  			return get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_COLOR);
 diff --git a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
-index c22f96e..adbd341 100644
+index c22f96e..e99d5d5 100644
 --- a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
 +++ b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
 @@ -1510,7 +1510,7 @@ RID TextureStorage::texture_create_from_native_handle(RSE::TextureType p_type, I
@@ -888,17 +888,19 @@ index c22f96e..adbd341 100644
  
  		} break; //s3tc bc1
  		case Image::FORMAT_DXT3: {
-@@ -2483,8 +2483,8 @@ Ref<Image> TextureStorage::_validate_texture_format(const Ref<Image> &p_image, T
+@@ -2483,9 +2483,9 @@ Ref<Image> TextureStorage::_validate_texture_format(const Ref<Image> &p_image, T
  				image->convert(Image::FORMAT_R8);
  			}
  			r_format.swizzle_r = RD::TEXTURE_SWIZZLE_R;
 -			r_format.swizzle_g = RD::TEXTURE_SWIZZLE_ZERO;
 -			r_format.swizzle_b = RD::TEXTURE_SWIZZLE_ZERO;
+-			r_format.swizzle_a = RD::TEXTURE_SWIZZLE_ONE;
 +			r_format.swizzle_g = RD::TEXTURE_SWIZZLE_R; // (FM3: one-channel masks read as grey)
 +			r_format.swizzle_b = RD::TEXTURE_SWIZZLE_R;
- 			r_format.swizzle_a = RD::TEXTURE_SWIZZLE_ONE;
++			r_format.swizzle_a = RD::TEXTURE_SWIZZLE_R; // (... their alpha too, as the console)
  
  		} break;
+ 		case Image::FORMAT_RGTC_RG: {
 @@ -3018,15 +3018,15 @@ void TextureStorage::_texture_format_from_rd(RD::DataFormat p_rd_format, Texture
  			r_format.swizzle_b = RD::TEXTURE_SWIZZLE_IDENTITY;
  			r_format.swizzle_a = RD::TEXTURE_SWIZZLE_IDENTITY;

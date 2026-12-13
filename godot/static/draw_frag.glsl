@@ -378,6 +378,11 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		vec4 la = mix(mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x), T(M.tex.y, uv23.xy * M.scale01.zw), v.g), T(M.tex.w, UV * M.scale23.xy), v.b);
 		a = la.rgb * v.r * M.tint0.rgb;
 		la_ = la.a;
+	} else if (MODE == 30) {
+		// rdedg_blnd_diff_spec_ovly_blur_4 (CrownJewel's road edges, disassembled): the shoulder, the road's grain and overlay over it
+		vec3 g = T(M.tex.w, v_wpos.xz * M.rot4.x).rgb;
+		vec4 o = T(M.tex.y, uv23.xy);
+		a = mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb, mix(g * M.tint0.rgb, g + M.tint1.rgb, o.a) * o.rgb, T(M.tex.z, uv23.zw).rgb);
 	} else if (MODE == 29) {
 		// the reflective shaders (fm3_families.reflective): rot4 = gain, glow, the alpha's floor, kind
 		vec4 S = T(M.tex.x, UV * M.scale01.xy), D = T(M.tex.y, uv23.xy * M.scale01.zw);

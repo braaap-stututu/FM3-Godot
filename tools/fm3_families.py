@@ -204,6 +204,13 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'rdline2', 'src0': 16, 'src1': 20, 'mask': None, 'lm': 20, 'vclr': False,
                 'scale0': list(params[1][:2]), 'scale1': list(params[2][:2]), 'tint0': list(params[0][:3]),
                 'tint1': [params[1][2]] * 3, 'slots': slots[:2]}
+    if shader == 'rdedg_blnd_diff_spec_ovly_blur_4' and len(slots) >= 4 and min(slots[:4]) >= 0 and len(params) >= 3 and stride == 28:
+        # (2026-12-13, disassembled: CrownJewel's road edges) light x lerp(S, lerp(g P[1], g + P[2], o.a) o.rgb, e): S the shoulder (slot
+        # 0) at UV 16 x P[0].xy, g the grain (slot 1) at the ground's x / z x P[0].z, o the road's overlay (slot 2) and the lightmap at
+        # UV 20, e the edge's mask (slot 3) at UV 24. No recipe before: the shoulder alone
+        return {'mode': 'edgeroad', 'src0': 16, 'src1': 20, 'mask': 24, 'lm': 20, 'vclr': False, 'scale0': list(params[0][:2]),
+                'scale1': [1.0, 1.0], 'tint0': list(params[1][:3]), 'tint1': list(params[2][:3]), 'rot': [float(params[0][2]), 0.0, 0.0, 0.0],
+                'slots': [slots[0], slots[2], slots[3], slots[1]]}
     if shader.startswith('diff_clr_spec_opac_refl') and len(slots) >= 5 and min(slots[:5]) >= 0 and len(params) >= 2:
         # palette-painted props with a reflection (Fujimi's parked cars; DIFF_CLR_SPEC_OPAC_REFL_4.fxobj disassembled,
         # 2026-12-01): diffuse (slot 2) at UV * P[1].xy x P[0].w x lerp(diffuse, palette colour, the paint mask (slot 3)),

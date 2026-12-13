@@ -260,7 +260,7 @@ web search were not reachable).
 Big endian. Header u32 version (2), u32 cells, u32 people. Cell (52 bytes): row start, end, middle (3 x f32 each),
 f32 half length, u32 0, u32 first person, u32 people. Person (16 bytes): u16 figure (low byte 0..14, +256 a second
 set), 6 zero bytes, the offset from its cell's middle as three half floats (metres), the facing angle as a half float
-(radians: 0, pi/2, pi, 3pi/2 common). Coordinates are in the glTF frame of our exports (no z mirror: the cells lie on
+(radians: 0, pi/2, pi, 3pi/2 common; in the game's axes: pi - angle in our scenes, 2026-12-13). Coordinates are in the glTF frame of our exports (no z mirror: the cells lie on
 the track's own 'crowds' cards). CrownJewel Ribbon_04: 95 cells, 2627 people, each within a few metres of its cell's
 row. `fm3_track_export.py` draws them as cards from the 'crowds' sprite sheet (seven seated figures).
 

@@ -273,6 +273,11 @@ void fragment() {
 		vec3 lb = fm3_tb(tex1, uv23.xy * scale1).rgb;
 		vec3 lc = fm3_tb(tex3, UV * scale2).rgb;
 		a = mix(mix(la, lb, v.g), lc, v.b) * v.r * tint0;
+	} else if (mode == 30) {
+		// rdedg_blnd_diff_spec_ovly_blur_4 (CrownJewel's road edges, disassembled)
+		vec3 g = fm3_tb(tex3, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz * rot4.x).rgb;
+		vec4 o = fm3_tb(tex1, uv23.xy);
+		a = mix(texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb, mix(g * tint0, g + tint1, o.a) * o.rgb, fm3_tb(tex2, uv23.zw).rgb);
 	} else if (mode == 29) {
 		// the reflective shaders (fm3_families.reflective): rot4 = gain, glow, the alpha's floor, kind
 		vec4 S = fm3_tb(albedo_tex, UV * scale0), D = fm3_tb(tex1, uv23.xy * scale1);

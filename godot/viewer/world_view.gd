@@ -1862,6 +1862,9 @@ func _crowd3d() -> void:
 			groups[key] = []
 		groups[key].append(p)
 	var yaw0 := deg_to_rad(float(_ev("FM3_CROWD3D_YAW"))) if _ev("FM3_CROWD3D_YAW") != "" else 0.0
+	# (2026-12-13: the angle is the game's, whose z is ours mirrored: pi - angle. The people faced anywhere; mirrored, 93-100 % of them
+	# look at the road on 15 of 21 tracks, 0-77 % before. FM3_CROWD3D_MIRROR=0: as before)
+	var mir_ := _ev("FM3_CROWD3D_MIRROR") != "0"
 	# the game's baked crowd animations (tools/fm3_crowd_anim.py; FM3_CROWD_ANIM=0 still people)
 	var anims := {}
 	var anim_classes := {}
@@ -1912,10 +1915,10 @@ func _crowd3d() -> void:
 		var sp_ := PackedFloat32Array()  # (the static world's crowd: _static_people)
 		for i in g.size():
 			var q: Array = g[i]
-			var b := Basis(Vector3.UP, float(q[5]) + yaw0)
+			var b := Basis(Vector3.UP, (PI - float(q[5]) if mir_ else float(q[5])) + yaw0)
 			xfs.append(Transform3D(b, Vector3(q[2], q[3], q[4])))
 			mm.set_instance_transform(i, xfs[i])
-			sp_.append_array([float(q[2]), float(q[3]), float(q[4]), float(q[5]) + yaw0, 0.0, 0.0, 0.0, 0.0])
+			sp_.append_array([float(q[2]), float(q[3]), float(q[4]), (PI - float(q[5]) if mir_ else float(q[5])) + yaw0, 0.0, 0.0, 0.0, 0.0])
 			if animated:
 				# the person's animations: one from its class's idle list and one from its cheer list (spectators.xml;
 				# the idle again if the class has none), a start frame of its own in the shader (the game picks too;
@@ -3329,7 +3332,7 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	if f.has("rot"):
 		sm.set_shader_parameter("rot4", Vector4(f["rot"][0], f["rot"][1], f["rot"][2], f["rot"][3]))
 	var mode_name := String(f["mode"])
-	sm.set_shader_parameter("mode", {"blend": 1, "road": 2, "paint": 3, "edge": 4, "mix": 5, "curb": 6, "refl": 7, "ovly": 8, "blend3": 9, "road3": 10, "road2u": 11, "road2": 12, "opac2": 13, "rdline2": 14, "palette": 15, "dualmix": 16, "rdline3": 17, "road1": 18, "paint4": 19, "shldr5": 20, "mul2": 21, "road1o": 22, "edgeovly": 23, "rndm": 24, "vclr2uv": 25, "skid4": 26, "vclrmix": 27, "terr4": 28, "refl2": 29}.get(mode_name, 1))
+	sm.set_shader_parameter("mode", {"blend": 1, "road": 2, "paint": 3, "edge": 4, "mix": 5, "curb": 6, "refl": 7, "ovly": 8, "blend3": 9, "road3": 10, "road2u": 11, "road2": 12, "opac2": 13, "rdline2": 14, "palette": 15, "dualmix": 16, "rdline3": 17, "road1": 18, "paint4": 19, "shldr5": 20, "mul2": 21, "road1o": 22, "edgeovly": 23, "rndm": 24, "vclr2uv": 25, "skid4": 26, "vclrmix": 27, "terr4": 28, "refl2": 29, "edgeroad": 30}.get(mode_name, 1))
 	if f.has("scale2"):
 		sm.set_shader_parameter("scale2", Vector2(f["scale2"][0], f["scale2"][1]))
 	sm.set_shader_parameter("vclr", bool(f.get("vclr", false)))
