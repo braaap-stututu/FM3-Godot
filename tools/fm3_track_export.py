@@ -2031,7 +2031,9 @@ def main():
                 # shadow map, t11, for road*, rdline*, rdedg*, shldr*, barr_shad* (most of their draws) and almost never
                 # for terr*, tree*, the diff_* walls, cards and fences): '#cs' marks them (extras fm3_cshadow); the
                 # viewer leaves the sun's shadow out of the others (shadows_disabled). FM3_EXPORT_CSHADOW=0: no marks.
-                cshadow = (ft_sh.startswith(('road', 'rdline', 'rdedg', 'shldr', 'barr'))
+                # (2026-12-13: read from every pixel shader of every track (a fetch of t11 in any variant): these prefixes, and the grass,
+                # the road's details (rddet*) and the pieces lit per vertex (*_nolm); none of the rest)
+                cshadow = ((ft_sh.lower().startswith(('road', 'rdline', 'rdedg', 'shldr', 'barr', 'rddet', 'grass')) or '_nolm' in ft_sh.lower())
                            and os.environ.get('FM3_EXPORT_CSHADOW') != '0')
                 rng_k = ''
                 if lod_rng is not None and lod_rng[0] == 'beyond':

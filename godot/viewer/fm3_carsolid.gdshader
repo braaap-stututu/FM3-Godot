@@ -44,6 +44,8 @@ uniform float static_cube_gain = 1.0;
 // reflection added in full (the paint's way, not traded against the lit colour), the sky by the normal (no baked pair there)
 uniform bool rim = false;
 uniform float paint_scale = 1.0;
+// (measured on the cars ahead on Catalunya: the rims' lit part 183/191/189 at 1, the game's 127/134/136)
+uniform float rim_gain = 0.7;
 varying vec3 v_env;
 varying float v_f;
 
@@ -117,6 +119,6 @@ void light() {
 		float rl = max(dot(reflect(-LIGHT, NORMAL), VIEW), 0.0);
 		vec3 spec = sh_dir * pow(rl, spec_power) * spec_amount * sh;
 		vec3 refl = v_env * (1.0 - env_damp * (1.0 - sh));
-		DIFFUSE_LIGHT += to_linear(base_gamma * lit * (rim ? 1.0 : 1.0 - v_f) + spec + refl);
+		DIFFUSE_LIGHT += to_linear((base_gamma * lit * (rim ? 1.0 : 1.0 - v_f) + spec + refl) * (rim ? rim_gain : 1.0));
 	}
 }

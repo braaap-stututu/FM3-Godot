@@ -298,3 +298,45 @@ The user: the cones first, "there's maybe different physics objects on other tra
   with their glow (`fm3_sign.gdshader`; drawn by Godot, not the static world). `FM3_SIGNS=0`: still. Left: anim_diff_instanceuv_glow_1
   (Autopark's drag tree: which lamp is lit comes from the game).
 - Every track rebuilt (`work/build_all5.ps1`).
+
+## The textures, highlights and reflections as the game has them (2026-12-13, afternoon)
+
+Found by freezing the race at 1440p and looking at what differs most (`work/lt_hl.ps1`, `tour14.ps1`, crops). Mean |diff| of the whole
+picture with the HUD in it: Catalunya 5.4-7.5, Le Mans 6.4, Silverstone 7.4-8.5, Sebring 7.4-9.5 (10.7 that morning). The game's
+picture lies 1 px up-left of ours at 2560 (Direct3D 9's half pixel): `compare.gd --half-pixel` lines them up.
+
+- **The sun's highlight of every track shader** (`tools/fm3_spec.py`), read from the shaders' own code run in numbers: of the base
+  texture (`highlight`: walls, tyres, rails, signs), of the mixed layers' alphas or a specular texture (`highlight2`: verges, terrain,
+  fences, glazing), with the track's road settings (`highlight_road`: the road's lines, skidded shoulders, the road's edges; two
+  overlay shaders have no skid part). Drawn in `draw_frag.glsl` (`sun_highlight*`, tint2.z = kind) and `fm3_glass.gdshaderinc`.
+  Sebring's verge 126/135/80 -> 131/140/86 against 132/142/85; its yellow line was brown, now the game's pale yellow.
+  `FM3_HIGHLIGHT=0` none, `=1` the first kind only; exporter `FM3_EXPORT_SPEC`.
+- **The game's own texture levels** (`fm3_tex.bc_of`, a `.bct` beside each PNG, loaded by `world_view.gd _load_bct`, `FM3_BCT=0` off):
+  its mips get ~2 levels darker each (a rounding of its tool: -17 at the smallest), keep their one-bit alpha (thin grass, fences), and
+  the lightmaps stop at 5 levels; ours were made from the PNG. No PNG decoding or second compression either: Sebring loads in 3.8 s
+  (9.2), the blend recipes' textures are compressed too. Needs our engine (BC1 with its alpha, BC4 read as grey: the patch file).
+- **Texture coordinates from the shaders' code** (`fm3_trackshader.uv_bytes`): 136 grass meshes on Sebring (1,675 on Le Mans) had the
+  whole texture squeezed flat into every tuft, and their light from a wrong place. The exporter now takes the bytes the shader
+  fetches (`FM3_EXPORT_UVCODE=0`: the old rules) and prints where a recipe's differ.
+- **Grass by coverage**, not blended (`FM3_GRASS_BLEND=1`): cards over each other cover the same samples; blended they added up to
+  dark streaks.
+- **Cut-outs**: the alpha is the coverage (`COV_STEPS`: the console's dither), with the factor each vertex shader puts on it (trees
+  by angle and distance, chain fences: `fade_factor`). The thresholds of the 12-12 section hold without MSAA only.
+- **Standing spectators** were deformed since 12-12 (the first group's bone count used for all); the crowd has five levels now
+  (`fm3_spectators.py` levels 2, 3, 5, 6, cards from 5 px): the aerial view 356 -> 391 fps.
+- **The cars' reflections**: which cube a car reads was painted onto the game's own cars (`work/cubeprobe.ps1`, the paint's pixel
+  shader edited live: `BoolConstant(pb, 130)`): **in the race every car reads the track's fixed cube (staticcarcubemap), the player's
+  too in the cockpit view**. Our lookup negated x where the game's world has z negated: all fixed-cube reflections were turned by
+  180 degrees, building windows included. The live cube is neither read nor drawn in the cockpit view now
+  (`FM3_AI_LIVE=1;FM3_INCAR_CUBE=1`: as before). A red door 67/5/8 -> 79/11/15, the game 83/9/14.
+- **Chrome and rims** (`fm3_chrome.gdshader`, `fm3_carsolid.gdshader` rim; shaders_v11 containers 63 / 119): the game's formulas;
+  `tools/fm3_car_chrome.py` once per PC writes the 11 cars that change them. The cars ahead are lower-detail models without
+  chrome in the game; ours keep full detail. `FM3_CHROME=0` / `=1` (chrome only).
+- **Broken lamps**: where a car's damage table has an amount, its lamps and lenses take `damagelights_lod0` (the lamp's own pixel
+  shader, container 95 / 96): `tools/fm3_car_damage_tex.py` writes them. FM3 now sends the damage tables without stage B too.
+- Loose objects' models had their z the wrong way round (brake boards showed their backs).
+- Normals interpolated inside the triangle (centroid, engine patch): most of the white specks on panel edges gone.
+- **Lessons**: a track built without `fm3_pvs_cells.py` keeps old visibility cells and loses objects (Catalunya's tyre stacks): part of
+  `build_track.ps1` now, the viewer refuses cells that name under 99 % of its nodes. A `varying` written in `vertex()` may not be
+  written again in `fragment()`: the whole shader fails and draws white. A shader container's hash in ReGPU: FNV-1a 64 over its
+  words but the last three, little-endian, xor 1 for pixel shaders.

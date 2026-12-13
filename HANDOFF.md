@@ -1,5 +1,9 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-13 afternoon (STATIC-WORLD.md, its last section):** the sun's highlight of every track shader, the game's own texture mips
+(.bct files), texture coordinates from the shaders' code (the grass stood flat), grass by coverage, the cars on the fixed reflection
+cube the right way round (no live cube in the cockpit view), chrome and rims, broken lamps. Once per PC: `fm3_car_damage_tex.py`,
+`fm3_car_chrome.py`; after pulling: the new engine DLL, FM3 rebuilt, every track rebuilt (`work/build_all8.ps1`).
 **2026-12-13 morning (STATIC-WORLD.md "Things that move"):** cones, markers, barriers, poles have the game's own models and move when
 a car hits them (stream "FM3O": rebuild FM3); flags wave, Ferris wheels turn, New York's signs scroll (the game's shaders translated
 at export); every track rebuilt. The user then: "keep optimizing and improving the visuals for the next 24h" (to 2026-12-14 ~08:00).
