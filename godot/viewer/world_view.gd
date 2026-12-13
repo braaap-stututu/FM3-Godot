@@ -114,6 +114,9 @@ static func _ev(k: String) -> String:
 
 var _car_parts := []  # [node, car, offset]
 var _live_has_drawn := false  # "FM3V" (the drawn camera) seen: the main view follows only those
+const SIGN_SHADER = preload("res://viewer/fm3_sign.gdshader")
+const ANIM_SCRIPT = preload("res://viewer/fm3_anim.gd")
+var _anim = null  # (fm3_anim.gd: the flags, Ferris wheels)
 const RTLIT_SHADER = preload("res://viewer/fm3_rtlit.gdshader")
 const PROPS_SCRIPT = preload("res://viewer/fm3_props.gd")
 var PROPS_MOVE := _ev("FM3_PROPS_MOVE") != "0"
@@ -521,6 +524,9 @@ func _init() -> void:
 				var am_ = tl_.get("LightAmbient", tl_.get("ShadowColor")) if tl_ is Dictionary else null
 				if am_ is Array:
 					lm_.set_shader_parameter("light_ambient", Vector3(am_[0], am_[1], am_[2]))
+				var ex_ = pm_.get_meta("extras") if pm_.has_meta("extras") else null
+				if ex_ is Dictionary and ex_.has("fm3_rt"):
+					lm_.set_shader_parameter("spec", Vector2(ex_["fm3_rt"][0], ex_["fm3_rt"][1]))
 				lm_.set_shader_parameter("sun_dir", _sun_to)
 				_water_shader_mats.append(lm_)  # (its sun is set once known, with the sea's)
 				mi.set_surface_override_material(s_, lm_)
@@ -640,6 +646,24 @@ func _init() -> void:
 				mi.set_surface_override_material(s, sv)
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				mi.set_meta("fm3_static", true)
+				baked += 1
+				continue
+			var sg_ = m.get_meta("extras").get("fm3_sign") if m.has_meta("extras") and m.get_meta("extras") is Dictionary else null
+			if lit and sg_ is Array and m.albedo_texture != null and _ev("FM3_SIGNS") != "0":
+				# the moving signs: scrolled or stepped, glowing (fm3_sign.gdshader, 2026-12-13; FM3_SIGNS=0: still)
+				var gs_ := ShaderMaterial.new()
+				gs_.shader = SIGN_SHADER
+				gs_.set_shader_parameter("albedo_tex", m.albedo_texture)
+				if m.ao_texture != null:
+					gs_.set_shader_parameter("light_tex", m.ao_texture)
+				gs_.set_shader_parameter("scroll", Vector2(sg_[0], sg_[1]))
+				gs_.set_shader_parameter("frames", Vector2(sg_[2], sg_[3]))
+				gs_.set_shader_parameter("cycle", Vector2(sg_[4], sg_[5]))
+				gs_.set_shader_parameter("start", float(sg_[6]))
+				gs_.set_shader_parameter("glow", float(sg_[7]))
+				_apply_track_light(gs_, gltf_path)
+				mi.set_surface_override_material(s, gs_)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				baked += 1
 				continue
 			if lit and m.ao_enabled and m.ao_texture != null and m.ao_on_uv2 and (not _blended(m) or m.albedo_texture != null):
@@ -773,6 +797,13 @@ func _init() -> void:
 				mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			elif mi2.has_meta("fm3_dyn"):
 				mi2.layers = DYNLIT_LAYER
+	_anim = null
+	if lit and textured and not id_mode and _ev("FM3_ANIM") != "0":
+		# (the flags, flagpoles and Ferris wheels, moved by the game's own vertex shaders: fm3_anim.gd)
+		_anim = ANIM_SCRIPT.new(self)
+		var n_anim_: int = _anim.build(gltf_path, scene)
+		_water_shader_mats.append_array(_anim.mats)  # (their sun is set once known)
+		print("world_view: animated: %d instances in %d draws" % [n_anim_, _anim.nodes.size()])
 	_layouts_init(gltf_path)
 	_pvs_init(gltf_path, scene)
 	if id_mode:
@@ -6471,6 +6502,8 @@ func _layouts_init(gltf_path: String) -> void:
 
 func _layout_apply(n: int) -> void:
 	_layout = n
+	if _anim != null:
+		_anim.layout(n)
 	var shown := 0
 	for e in _layout_nodes:
 		var mi := e[0] as MeshInstance3D

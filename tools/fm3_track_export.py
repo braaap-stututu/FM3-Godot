@@ -37,6 +37,7 @@ import fm3_trackshader  # noqa: E402
 import fm3_car  # noqa: E402
 import fm3_carbin  # noqa: E402
 import fm3_collobj  # noqa: E402
+import fm3_anim  # noqa: E402
 import fm3_shademap  # noqa: E402
 import fir_read as fr  # noqa: E402
 import fir_frame  # noqa: E402
@@ -1507,6 +1508,7 @@ def main():
             if light_:
                 with open(os.path.splitext(out)[0] + '_track.json', 'w', newline='') as f_:
                     json.dump(light_, f_)
+    ANIM = fm3_anim.Collector(src, out, bix_png)  # (flags, Ferris wheels)
     sky_cam = sky_origin.copy()
     families_used = {}
     groups = {}
@@ -1642,6 +1644,32 @@ def main():
                     continue
                 raw_ = np.frombuffer(me['raw'], np.uint8).reshape(-1, me['stride'])
                 me = dict(me, uv0=raw_[:, 12:16].copy().view('>u2').reshape(-1, 2) / 65535.0, normals=None)
+            if fm3_anim.wanted(shader_) and pv is not None and mm and os.environ.get('FM3_EXPORT_ANIM') != '0' \
+                    and mesh_mat.get(me['index_offset']) is not None:
+                # (2026-12-13) flags, flagpoles, Ferris wheels: moved by their own vertex shader (fm3_anim.py: a side file the
+                # viewer draws as instances with their phases). FM3_EXPORT_ANIM=0: still, as before
+                _, mt_, texl_ = mesh_mat[me['index_offset']]
+                ids_ = [pv['textures'][texl_[k]]['id'] if 0 <= k < len(texl_) else None for k in mt_['slots']]
+                ins_ = by_model.get(int(mm.group(1)), [])
+                pl_ = []
+                for q_, i_ in zip(places, ins_):
+                    lm_ = 1.0
+                    if 'nolm' not in shader_ and q_[2] is not None:
+                        # (the lightmap at the instance's place, one value: a flag's own unwrap holds little more)
+                        ap_ = bix_png(q_[2]['id']) or atlas_png(q_[2]['id'])
+                        if ap_:
+                            if ap_ not in LM_IMG_CACHE:
+                                LM_IMG_CACHE[ap_] = _read_rgba_png(os.path.join(tex_out, ap_))
+                            im_ = LM_IMG_CACHE[ap_]
+                            sx, sy, ox, oy = q_[2]['rect']
+                            if bix_png(q_[2]['id']):
+                                sx, sy, ox, oy = 1.0, 1.0, 0.0, 0.0
+                            h_, w_ = im_.shape[:2]
+                            c_ = im_[int(oy * h_):max(int(oy * h_) + 1, int((oy + sy) * h_)), int(ox * w_):max(int(ox * w_) + 1, int((ox + sx) * w_)), :3]
+                            lm_ = float(c_.mean()) / 255.0 if c_.size else 1.0
+                    pl_.append((q_[0], q_[1], lm_, None, q_[4], None, q_[6], i_.get('data_x', 0.0)))
+                if pl_ and ANIM.add(shader_, me, tris, mt_, ids_, pl_, F):
+                    continue
             if shader_.startswith('tree_') and me['stride'] == 24:
                 # tree card shaders read UV0 at byte 12 (where other layouts keep the normal): 12 of 13 captured draws
                 me = dict(me, uv0=fm3_track.uv_pair(me, 12))
@@ -2012,6 +2040,21 @@ def main():
                 # NurburgringF1 7, ...) gets its triangles' winding reversed: with back faces culled (the '#1s' groups) it
                 # drew inside out, and its smoothed normals pointed inwards. FM3_EXPORT_MIRROR_WIND=0: as before.
                 tris_p = tris[:, ::-1] if (np.linalg.det(M3) < 0 and os.environ.get('FM3_EXPORT_MIRROR_WIND') != '0') else tris
+                if rec is not None and ft_sh.lower().startswith('anim_diff_') and mesh_mat.get(me['index_offset']) is not None \
+                        and os.environ.get('FM3_EXPORT_ANIM') != '0':
+                    # (2026-12-13, disassembled: the moving signs, fm3_sign.gdshader: turns a second u, v, columns, rows, seconds
+                    # through the columns, the rows, the start, the glow)
+                    P_ = [v_ for q_ in mesh_mat[me['index_offset']][1]['params'] for v_ in q_] + [0.0] * 8
+                    inv_ = [1.0 / v_ if v_ else 0.0 for v_ in P_]
+                    sh_s = ft_sh.lower()
+                    sign_ = {'anim_diff_scrollu_1': [inv_[0], 0, 0, 0, 1, 1, 0, 0], 'anim_diff_scrollu_glow_1': [inv_[1], 0, 0, 0, 1, 1, 0, P_[0]],
+                             'anim_diff_scrollv_glow_1': [0, inv_[1], 0, 0, 1, 1, 0, P_[0]],
+                             'anim_diff_scrolluv_glow_1': [inv_[1], inv_[2], 0, 0, 1, 1, 0, P_[0]],
+                             'anim_diff_filmstripuv_1': [0, 0, P_[2], P_[4], P_[1] * P_[2], P_[3] * P_[4], P_[0], 0],
+                             'anim_diff_filmstripuv_glow_1': [0, 0, P_[3], P_[5], P_[2] * P_[3], P_[4] * P_[5], P_[1], P_[0]]}.get(sh_s)
+                    if sign_ and all(v_ for v_ in sign_[4:6]):
+                        rec = dict(rec, sign=[round(float(v_), 6) for v_ in sign_])
+                        print('sign:', name, sh_s, rec['sign'], 'uv', np.round(uv.min(0), 2).tolist(), np.round(uv.max(0), 2).tolist() if uv is not None else None)
                 part_ = compact_part((P, tris_p, uv, luv, rec if (uv is not None or (rec or {}).get('water')) else None, ex))
                 if (EXPORT_CELL > 0 or rng_k) and not is_sky and not is_flare and '#B' not in rng_k:
                     for ck_, sub_ in split_cells(part_, lod_cell(lod_rng) if rng_k else EXPORT_CELL):
@@ -2113,6 +2156,10 @@ def main():
              {'factor': crowd_shade + [1.0], 'blend': 'MASK'}, None))
         print(f'crowd: {npeople} people in {ncell} cells from {os.path.basename(crowd_file)}')
 
+    n_anim_ = ANIM.write()
+    if n_anim_:
+        print(f'animated: {n_anim_} instances of {len(ANIM.items)} meshes ({", ".join(sorted(k for k, v in ANIM.codes.items() if v))})')
+
     # The layout's props (CollObjs.xml beside the .pvs, the track's co_*.bin models; fm3_collobj.py; 2026-11-30, the
     # markers and the models' own textures 2026-12-01): where the game places them at the start (it moves them when hit;
     # not streamed). FM3_PROPS=0 leaves them out, FM3_PROP_TEX=0 draws the cones orange / white without their texture.
@@ -2187,7 +2234,8 @@ def main():
                     if sh_.startswith('diff_clr_') and len(sl_) >= 3:
                         png_ = prop_painted(png_, sl_, int(col_) if 0 <= col_ < 32 else 0)
                         nm_ += '_c%d' % int(col_)
-                    mat_ = {'factor': [1, 1, 1, 1], 'blend': 'MASK' if 'opac' in sh_ else False}
+                    mat_ = {'factor': [1, 1, 1, 1], 'blend': 'MASK' if 'opac' in sh_ else False,
+                            'rt': [round(v, 4) for v in par_[0][2:4]] if par_ else [0.0, 1.0]}  # (P[0].zw: the sun highlight's strength, power)
                     gname_ = 'prop_%02d_%s_m%x' % (mid_, nm_, pmask)
                     copy_ = prop_copies.get(gname_, 0)
                     prop_copies[gname_] = copy_ + 1
@@ -2335,6 +2383,10 @@ def main():
             pbr['baseColorFactor'] = [round(((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92, 5)
                                       for c in CLR_FLAT[name]] + [1.0]
             mat['extensions'] = {'KHR_materials_unlit': {}}
+        if rec and rec.get('sign'):
+            mat['extras'] = dict(mat.get('extras', {}), fm3_sign=rec['sign'])
+        if rec and rec.get('rt'):
+            mat['extras'] = dict(mat.get('extras', {}), fm3_rt=rec['rt'])
         if rec and rec.get('water'):
             pbr.update(baseColorFactor=rec['factor'], roughnessFactor=rec['roughness'])
             mat['alphaMode'] = 'BLEND'

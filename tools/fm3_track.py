@@ -97,8 +97,9 @@ def _parse_sequential(data):
 
 def _parse_materials(data, o):
     """The material table after the last subsection: u32 x4, u32 count, then per material: u32 3, u32 shader index
-    (into the file's shader name list), u32 0, u32 1, u32 0, u32 1, u32 n + n vec4 parameters (the first is the
-    colour, e.g. the pit lane's orange), u32 1, u32 slot count + slots (index into the model's .pvs texture list;
+    (into the file's shader name list), u32 0, u32 1, u32 v + v vec4 vertex shader parameters (c3, c4, ...: the animated
+    ones, anim_flag_*, anim_ferris_*; 2026-12-13), u32 1, u32 n + n vec4 parameters (c0, c1, ... of the pixel shader; the first
+    is the colour, e.g. the pit lane's orange), u32 1, u32 slot count + slots (index into the model's .pvs texture list;
     -1 none, -2 unused; slot 0 = base texture, slot 7 = lightmap). A subsection's header names its material by index."""
     count = struct.unpack_from('>I', data, o + 16)[0]
     if not 0 < count < 1000:
@@ -106,10 +107,16 @@ def _parse_materials(data, o):
     o += 20
     mats = []
     for _ in range(count):
-        three, shader, z0, one0, z1, one1, nvec = struct.unpack_from('>7I', data, o)
-        if three != 3 or (z0, one0, z1, one1) != (0, 1, 0, 1) or nvec > 64:
+        three, shader, z0, one0, nvs = struct.unpack_from('>5I', data, o)
+        if three != 3 or (z0, one0) != (0, 1) or nvs > 64:
             raise ValueError('material record')
-        o += 28
+        o += 20
+        vparams = [struct.unpack_from('>4f', data, o + 16 * k) for k in range(nvs)]
+        o += 16 * nvs
+        one1, nvec = struct.unpack_from('>2I', data, o)
+        if one1 != 1 or nvec > 64:
+            raise ValueError('material record')
+        o += 8
         params = [struct.unpack_from('>4f', data, o + 16 * k) for k in range(nvec)]
         o += 16 * nvec
         one, nslots = struct.unpack_from('>II', data, o)
@@ -117,7 +124,7 @@ def _parse_materials(data, o):
             raise ValueError('sampler map')
         slots = list(struct.unpack_from('>%di' % nslots, data, o + 8))
         o += 8 + 4 * nslots
-        mats.append({'shader': shader, 'params': params, 'slots': slots})
+        mats.append({'shader': shader, 'params': params, 'vparams': vparams, 'slots': slots})
     return mats
 
 
