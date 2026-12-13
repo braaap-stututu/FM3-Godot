@@ -383,10 +383,11 @@ def build_cars(ref, rbin, caps, capdir, copy_mat, add_view, accessors, meshes, n
             csecs = fm3_carbin.sections(fm3_carbin.parse(open(ckpath, 'rb').read()), 0)
             byname = {sec['name']: sec for sec in csecs}
             ticks = gauge_ticks(os.path.join(zdir, 'carattribs.xml'))
+            ckits = fm3_car.kit_parts(byname)
             for sec in csecs:
                 # (gauge needles come as <gauge>_min / _mid / _max parts, the same needle at parameter 0, 0.5 and 1;
                 # the game shows one and turns it: _min is kept, as its own node, with its rotation (needle_turn))
-                if sec['name'].endswith(('race', '_mid', '_max')):
+                if sec['name'].endswith(('race', '_mid', '_max')) or sec['name'] in ckits:
                     continue
                 needle = None
                 if sec['name'] == 'steering_wheel':
@@ -1486,6 +1487,9 @@ def main():
                     light_['SHCockpit'] = {k.lower(): [float(at_['SHCockpit%s%s' % (k, c)]) for c in ('Red', 'Green', 'Blue')]
                                            for k in ('Top', 'Bottom')}
                     light_['SHCockpit']['scalar'] = float(at_.get('CockpitDirectionalScalar', 1.5))
+                    # (2026-12-12) and its own directional light (SHCockpitDir, its angles in degrees): 8 tracks have one
+                    light_['SHCockpit']['dir'] = [float(at_.get('SHCockpitDir' + c, 0)) for c in ('Red', 'Green', 'Blue')]
+                    light_['SHCockpit']['angles'] = [float(at_.get('SHCockpitDir' + c, 0)) for c in ('Theta', 'Phi')]
                 except KeyError:
                     pass
             m_tlm = re.search(r'<TrackLightMapParams\s+DarkPoint="([-0-9.]+)"\s+LightPoint="([-0-9.]+)"', ts_text)
@@ -1668,6 +1672,8 @@ def main():
                         u16, u20 = fm3_track.uv_pair(me, 16), fm3_track.uv_pair(me, 20)
                         if u16.min() > -0.1 and u16.max() < 1.1 and u20.min() > -0.1 and u20.max() < 1.1:
                             me = dict(me, uv0=u16, uv1=u20)
+            elif shader_ == 'tree_diff_opac_vclr_2_2sd_nofade' and me['stride'] == 20:
+                me = dict(me, uv0=fm3_track.uv_pair(me, 16), uv1=None)  # (Autopark's cacti: their light per vertex at byte 12, below)
             if shader_.startswith('treecard_') and me['stride'] == 20 and os.environ.get('FM3_TREECARD_UV') != '16':
                 # treecard_* (treecard_diff_opac_2_2sd: Fujimi's hillside card walls): the texture's UV at byte 12, the
                 # lightmap's at byte 16. With byte 16 for both, each card's cut-out spread over the whole wall: square
@@ -1983,12 +1989,24 @@ def main():
                     ex = {'vtint': fm3_track.vertex_colour(me, 16)[:, :3].astype(np.float32)}
                 elif tuft_shade:
                     ex = {'decal_shade': True, 'vlight': np.ones((len(uv), 3), np.float32)}
+                elif ft_sh.lower() == 'tree_diff_opac_vclr_2_2sd_nofade' and me['stride'] == 20 and uv is not None and luv is None:
+                    # (2026-12-12, disassembled: the texture x the colour per vertex, no lightmap and no Dark / LightColor: Autopark's
+                    # cacti, black before) As the vertex light for which lerp(DarkColor, LightColor, v) = that colour
+                    d_, l_ = (np.array(light_.get(k_, v_), np.float32)[:3] for k_, v_ in (('DarkColor', [0.14, 0.14, 0.18]), ('LightColor', [1.58, 1.57, 1.5])))
+                    vc_ = fm3_track.vertex_colour(me, 12)[:, :3]
+                    if os.environ.get('FM3_EXPORT_UNLIT'):
+                        print('cactus', key[0], vc_.min(0), vc_.mean(0), vc_.max(0), uv.min(0), uv.max(0))
+                    ex = {'vlight': np.clip((vc_ - d_) / np.maximum(l_ - d_, 1e-3), 0.0, 1.0).astype(np.float32)}
                 elif (clr0 or ft_sh.lower() == 'diff_opac_2_nolm') and uv is not None and not is_sky and luv is None:
                     # (2026-12-12, disassembled: the texture written straight out, no light at all: LeMans' and Amalfi's horizon
                     # cards, black under the viewer's own light) As a vertex light for which lerp(DarkColor, LightColor, v) = 1
                     v_ = [(1.0 - a_) / (b_ - a_) if b_ > a_ else 1.0
                           for a_, b_ in zip(light_.get('DarkColor', [0.14, 0.14, 0.18]), light_.get('LightColor', [1.58, 1.57, 1.5]))]
                     ex = {'vlight': np.tile(np.clip(np.array(v_, np.float32), 0.0, 1.0), (len(uv), 1))}
+                if os.environ.get('FM3_EXPORT_UNLIT') and luv is None and ex is None and not is_sky:
+                    # (what no baked light reaches: left to the viewer's own sun and sky; one line a mesh)
+                    print('unlit: %s shader %s stride %d textures %s places %d' % (
+                        key[0], ft_sh, me['stride'], (rec or {}).get('texture', (rec or {}).get('png')), len(places)))
                 # (2026-12-09) A mirrored placement (det < 0: the .pvs rotations carry det -1 by the file's convention, F
                 # makes them proper; the few with det +1 are real mirror images: RoadAmerica 26, RoadAtlanta 17, Tsukuba 16,
                 # NurburgringF1 7, ...) gets its triangles' winding reversed: with back faces culled (the '#1s' groups) it

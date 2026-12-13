@@ -3848,3 +3848,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   -FreezeAfter <s>` with `FM3_AI_PLAYER=1` in the environment freezes the game in mid-race with its own drawing on: the best check there
   is of everything that is not in sight of the grid (it found the black trees and the drivers beside their cars). `LT_GLTF=<file>` in a
   variant names its scene, `LT_WAIT=<s>` the viewer's time to load the cars. `FM3_RD_TIMES=1`: the CPU's waits and the GPU's span.
+- **2026-12-13: the car library's steps, in order** (new cars or a new PC; each car folder in `work/assets/cars`, its wheels in
+  `work/assets/wheelzips`, the packs' `*_merge.slt` in `work/assets/dlc_db` for the colours): `fm3_car_library.py`, `fm3_car_anchors.py`,
+  `fm3_car_basetex.py`, then `fm3_cabin.py <FM3-files> work/assets/cars out/cars` (the cabins' materials and shadow radius, all cars at once).
+  A log line "no library model" names a car still missing: the downloaded packs are in `<FM3 repo>/Project Forza Plus 3/Disc 2 and DLCs`.

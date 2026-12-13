@@ -230,3 +230,34 @@ reflection counted the mask as a colour output: patched (rendering_shader_contai
   log): `Godot_libhost.exe` had the linker's 1 MB stack, Godot's exe 8 MB. Now `/STACK:8388608` (build.cmd, which no longer copies the DLL over
   the installed one unless asked). The game's own exe reserves 16 MB: normal play was never affected. The viewer's log is now flushed at
   every print (project.godot `run/flush_stdout_on_print`): before, a crash or a kill lost its last lines and looked like a hang.
+
+## The cockpit's third light, hoods and missing cars (2026-12-13 ~00:30)
+
+**The tour of all 23 environments again** (in-car, the game frozen mid-race, mean |diff| r): Le Mans 9.5, Suzuka 10.5, Tsukuba 10.7, Road
+America 11.4, Mugello 11.8, Fujimi 12.9, Nordschleife 13.2, Road Atlanta 13.2, Sebring 13.4, Catalunya 13.8, Silverstone 13.8, Sunset 13.9,
+CrownJewel 14.4, Laguna 14.9, New York 15.1; the worst were the GP 17.4, Autopark 17.6, the test tracks 18.4 / 19.8, Amalfi 20.0, Maple
+Valley 21.0 (Motegi 44.7: the game's exposure stuck again). The worst share one thing:
+- **`SHCockpitDir`**, a third SH light on the cabin, fixed to the car (TrackSettings, with Theta / Phi in degrees): 8 tracks have one (Amalfi
+  2.0, the GP / Physics / Infield 1.0, Maple Valley, Sunset Infield, Suzuka 0.5), we had none. Like the sun's: colour x (1.18 T0 - 2.04 v(d)),
+  added inside the ambient's max; **d = (sin Theta cos Phi, -sin Phi, cos Theta cos Phi)** in car space (+z = the tail, +y up). Fitted from the
+  game's own light (`live_track.ps1 -Cabin`, c1) against our transfer terms (`FM3_CABIN_DBG=4 / 5`): Physics z -2.08, T0 1.30, residual 0.193
+  -> 0.004; Maple Valley (-180, -89) straight up; Suzuka (141, -30) within the fit's noise. `<track>_track.json` 'SHCockpit' dir / angles;
+  `FM3_COCKPIT_SHDIR=0` off.
+- **A merged cockpit had lost its heading:** the body merge bakes the parts as the car stood, so `inverse(MODEL_MATRIX)` was no longer car space:
+  the sun came from the wrong side. `prt_rest` (an instance uniform, the car's axes at the merge) gives it back; `FM3_PRT_REST=0` off.
+- **Same frozen pictures, before / heading / both:** Infield 18.4 / 18.3 / **13.6**, Physics 19.6 / 17.7 / **11.9**, GP 18.1 / 18.0 / **13.0**, Maple Valley
+  19.5 / 18.9 / **14.8**, Amalfi 21.1 / 20.6 / **15.0**, Suzuka 10.8 / 10.7 / **8.5**.
+- **White dots along the dash's edge** were not the cabin's: the car's own sunlit bonnet, 1.2 cm too high. The cockpit file holds every
+  hood of the upgrade shop (hooda .. hoodq) and the library kept them all: 80 cars drew up to eight at once. The body's filter stopped at 'g', so 17 cars
+  (Integra R, RX-7s, RX-8, MR2, Supra, Evo VI ...) also wore kits h .. z over the stock body, and five Vipers had lost their 'rollcage' to the 'e'.
+  `fm3_car.kit_parts`: a lettered part beside an 'a' of its own is another choice. 90 cars rebuilt.
+- **19 cars the library did not have** (two downloaded packs and part of a third that were never unpacked: Volvo 242, DeLorean, Pantera, LFA,
+  SLS ...): the Volvo drove in most races as nothing. Now 529 cars; `fm3_cabin.py` takes several folders.
+- **Autopark's black plants:** cacti (`tree_diff_opac_vclr_2_2sd_nofade`, stride 20) whose light is a vertex colour at byte 12 (uv at 16).
+  `FM3_EXPORT_UNLIT=1` lists every mesh no baked light reaches.
+- **Checked live on seven tracks (~01:00)**, one frozen picture each, without / with the light and heading fixes: Infield 16.5 / **11.6**, Autopark
+  10.1 / **8.8**, Sunset Infield 13.0 / **10.4**, Nordschleife 12.4 / **9.6**, Fujimi 13.1 / **12.8**, Sebring 14.1 / **11.8**, Road Atlanta 9.3 /
+  **8.9**. The dash's dots on the Infield 56 -> 4; every car has a model. (The HUD and the dials are in these numbers.)
+- The library loads the player's car first, then the nearest: on the Nordschleife it came last and the race began without a cockpit.
+- **Open:** cones the field knocked over stand where the layout put them (moved props are not streamed): the Nordschleife's row across the
+  start of the lap; the wheel leather's bump map; the dials' needles in frozen tests.

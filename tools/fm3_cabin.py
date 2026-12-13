@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The cabins' lighting values from the game's files (2026-12-12, STATIC-WORLD.md "The sun in the cabin"):
-    python tools/fm3_cabin.py <FM3-files> out/cars
+    python tools/fm3_cabin.py <FM3-files> [<more folders with cars, e.g. work/assets/cars>] out/cars
 writes <out/cars>/cabin.json = {"materials": {material: {short name: value}}, "cars": {car: {"r": the cabin shadow map's
 radius in metres, "m": {material: the car's own values}}}}.
 
@@ -46,10 +46,10 @@ def radius(gltf):
 
 
 def main():
-    files, out = sys.argv[1], sys.argv[2]
+    roots, out = sys.argv[1:-1], sys.argv[-1]
     own = {}
     glob_ = {}
-    for root, _, names in os.walk(files):
+    for root, _, names in (w for r in roots for w in os.walk(r)):
         low = {n.lower(): n for n in names}
         if 'shadersettings.xml' in low:
             own.setdefault(os.path.basename(root).lower(), short(shader_settings(os.path.join(root, low['shadersettings.xml']))))

@@ -145,6 +145,7 @@ var _car_names := {}  # car -> {name, color, metallic} ("FM3N")
 var _lib_queued_n := 0
 var _library_tried := {}  # cars a library model was tried for
 var _library_queue := []  # cars waiting for their library model
+var _lib_order_wait := 0
 # The in-car view (2026-11-24, capture-free CrownJewel, RB twice): the game shows the outside brighter from the cockpit
 # than from the chase camera (sky 209 vs 178; Godot 166 = as in its chase view) and its cabin dark (dash 19; Godot 30):
 # its cockpit has no directional light (TrackSettings SHCockpitDir 0) and the view a higher exposure. Cockpit meshes
@@ -5072,6 +5073,13 @@ func _cockpit_material(bm: BaseMaterial3D) -> ShaderMaterial:
 		sm.set_shader_parameter("sh_top", _v3(sc_.get("top", [0.3, 0.3, 0.3])))
 		sm.set_shader_parameter("sh_bottom", _v3(sc_.get("bottom", [0.0, 0.0, 0.0])))
 		sm.set_shader_parameter("dir_scale", float(sc_.get("scalar", 1.5)))
+		if sc_.has("dir") and _ev("FM3_COCKPIT_SHDIR") != "0":
+			# (2026-12-12) the cockpit's third light (SHCockpitDir, fixed to the car): 8 tracks have one
+			var an_: Array = sc_.get("angles", [0.0, 0.0])
+			var th_ := deg_to_rad(float(an_[0]))
+			var ph_ := deg_to_rad(float(an_[1]))
+			sm.set_shader_parameter("sh_dir", _v3(sc_["dir"]))
+			sm.set_shader_parameter("sh_dir_to", Vector3(sin(th_) * cos(ph_), -sin(ph_), cos(th_) * cos(ph_)))
 		if tj_.has("SH") and tj_["SH"] is Dictionary and (tj_["SH"] as Dictionary).has("dir"):
 			sm.set_shader_parameter("dir_color", _v3(tj_["SH"]["dir"]))
 	if _ev("FM3_COCKPIT_PRT_DIR") != "":
@@ -7006,7 +7014,20 @@ func _library_step() -> void:
 		_attach_library_car(ready_, res[0])
 	# new loads: up to two at a time
 	while not _library_queue.is_empty() and _lib_tasks.size() < 2:
-		var car = _library_queue.pop_front()
+		# (2026-12-13: the player's car before the others: last in the stream's order, its cockpit came seconds after the race's
+		# first picture; then the nearest. Known from the first drawn frame: waited for, 30 frames at most)
+		if _drawn_car_pos.is_empty() and _lib_order_wait < 30:
+			_lib_order_wait += 1
+			return
+		var at_ := 0
+		var near_ := INF
+		if _cam != null:
+			for i_ in _library_queue.size():
+				var d_: float = (_drawn_car_pos.get(_library_queue[i_], Vector3.INF) as Vector3).distance_to(_cam.global_position)
+				if d_ < near_:
+					near_ = d_
+					at_ = i_
+		var car = _library_queue.pop_at(at_)
 		var info: Dictionary = _car_names.get(car, {})
 		var path := _gltf_path.get_base_dir().path_join("../cars/%s.gltf" % String(info.get("name", "")).to_lower()).simplify_path()
 		_lib_queued_n += 1
@@ -10569,6 +10590,10 @@ func _body_merge_poll() -> void:
 		var am: ArrayMesh = r[2]
 		var inst := RenderingServer.instance_create2(am.get_rid(), scenario)
 		RenderingServer.instance_set_visible(inst, false)  # (shown by the first sync, in its place)
+		if _car_inv.has(job["car"]) and _ev("FM3_PRT_REST") != "0":
+			# (the car's own axes in the merged vertices: the cockpit's vertex light is in car space, fm3_cockpit_prt.gdshader)
+			var q_ := (_car_inv[job["car"]] as Transform3D).affine_inverse().basis.get_rotation_quaternion()
+			RenderingServer.instance_geometry_set_shader_parameter(inst, &"prt_rest", Vector4(q_.x, q_.y, q_.z, q_.w))
 		out["groups"].append({"inst": inst, "rep": parts[int(r[3])][0], "mesh": am, "state": [], "wk": int(key[0]), "kind": int(key[1]),
 			"role": r[1], "cast_base": int(key[2]), "layers": int(key[3])})
 		if r[1] != "s":

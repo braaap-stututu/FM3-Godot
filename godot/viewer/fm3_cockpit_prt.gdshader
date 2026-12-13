@@ -36,6 +36,8 @@ uniform vec3 sh_bottom = vec3(0.0);
 uniform vec3 sun_world = vec3(0.0, 1.0, 0.0);  // (towards the sun, world space)
 uniform vec3 dir_color = vec3(0.78, 0.76, 0.73);  // (the track's SHDir)
 uniform float dir_scale = 1.5;
+uniform vec3 sh_dir = vec3(0.0);  // (SHCockpitDir: a third light, fixed to the car; 8 tracks have one)
+uniform vec3 sh_dir_to = vec3(0.0, 0.0, 1.0);  // (towards it, car space)
 uniform float prt_k = 1.0;  // (the material's colour against ours: tests)
 uniform float sun_k = 1.0;
 uniform bool no_att = false;  // (mode 3's sun without Godot's shadow map, the track gate alone: world_view sets it, FM3_COCKPIT_NO_ATT=0 off)
@@ -58,7 +60,9 @@ uniform int kind = 0;  // 0 plain, 1 bump (its highlight is not shadowed), 2 gau
 uniform vec4 spec = vec4(0.0, 1.0, 0.0, 1.0);  // CockpitSpecularAmount, Power, Amount2, Power2
 uniform float ms = 0.25;  // MinShadowValue
 uniform vec3 gauge = vec3(0.0, 0.0, 1.0);  // MinDiffuse, UseDiffuseInsteadOfSH, GaugeEmissiveScale (the plastics: CockpitPlasticPaintScale)
-uniform int dbg = 0;  // (tests, live_track.ps1 -Cabin: 1 the light x 2, 2 the highlight x 4, 3 the texture x 4)
+uniform int dbg = 0;  // (tests, live_track.ps1 -Cabin: 1 the light x 2, 2 the highlight x 4, 3 the texture x 4, 4 / 5 the transfer's terms)
+varying vec4 v_t;
+varying vec3 v_fw;
 varying vec3 v_sm;
 varying vec3 prt_light;
 varying vec3 prt_sun;
@@ -100,6 +104,19 @@ float cabin_vis(float ndl) {
 	return x * x * (3.0 - 2.0 * x);
 }
 
+// (2026-12-12) the car's own axes in this instance's vertices: a merged body (world_view.gd _bmerge) holds its parts placed as
+// the car stood when they were merged, its matrix only turns them from there; without this the vertices' transfer (car
+// space) took the sun as if the car still faced as the world's axes: a sun from behind on a car turned around
+instance uniform vec4 prt_rest : instance_index(1) = vec4(0.0, 0.0, 0.0, 1.0);
+
+mat3 quat_mat(vec4 q) {
+	vec3 a = q.xyz * 2.0;
+	return mat3(
+		vec3(1.0 - q.y * a.y - q.z * a.z, q.x * a.y + q.w * a.z, q.x * a.z - q.w * a.y),
+		vec3(q.x * a.y - q.w * a.z, 1.0 - q.x * a.x - q.z * a.z, q.y * a.z + q.w * a.x),
+		vec3(q.x * a.z + q.w * a.y, q.y * a.z - q.w * a.x, 1.0 - q.x * a.x - q.y * a.y));
+}
+
 void vertex() {
 	prt_use = 0.0;
 	if (mode == 6) {
@@ -110,13 +127,16 @@ void vertex() {
 		float t1 = (UV2.x - UV2.y) / (2.0 * SH_LIN);
 		float t2 = COLOR.r - 0.5;
 		float t3 = COLOR.g - 0.5;
-		mat3 inv = inverse(mat3(MODEL_MATRIX));
+		mat3 inv = inverse(mat3(MODEL_MATRIX) * quat_mat(prt_rest));
 		vec3 up = normalize(inv * vec3(0.0, 1.0, 0.0));
 		vec3 sn = normalize(inv * sun_world);
 		float vu = t1 * up.y - t2 * up.z + t3 * up.x;
 		float vs = t1 * sn.y - t2 * sn.z + t3 * sn.x;
-		vec3 amb = max(0.5 * SH_DC * (sh_top + sh_bottom) * t0 + SH_LIN * (sh_top - sh_bottom) * vu, vec3(0.0));
+		float vd = t1 * sh_dir_to.y - t2 * sh_dir_to.z + t3 * sh_dir_to.x;
+		vec3 amb = max(0.5 * SH_DC * (sh_top + sh_bottom) * t0 + SH_LIN * (sh_top - sh_bottom) * vu + sh_dir * (1.18 * t0 - 2.04 * vd), vec3(0.0));
 		float dir = max(1.18 * t0 + prt_sun_lin * vs, 0.0);
+		v_t = vec4(t0, t1, t2, t3);
+		v_fw = normalize(mat3(MODEL_MATRIX) * quat_mat(prt_rest) * vec3(0.0, 0.0, 1.0));
 		prt_light = amb;
 		prt_sun = dir_scale * dir_color * dir;
 		prt_use = 1.0;
@@ -125,7 +145,7 @@ void vertex() {
 
 // the track's light under this car (world_view.gd _shade_update from <scene>_shade.bin, 2026-12-01): the game's
 // trackLightmapSampler smoothstep (TrackLightMapParams), min'ed with the shadow on the sun term; 1 = in the open
-instance uniform float track_shade = 1.0;
+instance uniform float track_shade : instance_index(0) = 1.0;
 uniform float shade_floor = 0.35;  // (the parts without vertex light in full shade, against the open)
 // (2026-12-01) the shade per pixel for the player's car, as the game samples its track lightmap at each pixel's own
 // position: a window of the scene's shade map around the car (world_view.gd _shade_px_update); off (z = 0): track_shade
@@ -192,7 +212,9 @@ void fragment() {
 
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		if (mode == 6 && prt_use > 0.5) {
+		if (mode == 6 && prt_use > 0.5 && dbg >= 4) {
+			DIFFUSE_LIGHT += to_linear(dbg == 4 ? 4.0 * vec3(3.0 * v_t.x, 0.5 + 2.5 * v_t.y, 0.5 + 2.5 * v_t.z) : 4.0 * vec3(0.5 + 2.5 * v_t.w, 0.5 + 0.5 * v_fw.x, 0.5 + 0.5 * v_fw.z));
+		} else if (mode == 6 && prt_use > 0.5) {
 			if (kind == 3) { // (ps 3bb8846d: no shadow, no track light)
 				DIFFUSE_LIGHT += to_linear(dbg == 1 ? 2.0 * (prt_light + prt_sun) : (dbg == 2 ? vec3(0.0) : (dbg == 3 ? 4.0 * flat_color : flat_color * prt_k * (prt_light + prt_sun))));
 			} else {

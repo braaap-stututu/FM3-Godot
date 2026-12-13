@@ -311,7 +311,13 @@ def build(car, cdir, wdir, db, outdir):
     for s in l1:
         s['lod'] = 1
 
+    kits = fm3_car.kit_parts(s_['name'] for s_ in l0 + l1)
+
     def stock(name):
+        if name in kits:
+            return False
+        if name == 'rollcage':
+            return True  # (five Viper Competition Coupes' own cage: not a lettered part)
         m = re.match(r'^(.*?)([a-g]|race)$', name)
         return m is None or m.group(2) == 'a'
     # (2026-12-12) Two states of one part in the file (38 cars: headlightLup / headlightLdown; a few wings, vents): both were
@@ -340,8 +346,9 @@ def build(car, cdir, wdir, db, outdir):
         byname = {s['name']: s for s in csecs}
         ticks = tx.gauge_ticks(os.path.join(zdir, 'carattribs.xml'))
         turns = tx.car_attrib(os.path.join(zdir, 'carattribs.xml'), 'SteeringWheelAngleOverride')
+        ckits = fm3_car.kit_parts(byname)
         for sec in csecs:
-            if sec['name'].endswith(('race', '_mid', '_max')):
+            if sec['name'].endswith(('race', '_mid', '_max')) or sec['name'] in ckits:
                 continue
             P = sec['local'] + sec['offset']
             needle = None

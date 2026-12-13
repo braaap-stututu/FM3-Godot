@@ -1,5 +1,10 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-13 (STATIC-WORLD.md, its last sections):** the game's final pass tint, its cabin shadow map and cabin materials
+(FM3Cabin, `out/cars/cabin.json` from `tools/fm3_cabin.py`, once per PC and after new cars), the cut-outs' coverage per shader, the
+cockpit's third light (SHCockpitDir) and a merged cockpit's lost heading; 90 cars without the hoods and body kits they wore at once,
+19 cars of two unpacked packs added (529 in all). Mid-race, frozen, in-car against the game: mean |diff| 8.8-15 on the tracks measured
+since (it was 12-22 on 12-12). These need the new engine DLL (FM3Static / FM3Post / FM3Cabin in it); with the old one the viewer falls back.
 **2026-12-12 (where we stopped; STATIC-WORLD.md is the log, newest last):** the user gave eight days (to Sunday 2026-12-20, the PC
 kept awake by `tools/keep_awake.ps1`) for "the biggest rewrite": **the static world renderer**. The whole track (solid,
 cut-outs, decals, sky, 3D crowd) is drawn from lists the GPU makes itself (FM3Static, `engine/modules/fm3live/fm3_static.*`,
@@ -9,7 +14,7 @@ game in mid-race and comparing (`live_track.ps1 -FreezeAfter 60`, `FM3_AI_PLAYER
 atlases' real tiles, `fm3_tex.stx_assign`), black horizon walls at Le Mans, models no layout places drawn at the origin, AI
 drivers sitting beside their cars, see-through woods on the side screens, mirrors without a sky, pop-up headlights drawn up
 and down at once. **The goal of 360 fps on the triple reached hidden** (in-car 360-386 median). The game's bloom and final pass in the
-engine (FM3Post). Every track rebuilt (`build_all13.ps1`). Nothing since 3545f55 is pushed.
+engine (FM3Post). Every track rebuilt (`build_all13.ps1`). Pushed up to d7a83a2.
 **2026-12-09 evening (where we stopped; PLAN-NEXT.md "Start here (2026-12-10)", LIVE.md's last bullets):** the day's
 optimization (the user: "until midnight"): FM3's cull state and car-shadow receivers per track material (from the grid
 capture, exporter + shader copies; every scene rebuilt), the blend recipes compiled per mode, the crowd's cheer loop,

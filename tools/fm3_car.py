@@ -94,6 +94,14 @@ def triangles(indices, prim, restart=0xFFFF):
     return np.array(tris, np.int64).reshape(-1, 3)
 
 
+def kit_parts(names):
+    """The sections that are another choice for a part with a stock 'a' (hoodb .. hoodq beside hooda, bumperFt beside
+    bumperFa): the upgrade shop's body kits, one of which the car wears at a time. (2026-12-13: the letters run to z;
+    with a..g alone 17 cars wore kits h..z over their stock bodies, and 80 cockpits all their hoods at once.)"""
+    names = set(names)
+    return {n for n in names if len(n) > 2 and 'b' <= n[-1] <= 'z' and n[:-1] + 'a' in names}
+
+
 _VAR = re.compile(r'^(.*?[LR]?)([a-g]|race)$')
 
 
