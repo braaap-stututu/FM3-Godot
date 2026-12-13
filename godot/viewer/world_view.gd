@@ -244,6 +244,7 @@ const GAUGE_GAIN := 0.25
 var _world_env: WorldEnvironment = null
 var _base_exposure := 1.0
 var _was_in_car := false
+var _blur_test := float(_ev("FM3_BLUR_TEST")) if _ev("FM3_BLUR_TEST") != "" else -1.0  # (tests: the wheels as if spinning (1) or still (0): a frozen game has no speed)
 var _live_in_car := false  # (the player's car on the fixed cube: the cockpit view)
 var _shot_held_since := -1  # (ms: a requested picture waiting for the library cars)
 var _shot_settle := 3
@@ -1471,7 +1472,7 @@ func _car_chrome_material(m: BaseMaterial3D, nm: String, mesh: Mesh, s: int) -> 
 	if shs.is_empty():
 		return null
 	var sm: ShaderMaterial = null
-	if (m.metallic >= 0.9 and nm.contains("chrome")) or (nm.begins_with("wheel_") and nm.contains("_chrome_")):  # (chrome wheels carry a texture the game's shader does not read)
+	if (m.metallic >= 0.9 and nm.contains("chrome")) or (nm.begins_with("wheel_") and nm.contains("_chrome_") and not nm.contains("blur")):  # (chrome wheels carry a texture the game's shader does not read)
 		sm = ShaderMaterial.new()
 		sm.shader = CHROME_SHADER
 		var second_ := nm.contains("chrome_2") or nm.contains("chrome_3")
@@ -8706,7 +8707,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 			if int(part[4]) >= 0:
 				# Wheel motion blur: the game's blurred wheel meshes fade in between 4 and 14 m/s (fully blurred at the 67 km/h
 				# of the captured race), the sharp rim and spokes out.
-				var blur := smoothstep(4.0, 14.0, float(_car_speed.get(part[1], 0.0)))
+				var blur := _blur_test if _blur_test >= 0.0 else smoothstep(4.0, 14.0, float(_car_speed.get(part[1], 0.0)))
 				if int(part[4]) < 2:
 					(part[0] as GeometryInstance3D).transparency = (1.0 - blur) if int(part[4]) == 1 else blur
 			if wk >= 0 and wmoves.has(part[1]):
@@ -11092,7 +11093,7 @@ func _body_merge_sync(moves: Dictionary, wmoves: Dictionary = {}) -> void:
 						RenderingServer.instance_set_transform(g["inst"], s["xf"])
 				elif wk_ < wm_.size():
 					RenderingServer.instance_set_transform(g["inst"], wm_[wk_])
-		var blur := smoothstep(4.0, 14.0, float(_car_speed.get(car, 0.0)))
+		var blur := _blur_test if _blur_test >= 0.0 else smoothstep(4.0, 14.0, float(_car_speed.get(car, 0.0)))
 		var car_vis := (rep0 as Node3D).is_visible_in_tree()
 		var shade = (rep0 as GeometryInstance3D).get_instance_shader_parameter(&"track_shade")
 		var ckey := [car_vis, bool(s.get("placed", false)), wm_.size(), blur, shade, fade_hide, _bmerge_init_gen]
@@ -11253,7 +11254,7 @@ func _wheel_skins_sync(wmoves: Dictionary) -> void:
 		if wm != null:
 			for k in mini(4, (wm as Array).size()):
 				RenderingServer.skeleton_bone_set_transform(s["skel"], k, wm[k])
-		var blur := smoothstep(4.0, 14.0, float(_car_speed.get(car, 0.0)))
+		var blur := _blur_test if _blur_test >= 0.0 else smoothstep(4.0, 14.0, float(_car_speed.get(car, 0.0)))
 		for g in s["groups"]:
 			var rep = g["rep"]
 			if not is_instance_valid(rep):
