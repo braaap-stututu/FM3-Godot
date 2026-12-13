@@ -2704,6 +2704,8 @@ func _car_material(shader: Shader, m: BaseMaterial3D, gltf_path: String, env: St
 			sm.set_shader_parameter("env_flip", Vector3(ef[0], ef[1], ef[2]))
 		if _ev("FM3_ENV_YAW") != "":
 			sm.set_shader_parameter("env_yaw", float(_ev("FM3_ENV_YAW")))
+		if _ev("FM3_SPEC_AA") != "":
+			sm.set_shader_parameter("spec_aa", float(_ev("FM3_SPEC_AA")))
 		if _ev("FM3_ENV_LOD") != "":
 			sm.set_shader_parameter("env_lod", float(_ev("FM3_ENV_LOD")))  # (tests: the static cube's blur level)
 		if _ev("FM3_PAINT_DEBUG") != "":

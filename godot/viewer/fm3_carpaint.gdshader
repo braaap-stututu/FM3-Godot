@@ -159,6 +159,11 @@ uniform sampler2D damage_tex : filter_linear_mipmap_anisotropic, repeat_enable, 
 uniform bool has_damage = false;
 uniform float force_amt = -1.0;  // (tests: every vertex at this amount, FM3_SCUFF_TEST=<a>)
 varying float dmg_amt;
+// Highlights on panel edges thinner than a pixel came out as white specks (2026-12-13): where the normal turns fast within the pixel
+// the highlight is made wider and weaker (Tokuyoshi / Kaplanyan's normal variance, for a Blinn-like power), the grazing reflection
+// less grazing. spec_aa 0: off (FM3_SPEC_AA=<k>)
+uniform float spec_aa = 1.0;
+varying float v_nvar;
 varying float dmg_light;  // (the same for light(): varyings reach it from fragment())
 
 void vertex() {
@@ -182,6 +187,8 @@ void fragment() {
 		discard;
 	}
 	v_ts = fm3_shade_px((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+	vec3 dnx_ = dFdx(NORMAL), dny_ = dFdy(NORMAL);
+	v_nvar = min(0.5 * (dot(dnx_, dnx_) + dot(dny_, dny_)) * spec_aa, 0.5);
 	vec4 t = texture(albedo_tex, UV);
 	paint_gamma = livery ? mix(albedo_color.rgb, t.rgb, t.a) : t.rgb * albedo_color.rgb;
 	dmg_light = dmg_amt;
@@ -217,7 +224,8 @@ void light() {
 		float fres = game_fresnel ? clamp(pow(1.0 - cosv, game_fresnel_power), fresnel_min, fresnel_max) * cube_scale * env_scale
 			: refl_f0 + (1.0 - refl_f0) * pow(1.0 - cosv, fresnel_power);
 		float rl = max(dot(reflect(-LIGHT, NORMAL), VIEW), 0.0);
-		float spec = pow(rl, spec_power) * sh + pow(rl, spec2_power) * sh * spec2_gain / spec_gain * metallic;
+		float sp_ = 2.0 / (2.0 / (spec_power + 2.0) + v_nvar) - 2.0;
+		float spec = pow(rl, max(sp_, 1.0)) * ((sp_ + 2.0) / (spec_power + 2.0)) * sh + pow(rl, spec2_power) * sh * spec2_gain / spec_gain * metallic;
 		vec3 pg = paint_gamma * mix(1.0, mix(1.0 - flop, 1.0, pow(cosv, flop_power)), metallic);
 		vec3 flake = pg * sun * pow(rl, flake_power) * sh * flake_gain * metallic;
 		vec3 dbg = vec3(0.0);
@@ -225,7 +233,7 @@ void light() {
 		if (game_refl) {
 			// (no UV2 = a mesh without the baked weight: the CR-X body's median d by facing, 0.82 + 0.40 n.y)
 			float d = (env_ab.x == 0.0 && env_ab.y == 0.0) ? 0.82 + 0.40 * (up * 2.0 - 1.0) : env_sh_top * env_ab.x + env_sh_bottom * env_ab.y;
-			float fg = clamp(pow(max(1.0 - cosv, 0.0), game_fresnel_pow), game_fresnel_min, 1.0);
+			float fg = clamp(pow(max(1.0 - max(cosv, sqrt(v_nvar) * 0.7), 0.0), game_fresnel_pow), game_fresnel_min, 1.0);
 			fg = clamp(fg * (1.0 - fresnel_kill * dot(paint_gamma, vec3(0.2125, 0.7154, 0.0721))), 0.0, 1.0);
 			float damp = has_live ? lm_dampen_live : lm_dampen_static;
 			vec3 envg = has_live ? live_cube(r) * game_live_scale : env * (has_env ? static_cube_gain : 1.0);
