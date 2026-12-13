@@ -340,3 +340,23 @@ picture lies 1 px up-left of ours at 2560 (Direct3D 9's half pixel): `compare.gd
   `build_track.ps1` now, the viewer refuses cells that name under 99 % of its nodes. A `varying` written in `vertex()` may not be
   written again in `fragment()`: the whole shader fails and draws white. A shader container's hash in ReGPU: FNV-1a 64 over its
   words but the last three, little-endian, xor 1 for pixel shaders.
+
+### The evening's finds and the speed (2026-12-13)
+
+- **Speed with all of the above**: Suzuka, live triple in the car, hidden, monitor on: **380 and 378 fps** (two boots). 364 with the
+  live reflection cube kept, 348.5 with the old textures, highlights and blended grass as well.
+- **The blend masks' channels** were taken as alpha or red everywhere; each recipe's shader says which one it reads
+  (blue for the five-layer verges, red for the palette props, alpha for one road line). `work/chan.py` lists them per recipe.
+- **Thin textures** (a side of 16 texels or less) do not start at the tile's origin but at (0,16) / (16,0) in the console's shared
+  page: signs, poles and lamps had a neighbour's pixels (`fm3_tex.decode_stx`).
+- Four more recipes: terr_blnd_spec_4, diff_2clr_spec_2, diff_refl_3, diff_spec_refl_glow_3. Still without one: diff_opac_glow_2,
+  diff_opac_refl_3, rdedg_ovly_blur_4.
+- **CrownJewel's road was white** for half a day: its grain's mean was read from a compressed image (decompress before
+  `get_pixel`). Look at every track after a change to the texture loading.
+- **Cars' optional wings and skirts**: a kit group whose file has no stock ('a') variant is an option; three cars wore one.
+- **Blurred wheels** (over ~4-14 m/s) are cut-out textures: the chrome rule must not take them. A frozen game has no speed, so ours
+  showed still wheels there: `FM3_BLUR_TEST=1` (0: still) sets it, `lt_hl.ps1` uses it in the race.
+- The game hides single far objects by visibility (Fujimi's hill), ours whole groups: seen, not changed.
+- **The spectators' shirts**: a person's record names its figure and class, not which of the two outfits. The game's choice is the
+  same on every boot, and does not follow from the record, the index or a count's parity (ten people read off New York's frames;
+  `work/crowdlab.py` writes the numbers on a frame). Ours is our own alternation.
