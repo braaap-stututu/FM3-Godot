@@ -4,7 +4,9 @@
 (FM3Cabin, `out/cars/cabin.json` from `tools/fm3_cabin.py`, once per PC and after new cars), the cut-outs' coverage per shader, the
 cockpit's third light (SHCockpitDir) and a merged cockpit's lost heading; 90 cars without the hoods and body kits they wore at once,
 19 cars of two unpacked packs added (529 in all). Mid-race, frozen, in-car against the game: mean |diff| 8.8-15 on the tracks measured
-since (it was 12-22 on 12-12). These need the new engine DLL (FM3Static / FM3Post / FM3Cabin in it); with the old one the viewer falls back.
+since (it was 12-22 on 12-12). The engine DLL with all of it (PGO) is installed.
+**The 360 fps below was measured with the monitor off**: with it on, hidden runs give ~292 in-car on the triple (STATIC-WORLD.md's last
+section); real fullscreen is still to be measured with the user.
 **2026-12-12 (where we stopped; STATIC-WORLD.md is the log, newest last):** the user gave eight days (to Sunday 2026-12-20, the PC
 kept awake by `tools/keep_awake.ps1`) for "the biggest rewrite": **the static world renderer**. The whole track (solid,
 cut-outs, decals, sky, 3D crowd) is drawn from lists the GPU makes itself (FM3Static, `engine/modules/fm3live/fm3_static.*`,

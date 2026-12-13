@@ -73,5 +73,8 @@ cockpit races, PGO vs not: 473 / 452.5 vs 262 / 419 fps median (the 262 race an 
 `..\godot_pgo_1208b.dll`). A retrain at 19:15 without the in-car error spam (see LIVE.md) measured the same in-car
 (379 / 384 vs 386 / 383 fps median): not installed.
 
+**Again 2026-12-13** with FM3Static, FM3Post and FM3Cabin (installed; the 12-08 DLL kept as `..\godot_pgo_installed_1208.dll`): one
+screen in-car +5 %, triple the same.
+
 A later engine or module change needs the three steps again (or the DLL built without PGO). Normal and LTO / PGO builds
 share bin\obj: building one after the other recompiles everything (~5 min).

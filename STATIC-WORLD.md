@@ -261,3 +261,18 @@ Valley 21.0 (Motegi 44.7: the game's exposure stuck again). The worst share one 
 - The library loads the player's car first, then the nearest: on the Nordschleife it came last and the race began without a cockpit.
 - **Open:** cones the field knocked over stand where the layout put them (moved props are not streamed): the Nordschleife's row across the
   start of the lap; the wheel leather's bump map; the dials' needles in frozen tests.
+
+## Speed again, and the monitor (2026-12-13 ~03:30)
+
+- **Hidden runs are faster while the monitor is off.** The same DLL, viewer, scene and view, the same picture (|diff| 0.02): 522 fps on
+  12-12 at 14:08, 367 now; the single screen 1439 -> 988. Windows' power log (System, id 566): the display off 10:43-23:09 on 12-12; **the 360-386 fps in-car
+  "goal reached" of 13:43 fell inside it**. With it on, the hidden triple races in-car at ~292 fps (8 races: 279-296, whatever is switched
+  off: the final pass, the cabin, the cut-outs' masks, or 13:43's engine itself). The card's clocks are not the reason (`tools/research/gpuclk.py`:
+  3.0 GHz, 98 % busy in both screens' runs); most likely the hidden window's present, ~0.3 ms a 2560 x 1440 frame, 0.8 ms the triple: not tested by
+  switching the monitor. So: compare only runs of one display state, and only real exclusive fullscreen tells whether 360 is reached.
+- What the 12-12 evening's features cost on the triple, by the GPU's span: the final pass ~0.13 ms, the cut-outs ~0.1, the cabin ~0.06 (one race each).
+- **PGO build installed** (trained on a triple in-car race): one screen in-car 460 / 463 against 442.5 / 438.5 fps median (+5 %), triple no difference
+  (279 / 295 against 292 / 291: the GPU bounds it). `..\godot_pgo.dll`; the 12-08 one kept as `..\godot_pgo_installed_1208.dll`, the same sources without
+  PGO as `..\godot_cov.dll`.
+- Video memory (`FM3_VRAM_LOG=1`, triple, offline): CrownJewel 3.7 GB, the Nordschleife 5.1 GB. Flicker (six pictures 4 cm apart, Road Atlanta, the second difference in
+  time): the cut-outs' masks 5.59, the plain alpha 5.56: the same. Autopark's cacti are green.
