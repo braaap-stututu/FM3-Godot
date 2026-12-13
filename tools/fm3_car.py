@@ -99,7 +99,9 @@ def kit_parts(names):
     bumperFa): the upgrade shop's body kits, one of which the car wears at a time. (2026-12-13: the letters run to z;
     with a..g alone 17 cars wore kits h..z over their stock bodies, and 80 cockpits all their hoods at once.)"""
     names = set(names)
-    return {n for n in names if len(n) > 2 and 'b' <= n[-1] <= 'z' and n[:-1] + 'a' in names}
+    # (2026-12-13: also where there is no 'a', the stock car having none of them: the BMW 3.0 CSL wore wing h of wings b..h)
+    return {n for n in names if len(n) > 2 and 'b' <= n[-1] <= 'z'
+            and any(n[:-1] + c in names for c in 'abcdefghijklmnopqrstuvwxyz' if c != n[-1])}
 
 
 _VAR = re.compile(r'^(.*?[LR]?)([a-g]|race)$')
