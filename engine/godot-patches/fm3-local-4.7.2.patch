@@ -767,6 +767,28 @@ index 4ec8f5f..36ea44d 100644
  
  	bool volumetric_fog_enabled; // 4 - 4
  	float volumetric_fog_inv_length; // 4 - 8
+diff --git a/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered.glsl b/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered.glsl
+index 431f480..ce821ee 100644
+--- a/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered.glsl
++++ b/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered.glsl
+@@ -92,7 +92,7 @@ void axis_angle_to_tbn(vec3 axis, float angle, out vec3 tangent, out vec3 binorm
+ layout(location = 0) out vec3 vertex_interp;
+ 
+ #ifdef NORMAL_USED
+-layout(location = 1) out vec3 normal_interp;
++layout(location = 1) centroid out vec3 normal_interp; // (FM3: panel edges under MSAA took their normal from beyond the triangle: white specks)
+ #endif
+ 
+ #if defined(COLOR_USED)
+@@ -885,7 +885,7 @@ void main() {
+ layout(location = 0) in vec3 vertex_interp;
+ 
+ #ifdef NORMAL_USED
+-layout(location = 1) in vec3 normal_interp;
++layout(location = 1) centroid in vec3 normal_interp;
+ #endif
+ 
+ #if defined(COLOR_USED)
 diff --git a/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered_inc.glsl b/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered_inc.glsl
 index 4fc3ce2..b53e0e8 100644
 --- a/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered_inc.glsl
@@ -831,6 +853,73 @@ index cae09e1..261b045 100644
  		// Prefer returning the dedicated backbuffer color texture if it was created. Return the reused blur texture otherwise.
  		if (has_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_COLOR)) {
  			return get_texture(RB_SCOPE_BUFFERS, RB_TEX_BACK_COLOR);
+diff --git a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
+index c22f96e..adbd341 100644
+--- a/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
++++ b/servers/rendering/renderer_rd/storage_rd/texture_storage.cpp
+@@ -1510,7 +1510,7 @@ RID TextureStorage::texture_create_from_native_handle(RSE::TextureType p_type, I
+ 			break;
+ 
+ 		case Image::FORMAT_DXT1:
+-			format = RD::DATA_FORMAT_BC1_RGB_UNORM_BLOCK;
++			format = RD::DATA_FORMAT_BC1_RGBA_UNORM_BLOCK;
+ 			break;
+ 
+ 		case Image::FORMAT_DXT3:
+@@ -2424,9 +2424,9 @@ Ref<Image> TextureStorage::_validate_texture_format(const Ref<Image> &p_image, T
+ 			r_format.swizzle_a = RD::TEXTURE_SWIZZLE_IDENTITY;
+ 		} break;
+ 		case Image::FORMAT_DXT1: {
+-			if (RD::get_singleton()->texture_is_format_supported_for_usage(RD::DATA_FORMAT_BC1_RGB_UNORM_BLOCK, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_UPDATE_BIT)) {
+-				r_format.format = RD::DATA_FORMAT_BC1_RGB_UNORM_BLOCK;
+-				r_format.format_srgb = RD::DATA_FORMAT_BC1_RGB_SRGB_BLOCK;
++			if (RD::get_singleton()->texture_is_format_supported_for_usage(RD::DATA_FORMAT_BC1_RGBA_UNORM_BLOCK, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_UPDATE_BIT)) {
++				r_format.format = RD::DATA_FORMAT_BC1_RGBA_UNORM_BLOCK;
++				r_format.format_srgb = RD::DATA_FORMAT_BC1_RGBA_SRGB_BLOCK;
+ 			} else {
+ 				//not supported, reconvert
+ 				r_format.format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
+@@ -2437,7 +2437,7 @@ Ref<Image> TextureStorage::_validate_texture_format(const Ref<Image> &p_image, T
+ 			r_format.swizzle_r = RD::TEXTURE_SWIZZLE_R;
+ 			r_format.swizzle_g = RD::TEXTURE_SWIZZLE_G;
+ 			r_format.swizzle_b = RD::TEXTURE_SWIZZLE_B;
+-			r_format.swizzle_a = RD::TEXTURE_SWIZZLE_ONE;
++			r_format.swizzle_a = RD::TEXTURE_SWIZZLE_A; // (FM3: the one-bit alpha kept)
+ 
+ 		} break; //s3tc bc1
+ 		case Image::FORMAT_DXT3: {
+@@ -2483,8 +2483,8 @@ Ref<Image> TextureStorage::_validate_texture_format(const Ref<Image> &p_image, T
+ 				image->convert(Image::FORMAT_R8);
+ 			}
+ 			r_format.swizzle_r = RD::TEXTURE_SWIZZLE_R;
+-			r_format.swizzle_g = RD::TEXTURE_SWIZZLE_ZERO;
+-			r_format.swizzle_b = RD::TEXTURE_SWIZZLE_ZERO;
++			r_format.swizzle_g = RD::TEXTURE_SWIZZLE_R; // (FM3: one-channel masks read as grey)
++			r_format.swizzle_b = RD::TEXTURE_SWIZZLE_R;
+ 			r_format.swizzle_a = RD::TEXTURE_SWIZZLE_ONE;
+ 
+ 		} break;
+@@ -3018,15 +3018,15 @@ void TextureStorage::_texture_format_from_rd(RD::DataFormat p_rd_format, Texture
+ 			r_format.swizzle_b = RD::TEXTURE_SWIZZLE_IDENTITY;
+ 			r_format.swizzle_a = RD::TEXTURE_SWIZZLE_IDENTITY;
+ 		} break;
+-		case RD::DATA_FORMAT_BC1_RGB_UNORM_BLOCK:
+-		case RD::DATA_FORMAT_BC1_RGB_SRGB_BLOCK: {
++		case RD::DATA_FORMAT_BC1_RGBA_UNORM_BLOCK:
++		case RD::DATA_FORMAT_BC1_RGBA_SRGB_BLOCK: {
+ 			r_format.image_format = Image::FORMAT_DXT1;
+-			r_format.rd_format = RD::DATA_FORMAT_BC1_RGB_UNORM_BLOCK;
+-			r_format.rd_format_srgb = RD::DATA_FORMAT_BC1_RGB_SRGB_BLOCK;
++			r_format.rd_format = RD::DATA_FORMAT_BC1_RGBA_UNORM_BLOCK;
++			r_format.rd_format_srgb = RD::DATA_FORMAT_BC1_RGBA_SRGB_BLOCK;
+ 			r_format.swizzle_r = RD::TEXTURE_SWIZZLE_R;
+ 			r_format.swizzle_g = RD::TEXTURE_SWIZZLE_G;
+ 			r_format.swizzle_b = RD::TEXTURE_SWIZZLE_B;
+-			r_format.swizzle_a = RD::TEXTURE_SWIZZLE_ONE;
++			r_format.swizzle_a = RD::TEXTURE_SWIZZLE_A;
+ 
+ 		} break; //s3tc bc1
+ 		case RD::DATA_FORMAT_BC2_UNORM_BLOCK:
 diff --git a/servers/rendering/renderer_scene_cull.cpp b/servers/rendering/renderer_scene_cull.cpp
 index 26a7879..10883d0 100644
 --- a/servers/rendering/renderer_scene_cull.cpp
