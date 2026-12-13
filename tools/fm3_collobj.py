@@ -179,6 +179,33 @@ def sign_file(files, pre, shape, side):
     return None
 
 
+def graphics(xml_path):
+    """Each object's GraphicsName number ('#12' -> 12; None without one), in the file's order (as objects())."""
+    s = open(xml_path, errors='replace').read()
+    return [int(m) if m else None for m in re.findall(r'<Obj\d+\s+PhysicsType="[^"]+"(?:\s+GraphicsName="#?(\d+)")?', s)]
+
+
+def dynamic_models(pvs_path):
+    """The .pvs's list of movable instances (2026-12-13): [(model index, data_x)] by number, or []. It stands after the models: one
+    instance-like record (model 0xffff), one model record, u32 count, 56-byte instances. A layout's CollObjs.xml names
+    each object's entry (GraphicsName="#k"), and its model is the track's own <prefix>out.<model:05d>.rmb.bin (models
+    0, 1, ... of the .pvs, with their textures): checked on every object of every layout (positions equal)."""
+    import fm3_pvs
+    b = open(pvs_path, 'rb').read()
+    try:
+        o = fm3_pvs.parse(b)['end'] + 56
+        for _ in range(2):
+            o += 4 + 4 * struct.unpack_from('>I', b, o)[0]
+        o += 80
+        n = struct.unpack_from('>I', b, o)[0]
+        o += 4
+        if n > 100000 or o + 56 * n > len(b):
+            return []
+        return [(struct.unpack_from('>H', b, o + 56 * i)[0], struct.unpack_from('>f', b, o + 56 * i + 14)[0]) for i in range(n)]
+    except (struct.error, ValueError):
+        return []
+
+
 def plan(xml_path, track_dir, line=None):
     """[(model file, position (3,), axes (3, 3), PhysicsType)] for a layout's CollObjs.xml: cones by MODELS, markers by
     MARKERS numbered along the AI line (line: (n, 2) points in the scene's x / z = game x / -z), or None for a type

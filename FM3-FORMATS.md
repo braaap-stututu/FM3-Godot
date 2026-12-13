@@ -277,6 +277,23 @@ row. `fm3_track_export.py` draws them as cards from the 'crowds' sprite sheet (s
   110 vertices, 89 triangles (9 degenerate), 0.40 x 0.83 m (LeMans' 0.36 x 0.63). The material is not decoded.
   `tools/fm3_collobj.py` (the exporter draws the cones orange with a white band).
 
+- **Their models (2026-12-13):** the `.pvs`'s list of movable instances (after the models: one 56-byte instance record with
+  model 0xffff, one model record, u32 count, 56-byte instances) is what `GraphicsName="#k"` points into: entry k holds the
+  object's model and palette column (data_x), at the same position as the object's `<Pos>` (checked: every object of every
+  layout). The model is the track's own `<prefix>out.<model:05d>.rmb.bin` (models 0, 1, ...: `CO_Cone_Org_001`,
+  `CO_BrakeMarker_100Black_001`, `CO_PlasticBarr_001`, ...), its textures in the `.pvs` model table as any other. So the
+  tracks without `co_*.bin` have them too, the numbers on the brake markers are known, and Catalunya's barriers, LeMans'
+  cylinders and the turn boxes have their models. `fm3_collobj.dynamic_models`; the exporter writes `<scene>_props.json`
+  (per layout, per object: [[mesh, copy], ...]).
+- **Their light** (diff_1_nolm, diff_1_2sd_nolm, diff_spec_1_nolm, diff_spec_opac_2_2sd_nolm: the same pixel shader; a Fujimi
+  capture's constants): texture x (ambColor c221 = TrackSettings LightAmbient + saturate(n.l) x sunColor c251 = 1) x
+  lerp(ShadowColor c240, 1, the cars' shadow map); diff_clr_spec_2_nolm's texture is t x lerp(t, palette colour, mask.a).
+  No specular in any of them, and no shade of the track. `godot/viewer/fm3_rtlit.gdshader`.
+- **In memory:** `CWorldCollObjMan` (vtable 82013BCC, constructor sub_822D4938): vector of `CWorldCollObj*` at +0x24 / +0x28, in
+  the file's order; an object's +4 = its body's interface (vtable 82002734), the body 2400 bytes before it: position at
+  +0x10, the X / Y / Z axes at +0x20 / +0x30 / +0x40 (the centre of mass: ~0.5 m above a cone's foot). The stream's
+  "FM3O" (FM3-ReGPU `live_camera.cpp` SendProps; `tools/live_props.py` records it, `live_props_replay.py` plays it back).
+
 ## Textures
 
 - **Track textures as their own CAFF (2026-11-24):** besides `_0x<id>.bix` + `_B.bix` pairs, a track's bin.zip has

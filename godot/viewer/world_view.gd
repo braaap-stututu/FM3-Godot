@@ -114,6 +114,10 @@ static func _ev(k: String) -> String:
 
 var _car_parts := []  # [node, car, offset]
 var _live_has_drawn := false  # "FM3V" (the drawn camera) seen: the main view follows only those
+const RTLIT_SHADER = preload("res://viewer/fm3_rtlit.gdshader")
+const PROPS_SCRIPT = preload("res://viewer/fm3_props.gd")
+var PROPS_MOVE := _ev("FM3_PROPS_MOVE") != "0"
+var _props = null  # (fm3_props.gd: the loose track objects the game has moved)
 var _live_frames := []  # the game's last drawn frames: {t (game clock, s), cam, fov, cars: {car: matrix}}
 var _track_shadow_color := Color(0.35, 0.35, 0.38)  # the track's ShadowColor (gamma; the cars' drop shadows)
 const DROPSHADOW_SHADER = preload("res://viewer/fm3_dropshadow.gdshader")
@@ -498,6 +502,31 @@ func _init() -> void:
 		if String(mi.name).begins_with("sunflare_"):
 			_setup_sunflare(mi)
 			continue
+		if String(mi.name).begins_with("prop_") and lit and textured and _ev("FM3_PROP_LIT") != "0":
+			# (2026-12-13) lit as the game lights them (fm3_rtlit.gdshader: the sun on the surface + the track's ambient);
+			# FM3_PROP_LIT=0: the texture alone, as before
+			var done_ := true
+			for s_ in mi.mesh.get_surface_count():
+				var pm_ := mi.mesh.surface_get_material(s_) as BaseMaterial3D
+				if pm_ == null or pm_.albedo_texture == null:
+					done_ = false
+					continue
+				var lm_ := ShaderMaterial.new()
+				lm_.shader = RTLIT_SHADER
+				lm_.set_shader_parameter("albedo_tex", pm_.albedo_texture)
+				if pm_.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+					lm_.set_shader_parameter("alpha_cut", pm_.alpha_scissor_threshold)
+				_apply_track_light(lm_, gltf_path)
+				var tl_ = _track_light_cache.get(gltf_path)
+				var am_ = tl_.get("LightAmbient", tl_.get("ShadowColor")) if tl_ is Dictionary else null
+				if am_ is Array:
+					lm_.set_shader_parameter("light_ambient", Vector3(am_[0], am_[1], am_[2]))
+				lm_.set_shader_parameter("sun_dir", _sun_to)
+				_water_shader_mats.append(lm_)  # (its sun is set once known, with the sea's)
+				mi.set_surface_override_material(s_, lm_)
+			if done_:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				continue
 		if String(mi.name).begins_with("prop_") and _ev("FM3_PROP_UNLIT") != "0":
 			# (2026-12-04) the track's CollObjs props (cones, markers) with their own texture, unlit: the game's brake
 			# marker is a white board facing away from the sun (RoadAtlanta's "300", ~200) where ours, lit by Godot's sun
@@ -7639,6 +7668,14 @@ func _live_step() -> void:
 			_damage_packet(b)
 			_pf("pk_damage", tpd_)
 			continue
+		if mg_ == "FM3O" and b.size() >= 32 and b.decode_u32(4) == 1 and b.size() == 32 + 104 * int(b.decode_u32(16)):
+			# the track's loose objects hit by a car (fm3_props.gd, 2026-12-13)
+			if PROPS_MOVE:
+				if _props == null:
+					_props = PROPS_SCRIPT.new(self)
+				# (a frozen game sends no drawn frames: the packet's own time)
+				_props.packet(b, float(_live_frames[-1]["t"]) if not _live_frames.is_empty() else b.decode_double(24), _frame_dt, _live_axes)
+			continue
 		if b.size() == 56 and mg_ == "FM3T":
 			var tpt_ := Time.get_ticks_usec()
 			_live_track(b.slice(8, 40).get_string_from_ascii(), b.slice(40, 48).get_string_from_ascii())
@@ -7834,6 +7871,8 @@ func _live_step() -> void:
 		if latest.is_empty():
 			return
 		_set_view(live_transform(latest, _live_axes))
+		if _props != null:
+			_props.show(INF)
 		if _car_attached:
 			var mv := {}
 			for car in _car_inv:
@@ -7888,6 +7927,8 @@ func _live_step() -> void:
 func _show_drawn(now: float) -> void:
 	var tsm_ := Time.get_ticks_usec()
 	var s: Dictionary
+	if _props != null:
+		_props.show(INF if _live_raw or _live_frames.size() < 2 else now - _clock_off - _live_delay() + _car_lead)
 	if _live_raw or _live_frames.size() < 2:
 		s = _sample(INF)
 	else:

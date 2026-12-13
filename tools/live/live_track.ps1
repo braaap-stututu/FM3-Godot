@@ -48,7 +48,19 @@ if (-not (Tour-Expect trackselect { Tour-Press A 4 } 2 "$Index-trackselect")) { 
 Tour-Press A 2                                 # Go race: loading, then the pre-race menu over the fly-over
 Start-Sleep 70
 if (-not (Tour-Expect menu { Tour-Press LB 1 } 3 "$Index-prerace")) { throw 'pre-race menu not reached' }
-Tour-Press A $FreezeAfter                      # Start race; the car intro and countdown
+if ($env:LT_THROTTLE) {  # (2026-12-13: full throttle by the debug pad from 12 s on, LT_STEER the left stick's x: into a row of cones)
+    Tour-Press A 12
+    $ms_ = [int](($FreezeAfter - 12) * 1000)
+    Fm3 "trigger r 1 $ms_" | Out-Null
+    if ($env:LT_STEER) { Fm3 "stick l $($env:LT_STEER) 0 $ms_" | Out-Null }
+    if ($env:LT_HIT) {  # (freeze LT_HIT seconds after the first loose object is hit: the game's log, FM3O)
+        $l_ = "$r\out\run\fm3.log"; $e_ = (Get-Date).AddSeconds($FreezeAfter - 12)
+        while ((Get-Date) -lt $e_ -and -not (Select-String $l_ -Pattern 'loose track objects moved by now' -Quiet)) { Start-Sleep -Milliseconds 50 }
+        Start-Sleep -Milliseconds ([int](1000 * [double]$env:LT_HIT))
+    }
+    else { Start-Sleep ($FreezeAfter - 12) }
+}
+else { Tour-Press A $FreezeAfter }             # Start race; the car intro and countdown
 Fm3 'env FM3_FREEZE_TIME 1' | Out-Null          # the world stops (frame_time.cpp)
 Start-Sleep 2
 for ($k = 0; $k -lt $Cameras; $k++) { Fm3 'press RB 500' | Out-Null; Start-Sleep 2 }

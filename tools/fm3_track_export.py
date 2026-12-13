@@ -1450,7 +1450,7 @@ def main():
             # the viewer reads beside the glTF
             light_ = {}
             # (+ ShadowColor: the colour a dynamic object's sun shadow darkens the track to, per track; 2026-11-26)
-            for tag in ('DarkColor', 'LightColor', 'ShadowColor'):
+            for tag in ('DarkColor', 'LightColor', 'ShadowColor', 'LightAmbient'):  # (LightAmbient: the surfaces lit at run time)
                 mo = re.search(r'<%s r="([-0-9.e]+)" g="([-0-9.e]+)" b="([-0-9.e]+)"' % tag, ts_text)
                 if mo:
                     light_[tag] = [float(mo.group(k)) for k in (1, 2, 3)]
@@ -2118,7 +2118,95 @@ def main():
     # not streamed). FM3_PROPS=0 leaves them out, FM3_PROP_TEX=0 draws the cones orange / white without their texture.
     if '--pvs' in sys.argv and os.environ.get('FM3_PROPS', '1') != '0':
         n_props, kinds = 0, {}
-        for co_xml, pmask in per_layout('CollObjs.xml'):  # (each layout's own props)
+        # (2026-12-13) Every type with the game's own model: the .pvs's movable instances (fm3_collobj.dynamic_models), named
+        # by each object's GraphicsName: Catalunya's barriers, LeMans' cylinders, the turn boxes (no model found before) and
+        # the numbers on the markers (guessed from the AI line before). <scene>_props.json: per layout, per object of
+        # CollObjs.xml (the game's own order: the stream's index), its copies [[mesh name, copy], ...]; a mesh holds its
+        # copies one after the other, so the viewer can move one. FM3_PROP_RMB=0: the co_*.bin models, as before.
+        prop_rmb, prop_json, prop_copies = {}, {}, {}
+
+        def prop_model(mid):
+            if mid not in prop_rmb:
+                fs_ = glob.glob(os.path.join(src, '*out.%05d.rmb.bin' % mid))
+                parts_ = []
+                if fs_:
+                    d_ = open(fs_[0], 'rb').read()
+                    mo_ = fm3_track.parse(d_)
+                    shs_ = [x.decode() for x in re.findall(rb'shaders\\track\\([a-z0-9_]+)', d_)]
+                    tl_ = pv['models'][mid]['textures']
+                    for me_ in mo_['meshes']:
+                        if me_['indices'] is None or not mo_.get('materials') or me_.get('uv0') is None:
+                            continue
+                        mt_ = mo_['materials'][me_['material_index']]
+                        sh_ = shs_[mt_['shader']] if mt_['shader'] < len(shs_) else ''
+                        tr_ = np.array(fm3_track.triangles(me_), dtype=np.int64)
+                        if not len(tr_) or sh_.startswith(('sun_', 'flare_')):
+                            continue
+                        sl_ = [pv['textures'][tl_[k]]['id'] for k in mt_['slots'] if 0 <= k < len(tl_)]
+                        part_ = compact_part((np.asarray(me_['positions'], np.float64), tr_, np.asarray(me_['uv0'], np.float32),
+                                              None, None, {'fnormal': np.asarray(me_['normals'], np.float64)}))
+                        nm_ = re.sub(r'[^a-z0-9]+', '_', (me_['material'] or 'x').lower())
+                        parts_.append((nm_, sh_, part_[0], part_[1], part_[2], part_[5]['fnormal'], bix_png(sl_[0]) if sl_ else None, sl_,
+                                       [list(map(float, q)) for q in mt_['params']]))
+                prop_rmb[mid] = parts_
+            return prop_rmb[mid]
+
+        def prop_painted(png, sl, col):
+            # (diff_clr_spec_2_nolm, disassembled: texture x lerp(texture, the palette's colour of this instance, the mask's
+            # alpha): Catalunya's red and white barriers. One texture a colour)
+            key = ('prop_painted', png, col)
+            if key not in bix_cache:
+                mpng, pal = bix_png(sl[1]), palette_colours(sl[2])
+                w_, h_, px_ = fir_frame.read_png(os.path.join(tex_out, png))
+                a_ = np.frombuffer(bytes(px_), np.uint8).reshape(h_, w_, -1).astype(np.float32) / 255.0
+                name_ = png
+                if mpng and pal:
+                    mw, mh, mpx = fir_frame.read_png(os.path.join(tex_out, mpng))
+                    m_ = np.frombuffer(bytes(mpx), np.uint8).reshape(mh, mw, -1)[:, :, 3].astype(np.float32) / 255.0
+                    m_ = m_[(np.arange(h_) * mh) // h_][:, (np.arange(w_) * mw) // w_][:, :, None]
+                    rgba = np.ones((h_, w_, 4), np.float32)
+                    rgba[:, :, :3] = a_[:, :, :3] * (a_[:, :, :3] * (1 - m_) + np.array(pal[col], np.float32) * m_)
+                    name_ = 'pc%d_%s' % (col, png)
+                    fr.write_png(os.path.join(tex_out, name_), w_, h_, (np.clip(rgba, 0, 1) * 255 + 0.5).astype(np.uint8).tobytes())
+                bix_cache[key] = name_
+            return bix_cache[key]
+
+        for co_xml, pmask in (per_layout('CollObjs.xml') if os.environ.get('FM3_PROP_RMB') != '0' else []):
+            pvs_ = sorted(glob.glob(os.path.join(os.path.dirname(co_xml), '*.pvs')))
+            dyn_ = fm3_collobj.dynamic_models(pvs_[0]) if pvs_ else []
+            obs_, gfx_ = fm3_collobj.objects(co_xml), fm3_collobj.graphics(co_xml)
+            if not dyn_ or len(gfx_) != len(obs_):
+                continue
+            rows_ = []
+            for (ptype, pos, R), k_ in zip(obs_, gfx_):
+                row_ = []
+                mid_, col_ = dyn_[k_] if k_ is not None and k_ < len(dyn_) else (None, 0.0)
+                for nm_, sh_, Pm, Tm, Um, Nm, png_, sl_, par_ in (prop_model(mid_) if mid_ is not None else []):
+                    if png_ is None:
+                        continue
+                    if sh_.startswith('diff_clr_') and len(sl_) >= 3:
+                        png_ = prop_painted(png_, sl_, int(col_) if 0 <= col_ < 32 else 0)
+                        nm_ += '_c%d' % int(col_)
+                    mat_ = {'factor': [1, 1, 1, 1], 'blend': 'MASK' if 'opac' in sh_ else False}
+                    gname_ = 'prop_%02d_%s_m%x' % (mid_, nm_, pmask)
+                    copy_ = prop_copies.get(gname_, 0)
+                    prop_copies[gname_] = copy_ + 1
+                    Pw = ((Pm @ R.T + pos) @ F.T).astype(np.float32)
+                    groups.setdefault((gname_ + lay_suffix(pmask), png_, None, None), []).append(
+                        (Pw, Tm, Um, None, mat_, {'fnormal': ((Nm @ R.T) @ F.T).astype(np.float32)}))  # (the file's own normals: lit at run time)
+                    row_.append([gname_, copy_])
+                rows_.append(row_)
+                n_props += bool(row_)
+                kinds[ptype + ('' if row_ else ' (no model)')] = kinds.get(ptype + ('' if row_ else ' (no model)'), 0) + 1
+            for n_ in range(64):
+                if pmask >> n_ & 1:
+                    prop_json[str(n_)] = rows_
+        if prop_json:
+            with open(os.path.splitext(out)[0] + '_props.json', 'w', newline='\n') as f_:
+                json.dump(prop_json, f_, separators=(',', ':'))
+            print(f'props: {n_props} with the game\'s models {kinds}')
+        n_props, kinds = 0, {}
+        for co_xml, pmask in (per_layout('CollObjs.xml') if not prop_json else []):  # (each layout's own props)
             pvs_dir = os.path.dirname(co_xml)
             line_ = None
             ail_ = os.path.join(os.path.dirname(os.path.abspath(out)), 'ailines.json')
@@ -2214,6 +2302,8 @@ def main():
         if len(P) == 0 or len(T) == 0:
             continue  # (an empty group: the menus' UIWhite has one)
         N = smooth_normals(P, T)
+        if all(isinstance(q[5], dict) and 'fnormal' in q[5] for q in parts):
+            N = np.concatenate([q[5]['fnormal'] for q in parts]).astype(np.float32)
         rec = parts[0][4]
         name = re.sub(r'#C-?\d+_-?\d+', '', name)  # (the spatial cell, FM3_EXPORT_CELL)
         rng_m = re.search(r'#R(\d+)_(\d+|inf)', name)  # (drawn by distance: lod_ranges)
