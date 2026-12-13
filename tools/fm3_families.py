@@ -85,6 +85,14 @@ def recipe(shader, params, stride, slots):
                 'scale0': list(params[k][:2]), 'scale1': list(params[s1][:2]) if s1 < len(params) else [1.0, 1.0],
                 'tint0': tint0, 'tint1': tint1, 'slots': slots[:3]}
     pairs = list(range(16, stride - 3, 4))
+    if shader in ('diff_refl_3', 'diff_spec_refl_glow_3') and len(slots) >= 3 and slots[0] >= 0 and slots[2] >= 0 and len(params) >= 2 and pairs:
+        # (2026-12-13, disassembled) diff_refl_3: (2 t2 + P[0].x spec.a cube) P[0].w; diff_spec_refl_glow_3 (New York): t2 (1 + P[0].w t2.a)
+        # + P[0].x spec.a cube; no recipe before: the mask or the bare texture
+        glow_ = 'glow' in shader
+        return {'mode': 'refl', 'src0': pairs[0], 'src1': pairs[0], 'mask': None, 'lm': None, 'vclr': False,
+                'scale0': list(params[0][1:3]), 'scale1': list(params[1][:2]), 'tint0': [params[0][0] * (1.0 if glow_ else 0.5)] * 3,
+                'tint1': [1.0, 1.0, 1.0], 'slots': [slots[0], slots[2]], 'has_diffuse': True,
+                'gain': 1.0 if glow_ else 2.0 * float(params[0][3]), 'glow': float(params[0][3]) if glow_ else 0.0}
     if REFL.match(shader) and slots and slots[0] >= 0 and params and pairs:
         # windows and glazing (diff_spec_refl_norm_4 / diff_spec_refl_3; captured ps f4e339d2): the SPEC mask t0 (slot 0)
         # at UV0 * P[0].yz, its alpha x P[0].x the environment cube's reflection; the colour is the Diffuse texture,
@@ -174,6 +182,17 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'palette', 'src0': 16, 'src1': 16, 'mask': None, 'lm': 20 if stride >= 24 else None, 'vclr': False,
                 'scale0': list(params[1][:2]), 'scale1': [1.0, 1.0], 'tint0': [params[0][3]] * 3, 'tint1': [1.0, 1.0, 1.0],
                 'slots': [slots[2], slots[3]], 'palette_slot': slots[4]}
+    if shader == 'terr_blnd_spec_4' and len(slots) >= 4 and min(slots[:4]) >= 0 and len(params) >= 3 and stride == 28:
+        # (2026-12-13, disassembled: Suzuka's hillsides, stands and gravel) lerp(A x B.a, C, V) per channel: A (slot 0) at UV 16 x P[0].xy, B (slot
+        # 1, its alpha) at UV 20 x P[1].xy, C (slot 2) at UV 16 x P[2].xy, V (slot 3) at UV 20; the lightmap at 24. No recipe before: A alone
+        return {'mode': 'terr4', 'src0': 16, 'src1': 20, 'mask': 20, 'lm': 24, 'vclr': False, 'scale0': list(params[0][:2]),
+                'scale1': list(params[1][:2]), 'scale2': list(params[2][:2]), 'tint0': [1.0, 1.0, 1.0], 'tint1': [1.0, 1.0, 1.0],
+                'slots': [slots[0], slots[1], slots[3], slots[2]]}
+    if shader == 'diff_2clr_spec_2' and len(slots) >= 4 and min(slots[:4]) >= 0 and params:
+        # (2026-12-13, disassembled: two-colour tents and awnings) t0 x P[0].z x lerp(t0 x palette B, palette A, mask.r)
+        return {'mode': 'palette', 'src0': 16, 'src1': 16, 'mask': None, 'lm': 20 if stride >= 24 else None, 'vclr': False,
+                'scale0': list(params[0][:2]), 'scale1': [1.0, 1.0], 'tint0': [params[0][2]] * 3, 'tint1': [1.0, 1.0, 1.0],
+                'slots': slots[:2], 'palette_slot': slots[2], 'palette2_slot': slots[3]}
     if shader in ('diff_clr_spec_2', 'barr_shad_diff_clr_spec_2') and len(slots) >= 3 and min(slots[:3]) >= 0 and params:
         # palette-tinted props (tyre walls, wall pieces; disassembled): t0 * P[0].z * lerp(t0, palette, mask.a), t0 at UV 16
         # * P[0].xy, the paint mask (slot 1) at UV 16, the palette colour per instance (fm3_track_export: tint1)

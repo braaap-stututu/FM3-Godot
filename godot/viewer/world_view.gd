@@ -1471,7 +1471,7 @@ func _car_chrome_material(m: BaseMaterial3D, nm: String, mesh: Mesh, s: int) -> 
 	if shs.is_empty():
 		return null
 	var sm: ShaderMaterial = null
-	if m.metallic >= 0.9 and nm.contains("chrome"):
+	if (m.metallic >= 0.9 and nm.contains("chrome")) or (nm.begins_with("wheel_") and nm.contains("_chrome_")):  # (chrome wheels carry a texture the game's shader does not read)
 		sm = ShaderMaterial.new()
 		sm.shader = CHROME_SHADER
 		var second_ := nm.contains("chrome_2") or nm.contains("chrome_3")
@@ -1558,11 +1558,20 @@ func _car_solid_material(m: BaseMaterial3D, nm: String, mesh: Mesh, s: int) -> S
 		sm.set_shader_parameter("alpha_cut", m.alpha_scissor_threshold)
 	# (badges and emblems: polished, with the game's reflection and highlight (Normal.xml); FM3_BADGE_REFL=0: matte as before)
 	var bset = null
-	if nm.begins_with("badge"):
+	if nm.begins_with("badge") or nm.contains("_badge"):
 		bset = [4.0, 128.0, 0.15, 1.0, 1.5]
-	elif nm.begins_with("emblem"):
+	elif nm.begins_with("emblem") or nm.contains("_emblem"):
 		bset = [1.0, 75.0, 0.15, 1.0, 1.0]
+	elif nm.contains("_black_glass") and _ev("FM3_BLACK_GLASS") != "0":
+		# (the windows' black border: on again 2026-12-13, the cube read the right way round: Laguna Seca, 10/10/11 without, the game 34/33/32)
+		bset = [0.0, 80.0, 0.4, 1.0, 1.5]
+		sm.set_shader_parameter("cube_scale", 0.53)
 	if bset != null and _ev("FM3_BADGE_REFL") != "0":
+		var cube_ := _env_cube(_gltf_path, _gltf_path.get_file().get_basename() + "_tex")
+		if cube_ != null:
+			sm.set_shader_parameter("env_cube", cube_)
+			sm.set_shader_parameter("has_env", true)
+			sm.set_shader_parameter("static_cube_gain", _env_cube_gain(_gltf_path) * _static_k())
 		sm.set_shader_parameter("spec_amount", bset[0])
 		sm.set_shader_parameter("spec_power", bset[1])
 		sm.set_shader_parameter("refl_on", true)
@@ -3266,6 +3275,7 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	if String(f["mode"]) == "refl":
 		sm.set_shader_parameter("has_diffuse", bool(f.get("has_diffuse", false)))
 		sm.set_shader_parameter("gain", float(f.get("gain", f["tint1"][2])))
+		sm.set_shader_parameter("glow", float(f.get("glow", 0.0)))
 		# (blended only below opacity 1: at P[1].z = 1 the game's alpha is 1 whatever the texture's (Sebring's motorhomes,
 		# the parked cars: in Godot's transparent pass they let cars behind them show through, live +1.8, 2026-12-02)
 		if f.get("opacity") != null and float(f["opacity"]) < 0.999 and _ev("FM3_GLASS_OPAC") != "0":
@@ -3312,7 +3322,7 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	if f.has("rot"):
 		sm.set_shader_parameter("rot4", Vector4(f["rot"][0], f["rot"][1], f["rot"][2], f["rot"][3]))
 	var mode_name := String(f["mode"])
-	sm.set_shader_parameter("mode", {"blend": 1, "road": 2, "paint": 3, "edge": 4, "mix": 5, "curb": 6, "refl": 7, "ovly": 8, "blend3": 9, "road3": 10, "road2u": 11, "road2": 12, "opac2": 13, "rdline2": 14, "palette": 15, "dualmix": 16, "rdline3": 17, "road1": 18, "paint4": 19, "shldr5": 20, "mul2": 21, "road1o": 22, "edgeovly": 23, "rndm": 24, "vclr2uv": 25, "skid4": 26, "vclrmix": 27}.get(mode_name, 1))
+	sm.set_shader_parameter("mode", {"blend": 1, "road": 2, "paint": 3, "edge": 4, "mix": 5, "curb": 6, "refl": 7, "ovly": 8, "blend3": 9, "road3": 10, "road2u": 11, "road2": 12, "opac2": 13, "rdline2": 14, "palette": 15, "dualmix": 16, "rdline3": 17, "road1": 18, "paint4": 19, "shldr5": 20, "mul2": 21, "road1o": 22, "edgeovly": 23, "rndm": 24, "vclr2uv": 25, "skid4": 26, "vclrmix": 27, "terr4": 28}.get(mode_name, 1))
 	if f.has("scale2"):
 		sm.set_shader_parameter("scale2", Vector2(f["scale2"][0], f["scale2"][1]))
 	sm.set_shader_parameter("vclr", bool(f.get("vclr", false)))
@@ -3362,6 +3372,8 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 		var g := _load_tex(gltf_path, tex[0])
 		if g != null:
 			var gi := g.get_image()
+			if gi != null and gi.is_compressed():
+				gi.decompress()  # (2026-12-13: the game's own blocks, _load_bct: get_pixel reads black from them: CrownJewel's road white)
 			gi.resize(8, 8)
 			var sum := 0.0
 			for y in 8:

@@ -1925,6 +1925,8 @@ def main():
                         fam = dict(r_, tex=pngs, slots=None)
                         if r_['mode'] == 'palette':
                             fam.pop('palette_slot', None)
+                            p2_ = fam.pop('palette2_slot', None)
+                            pal2_ = palette_colours(pv['textures'][texl_[p2_]]['id']) if p2_ is not None and 0 <= p2_ < len(texl_) else None
                             ps_ = r_.get('palette_slot', -1)
                             pal_ = palette_colours(pv['textures'][texl_[ps_]]['id']) if 0 <= ps_ < len(texl_) else None
                         fam_ex = {'uv2': uv_src(r_['src1']).astype(np.float32),
@@ -2017,6 +2019,8 @@ def main():
                     # walls 4, 5, 8, 16, 24; world-space pieces 0)
                     c_ = pal_[pal_idx] if pal_ else [1.0, 1.0, 1.0]
                     fam_k = dict(fam, tint1=[round(float(v), 4) for v in c_])
+                    if pal2_:  # (two colours: the second with the mask's red, draw_frag mode 15, rot4.w)
+                        fam_k['rot'] = [round(float(v), 4) for v in pal2_[pal_idx][:3]] + [1.0]
                 if is_flare:
                     luv = lm_png = None
                     fam_k = None
@@ -2062,7 +2066,7 @@ def main():
                                 sl_h = mt_h['slots'][hr_['slot']]
                                 png_h = bix_png(pv['textures'][tl_h[sl_h]]['id']) if 0 <= sl_h < len(tl_h) else None
                                 hl_ = dict(hr_, png=png_h, scale=list(fam_k['scale0'])) if png_h else None
-                        elif hl_ and hl_['kind'] == 'mix' and md_h not in ('blend', 'mix', 'dualmix', 'shldr5', 'mul2', 'vclr2uv', 'skid4', 'vclrmix', 'blend3'):
+                        elif hl_ and hl_['kind'] == 'mix' and md_h not in ('blend', 'mix', 'dualmix', 'shldr5', 'mul2', 'vclr2uv', 'skid4', 'vclrmix', 'blend3', 'terr4'):
                             hl_ = None
                         elif hl_ and hl_['kind'] == 'tex':
                             sl_h = mt_h['slots'][hl_['slot']] if hl_['slot'] < len(mt_h['slots']) else -1

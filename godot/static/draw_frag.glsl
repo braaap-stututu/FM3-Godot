@@ -287,7 +287,8 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 	} else if (MODE == 15) {
 		// palette props (diff_clr_spec_2, disassembled): t0 * gain * lerp(t0, palette colour, mask.a)
 		vec3 t0 = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
-		a = t0 * M.tint0.x * mix(t0, M.tint1.rgb, T(M.tex.y, uv23.xy * M.scale01.zw).a);
+		vec4 pm = T(M.tex.y, uv23.xy * M.scale01.zw);
+		a = t0 * M.tint0.x * (M.rot4.w > 0.5 ? mix(t0 * M.rot4.rgb, M.tint1.rgb, pm.r) : mix(t0, M.tint1.rgb, pm.a));  // (rot4: the second colour of diff_2clr_spec_2)
 	} else if (MODE == 13) {
 		// rdedg_diff_opac_2 (road-edge decals, disassembled): t0 at UV * M.scale01.xy, opacity = t1.a at CUSTOM0.xy * M.scale01.zw
 		a = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
@@ -347,6 +348,12 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		vec4 la = mix(mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x), T(M.tex.y, uv23.xy * M.scale01.zw), v.g), T(M.tex.w, UV * M.scale23.xy), v.b);
 		a = la.rgb * v.r * M.tint0.rgb;
 		la_ = la.a;
+	} else if (MODE == 28) {
+		// terr_blnd_spec_4 (disassembled): lerp(A x B.a, C, V), each channel by its own
+		vec4 la = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x), lc = T(M.tex.w, UV * M.scale23.xy);
+		vec3 v = T(M.tex.z, uv23.zw).rgb;
+		a = mix(la.rgb * T(M.tex.y, uv23.xy * M.scale01.zw).a, lc.rgb, v);
+		la_ = mix(la.a, lc.a, v.r);
 	} else if (MODE == 8) {
 		// overlay blend (road_diff_spec_ovly_2, disassembled): t1 < 0.5 ? 2 t0 t1 : 1 - 2 (1 - t0)(1 - t1)
 		vec3 t0 = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;

@@ -23,6 +23,7 @@ uniform vec2 scale0 = vec2(1.0);
 uniform vec3 tint0 = vec3(1.0);  // x: reflection amount (material parameter P[0].x)
 uniform float cube_gain = 1.0;  // the static cube's own scale (envcube.json: its fetch constant's exponent, x2 on race tracks)
 uniform float gain = 1.0;
+uniform float glow = 0.0;  // (diff_spec_refl_glow_3: the diffuse x (1 + glow x its alpha))
 uniform float opacity = 1.0;  // FM3_GLASS_OPAC: diff_spec_opac_refl_3's alpha floor P[1].z (alpha = mix(P1.z, 1, diffuse.a))  // the final multiplier (recipe 'gain': P[0].w in _3, P[2].z in _norm_4)
 uniform vec3 tint1 = vec3(1.0);  // reflection tint (P[2].rgb: (0.5, 1, 1) on the office glass, its teal)
 uniform vec3 ambient = vec3(0.14, 0.14, 0.18);  // FM3 PS c247
@@ -55,7 +56,8 @@ void fragment() {
 	float schlick = refl_f0 + (1.0 - refl_f0) * pow(1.0 - cosv, 5.0);
 	vec3 glass = body_level * mix(vec3(1.0), tint1, 0.4) + env * tint1 * schlick * env_gain;
 	// (the colour: the Diffuse texture; albedo_tex is the SPEC mask, whose alpha k is; old scenes: the mask's rgb)
-	vec3 base = has_diffuse ? texture(tex1, UV * scale1).rgb : t.rgb;
+	vec4 dt_ = texture(tex1, UV * scale1);
+	vec3 base = has_diffuse ? dt_.rgb * (1.0 + glow * dt_.a) : t.rgb;
 	if (has_diffuse) {
 		// the game's own combine (DIFF_SPEC_REFL_NORM_4.fxobj, disassembled): (diffuse + P[0].x * spec.a * cube) * P[2].z,
 		// lit by the lightmap like every surface (the reflection is added, not blended: MapleValley's office front lost its

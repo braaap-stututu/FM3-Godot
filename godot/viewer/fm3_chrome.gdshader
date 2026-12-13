@@ -1,6 +1,7 @@
 // FM3's car chrome (2026-12-13, disassembled: shaders_v11 container 63, ShaderSettings <chrome>, <chrome_2>, <badge_chrome>,
 // <chrome_rim>): mirror faces, exhaust tips, lamp rings, trim. No texture, no Fresnel: the reflected cube itself, in gamma space,
-//   cube x CubeScale x max(shadow, ChromeMaxReflectionShadowAmt 0.5) x lerp(1, sky light + D, ChromeUseSHLerp),
+//   cube x CubeScale x max(shadow, ChromeMaxReflectionShadowAmt 0.5) x lerp(1, 0.65 hl^2, k) x lerp(1, sky light + D, k),
+//   k = ChromeUseSHLerp, hl = N.L / 2 + 0.5 (chrome facing away from the sun is dark),
 //   D = lerp(sun light, max(half-Lambert squared, MinDiffuse), UseDiffuseInsteadOfSH)  (ChromeDiffuseScale 0). Until then Godot's metal at a quarter
 // of its colour: near-black mirror faces and lamp rings on the other cars.
 shader_type spatial;
@@ -54,6 +55,6 @@ void light() {
 		float o2w = max(sun_sh.x + sun_sh.y * dot(NORMAL, LIGHT), 0.0);
 		float hl = 0.5 + 0.5 * dot(NORMAL, LIGHT);
 		float sh = min(track_shade, ATTENUATION);
-		DIFFUSE_LIGHT += to_linear(min(v_env * max(sh, refl_shadow) * mix(vec3(1.0), amb + mix(o2w * sh_dir, vec3(max(hl * hl, min_diffuse)), use_diffuse), sh_lerp), vec3(1.0)));
+		DIFFUSE_LIGHT += to_linear(min(v_env * max(sh, refl_shadow) * mix(1.0, 0.65 * hl * hl, sh_lerp) * mix(vec3(1.0), amb + mix(o2w * sh_dir, vec3(max(hl * hl, min_diffuse)), use_diffuse), sh_lerp), vec3(1.0)));
 	}
 }

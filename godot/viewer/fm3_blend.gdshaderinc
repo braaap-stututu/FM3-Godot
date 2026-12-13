@@ -186,7 +186,8 @@ void fragment() {
 	} else if (mode == 15) {
 		// palette props (diff_clr_spec_2, disassembled): t0 * gain * lerp(t0, palette colour, mask.a)
 		vec3 t0 = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb;
-		a = t0 * tint0.x * mix(t0, tint1, fm3_tb(tex1, uv23.xy * scale1).a);
+		vec4 pm = fm3_tb(tex1, uv23.xy * scale1);
+		a = t0 * tint0.x * (rot4.w > 0.5 ? mix(t0 * rot4.xyz, tint1, pm.r) : mix(t0, tint1, pm.a));  // (rot4: diff_2clr_spec_2's second colour)
 	} else if (mode == 13) {
 		// rdedg_diff_opac_2 (road-edge decals, disassembled): t0 at UV * scale0, opacity = t1.a at CUSTOM0.xy * scale1
 		a = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb;
@@ -243,6 +244,10 @@ void fragment() {
 		vec3 lb = fm3_tb(tex1, uv23.xy * scale1).rgb;
 		vec3 lc = fm3_tb(tex3, UV * scale2).rgb;
 		a = mix(mix(la, lb, v.g), lc, v.b) * v.r * tint0;
+	} else if (mode == 28) {
+		// terr_blnd_spec_4 (disassembled): lerp(A x B.a, C, V), each channel by its own
+		vec3 la = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb * fm3_tb(tex1, uv23.xy * scale1).a;
+		a = mix(la, fm3_tb(tex3, UV * scale2).rgb, fm3_tb(tex2, uv23.zw).rgb);
 	} else if (mode == 8) {
 		// overlay blend (road_diff_spec_ovly_2, disassembled): t1 < 0.5 ? 2 t0 t1 : 1 - 2 (1 - t0)(1 - t1)
 		vec3 t0 = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb;
