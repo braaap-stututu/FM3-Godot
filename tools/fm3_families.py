@@ -321,7 +321,9 @@ def recipe(shader, params, stride, slots):
         # run in fir_vs with AmalfiGP's captured constants, the diffuse light changes by ~0.75 x the change of N.L from the
         # flat normal (below the lightmap gate; a specular term above it, left out). The normal map at UV 16 x P[2].y;
         # blend mode 9's relief term, fm3_blend.gdshaderinc)
-        z = params[2][2] if len(params) > 2 else 1.0
+        # (2026-12-13: P[2].z in the terrain's shader only; the shoulders' (shldr_) does not read it and their files have 0 there: 61 groups of
+        # rock, grass and cement on Amalfi and AmalfiGP were black)
+        z = params[2][2] if len(params) > 2 and shader.startswith('terr') else 1.0
         r = {'mode': 'blend3', 'src0': 16, 'src1': 20, 'mask': 20, 'lm': 24, 'vclr': False,
              'scale0': [params[1][0]] * 2, 'scale1': [params[1][1]] * 2, 'scale2': [params[1][2]] * 2,
              'tint0': [params[0][i] * z for i in range(3)], 'tint1': [1.0, 1.0, 1.0],
