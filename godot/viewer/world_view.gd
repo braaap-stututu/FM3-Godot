@@ -638,6 +638,7 @@ func _init() -> void:
 				sv.set_shader_parameter("albedo_color", m.albedo_color)
 				sv.set_shader_parameter("gain", baked_gain)
 				sv.set_shader_parameter("use_vlight", true)
+				_highlight(sv, m.get_meta("extras").get("fm3_spec") if m.has_meta("extras") and m.get_meta("extras") is Dictionary else null)
 				_apply_track_light(sv, gltf_path)
 				if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
 					sv.set_shader_parameter("alpha_cut", m.alpha_scissor_threshold)
@@ -679,6 +680,7 @@ func _init() -> void:
 						sm.set_shader_parameter("tree_fade_max", float(_ev("FM3_TREEFADE_MAX")))
 					if _ev("FM3_TREE_CUT") != "":
 						sm.set_shader_parameter("tree_cut", float(_ev("FM3_TREE_CUT")))
+				_highlight(sm, m.get_meta("extras").get("fm3_spec") if m.has_meta("extras") and m.get_meta("extras") is Dictionary else null)
 				sm.set_shader_parameter("albedo_tex", m.albedo_texture)
 				if m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_vtint", false)):
 					sm.set_shader_parameter("use_vtint", true)
@@ -1822,7 +1824,7 @@ func _crowd3d() -> void:
 					bones_ = int(an[2])
 					mm.set_instance_custom_data(i, Color(float(an[0]), float(an[1]), float(ch[0]), float(ch[1])))
 					for j_ in 4:
-						sp_[i * 8 + 4 + j_] = float([an[0], an[1], ch[0], ch[1]][j_])
+						sp_[i * 8 + 4 + j_] = float([an[0], an[1] + 0.01 * int(an[2]), ch[0], ch[1] + 0.01 * int(ch[2])][j_])  # (people_vert.glsl)
 				else:
 					mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
 		_crowd_sets.append([mm, xfs])
@@ -2186,6 +2188,8 @@ func _static_build() -> void:
 				g[k] = v_
 				break
 	g["sky_dy"] = _sky_dy
+	if _ev("FM3_ALPHA_MIP_K") != "":
+		g["alpha_mip_k"] = float(_ev("FM3_ALPHA_MIP_K"))
 	g["debug_colors"] = _ev("FM3_STATIC_DEBUG") == "1"
 	_sw.call("set_globals", g)
 	if _ev("FM3_STATIC_OCCL") == "0":
@@ -2250,8 +2254,11 @@ func _static_people() -> void:
 		var shape := stem.trim_suffix("_1").trim_suffix("_2")  # (a figure's two files differ in the texture alone)
 		if not models.has(shape):
 			var full: Mesh = load_mesh.call(stem + ".gltf")
+			var mid2: Mesh = load_mesh.call(stem + "_lod2.gltf")  # (g_[1] is level 3 on the tracks with over 8000 people)
+			if mid2 != null:
+				mid = mid2
 			models[shape] = int(_sw.call("people_add_model", full if full != null else mid, mid, load_mesh.call(stem + "_lod3.gltf")))
-		var tx: Texture2D = (mid.surface_get_material(0) as BaseMaterial3D).albedo_texture
+		var tx: Texture2D = ((g_[1] as Mesh).surface_get_material(0) as BaseMaterial3D).albedo_texture
 		if not texs.has(stem):
 			texs[stem] = int(_sw.call("people_add_texture", tx))
 		var pf: PackedFloat32Array = g_[2]
@@ -3183,6 +3190,8 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	sm.set_shader_parameter("scale0", Vector2(f["scale0"][0], f["scale0"][1]))
 	sm.set_shader_parameter("scale1", Vector2(f["scale1"][0], f["scale1"][1]))
 	sm.set_shader_parameter("tint0", Vector3(f["tint0"][0], f["tint0"][1], f["tint0"][2]))
+	if mode_name == "palette":
+		_highlight(sm, f.get("spec"))
 	sm.set_shader_parameter("tint1", Vector3(f["tint1"][0], f["tint1"][1], f["tint1"][2]))
 	if f.has("tint2"):
 		sm.set_shader_parameter("tint2", Vector3(f["tint2"][0], f["tint2"][1], f["tint2"][2]))
@@ -5958,6 +5967,14 @@ func _merge_apply(st_: Dictionary) -> void:
 	print("world_view: merge%s: %d baked meshes -> %d merged (%d candidates; albedo classes %d of %d, lightmap classes %d of %d) in %d ms (candidates %d, texture read-backs %d, arrays %d, groups and merges %d, nodes %d on the main thread)" % [
 		" (hybrid: the cube only)" if hybrid_ else "", merged_src, made, int(st_["cands"]), (arrays[0] as Array).size(), (classes[0] as Dictionary).size(), (arrays[1] as Array).size(), (classes[1] as Dictionary).size(), Time.get_ticks_msec() - t0,
 		int(tph_[0]) - t0, int(tph_[1]) - int(tph_[0]), int(tph_[2]) - int(tph_[1]), ta0_ - int(tph_[2]), Time.get_ticks_msec() - ta0_])
+
+
+# A track material's sun highlight (tools/fm3_spec.py, drawn by the static world: draw_frag.glsl sun_highlight): in fields its
+# recipe does not use. FM3_HIGHLIGHT=0: none.
+func _highlight(sm: ShaderMaterial, sp) -> void:
+	if sp is Array and (sp as Array).size() >= 5 and _ev("FM3_HIGHLIGHT") != "0":
+		sm.set_shader_parameter("add0", Vector3(sp[0], sp[1], sp[2]))
+		sm.set_shader_parameter("tint2", Vector3(sp[3], sp[4], 2.0))
 
 
 func _apply_track_light(sm: ShaderMaterial, gltf_path: String) -> void:
@@ -9872,6 +9889,11 @@ func _pvs_init(gltf_path: String, scene: Node) -> void:
 		_pvs_nodes.append(mi)
 		found += int(mi != null)
 	print("world_view: pvs: %d of %d nodes found, layouts %s" % [found, _pvs_nodes.size(), str((j["layouts"] as Dictionary).keys())])
+	if found < 0.99 * _pvs_nodes.size():
+		# (2026-12-13: cells of an older build of the scene: their names are other meshes now, and wrong ones would be hidden)
+		push_error("pvs: %s does not belong to this build of the scene (tools/fm3_pvs_cells.py): not used" % jf.get_file())
+		_pvs = {}
+		_pvs_nodes = []
 
 
 func _pvs_show(mi: MeshInstance3D) -> void:

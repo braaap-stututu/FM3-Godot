@@ -135,6 +135,14 @@ def translate(words, consts, fetches=None, inputs=None, textures=None, outputs=N
                     r, swz = reg(bits(w[0], 5, 6)), bits(w[0], 26, 6)
                     u, v = (r[(swz >> (2 * j)) & 3] for j in range(2))
                     slot = bits(w[0], 20, 5)
+                    flat = textures[slot](None) if getattr(textures[slot], 'flat', False) else None
+                    if flat is not None:  # (a texture of one colour: numbers, so that all can fold)
+                        old = reg(dest)[:]
+                        for c in range(4):
+                            q = (dswz >> (3 * c)) & 7
+                            old[c] = old[c] if q == 7 else 0.0 if q in (4, 6) else 1.0 if q == 5 else float(flat[q])
+                        regs[dest] = old
+                        continue
                     t = g.new(textures[slot]('vec2(%s, %s)' % tuple(fl(x) if isinstance(x, float) else x for x in (u, v))),
                               [x for x in (u, v) if isinstance(x, str)])
                     g.names[t] = 'vec4'

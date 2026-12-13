@@ -117,7 +117,7 @@ void cut_out(Material M, vec2 uv, float a, vec3 VIEW) {
 		vec3 fn = normalize(cross(dFdx(v_wpos), dFdy(v_wpos)));
 		float k = 3.5151 * (abs(dot(fn, VIEW)) - 0.4226);
 		a *= clamp(k > 0.0 ? 1.2 * k * (1.0 + 0.0066 * distance(v_wpos, V.cam.xyz)) : 0.0, 0.0, V.misc2.w);
-	} else {
+	} else if ((M.tex_b.z & (MF_COV50 | MF_COV75)) == 0u) {  // (2026-12-13: not where the game's own coverage is known: far chain fences were a tan haze)
 		a *= 1.0 + max(textureQueryLod(sampler2D(TX(M.tex.x), samp), uv).x, 0.0) * V.bias.w;
 	}
 	if (CUT == 2) {
@@ -141,6 +141,14 @@ void cut_out(Material M, vec2 uv, float a, vec3 VIEW) {
 	}
 }
 
+// The sun's highlight of the *_spec_* shaders (2026-12-13, tools/fm3_spec.py reads it from each shader's own code): strength add0.x
+// + .y t.a + .z t.r, power tint2.x + .y t.a, by the lightmap as the road's (tint2.z 2: there is one).
+vec3 sun_highlight(Material M, vec4 t, float lm, vec3 n, vec3 view) {
+	float k = max(M.add0.x + M.add0.y * t.a + M.add0.z * t.r, 0.0) * clamp((lm - V.road_gloss.z) / max(V.road_gloss.w - V.road_gloss.z, 1e-4), 0.0, 1.0);
+	float nh = dot(n, normalize(view + normalize(V.sun_dir.xyz)));
+	return vec3(nh > 0.0 && k > 0.0 ? k * pow(min(nh, 1.0), max(M.tint2.x + M.tint2.y * t.a, 1.0)) : 0.0);
+}
+
 vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, vec3 VIEW) {
 	vec3 a;
 	if (MODE == 0) {    // fm3_baked
@@ -157,7 +165,13 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		}
 		a = (M.tex_b.z & MF_VTINT) != 0u ? t.rgb * COLOR.rgb : t.rgb;
 		vec3 lm = (M.tex_b.z & MF_VLIGHT) != 0u ? COLOR.rgb : TB(M.tex_b.y, UV2, M.bias.y).rgb;
-		return a * mix(V.ambient.rgb, V.sun.rgb, lm) * M.bias.w;
+		vec3 c0 = a * mix(V.ambient.rgb, V.sun.rgb, lm) * M.bias.w;
+#ifndef NO_HIGHLIGHT
+		if (M.tint2.z > 1.5 && V.sun_dir.w > 0.5) {
+			c0 += sun_highlight(M, t, lm.r, NORMAL, VIEW);
+		}
+#endif
+		return c0;
 	}
 	float alpha_v = 1.0;
 	float spec_mask = -1.0;  // >= 0: this MODE has the road specular (the base texture's alpha)
@@ -341,6 +355,11 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		light *= max(1.0 + M.tint0.w * (dot(Nm, Lv) - dot(N0, Lv)), 0.0);
 	}
 	vec3 c = a * light;
+#ifndef NO_HIGHLIGHT
+	if (MODE == 15 && M.tint2.z > 1.5 && V.sun_dir.w > 0.5 && (M.tex_b.z & MF_LIGHTMAP) != 0u) {
+		c += sun_highlight(M, TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x), TB(M.tex_b.y, UV2, M.bias.y).r, NORMAL, VIEW);
+	}
+#endif
 	if ((V.sun_dir.w > 0.5) && spec_mask >= 0.0 && ((M.tex_b.z & MF_LIGHTMAP) != 0u) && 0 == 1) {
 		spec_mask = 0.0;
 	} else if ((V.sun_dir.w > 0.5) && spec_mask >= 0.0 && ((M.tex_b.z & MF_LIGHTMAP) != 0u) && 0 == 2) {

@@ -259,7 +259,7 @@ Valley 21.0 (Motegi 44.7: the game's exposure stuck again). The worst share one 
   10.1 / **8.8**, Sunset Infield 13.0 / **10.4**, Nordschleife 12.4 / **9.6**, Fujimi 13.1 / **12.8**, Sebring 14.1 / **11.8**, Road Atlanta 9.3 /
   **8.9**. The dash's dots on the Infield 56 -> 4; every car has a model. (The HUD and the dials are in these numbers.)
 - The library loads the player's car first, then the nearest: on the Nordschleife it came last and the race began without a cockpit.
-- **Open:** cones the field knocked over stand where the layout put them (moved props are not streamed): the Nordschleife's row across the
+- **Done 2026-12-13 (next section):** cones the field knocked over stood where the layout put them (moved props were not streamed): the Nordschleife's row across the
   start of the lap; the wheel leather's bump map; the dials' needles in frozen tests.
 
 ## Speed again, and the monitor (2026-12-13 ~03:30)
@@ -276,3 +276,25 @@ Valley 21.0 (Motegi 44.7: the game's exposure stuck again). The worst share one 
   PGO as `..\godot_cov.dll`.
 - Video memory (`FM3_VRAM_LOG=1`, triple, offline): CrownJewel 3.7 GB, the Nordschleife 5.1 GB. Flicker (six pictures 4 cm apart, Road Atlanta, the second difference in
   time): the cut-outs' masks 5.59, the plain alpha 5.56: the same. Autopark's cacti are green.
+
+## Things that move: loose objects, flags, wheels, signs (2026-12-13 ~08:00-10:30)
+
+The user: the cones first, "there's maybe different physics objects on other tracks too".
+
+- **Loose objects** (FM3-FORMATS.md "Physics props"): every type of CollObjects.xml with the game's own models (the `.pvs`'s movable
+  instances name them: no more guessed marker numbers; Catalunya's 133 barriers, LeMans' 92 cylinders and 37 markers and the turn
+  boxes are drawn for the first time). The game streams each moved object ("FM3O", FM3-ReGPU 3e1c6ca); `fm3_props.gd` takes a hit
+  object's copy out of its shared mesh and moves it on the cars' clock. Checked on the Infield, the world frozen just after a hit: the
+  cone tumbles in the same pose in both pictures. Tools: `tools/live/props_test.ps1` (drive into them, record), `live_props.py`,
+  `live_props_replay.py` (the record played to a viewer, no game); `live_track.ps1` with `LT_THROTTLE=1`, `LT_STEER=<x>`,
+  `LT_HIT=<s>`: freeze that long after the first hit. Their light: `fm3_rtlit.gdshader` (the game's formula, the sun's highlight too;
+  unlit before, too bright away from the sun).
+- **Flags, flagpoles, Ferris wheels** stood still and were lit by Godot (the material tables with vertex shader parameters were not
+  read: fm3_track `vparams`). Now the game's own vertex and pixel shaders, translated into Godot code when a track is exported
+  (`fm3_ucode2gd.py`: symbolic, constants folded; `fm3_anim.py`; the generated code lies in `out/world/anim/`, never in git), each flag
+  with its phase (data_x) and its distance levels. Suzuka 131, LeMans 411 instances; cost on Suzuka's grid, triple, offline: 544 ->
+  535 fps. `FM3_ANIM=0`: none; exporter `FM3_EXPORT_ANIM=0`: still, as before.
+- **Signs** (anim_diff_scroll*, anim_diff_filmstrip*: 24 in New York, Suzuka's screen): scrolled or stepped as the game's shaders do,
+  with their glow (`fm3_sign.gdshader`; drawn by Godot, not the static world). `FM3_SIGNS=0`: still. Left: anim_diff_instanceuv_glow_1
+  (Autopark's drag tree: which lamp is lit comes from the game).
+- Every track rebuilt (`work/build_all5.ps1`).

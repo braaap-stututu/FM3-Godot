@@ -50,6 +50,13 @@ if ($CameraAt) { $args_ += @('--camera-at', $CameraAt) }
 $ErrorActionPreference = 'Continue'  # (numpy warnings on stderr)
 & $py @args_
 if ($LASTEXITCODE) { throw 'fm3_track_export.py failed' }
+# (2026-12-13) the game's visibility cells name the scene's nodes: made again with every build (a stale <scene>_pvs.json hid the
+# wrong meshes: Catalunya's white tyre stacks)
+$ail = Join-Path $repo 'out\world\ailines.json'
+if (Test-Path ([IO.Path]::ChangeExtension($out, $null).TrimEnd('.') + '_pvsnodes.json')) {
+    & $py (Join-Path $repo 'tools\fm3_pvs_cells.py') $out $media $ail
+    if ($LASTEXITCODE) { Write-Host 'fm3_pvs_cells.py failed: the scene has no visibility cells' }
+}
 if ($Render) {
     $ErrorActionPreference = 'Continue'  # (Godot's warnings on stderr)
     $godot = Join-Path $godotDir 'Godot_v4.7.2-stable_win64_console.exe'

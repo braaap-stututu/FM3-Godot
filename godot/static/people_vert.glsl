@@ -21,7 +21,9 @@ void main() {
 	vec3 n = a_nrm.xyz;
 	if (q.anim.y > 0.5) {
 		vec2 an = (id & CHEER) != 0u && q.anim.w > 0.5 ? q.anim.zw : q.anim.xy;
-		int base = int(an.x + 0.5) + int(mod(floor(P.dark.w + q.phase), an.y)) * int(P.k.x);
+		// (an.y: the frames + a hundredth of the skeleton's bones: seated 12, standing 17. 2026-12-13: one number for everybody before,
+		// the first group's: the standing people's legs flew about)
+		int base = int(an.x + 0.5) + int(mod(floor(P.dark.w + q.phase), floor(an.y + 0.0001))) * int(fract(an.y + 0.0001) * 100.0 + 0.5);
 		int b0 = int(floor(a_bones.x + 0.0001));
 		float w0 = clamp(fract(a_bones.x + 0.0001) * 2.0, 0.0, 1.0);
 		vec3 r0 = entry(base + b0, 0), r1 = entry(base + b0, 1), c = cross(r0, r1);

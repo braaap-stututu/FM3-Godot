@@ -1,5 +1,8 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-13 morning (STATIC-WORLD.md "Things that move"):** cones, markers, barriers, poles have the game's own models and move when
+a car hits them (stream "FM3O": rebuild FM3); flags wave, Ferris wheels turn, New York's signs scroll (the game's shaders translated
+at export); every track rebuilt. The user then: "keep optimizing and improving the visuals for the next 24h" (to 2026-12-14 ~08:00).
 **2026-12-13 (STATIC-WORLD.md, its last sections):** the game's final pass tint, its cabin shadow map and cabin materials
 (FM3Cabin, `out/cars/cabin.json` from `tools/fm3_cabin.py`, once per PC and after new cars), the cut-outs' coverage per shader, the
 cockpit's third light (SHCockpitDir) and a merged cockpit's lost heading; 90 cars without the hoods and body kits they wore at once,

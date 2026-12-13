@@ -38,6 +38,7 @@ import fm3_car  # noqa: E402
 import fm3_carbin  # noqa: E402
 import fm3_collobj  # noqa: E402
 import fm3_anim  # noqa: E402
+import fm3_spec  # noqa: E402
 import fm3_shademap  # noqa: E402
 import fir_read as fr  # noqa: E402
 import fir_frame  # noqa: E402
@@ -1508,6 +1509,7 @@ def main():
             if light_:
                 with open(os.path.splitext(out)[0] + '_track.json', 'w', newline='') as f_:
                     json.dump(light_, f_)
+    n_specs = {}  # (shader -> meshes with a sun highlight)
     ANIM = fm3_anim.Collector(src, out, bix_png)  # (flags, Ferris wheels)
     sky_cam = sky_origin.copy()
     families_used = {}
@@ -2031,6 +2033,17 @@ def main():
                     v_ = [(1.0 - a_) / (b_ - a_) if b_ > a_ else 1.0
                           for a_, b_ in zip(light_.get('DarkColor', [0.14, 0.14, 0.18]), light_.get('LightColor', [1.58, 1.57, 1.5]))]
                     ex = {'vlight': np.tile(np.clip(np.array(v_, np.float32), 0.0, 1.0), (len(uv), 1))}
+                elif ft_sh.lower() in ('diff_spec_1_nolm', 'diff_1_nolm', 'diff_1_2sd_nolm', 'diff_spec_1_2sd_nolm') and me.get('normals') is not None \
+                        and uv is not None and luv is None and ex is None and not is_sky and shadow_dir is not None \
+                        and os.environ.get('FM3_EXPORT_RTLIT') != '0':
+                    # (2026-12-13, disassembled: the texture x (LightAmbient + saturate(n.l)), the sun at 1: the flagpoles, 10-160 a
+                    # track, lit by Godot before) They stand still: as the vertex light for which lerp(DarkColor, LightColor, v) is that
+                    n_ = np.asarray(me['normals'], np.float64) @ np.asarray(M3).T
+                    n_ /= np.maximum(np.linalg.norm(n_, axis=1, keepdims=True), 1e-9)
+                    l_ = np.clip(n_ @ (np.array([-1.0, -1.0, 1.0]) * shadow_dir / np.linalg.norm(shadow_dir)), 0.0, 1.0)[:, None] \
+                        + np.array(light_.get('LightAmbient', [0.5, 0.5, 0.57]))
+                    d_, b_ = (np.array(light_.get(k_, v_), np.float64)[:3] for k_, v_ in (('DarkColor', [0.14, 0.14, 0.18]), ('LightColor', [1.58, 1.57, 1.5])))
+                    ex = {'vlight': np.clip((l_ - d_) / np.maximum(b_ - d_, 1e-3), 0.0, 1.0).astype(np.float32)}
                 if os.environ.get('FM3_EXPORT_UNLIT') and luv is None and ex is None and not is_sky:
                     # (what no baked light reaches: left to the viewer's own sun and sky; one line a mesh)
                     print('unlit: %s shader %s stride %d textures %s places %d' % (
@@ -2039,6 +2052,19 @@ def main():
                 # makes them proper; the few with det +1 are real mirror images: RoadAmerica 26, RoadAtlanta 17, Tsukuba 16,
                 # NurburgringF1 7, ...) gets its triangles' winding reversed: with back faces culled (the '#1s' groups) it
                 # drew inside out, and its smoothed normals pointed inwards. FM3_EXPORT_MIRROR_WIND=0: as before.
+                if uv is not None and not is_sky and (fam_k is None or fam_k.get('mode') == 'palette') and me.get('normals') is not None \
+                        and mesh_mat.get(me['index_offset']) is not None and os.environ.get('FM3_EXPORT_SPEC') != '0':
+                    # (2026-12-13) the sun's highlight, measured from the shader's own code (fm3_spec.py): A = a0 + a1 t.a + a2 t.r,
+                    # power p0 + p1 t.a; with the file's normals. FM3_EXPORT_SPEC=0: none, as before
+                    sp_ = fm3_spec.highlight(shader_files.get(ft_sh.lower(), ''), mesh_mat[me['index_offset']][1]['params'])
+                    if sp_ is not None:
+                        n_specs[ft_sh.lower()] = n_specs.get(ft_sh.lower(), 0) + 1
+                        if fam_k is not None:
+                            fam_k = dict(fam_k, spec=list(sp_))
+                        elif rec is not None:
+                            rec = dict(rec, spec=list(sp_))
+                        nw_ = np.asarray(me['normals'], np.float64) @ np.asarray(M3).T
+                        ex = dict(ex or {}, fnormal=nw_.astype(np.float32))
                 tris_p = tris[:, ::-1] if (np.linalg.det(M3) < 0 and os.environ.get('FM3_EXPORT_MIRROR_WIND') != '0') else tris
                 if rec is not None and ft_sh.lower().startswith('anim_diff_') and mesh_mat.get(me['index_offset']) is not None \
                         and os.environ.get('FM3_EXPORT_ANIM') != '0':
@@ -2156,6 +2182,8 @@ def main():
              {'factor': crowd_shade + [1.0], 'blend': 'MASK'}, None))
         print(f'crowd: {npeople} people in {ncell} cells from {os.path.basename(crowd_file)}')
 
+    if n_specs:
+        print('sun highlights:', dict(sorted(n_specs.items(), key=lambda kv: -kv[1])[:12]))
     n_anim_ = ANIM.write()
     if n_anim_:
         print(f'animated: {n_anim_} instances of {len(ANIM.items)} meshes ({", ".join(sorted(k for k, v in ANIM.codes.items() if v))})')
@@ -2383,6 +2411,8 @@ def main():
             pbr['baseColorFactor'] = [round(((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92, 5)
                                       for c in CLR_FLAT[name]] + [1.0]
             mat['extensions'] = {'KHR_materials_unlit': {}}
+        if rec and rec.get('spec') and not famj:
+            mat['extras'] = dict(mat.get('extras', {}), fm3_spec=rec['spec'])
         if rec and rec.get('sign'):
             mat['extras'] = dict(mat.get('extras', {}), fm3_sign=rec['sign'])
         if rec and rec.get('rt'):
