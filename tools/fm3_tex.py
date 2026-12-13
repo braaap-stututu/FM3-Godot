@@ -125,7 +125,7 @@ def decode(data, w, h, fmt, endian, tiled=True, pitch=None):
         px = np.concatenate([rgb, alpha[:, :, None]], 2)
     elif kind == 'dxt5a':
         a = _dxt5_alpha(blocks)
-        px = np.stack([a, a, a, np.full_like(a, 255)], 2)
+        px = np.stack([a, a, a, a], 2)  # (2026-12-13: the one channel in all four, the alpha too: the console's swizzle)
     elif kind == 'dxn':
         x_, y_ = _dxt5_alpha(blocks[:, :8]), _dxt5_alpha(blocks[:, 8:])
         px = np.stack([x_, y_, np.full_like(x_, 255), np.full_like(x_, 255)], 2)
@@ -221,7 +221,7 @@ def _linear(blocks, w, h, fmt):
     bw, bh = (w + 3) // 4, (h + 3) // 4
     if kind == 'dxt5a':
         a = _dxt5_alpha(b)
-        return np.stack([a, a, a, np.full_like(a, 255)], 2).reshape(bh, bw, 4, 4, 4).transpose(0, 2, 1, 3, 4).reshape(bh * 4, bw * 4, 4)[:h, :w]
+        return np.stack([a, a, a, a], 2).reshape(bh, bw, 4, 4, 4).transpose(0, 2, 1, 3, 4).reshape(bh * 4, bw * 4, 4)[:h, :w]
     rgb, a = _dxt_colour(b if kind == 'dxt1' else b[:, 8:], kind == 'dxt1')
     if kind == 'dxt5':
         a = _dxt5_alpha(b[:, :8])

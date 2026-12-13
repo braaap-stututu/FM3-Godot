@@ -173,7 +173,37 @@ vec3 sun_highlight2(Material M, float s, vec2 k0, float lm, vec3 n, vec3 view) {
 	return vec3(nh > 0.0 && k > 0.0 ? k * pow(min(nh, 1.0), max(M.tint2.y + k0.x * s, 1.0)) : 0.0);
 }
 
+
+// A reflective material's own cube (2026-12-13; fm3_track_export.py cube_png: D3D's faces +X -X +Y, -Y +Z -Z as 3 x 2 in one picture),
+// in the game's directions (its world's z is ours mirrored). The level from the direction's change a pixel.
+vec3 fm3_cube(uint t, vec3 r) {
+	vec3 d = normalize(r) * vec3(1.0, 1.0, -1.0);
+	vec3 a = abs(d);
+	float f, m;
+	vec2 s;
+	if (a.x >= a.y && a.x >= a.z) {
+		f = d.x > 0.0 ? 0.0 : 1.0;
+		m = a.x;
+		s = vec2(d.x > 0.0 ? -d.z : d.z, -d.y);
+	} else if (a.y >= a.z) {
+		f = d.y > 0.0 ? 2.0 : 3.0;
+		m = a.y;
+		s = vec2(d.x, d.y > 0.0 ? d.z : -d.z);
+	} else {
+		f = d.z > 0.0 ? 4.0 : 5.0;
+		m = a.z;
+		s = vec2(d.z > 0.0 ? d.x : -d.x, -d.y);
+	}
+	float n = float(textureSize(sampler2D(TX(t), samp), 0).y) * 0.5;
+	float l = clamp(log2(max(max(length(dFdx(d)), length(dFdy(d))), 1e-6) * n * 0.5 / m), 0.0, 5.0);
+	float h = 0.5 * exp2(ceil(l)) / n;
+	vec2 uv = clamp(s / m * 0.5 + 0.5, h, 1.0 - h);
+	return textureLod(sampler2D(TX(t), samp), (vec2(mod(f, 3.0), floor(f / 3.0)) + uv) / vec2(3.0, 2.0), l).rgb;
+}
+
 vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, vec3 VIEW) {
+	vec3 late_ = vec3(0.0); // (added after the light: diff_opac_refl_3's reflection)
+	float refl_s_ = 0.0;
 	vec3 a;
 	if (MODE == 0) {    // fm3_baked
 		vec2 uv = UV;
@@ -348,6 +378,24 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		vec4 la = mix(mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x), T(M.tex.y, uv23.xy * M.scale01.zw), v.g), T(M.tex.w, UV * M.scale23.xy), v.b);
 		a = la.rgb * v.r * M.tint0.rgb;
 		la_ = la.a;
+	} else if (MODE == 29) {
+		// the reflective shaders (fm3_families.reflective): rot4 = gain, glow, the alpha's floor, kind
+		vec4 S = T(M.tex.x, UV * M.scale01.xy), D = T(M.tex.y, uv23.xy * M.scale01.zw);
+		vec3 C = fm3_cube(M.tex.z, reflect(-VIEW, NORMAL));
+		refl_s_ = S.r;
+		vec3 R = C * (M.tint0.x * S.a);
+		alpha_v = mix(M.rot4.z, 1.0, D.a);
+		if (M.rot4.w < 0.5 || M.rot4.w > 2.5) {
+			a = (D.rgb * (1.0 + M.rot4.y * D.a) + R) * M.rot4.x;
+			if (M.rot4.w > 2.5) {
+				alpha_v = mix(M.rot4.z, 1.0, T(M.tex_b.x, uv23.xy * M.scale23.xy).a);
+			}
+		} else if (M.rot4.w < 1.5) {
+			a = D.rgb * (R + mix(D.rgb, M.tint1.rgb, T(M.tex_b.x, uv23.xy).r)) * M.rot4.x;
+		} else {
+			a = D.rgb;
+			late_ = C * S.a;
+		}
 	} else if (MODE == 28) {
 		// terr_blnd_spec_4 (disassembled): lerp(A x B.a, C, V), each channel by its own
 		vec4 la = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x), lc = T(M.tex.w, UV * M.scale23.xy);
@@ -411,9 +459,13 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		vec3 Lv = normalize(V.sun_dir.xyz);
 		light *= max(1.0 + M.tint0.w * (dot(Nm, Lv) - dot(N0, Lv)), 0.0);
 	}
-	vec3 c = a * light;
+	vec3 c = a * light + late_;
 #ifndef NO_HIGHLIGHT
-	if (MODE != 19 && M.tint2.z > 4.5 && M.tint2.z < 8.5 && V.sun_dir.w > 0.5 && (M.tex_b.z & (MF_LIGHTMAP | MF_DLIGHT)) != 0u) {
+	if (MODE == 29) {
+		if (M.tint2.z > 2.5 && V.sun_dir.w > 0.5 && (M.tex_b.z & MF_LIGHTMAP) != 0u) {
+			c += sun_highlight2(M, refl_s_, M.add0.xy, TB(M.tex_b.y, UV2, M.bias.y).r, NORMAL, VIEW);
+		}
+	} else if (MODE != 19 && M.tint2.z > 4.5 && M.tint2.z < 8.5 && V.sun_dir.w > 0.5 && (M.tex_b.z & (MF_LIGHTMAP | MF_DLIGHT)) != 0u) {
 		// with the track's road settings (fm3_spec.highlight_road): the lines, the skidded shoulders, the road's edges
 		float k, p = M.tint2.y;
 		if (M.tint2.z < 6.5) {
@@ -467,6 +519,11 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 	}
 	if (CUT == 3) {
 		g_alpha = clamp(alpha_v, 0.0, 1.0);
+	} else if (CUT == 2 && MODE == 29) { // (windows: alpha to coverage with depth, as the game's: its picture shows the dots)
+		g_alpha = clamp(alpha_v, 0.0, 1.0);
+		if (g_alpha < 0.125) {
+			discard;
+		}
 	}
 	return c;
 }

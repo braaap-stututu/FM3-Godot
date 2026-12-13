@@ -40,6 +40,7 @@ import fm3_collobj  # noqa: E402
 import fm3_anim  # noqa: E402
 import fm3_spec  # noqa: E402
 import fm3_shademap  # noqa: E402
+import fm3_sun  # noqa: E402
 import fir_read as fr  # noqa: E402
 import fir_frame  # noqa: E402
 import re  # noqa: E402
@@ -1406,6 +1407,29 @@ def main():
         print(f'lightmap atlases: {len(stx_where)} entries placed, '
               f'{sum(1 for i_, a_ in stx_where.items() if a_ != fm3_tex.stx_atlas_of(stx, i_))} not in the one opened last before them')
 
+    def cube_png(tid):
+        # (2026-12-13) a reflective material's own cube (material slot 1, Cube_MapSampler): its six faces (D3D order) as one 3 x 2
+        # picture, from the .stx stream (256 x 256 DXT5 or 8888, the faces one after the other, 4 KiB aligned); the file name, or None.
+        # The viewer's fm3_cube reads it
+        if stx is None or tid not in stx['stream']:
+            return None
+        if ('cube', tid) not in bix_cache:
+            e_ = stx['stream'][tid]
+            bs_, bpb_ = fm3_tex.FORMATS.get(e_['format'], (4, 16, ''))[:2]
+            f_ = (max(32, (e_['w'] + bs_ - 1) // bs_) * max(32, (e_['h'] + bs_ - 1) // bs_) * bpb_ + 4095) // 4096 * 4096
+            o_ = stx['gpu'] + e_['offset']
+            name = None
+            if e_['w'] == e_['h'] and e_['w'] >= 64 and o_ + 6 * f_ <= len(stx_data):
+                im_ = [fm3_tex.decode(stx_data[o_ + k_ * f_: o_ + (k_ + 1) * f_], e_['w'], e_['h'], e_['format'], e_['endian']) for k_ in range(6)]
+                if all(i_ is not None for i_ in im_):
+                    a_ = np.concatenate([np.concatenate([np.asarray(i_, np.uint8) for i_ in im_[r_:r_ + 3]], 1) for r_ in (0, 3)], 0).copy()
+                    a_[..., 3] = 255
+                    os.makedirs(tex_out, exist_ok=True)
+                    name = 'cube_%05x.png' % tid
+                    fr.write_png(os.path.join(tex_out, name), a_.shape[1], a_.shape[0], a_.tobytes())
+            bix_cache[('cube', tid)] = name
+        return bix_cache[('cube', tid)]
+
     def atlas_png(piece_id):
         # The stx lightmap atlas holding a .pvs atlas entry, as a PNG in tex_out; the file name, or None.
         a = (stx_where.get(piece_id) or fm3_tex.stx_atlas_of(stx, piece_id)) if stx else None
@@ -1522,6 +1546,14 @@ def main():
             cr_ = track_crowds(ts_text)
             if cr_:
                 light_['Crowds'] = cr_
+            # the sun's glare (2026-12-13, fm3_sun.py: its place, quad, texture and SunSize / SunAdjust)
+            try:
+                sun_ = fm3_sun.sun(os.path.dirname(ts), src, os.path.splitext(out)[0] + '_tex')
+            except Exception as e_:  # (a scene without it is still a scene)
+                sun_ = None
+                print('no sun glare:', repr(e_))
+            if sun_:
+                light_['Sun'] = sun_
             if light_:
                 with open(os.path.splitext(out)[0] + '_track.json', 'w', newline='') as f_:
                     json.dump(light_, f_)
@@ -1906,6 +1938,13 @@ def main():
             if mm_ is not None:
                 r_ = fm3_families.recipe(mm_[0], mm_[1]['params'], me['stride'], mm_[1]['slots'])
                 captured = texmesh.get(f"{os.path.basename(path)}@{me['index_offset']}") is not None
+                r2_ = fm3_families.reflective(mm_[0], mm_[1]['params'], me['stride'], mm_[1]['slots'], r_) if os.environ.get('FM3_EXPORT_CUBES') != '0' else None
+                cube_ = None
+                if r2_ is not None:  # (with its own cube: the 'refl2' recipe, else as before)
+                    s1_ = mm_[1]['slots'][1]
+                    cube_ = cube_png(pv['textures'][mm_[2][s1_]]['id']) if 0 <= s1_ < len(mm_[2]) else None
+                    if cube_ is not None:
+                        r_ = r2_
                 if r_ is not None:  # (everywhere, captured or not: no seam where the captured frame's view ends)
                     texl_ = mm_[2]
                     pngs = [bix_png(pv['textures'][texl_[sl]]['id']) if 0 <= sl < len(texl_) else None for sl in r_['slots']]
@@ -1926,7 +1965,9 @@ def main():
                             if bad_:
                                 uv_differs[(mm_[0], r_['mode'], str(bad_))] = uv_differs.get((mm_[0], r_['mode'], str(bad_)), 0) + 1
                         fam = dict(r_, tex=pngs, slots=None)
-                        if r_['mode'] == 'palette':
+                        if r_['mode'] == 'refl2':
+                            fam['tex'] = [pngs[0], pngs[1], cube_, pngs[0]] + pngs[2:3]
+                        if r_['mode'] == 'palette' or r_.get('palette_slot') is not None:
                             fam.pop('palette_slot', None)
                             p2_ = fam.pop('palette2_slot', None)
                             pal2_ = palette_colours(pv['textures'][texl_[p2_]]['id']) if p2_ is not None and 0 <= p2_ < len(texl_) else None
@@ -2016,7 +2057,7 @@ def main():
                               'rect', [round(float(v) * 512, 2) for v in lm_e['rect']], 'uv1', np.round(s1_.min(0), 3), np.round(s1_.max(0), 3), 'light', round(float(c_.mean()) / 255, 3),
                               'at', np.round(P.mean(0)).tolist(), 'file', os.path.basename(path), me['index_offset'])
                 fam_k = fam
-                if fam is not None and fam['mode'] == 'palette':
+                if fam is not None and (fam['mode'] == 'palette' or (fam['mode'] == 'refl2' and fam['rot'][3] == 1.0)):
                     # diff_clr_spec_2 / barr_shad_diff_clr_spec_2 (disassembled): the palette (material slot 2, 32 x 1) at
                     # u = ModelData.x / 32, a per-instance row (the .pvs instance flags' bits 9-13: Silverstone's tyre
                     # walls 4, 5, 8, 16, 24; world-space pieces 0)
@@ -2074,9 +2115,9 @@ def main():
                         elif hl_ and hl_['kind'] == 'tex':
                             sl_h = mt_h['slots'][hl_['slot']] if hl_['slot'] < len(mt_h['slots']) else -1
                             png_h = bix_png(pv['textures'][tl_h[sl_h]]['id']) if 0 <= sl_h < len(tl_h) else None
-                            s0_h = fam_k['scale0'] if fam_k is not None and md_h != 'refl' else [1.0, 1.0]
+                            s0_h = fam_k['scale0'] if fam_k is not None and md_h not in ('refl', 'refl2') else [1.0, 1.0]
                             hl_ = dict(hl_, png=png_h, scale=[round(a_ * b_, 5) for a_, b_ in zip(hl_['scale'], s0_h)]) \
-                                if png_h and md_h in (None, 'palette', 'rdline3', 'refl') else None
+                                if png_h and (md_h in (None, 'palette', 'rdline3', 'refl') or (md_h == 'refl2' and hl_['slot'] == 0)) else None
                     if sp_ is not None or hl_ is not None:
                         n_specs[ft_sh.lower()] = n_specs.get(ft_sh.lower(), 0) + 1
                         add_h = {'spec': list(sp_)} if sp_ is not None else {'hl': hl_}

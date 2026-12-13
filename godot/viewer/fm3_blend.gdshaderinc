@@ -94,6 +94,34 @@ uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);  // towards the sun, world space
 
 varying vec4 uv23;  // glTF TEXCOORD_2 (xy) and TEXCOORD_3 (zw), Godot's CUSTOM0 (vertex stage only)
 
+// A reflective material's own cube (2026-12-13; fm3_track_export.py cube_png: D3D's faces +X -X +Y, -Y +Z -Z as 3 x 2 in one picture),
+// in the game's directions (its world's z is ours mirrored). The level from the direction's change a pixel.
+vec3 fm3_cube(sampler2D t, vec3 r) {
+	vec3 d = normalize(r) * vec3(1.0, 1.0, -1.0);
+	vec3 a = abs(d);
+	float f, m;
+	vec2 s;
+	if (a.x >= a.y && a.x >= a.z) {
+		f = d.x > 0.0 ? 0.0 : 1.0;
+		m = a.x;
+		s = vec2(d.x > 0.0 ? -d.z : d.z, -d.y);
+	} else if (a.y >= a.z) {
+		f = d.y > 0.0 ? 2.0 : 3.0;
+		m = a.y;
+		s = vec2(d.x, d.y > 0.0 ? d.z : -d.z);
+	} else {
+		f = d.z > 0.0 ? 4.0 : 5.0;
+		m = a.z;
+		s = vec2(d.z > 0.0 ? d.x : -d.x, -d.y);
+	}
+	float n = float(textureSize(t, 0).y) * 0.5;
+	float l = clamp(log2(max(max(length(dFdx(d)), length(dFdy(d))), 1e-6) * n * 0.5 / m), 0.0, 5.0);
+	float h = 0.5 * exp2(ceil(l)) / n;
+	vec2 uv = clamp(s / m * 0.5 + 0.5, h, 1.0 - h);
+	return textureLod(t, (vec2(mod(f, 3.0), floor(f / 3.0)) + uv) / vec2(3.0, 2.0), l).rgb;
+}
+
+
 void vertex() {
 	uv23 = CUSTOM0;
 }
@@ -119,6 +147,7 @@ void fragment() {
 	fm3_wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 a;
 	float alpha_v = 1.0;
+	vec3 late_ = vec3(0.0);
 	float spec_mask = -1.0;  // >= 0: this mode has the road specular (the base texture's alpha)
 	float spec_skid = 0.0;
 	if (mode == 1) {
@@ -244,6 +273,23 @@ void fragment() {
 		vec3 lb = fm3_tb(tex1, uv23.xy * scale1).rgb;
 		vec3 lc = fm3_tb(tex3, UV * scale2).rgb;
 		a = mix(mix(la, lb, v.g), lc, v.b) * v.r * tint0;
+	} else if (mode == 29) {
+		// the reflective shaders (fm3_families.reflective): rot4 = gain, glow, the alpha's floor, kind
+		vec4 S = fm3_tb(albedo_tex, UV * scale0), D = fm3_tb(tex1, uv23.xy * scale1);
+		vec3 C = fm3_cube(tex2, (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz);
+		vec3 R = C * (tint0.x * S.a);
+		alpha_v = mix(rot4.z, 1.0, D.a);
+		if (rot4.w < 0.5 || rot4.w > 2.5) {
+			a = (D.rgb * (1.0 + rot4.y * D.a) + R) * rot4.x;
+			if (rot4.w > 2.5) {
+				alpha_v = mix(rot4.z, 1.0, fm3_tb(tex4, uv23.xy * scale2).a);
+			}
+		} else if (rot4.w < 1.5) {
+			a = D.rgb * (R + mix(D.rgb, tint1, fm3_tb(tex4, uv23.xy).r)) * rot4.x;
+		} else {
+			a = D.rgb;
+			late_ = C * S.a;
+		}
 	} else if (mode == 28) {
 		// terr_blnd_spec_4 (disassembled): lerp(A x B.a, C, V), each channel by its own
 		vec3 la = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb * fm3_tb(tex1, uv23.xy * scale1).r;
@@ -303,7 +349,7 @@ void fragment() {
 		vec3 Lv = normalize((VIEW_MATRIX * vec4(sun_dir, 0.0)).xyz);
 		light *= max(1.0 + relief_k * (dot(Nm, Lv) - dot(N0, Lv)), 0.0);
 	}
-	vec3 c = a * light;
+	vec3 c = a * light + late_;
 	if (road_spec_on && spec_mask >= 0.0 && has_lightmap && spec_mask_mode == 1) {
 		spec_mask = 0.0;
 	} else if (road_spec_on && spec_mask >= 0.0 && has_lightmap && spec_mask_mode == 2) {

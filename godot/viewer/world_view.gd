@@ -2253,6 +2253,9 @@ func _static_build() -> void:
 			cut_ = 2 if base_ == BAKED_CUT_SHADER else 1
 		if blended_:
 			cut_ = 3
+			if int(sm.get_shader_parameter("mode")) == 29 and _ev("FM3_GLASS_BLEND") != "1":  # (windows cover samples and write depth, as the game's)
+				cut_ = 2
+				blended_ = false
 		var mode_ := 0
 		if base_ == BLEND_SHADER or base_ == BLEND_ALPHA_SHADER:
 			var mv_ = sm.get_shader_parameter("mode")
@@ -2712,7 +2715,7 @@ func _car_material(shader: Shader, m: BaseMaterial3D, gltf_path: String, env: St
 		# the game's paint reflection (fm3_carpaint.gdshader game_refl; LIVE.md "Car paint reflection"):
 		# FM3_OLD_PAINT_REFL=1 = the older fitted term (A/B); FM3_PAINT_ENV=<static cube gain>,<live cube scale>
 		if _ev("FM3_ENV_FLIP") != "":
-			var ef := _ev("FM3_ENV_FLIP").split_floats(",")  # (tests: the static cube's axis flips)
+			var ef := _ev("FM3_ENV_FLIP").replace("_", ",").split_floats(",")  # (tests: the static cube's axis flips)
 			sm.set_shader_parameter("env_flip", Vector3(ef[0], ef[1], ef[2]))
 		if _ev("FM3_ENV_YAW") != "":
 			sm.set_shader_parameter("env_yaw", float(_ev("FM3_ENV_YAW")))
@@ -3273,7 +3276,8 @@ func _load_tex(gltf_path: String, rel: String) -> Texture2D:
 
 func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> ShaderMaterial:
 	var sm := ShaderMaterial.new()
-	sm.shader = GLASS_SHADER if String(f["mode"]) == "refl" else (BLEND_ALPHA_SHADER if String(f["mode"]) in ["opac2", "rdline2", "rdline3", "road1o"] else BLEND_SHADER)
+	sm.shader = GLASS_SHADER if String(f["mode"]) == "refl" else (BLEND_ALPHA_SHADER if String(f["mode"]) in ["opac2", "rdline2", "rdline3", "road1o"] \
+			or (String(f["mode"]) == "refl2" and f.get("opacity") != null and float(f["opacity"]) < 0.999 and _ev("FM3_GLASS_OPAC") != "0") else BLEND_SHADER)
 	var tex: Array = f["tex"]
 	if String(f["mode"]) == "refl":
 		sm.set_shader_parameter("has_diffuse", bool(f.get("has_diffuse", false)))
@@ -3292,7 +3296,7 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 			# the GP 19.9 / 20.0 but MapleValley +1.5, Catalunya +0.4, Sebring +0.3: x1 stays; FM3_GLASS_CUBE_GAIN tests)
 			sm.set_shader_parameter("cube_gain", float(_ev("FM3_GLASS_CUBE_GAIN")) if _ev("FM3_GLASS_CUBE_GAIN") != "" else 1.0)
 		if _ev("FM3_ENV_FLIP") != "":
-			var fl := _ev("FM3_ENV_FLIP").split_floats(",")
+			var fl := _ev("FM3_ENV_FLIP").replace("_", ",").split_floats(",")
 			sm.set_shader_parameter("env_flip", Vector3(fl[0], fl[1], fl[2]))
 		sm.set_shader_parameter("debug_env_only", _ev("FM3_ENV_ONLY") != "")
 		if _ev("FM3_GLASS_PART") != "":
@@ -3325,7 +3329,7 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 	if f.has("rot"):
 		sm.set_shader_parameter("rot4", Vector4(f["rot"][0], f["rot"][1], f["rot"][2], f["rot"][3]))
 	var mode_name := String(f["mode"])
-	sm.set_shader_parameter("mode", {"blend": 1, "road": 2, "paint": 3, "edge": 4, "mix": 5, "curb": 6, "refl": 7, "ovly": 8, "blend3": 9, "road3": 10, "road2u": 11, "road2": 12, "opac2": 13, "rdline2": 14, "palette": 15, "dualmix": 16, "rdline3": 17, "road1": 18, "paint4": 19, "shldr5": 20, "mul2": 21, "road1o": 22, "edgeovly": 23, "rndm": 24, "vclr2uv": 25, "skid4": 26, "vclrmix": 27, "terr4": 28}.get(mode_name, 1))
+	sm.set_shader_parameter("mode", {"blend": 1, "road": 2, "paint": 3, "edge": 4, "mix": 5, "curb": 6, "refl": 7, "ovly": 8, "blend3": 9, "road3": 10, "road2u": 11, "road2": 12, "opac2": 13, "rdline2": 14, "palette": 15, "dualmix": 16, "rdline3": 17, "road1": 18, "paint4": 19, "shldr5": 20, "mul2": 21, "road1o": 22, "edgeovly": 23, "rndm": 24, "vclr2uv": 25, "skid4": 26, "vclrmix": 27, "terr4": 28, "refl2": 29}.get(mode_name, 1))
 	if f.has("scale2"):
 		sm.set_shader_parameter("scale2", Vector2(f["scale2"][0], f["scale2"][1]))
 	sm.set_shader_parameter("vclr", bool(f.get("vclr", false)))

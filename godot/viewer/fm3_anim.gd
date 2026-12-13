@@ -47,6 +47,29 @@ void fragment() {
 }
 """
 
+# The photographers' flashes in the stands (add_anim_camera_flash_1, Autopark and LeMans; its code read 2026-12-13): a quad turned to
+# the camera, added: flash.r x graph(step).g x sat(sin) x P[1].z x P[0].rgb x (1 - distance / 200), a step every half turn of
+# (phase + time) x P[1].x, the graph P[1].y steps long.
+const FLASH := """shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform sampler2D t0_tex : filter_nearest, repeat_enable, hint_default_black;
+uniform sampler2D t1_tex : filter_linear_mipmap, repeat_disable, hint_default_black;
+uniform vec4 k0; uniform vec4 k1;
+varying flat float f_;
+void vertex() {
+	float a = (INSTANCE_CUSTOM.x + TIME) * k1.x;
+	float g = textureLod(t0_tex, vec2((mod(floor(a / PI), k1.y) + 0.5) / k1.y, 0.1), 0.0).g;
+	vec3 o = MODEL_MATRIX[3].xyz;
+	f_ = g * max(sin(mod(a, TAU)), 0.0) * k1.z * clamp(1.0 - 0.005 * distance(CAMERA_POSITION_WORLD, o), 0.0, 1.0);
+	vec2 s = VERTEX.xy * length(MODEL_MATRIX[0].xyz) * step(0.0005, f_);
+	VERTEX = (inverse(MODEL_MATRIX) * vec4(o + INV_VIEW_MATRIX[0].xyz * s.x + INV_VIEW_MATRIX[1].xyz * s.y, 1.0)).xyz;
+}
+void fragment() {
+	vec3 g = min(texture(t1_tex, UV).r * f_ * k0.rgb, vec3(4.0));
+	ALBEDO = mix(g / 12.92, pow((g + 0.055) / 1.055, vec3(2.4)), step(0.04045, g));
+}
+"""
+
 var _view
 var nodes: Array = []  # [MultiMeshInstance3D, layout mask]
 var _shaders := {}
@@ -129,6 +152,10 @@ func _shader(name: String, two: bool, gltf_path: String) -> Shader:
 	if _shaders.has(name):
 		return _shaders[name]
 	_shaders[name] = null
+	if name.begins_with("add_anim_camera_flash"):
+		_shaders[name] = Shader.new()
+		_shaders[name].code = FLASH
+		return _shaders[name]
 	var f := gltf_path.get_base_dir().path_join("anim/%s.gdshaderinc" % name)
 	if FileAccess.file_exists(f):
 		var s := Shader.new()

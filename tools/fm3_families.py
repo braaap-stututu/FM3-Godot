@@ -38,6 +38,36 @@ ROAD_DIFF = re.compile(r'^road_blnd_diff_spec')
 EDGE = re.compile(r'^rdedg_blnd_diff_spec_bump')
 MIX = re.compile(r'^(shldr|terr)_blnd_spec_vclr_mix')
 PAINT = re.compile(r'^shldr_4clr_blnd_mask')
+def reflective(shader, params, stride, slots, rec):
+    """The 'refl2' recipe (2026-12-13) of a material whose shader reads its own reflection cube (slot 1): draw_frag.glsl mode 29, or
+    None. rec: what recipe() gives it without the cube. All disassembled; S = the specular map (slot 0, its alpha), D = the diffuse
+    (slot 2), C = the cube; rot = [gain, glow, alpha floor, kind]:
+      0  (D (1 + glow D.a) + P[0].x S.a C) x gain x light     diff_spec(_opac)_refl_3 / norm_4, diff_refl_3, .._glow_3 / _glow_4
+      1  D (P[0].x S.a C + lerp(D, palette, mask)) x gain x light                              diff_clr_spec_opac_refl_4
+      2  D x light + S.a C                                                                     diff_opac_refl_3 (New York)
+    alpha = mix(floor, 1, D.a); 3 = kind 0 with the alpha of a fifth texture (SPECRA, glow_4)"""
+    if len(slots) < 3 or slots[0] < 0 or slots[1] < 0 or slots[2] < 0 or not params or stride < 20:
+        return None
+    base = {'mode': 'refl2', 'src0': 16, 'src1': 16, 'mask': None, 'lm': None, 'vclr': False, 'tint1': [1.0, 1.0, 1.0]}
+    p0 = [float(v) for v in params[0]]
+    p1 = [float(v) for v in params[1]] if len(params) > 1 else [1.0, 1.0, 1.0, 1.0]
+    if shader.startswith('diff_clr_spec_opac_refl') and len(slots) >= 5 and min(slots[:5]) >= 0:
+        return dict(base, lm=20 if stride >= 24 else None, scale0=p0[1:3], scale1=p1[:2], tint0=[p0[0]] * 3, rot=[p0[3], 0.0, p1[2], 1.0],
+                    opacity=p1[2], slots=[slots[0], slots[2], slots[3]], palette_slot=slots[4])
+    if shader == 'diff_opac_refl_3':
+        return dict(base, scale0=p0[:2], scale1=p1[:2] if len(params) > 1 else p0[:2], tint0=[1.0] * 3, rot=[1.0, 0.0, 0.0, 2.0], opacity=0.0,
+                    slots=[slots[0], slots[2]])
+    if shader == 'diff_spec_opac_refl_glow_4' and len(slots) >= 4 and slots[3] >= 0:
+        return dict(base, scale0=p0[1:3], scale1=p1[:2], tint0=[p0[0]] * 3, rot=[1.0, p0[3], p1[2], 3.0], opacity=p1[2],
+                    scale2=[float(v) for v in params[2][:2]] if len(params) > 2 else [1.0, 1.0],
+                    slots=[slots[0], slots[2], slots[3]])
+    if rec is None or rec.get('mode') != 'refl' or not rec.get('has_diffuse'):
+        return None
+    op = rec.get('opacity')
+    return dict(base, src0=rec['src0'], src1=rec['src1'], scale0=rec['scale0'], scale1=rec['scale1'], tint0=[float(rec['tint0'][0])] * 3,
+                rot=[float(rec['gain']), float(rec.get('glow', 0.0)), 1.0 if op is None else float(op), 0.0], opacity=op, slots=rec['slots'])
+
+
 REFL = re.compile(r'^diff_spec_(opac_)?refl_(norm_4|3)$')
 OVLY = re.compile(r'^road_diff_spec_ovly_2$')
 # (2026-12-04: shldr_blnd_spec_norm_5, Amalfi / AmalfiGP's shoulders, 59 meshes: the same pixel shader without P[2]

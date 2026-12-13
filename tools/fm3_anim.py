@@ -27,7 +27,7 @@ import fm3_trackshader as ts  # noqa: E402
 import fm3_ucode2gd as u2  # noqa: E402
 from fir_xenos import CF_EXEC, bits, parse  # noqa: E402
 
-PREFIXES = ('anim_flag', 'anim_ferris')
+PREFIXES = ('anim_flag', 'anim_ferris', 'add_anim_camera_flash')  # (the last: fm3_anim.gd's own shader, FLASH)
 
 
 def wanted(shader):
@@ -151,10 +151,13 @@ class Collector:
         """One mesh with its placements (exporter tuples: basis, origin, .., .., mask, .., lod range, data_x); False when its
         shader has no translation (the mesh then goes the usual way)."""
         shader = shader.lower()
-        if self.code(shader) is None:
+        flash = shader.startswith('add_anim_camera_flash')
+        if not flash and self.code(shader) is None:
             return False
         raw = np.frombuffer(me['raw'], np.uint8).reshape(-1, me['stride'])
         n, stride = len(raw), me['stride']
+        if flash and stride != 16:
+            return False
 
         def uv(o):
             q = raw[:, o:o + 4].copy().view('>u2').reshape(n, 2).astype(np.float64) / 65535.0
@@ -168,7 +171,7 @@ class Collector:
                 return np.where(v >= 512, v - 1024, v) / 511.0
             return np.stack([s10(w), s10(w >> 10), s10(w >> 20)], axis=1)
         nuv = {20: 1, 24: 2, 28: 1, 32: 2, 36: 3}.get(stride, 1)  # (28: one UV, tangent, binormal)
-        uvs = [uv(16 + 4 * i) for i in range(nuv)]
+        uvs = [uv(12)] if flash else [uv(16 + 4 * i) for i in range(nuv)]
         to = 16 + 4 * nuv
         T = direction(to) if to + 4 <= stride else np.zeros((n, 3))
         B = direction(to + 4) if to + 8 <= stride else np.zeros((n, 3))
@@ -178,11 +181,11 @@ class Collector:
             M = np.asarray(A)  # (the .pvs rotations hold the z mirror: object space is Godot's handedness already)
             near, far = (float(rng[0]), min(float(rng[1]), 1e9)) if rng is not None and not isinstance(rng[0], str) else (0.0, 1e9)
             rows.append([int(mask), float(dx), near, far, round(float(lm), 4)] + [float(v) for v in M.T.ravel()] + [float(v) for v in b])
-        key = (id(me), shader)
+        key = len(self.items)  # (2026-12-13: not id(me): addresses are used again for the next file's meshes, whose flags replaced each other)
         self.items[key] = {'shader': shader, 'tex': [self.bix_png(t) if t is not None else None for t in tex_ids[:5]],
                            'vs': [[float(v) for v in q] for q in material['vparams']], 'ps': [[float(v) for v in q] for q in material['params']],
                            'two_sided': '_2sd' in shader, 'nv': len(used), 'ni': len(inv), 'inst': rows,
-                           'arrays': [me['positions'][used], np.asarray(me['normals'])[used], uvs[0][used],
+                           'arrays': [me['positions'][used], np.zeros((len(used), 3)) if flash else np.asarray(me['normals'])[used], uvs[0][used],
                                       uvs[min(1, nuv - 1)][used], T[used], B[used]],
                            'index': inv.reshape(-1, 3)[:, ::-1].ravel()}  # (Godot's front faces run the other way round than glTF's)
         return True

@@ -360,3 +360,43 @@ picture lies 1 px up-left of ours at 2560 (Direct3D 9's half pixel): `compare.gd
 - **The spectators' shirts**: a person's record names its figure and class, not which of the two outfits. The game's choice is the
   same on every boot, and does not follow from the record, the index or a count's parity (ten people read off New York's frames;
   `work/crowdlab.py` writes the numbers on a frame). Ours is our own alternation.
+
+## The sun's glare and the buildings' own reflections (2026-12-13, ~19:00-22:00)
+
+**The glare** (towards the sun the game's picture whites out with rays; ours had nothing: since 12-12 the exporter dropped the glow
+with the models no layout places). Read from the game's code and its constants, no value fitted:
+
+- The layout's `.pvs` lists SKY_Sun* (a sphere, radius 33) and SKY_SunFlare* (a quad of 1847 units with the rays' texture, 512 x 512)
+  among its movable instances, behind the cones: their places round the camera (TrackSettings' SkyboxHeightOffset added to y) and the
+  quad's fixed rotation. 12 tracks have them; MapleValley's stands 2807 units out, what a capture had measured on 12-03.
+- `sub_82AF4AA8` (the recomp's `out/ppc-rexenon`, read with `work/ppcdis.py`): d = cos(view, sun), a = sat(3d - 2),
+  b = 1 + sat(3(a - 2/3)); area = the sphere's visible samples (an occlusion query) x 4/pi x fov x (fov / 45)^2;
+  glare = max((area - min^2) / (max^2 - min^2), 0) a b with SunSize min / max, smoothed a frame by SunAdjust.decay. The quad is
+  glare x SunAdjust.scale large, and its colour rays.rgb x rays.a x glare x SunAdjust.brightness (c249.z), added before the bloom.
+  Checked on a logged lap of Suzuka: 4 % rms (the game's camera vector is not quite the drawn one in the car).
+- Ours: `tools/fm3_sun.py` ("Sun" in `<scene>_track.json`, part of the exporter now), `FM3Post.set_sun`: `post_sun.glsl` counts the
+  sphere's visible share in each screen's depth, `post_glow.glsl` adds the glow in the final pass, in the game's units, the same on all
+  three screens. The recomp scales the query's answer by 0.6 (REGPU_ZPD_SCALE, matched to console footage): so do we.
+  `FM3_SUNFLARE=0` none, `FM3_SUN_GAIN` / `FM3_SUN_SIZE` tests. Suzuka, one frozen moment: 18.0 / 15.5 / 13.1 without, 8.5 / 8.0 / 7.5 with.
+- Wrong until now: the glow's "5 % visible" threshold (c1 is a constant, not the query), and its direction (TrackSettings' light
+  direction is the shadows', not the sun's).
+
+**The buildings' reflections**: every reflective material has its **own cube** (material slot 1, `Cube_MapSampler`; 2-6 a track, 256 x
+256, in the `.stx` stream); ours reflected the cars' cube in all of them. `fm3_track_export.cube_png` writes each as one 3 x 2 picture,
+`fm3_families.reflective` the recipe ('refl2', mode 29 in `draw_frag.glsl` and `fm3_blend.gdshaderinc`, `fm3_cube`): windows
+(diff_spec(_opac)_refl_3 / norm_4), parked cars with their reflection (diff_clr_spec_opac_refl_4), New York's diff_opac_refl_3 and
+glow_4. The panes cover samples and write depth, as fences (the game's picture shows the dots), and are drawn by the GPU's lists now
+instead of by Godot. Autopark's windows are green and orange as the game's. `FM3_EXPORT_CUBES=0`: the old recipes.
+- **One-channel textures (DXT5A) have their value in the alpha too** (the console's swizzle): ours had 1 there, so every pane reflected
+  in full (engine: `texture_storage.cpp` RGTC_R, `fm3_tex.py`).
+
+**Spinning rims** were white: ShaderSettings' SpecularColor (0.03 for blur_rim / blur_lip) was left out.
+
+**Tools**: `REGPU_LOG_PS=<hash>,<8 digits>*` with `REGPU_LOG_PS_EVERY=<n>`, `REGPU_LOG_PS_ALL=1` (our ReGPU: constants, texture words
+and query answers of chosen pixel shaders; a full REGPU_TRACE_VC trace ended the game), `tools/fm3_shaderhash.py` (a shader file's hashes
+as ReGPU names them), `work/ppcdis.py sub_XXXXXXXX` (a game function as PowerPC with its float constants), `work/sym2.py` / `inline.py`
+(a track shader's variants as formulas), `work/cubes.py` (which cubes a track's materials read), `work/sunlog.py`, `sunfit*.py`.
+
+**Flags and flashes** (same evening): `fm3_anim.Collector` kept its meshes by `id()`, addresses Python uses again for the next file: flags
+replaced each other (Autopark 356 instances, 468 now; every track rebuilt). The stands' camera flashes (`add_anim_camera_flash_1`, Autopark
+and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
