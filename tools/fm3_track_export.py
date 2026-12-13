@@ -1777,6 +1777,15 @@ def main():
                         # averages 0.125 where sampled, so ours showed bare branches). The viewer applies it
                         # (extras fm3_treefade); FM3_TREEFADE=0 off
                         rec['treefade'] = True
+                    # (2026-12-13, every *opac* shader's vertex code read: three have a factor on the alpha. 1: trees by angle and
+                    # distance, 2: by distance alone, 3: the chain fences', by angle and distance. draw_frag.glsl fade_factor)
+                    if os.environ.get('FM3_TREEFADE') != '0':
+                        if sh in ('tree_diff_opac_2_2sd', 'tree_diff_opac_vclr_2_2sd', 'bush_diff_opac_2_2sd_fade', 'tree_diff_opac_2_2sd_fade'):
+                            rec['fade'] = 1
+                        elif sh in ('tree_diff_opac_2', 'tree_diff_opac_vclr_2_2sd_notanfade', 'bush_diff_opac_2_2sd_lod', 'treecard_diff_opac_2_2sd_fade'):
+                            rec['fade'] = 2
+                        elif sh.startswith('chain_'):
+                            rec['fade'] = 3
                     if sh.startswith('rdline_blnd_spec_opac'):
                         # Road lines (rdline_blnd_spec_opac_3 only, the shader analysed; captured ps 94e08de1): the game blends the line over the
                         # asphalt by a mask texture (material slot 2, the line's own picture: its red channel = the
@@ -2451,6 +2460,8 @@ def main():
                 mat['extras'] = dict(mat.get('extras', {}), fm3_a2c=True)
             if rec.get('cov'):
                 mat['extras'] = dict(mat.get('extras', {}), fm3_cov=rec['cov'])
+            if rec.get('fade'):
+                mat['extras'] = dict(mat.get('extras', {}), fm3_fade=rec['fade'])
             if rec.get('treefade'):
                 mat['extras'] = dict(mat.get('extras', {}), fm3_treefade=True)
         if base is None and rec and rec.get('water') and rec.get('normal_png') and all(q[2] is not None for q in parts):

@@ -3,6 +3,8 @@ extends SceneTree
 ##   godot --headless -s res://viewer/compare.gd -- <top.png> <bottom.png> <out.png> [width] [--crop x,y,w,h]
 ## Both images are scaled to `width` (default 1600) and stacked vertically; --crop (fractions 0..1) cuts the same
 ## region from both first. Also prints the mean absolute difference per channel (0..255).
+## --half-pixel (2026-12-13): the first picture is the game's, which draws half a 720p pixel up and left of ours (Direct3D 9's
+## pixel centres: measured, one pixel at 2560 x 1440): ours is moved by that before the two are compared.
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -12,12 +14,17 @@ func _init() -> void:
 		return
 	var width := 1600
 	var crop := Rect2(0, 0, 1, 1)
+	var half := false
 	var i := 3
 	while i < args.size():
 		if args[i] == "--crop" and i + 1 < args.size():
 			var p := args[i + 1].split(",")
 			crop = Rect2(float(p[0]), float(p[1]), float(p[2]), float(p[3]))
 			i += 2
+			continue
+		if args[i] == "--half-pixel":
+			half = true
+			i += 1
 			continue
 		width = int(args[i])
 		i += 1
@@ -29,6 +36,16 @@ func _init() -> void:
 			quit(1)
 			return
 		im.convert(Image.FORMAT_RGB8)
+		if half and k == 0 and im.get_width() < 2560:
+			im.resize(2560, int(round(2560.0 * im.get_height() / im.get_width())), Image.INTERPOLATE_BILINEAR)
+		if half and k == 1:
+			if im.get_width() < 2560:
+				im.resize(2560, int(round(2560.0 * im.get_height() / im.get_width())), Image.INTERPOLATE_BILINEAR)
+			var s_ := int(round(im.get_width() / 2560.0))
+			var mv := Image.create(im.get_width(), im.get_height(), false, Image.FORMAT_RGB8)
+			mv.blit_rect(im, Rect2i(0, 0, im.get_width(), im.get_height()), Vector2i.ZERO)
+			mv.blit_rect(im, Rect2i(s_, s_, im.get_width() - s_, im.get_height() - s_), Vector2i.ZERO)
+			im = mv
 		var r := Rect2i(int(crop.position.x * im.get_width()), int(crop.position.y * im.get_height()),
 			int(crop.size.x * im.get_width()), int(crop.size.y * im.get_height()))
 		im = im.get_region(r)

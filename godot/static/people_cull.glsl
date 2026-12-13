@@ -20,7 +20,7 @@ void main() {
 		return;
 	}
 	float px = 1.8 * V.viewport.z / max(distance(c, V.cam.xyz), 0.5);
-	uint lod = P.lod.w > 0.5 ? 1u : (px >= P.lod.x ? 0u : (px >= P.lod.y ? 1u : 2u));
+	uint lod = P.lod.w > 0.5 ? 1u : (px >= P.lod.x ? 0u : (px >= P.lod.y ? 1u : (LODS < 4u || px >= P.lod.z ? 2u : (px >= P.k.x ? 3u : 4u))));
 	bool cheer = false;
 	for (int k = 0; k < int(V.car_k.x) && !cheer; k++) {
 		vec2 q = (k & 1) == 0 ? V.cars[k >> 1].xy : V.cars[k >> 1].zw;

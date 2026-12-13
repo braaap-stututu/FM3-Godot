@@ -129,8 +129,9 @@ def main():
                 gp = '%s_%s_%d.gltf' % (name, pose, k + 1)
                 write_gltf(os.path.join(out, gp), [(m, 0, (0, 0, 0))], [png])
                 files.append(gp)
-                # (and coarser levels for the crowd: thousands of people; level 2 = 448 triangles, level 3 = 156)
-                for lv in (2, 3):
+                # (and coarser levels for the crowd: thousands of people; level 2 = 448 triangles, level 3 = 156, 5 = 37,
+                # 6 = 11)
+                for lv in (2, 3, 5, 6):
                     write_gltf(os.path.join(out, gp[:-5] + '_lod%d.gltf' % lv), [(read_skinbin(sp, lv), 0, (0, 0, 0))], [png])
             entry[pose.lower()] = files
             if pose == 'Sit':

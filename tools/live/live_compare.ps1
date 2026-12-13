@@ -54,7 +54,7 @@ function Compare-View([string]$name) {
     Copy-Item $liveOut "$out\$name-godot.png" -Force
     Save-Fm3Shot "live-$name.png" | Out-Null
     Copy-Item "$r\out\shots\live-$name.png" "$out\$name-game.png" -Force
-    $res = & $godot --path "$g\frame-ir\godot" -s res://viewer/compare.gd -- "$out\$name-game.png" "$out\$name-godot.png" "$out\$name-cmp.png" 1280 2>&1 |
+    $res = & $godot --path "$g\frame-ir\godot" -s res://viewer/compare.gd -- "$out\$name-game.png" "$out\$name-godot.png" "$out\$name-cmp.png" 1280 --half-pixel 2>&1 |
         Select-String 'mean'
     "$name : $($res.Line)"
 }

@@ -986,7 +986,22 @@ int FM3Static::people_add_model(const Ref<Mesh> &p_full, const Ref<Mesh> &p_mid,
 	PModel m;
 	m.mesh[0] = p_full;
 	m.mesh[1] = p_mid.is_valid() ? p_mid : p_full;
-	m.mesh[2] = p_low.is_valid() ? p_low : m.mesh[1];
+	for (int l = 2; l < PEOPLE_LODS; l++) {
+		m.mesh[l] = p_low.is_valid() ? p_low : m.mesh[1];
+	}
+	pmodels.push_back(m);
+	return pmodels.size() - 1;
+}
+
+int FM3Static::people_add_levels(const Array &p_meshes) {
+	PModel m;
+	Ref<Mesh> last;
+	for (int l = 0; l < PEOPLE_LODS; l++) {
+		const Ref<Mesh> q = l < p_meshes.size() ? Ref<Mesh>(p_meshes[l]) : Ref<Mesh>();
+		last = q.is_valid() ? q : last;
+		ERR_FAIL_COND_V(last.is_null(), -1);
+		m.mesh[l] = last;
+	}
 	pmodels.push_back(m);
 	return pmodels.size() - 1;
 }
@@ -1039,7 +1054,7 @@ String FM3Static::people_build(const String &p_dir, const PackedFloat32Array &p_
 	}
 	uint32_t room = 0;
 	for (const PModel &m : pmodels) {
-		for (int l = 0; l < 3; l++) {
+		for (int l = 0; l < PEOPLE_LODS; l++) {
 			const Array a = m.mesh[l]->surface_get_arrays(0);
 			const PackedVector3Array v = a[Mesh::ARRAY_VERTEX];
 			const PackedVector3Array nr = a[Mesh::ARRAY_NORMAL];
@@ -1100,14 +1115,14 @@ String FM3Static::people_build(const String &p_dir, const PackedFloat32Array &p_
 	pperson_buf = rd->storage_buffer_create(persons.size() * sizeof(Person), bytes_of(persons));
 	pcmd_template = rd->storage_buffer_create(cmd.size() * 4, bytes_of(cmd));
 	pblock_ub = rd->uniform_buffer_create(sizeof(PeopleBlock));
-	pblock.k[0] = p_bones;
+	// (k[0], lod[2]: people_set_far; the bones are in each person's record)
 	pblock.k[1] = p_anim.is_valid() ? p_anim->get_width() : 1;
 	pblock.k[2] = n;
 	pblock.k[3] = pmodels.size();
 	panim_tex = p_anim;
 	people_layers = p_layers;
 
-	const String defs = "#define PEOPLE_TEX " + itos(ptex.size()) + "\n";
+	const String defs = "#define PEOPLE_TEX " + itos(ptex.size()) + "\n#define PEOPLE_LODS " + itos(PEOPLE_LODS) + "u\n";
 	Vector<RD::ShaderStageSPIRVData> cs, ds;
 	if (!_spirv(RD::SHADER_STAGE_COMPUTE, p_dir, { "common.glsl", "people_common.glsl", "occlusion.glsl", "people_cull.glsl" }, defs, cs) ||
 			!_spirv(RD::SHADER_STAGE_VERTEX, p_dir, { "common.glsl", "people_common.glsl", "people_vert.glsl" }, defs, ds) ||
@@ -1148,6 +1163,11 @@ void FM3Static::people_set(const Vector3 &p_dark, const Vector3 &p_light, double
 	pblock.lod[3] = p_mid_only ? 1.0 : 0.0;
 }
 
+void FM3Static::people_set_far(double p_px_low, double p_px_tiny) {
+	pblock.lod[2] = p_px_low;
+	pblock.k[0] = p_px_tiny;
+}
+
 void FM3Static::people_time(double p_frame) {
 	pblock.dark[3] = Math::fmod(p_frame, 100000.0);
 	if (people_ready) {
@@ -1160,7 +1180,7 @@ void FM3Static::_people_slot(Slot &s) {
 	RD *rd = RD::get_singleton();
 	if (s.people_cmd.is_null()) {
 		s.people_cmd = rd->storage_buffer_create(pcmd_count * COMMAND_SIZE, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
-		s.people_vis = rd->storage_buffer_create(persons.size() * 3 * 4);
+		s.people_vis = rd->storage_buffer_create(persons.size() * PEOPLE_LODS * 4);
 		s.people_cull_set = RID();
 		s.people_draw_set = RID();
 	}
@@ -1426,6 +1446,8 @@ void FM3Static::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("sync_materials"), &FM3Static::sync_materials);
 	ClassDB::bind_method(D_METHOD("people_clear"), &FM3Static::people_clear);
 	ClassDB::bind_method(D_METHOD("people_add_model", "full", "mid", "low"), &FM3Static::people_add_model);
+	ClassDB::bind_method(D_METHOD("people_add_levels", "meshes"), &FM3Static::people_add_levels);
+	ClassDB::bind_method(D_METHOD("people_set_far", "px_low", "px_tiny"), &FM3Static::people_set_far);
 	ClassDB::bind_method(D_METHOD("people_add_texture", "texture"), &FM3Static::people_add_texture);
 	ClassDB::bind_method(D_METHOD("people_build", "shader_dir", "people", "anim", "bones", "layers"), &FM3Static::people_build);
 	ClassDB::bind_method(D_METHOD("people_set", "dark", "light", "cheer_r", "px_full", "px_mid", "mid_only"), &FM3Static::people_set);

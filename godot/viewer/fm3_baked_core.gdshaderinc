@@ -42,12 +42,16 @@ vec3 fm3_baked_lit(vec3 rgb, vec3 lm, vec3 vertex) {
 	return to_linear(fm3_fog(rgb * mix(ambient, sun, lm) * gain, vertex));
 }
 
-// tree_diff_opac_2_2sd's vertex shader: k = 3.5151 (|n.v| - cos 65 deg), alpha x 1.2 k (1 + 0.0066 d), d the distance
-// (0 edge-on; ~3 facing at 50 m); n its stored normal = the card's face normal (checked).
+// The factor on the alpha of trees (fade_kind 1, 2: by the distance alone) and chain fences (3), as godot/static/draw_frag.glsl
+// fade_factor (2026-12-13: exact; the trees' angle term was not limited and their distance counted from 0 before).
+uniform int fade_kind = 1;
 float fm3_tree_factor(vec3 vertex, vec3 view) {
-	vec3 fn = normalize(cross(dFdx(vertex), dFdy(vertex)));
-	float k = 3.5151 * (abs(dot(fn, normalize(view))) - 0.4226);
-	return clamp(k > 0.0 ? 1.2 * k * (1.0 + 0.0066 * length(vertex)) : 0.0, 0.0, tree_fade_max);
+	float nv = abs(dot(normalize(cross(dFdx(vertex), dFdy(vertex))), normalize(view)));
+	float d = length(vertex);
+	if (fade_kind == 3) {
+		return (2.3 - 1.3 * clamp((nv - 0.173648) * 1.874558, 0.0, 1.0)) * (1.0 + 3.0 * clamp((d - 100.0) * 0.0025, 0.0, 1.0));
+	}
+	return (fade_kind == 2 ? 1.0 : 1.2 * clamp((nv - 0.422618) * 3.515087, 0.0, 1.0)) * (1.0 + 3.0 * clamp((d - 50.0) / 450.0, 0.0, 1.0));
 }
 
 // The sun's term in light(): Final = ALBEDO * DIFFUSE_LIGHT (no ambient): the baked colour where the sun reaches,

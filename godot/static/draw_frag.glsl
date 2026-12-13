@@ -109,31 +109,46 @@ float car_shadow() {
 
 float g_alpha = 1.0;
 
+// The factor three kinds of FM3's cut-out shaders put on the alpha in their vertex shader (disassembled 2026-12-13), nv = |n.view|:
+// trees (1) 1.2 sat(3.515 (nv - cos 65)) (1 + 3 sat((d - 50) / 450)), some by the distance alone (2); chain fences (3)
+// (2.3 - 1.3 sat(1.875 (nv - cos 80))) (1 + 3 sat((d - 100) / 400)): denser seen along the wire and far away. (Until then the trees'
+// first term was not limited and their distance counted from 0: too solid.)
+float fade_factor(float kind, float nv, float d) {
+	if (kind > 2.5) {
+		return (2.3 - 1.3 * clamp((nv - 0.173648) * 1.874558, 0.0, 1.0)) * (1.0 + 3.0 * clamp((d - 100.0) * 0.0025, 0.0, 1.0));
+	}
+	return (kind < 1.5 ? 1.2 * clamp((nv - 0.422618) * 3.515087, 0.0, 1.0) : 1.0) * (1.0 + 3.0 * clamp((d - 50.0) / 450.0, 0.0, 1.0));
+}
+
 // fm3_baked.gdshaderinc's alpha: kept up in the smaller mips, or the tree cards' factor by their angle to the view
 // (fm3_tree_factor).
 void cut_out(Material M, vec2 uv, float a, vec3 VIEW) {
 	float cut = M.add1.w;
-	if ((M.tex_b.z & MF_TREEFADE) != 0u) {
-		vec3 fn = normalize(cross(dFdx(v_wpos), dFdy(v_wpos)));
-		float k = 3.5151 * (abs(dot(fn, VIEW)) - 0.4226);
-		a *= clamp(k > 0.0 ? 1.2 * k * (1.0 + 0.0066 * distance(v_wpos, V.cam.xyz)) : 0.0, 0.0, V.misc2.w);
+	// tint2.w: the shader's own factor on the alpha (fm3_track_export 'fade'; scenes from before it: the trees' flag)
+	float kind = M.tint2.w > 0.5 ? M.tint2.w : ((M.tex_b.z & MF_TREEFADE) != 0u ? 1.0 : 0.0);
+	if (kind > 0.5) {
+		float d = distance(v_wpos, V.cam.xyz);
+		float nv = abs(dot(normalize(cross(dFdx(v_wpos), dFdy(v_wpos))), VIEW));
+		a *= fade_factor(kind, nv, d);
 	} else if ((M.tex_b.z & (MF_COV50 | MF_COV75)) == 0u) {  // (2026-12-13: not where the game's own coverage is known: far chain fences were a tan haze)
 		a *= 1.0 + max(textureQueryLod(sampler2D(TX(M.tex.x), samp), uv).x, 0.0) * V.bias.w;
 	}
 	if (CUT == 2) {
-		// The alpha is the coverage, as the Xbox 360's alpha to mask (2026-12-12, against the game's frozen pictures: catch fences
-		// a fine mesh, not black dots).
-		// (a test at half for most, whole from 0.75 for trees and chains: fm3_track_export 'cov')
-#ifndef COV_PLAIN
+		// The alpha is the coverage (2026-12-13): what the recomp draws with MSAA (its alpha to coverage), with the shader's own
+		// factor above: the closest to its pictures in every region on Catalunya and Road Atlanta. COV_STEPS: the console's own
+		// dither of four pixels, as a 720p single-sample picture has it (a test at half for most shaders, 0.25 / 0.5 / 0.75 / 0.75
+		// for trees and chains, quarters for grass: fm3_track_export 'cov').
+#ifdef COV_STEPS
 		if ((M.tex_b.z & MF_COV50) != 0u) {
 			g_alpha = clamp((a - 0.5) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0);
 		} else if ((M.tex_b.z & MF_COV75) != 0u) {
-			g_alpha = clamp(a / 0.75, 0.0, 1.0);
-		} else
-#endif
-		{
-			g_alpha = clamp(a, 0.0, 1.0);
+			g_alpha = 0.25 * (step(0.25, a) + step(0.5, a) + 2.0 * step(0.75, a));
+		} else {
+			g_alpha = floor(clamp(a, 0.0, 1.0) * 4.0 + 0.02) * 0.25;
 		}
+#else
+		g_alpha = clamp(a, 0.0, 1.0);
+#endif
 		cut = 0.0;
 	}
 	if (a < cut || g_alpha <= 0.0) {

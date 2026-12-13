@@ -136,7 +136,7 @@ foreach ($v in $vlist) {
     for ($i = 0; $i -lt 60 -and -not (Test-Path $liveOut); $i++) { Start-Sleep 1 }
     Start-Sleep 1
     if (Test-Path $liveOut) { Copy-Item $liveOut "$out\$tag-godot.png" -Force }
-    $res = & $godot --headless --path "$g\frame-ir\godot" -s res://viewer/compare.gd -- $gameShot "$out\$tag-godot.png" "$out\$tag-cmp.png" 1280 2>&1 |
+    $res = & $godot --headless --path "$g\frame-ir\godot" -s res://viewer/compare.gd -- $gameShot "$out\$tag-godot.png" "$out\$tag-cmp.png" 1280 --half-pixel 2>&1 |
         Select-String 'mean'
     "$tag : $($res.Line)"
     Stop-Process -Id $p.Id -ErrorAction SilentlyContinue

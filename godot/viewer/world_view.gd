@@ -674,6 +674,11 @@ func _init() -> void:
 				sm.shader = BAKED_BLEND_SHADER if _blended(m) else (BAKED_CUT_SHADER if (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and _a2c and _a2c_mat(m)) else BAKED_SHADER)
 				if _clampv(m):
 					sm.set_shader_parameter("clamp_v", true)
+				var fk_ := int(m.get_meta("extras").get("fm3_fade", 0)) if m.has_meta("extras") and m.get_meta("extras") is Dictionary else 0
+				if fk_ > 0 and _ev("FM3_TREEFADE_VIEW") != "0":
+					sm.set_shader_parameter("fade_kind", fk_)
+					sm.set_shader_parameter("paint_chan", float(fk_))  # (the static world's field for it: tint2.w)
+					sm.set_shader_parameter("tree_fade", fk_ != 3)
 				if m.has_meta("extras") and m.get_meta("extras") is Dictionary and bool(m.get_meta("extras").get("fm3_treefade", false)) 						and _ev("FM3_TREEFADE_VIEW") != "0":
 					sm.set_shader_parameter("tree_fade", true)  # (tree_* cards: the game's alpha by the card's angle)
 					if _ev("FM3_TREEFADE_MAX") != "":
@@ -2257,7 +2262,11 @@ func _static_people() -> void:
 			var mid2: Mesh = load_mesh.call(stem + "_lod2.gltf")  # (g_[1] is level 3 on the tracks with over 8000 people)
 			if mid2 != null:
 				mid = mid2
-			models[shape] = int(_sw.call("people_add_model", full if full != null else mid, mid, load_mesh.call(stem + "_lod3.gltf")))
+			if _sw.has_method("people_add_levels"):
+				models[shape] = int(_sw.call("people_add_levels", [full if full != null else mid, mid, load_mesh.call(stem + "_lod3.gltf"),
+					load_mesh.call(stem + "_lod5.gltf"), load_mesh.call(stem + "_lod6.gltf")]))
+			else:
+				models[shape] = int(_sw.call("people_add_model", full if full != null else mid, mid, load_mesh.call(stem + "_lod3.gltf")))
 		var tx: Texture2D = ((g_[1] as Mesh).surface_get_material(0) as BaseMaterial3D).albedo_texture
 		if not texs.has(stem):
 			texs[stem] = int(_sw.call("people_add_texture", tx))
@@ -2280,6 +2289,11 @@ func _static_people() -> void:
 	var lo := _ev("FM3_STATIC_CROWD_LOD")
 	var px := lo.split_floats(",") if lo != "" and lo != "mid" else PackedFloat64Array([220.0, 60.0])
 	_sw.call("people_set", vd, vl, float(_ev("FM3_CROWD_CHEER_M")) if _ev("FM3_CROWD_CHEER_M") != "" else 60.0, px[0], px[1], lo == "mid")
+	if _sw.has_method("people_set_far"):
+		# (2026-12-13: the game's 37- and 11-triangle levels for the far stands: a person of 20 pixels had 149 triangles.
+		# FM3_STATIC_CROWD_FAR=<px>,<px>; "0,0": not)
+		var far_ := _ev("FM3_STATIC_CROWD_FAR").split_floats(",") if _ev("FM3_STATIC_CROWD_FAR") != "" else PackedFloat64Array([24.0, 5.0])
+		_sw.call("people_set_far", far_[0], far_[1])
 	_sw.call("people_time", _game_time * 30.0)
 	_sw_people = true
 	_static_people_show()

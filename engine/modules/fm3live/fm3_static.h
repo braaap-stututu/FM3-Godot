@@ -98,8 +98,9 @@ class FM3Static : public RefCounted {
 	struct PeopleBlock {
 		float dark[4], light[4], k[4], lod[4];
 	};
+	static constexpr int PEOPLE_LODS = 5; // (1329, 440, 149, 37 and 11 triangles in the game's files)
 	struct PModel {
-		Ref<Mesh> mesh[3];
+		Ref<Mesh> mesh[PEOPLE_LODS];
 		uint32_t count = 0;
 	};
 	LocalVector<PModel> pmodels;
@@ -170,9 +171,11 @@ public:
 	// frames, cheer first / frames, model, texture. people_build again replaces the last crowd.
 	void people_clear();
 	int people_add_model(const Ref<Mesh> &p_full, const Ref<Mesh> &p_mid, const Ref<Mesh> &p_low);
+	int people_add_levels(const Array &p_meshes); // (the model's levels of detail, finest first; missing ones: the last given)
 	int people_add_texture(const Ref<Texture2D> &p_tex);
 	String people_build(const String &p_dir, const PackedFloat32Array &p_people, const Ref<Texture2D> &p_anim, int p_bones, int p_layers);
 	void people_set(const Vector3 &p_dark, const Vector3 &p_light, double p_cheer_r, double p_px_full, double p_px_mid, bool p_mid_only);
+	void people_set_far(double p_px_low, double p_px_tiny); // (below these heights on screen the fourth and the fifth level)
 	void people_time(double p_frame);
 	Dictionary stats();
 	void clear();
