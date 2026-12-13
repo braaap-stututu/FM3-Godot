@@ -17,7 +17,7 @@ void main() {
 			s += enc(textureLod(scene, (vec2(p) + (vec2(x, y) + 0.5) * 0.25) / P.size, 0.0).rgb);
 		}
 	}
-	s /= 16.0;
+	s = min(s / 16.0 + sun_glow((vec2(p) + 0.5) / P.size), vec3(4.0));
 	float l = dot(s, LUMA);
 	vec3 c = s * tone_gain(l) + P.boost + textureLod(last_bloom, (vec2(p) + 0.5) / P.size, 0.0).rgb * P.persist - 1.0 / 255.0 - P.cutoff;
 	imageStore(dst, p, vec4(min(max(c, vec3(0.0)) * P.scale, vec3(4.0)), l));

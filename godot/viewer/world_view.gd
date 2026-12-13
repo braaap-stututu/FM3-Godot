@@ -1458,8 +1458,8 @@ const CARSOLID_SHADER := preload("res://viewer/fm3_carsolid.gdshader")
 
 
 const CHROME_SHADER := preload("res://viewer/fm3_chrome.gdshader")
-# The wheels' rims, ShaderSettings Normal.xml: PaintScale, SpecularAmount, SpecularPower, SHTransitionWidth
-const RIM_SETS := {"blur_rim": [1.0, 5.0, 1.5, 0.1], "blur_lip": [1.0, 4.0, 128.0, 0.1], "inner_rim": [1.0, 4.0, 128.0, 0.1], "outer_rim": [1.0, 4.0, 128.0, 0.1], "_rim": [0.75, 0.0, 1.5, 0.1]}
+# The wheels' rims, ShaderSettings Normal.xml: PaintScale, SpecularAmount x SpecularColor (blur_rim 5 x 0.03), SpecularPower, SHTransitionWidth
+const RIM_SETS := {"blur_rim": [1.0, 0.15, 1.5, 0.1], "blur_lip": [1.0, 0.12, 128.0, 0.1], "inner_rim": [1.0, 4.0, 128.0, 0.1], "outer_rim": [1.0, 4.0, 128.0, 0.1], "_rim": [0.75, 0.0, 1.5, 0.1]}
 var _chrome_sets = null  # <cars>/chrome.json (tools/fm3_car_chrome.py): the cars whose shadersettings.xml change their chrome
 
 
@@ -1501,6 +1501,8 @@ func _car_chrome_material(m: BaseMaterial3D, nm: String, mesh: Mesh, s: int) -> 
 					sm.set_shader_parameter("albedo_tex", m.albedo_texture)
 				sm.set_shader_parameter("use_vertex_color", bool(mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_COLOR))
 				sm.set_shader_parameter("rim", true)
+				if _ev("FM3_RIM_GAIN") != "":  # (tests)
+					sm.set_shader_parameter("rim_gain", float(_ev("FM3_RIM_GAIN")))
 				sm.set_shader_parameter("paint_scale", v_[0])
 				sm.set_shader_parameter("spec_amount", v_[1])
 				sm.set_shader_parameter("spec_power", v_[2])
@@ -6246,8 +6248,39 @@ func _post_setup() -> bool:
 	if on:
 		_post.set_bloom(true, float(b[0]), float(b[1]), 60.0 * float(b[2]))
 	_post_views()
+	_post_sun()
 	print("world_view: the game's final pass in the engine, bloom ", b if on else "off")
 	return true
+
+
+# The sun's glare (2026-12-13; tools/fm3_sun.py's "Sun" in <scene>_track.json, FM3Post.set_sun, post_sun / post_glow.glsl).
+# FM3_SUNFLARE=0: none. FM3_SUN_GAIN / _SIZE: factors on its strength and size, for tests.
+func _post_sun() -> void:
+	if _post == null or not _post.has_method("set_sun"):
+		return
+	var dir := _gltf_path.get_base_dir()
+	var tj = JSON.parse_string(FileAccess.get_file_as_string(_gltf_path.get_basename() + "_track.json")) if FileAccess.file_exists(_gltf_path.get_basename() + "_track.json") else null
+	var s = tj.get("Sun") if tj is Dictionary else null
+	if not s is Dictionary or not s.has("texture") or _ev("FM3_SUNFLARE") == "0":
+		_post.set_sun({}, RID())
+		return
+	var im := Image.load_from_file(dir + "/" + String(s["texture"]))
+	if im == null:
+		_post.set_sun({}, RID())
+		return
+	_sun_tex = ImageTexture.create_from_image(im)
+	var v3 := func(a) -> Vector3: return Vector3(a[0], a[1], a[2])
+	var uv: Array = s["uv"]
+	_post.set_sun({"pos": v3.call(s["pos"]), "x": v3.call(s["axes"][0]), "y": v3.call(s["axes"][1]), "sphere": v3.call(s.get("sphere", s["pos"])),
+		"radius": float(s.get("radius", 33.44)), "half_x": float(s["half"][0]), "half_y": float(s["half"][1]),
+		"uv": PackedFloat32Array([uv[0][0], uv[0][1], uv[0][3], uv[1][0], uv[1][1], uv[1][3]]),
+		"min": float(s["size"][0]), "max": float(s["size"][1]), "decay": float(s["decay"]),
+		"scale": float(s["scale"]) * (float(_ev("FM3_SUN_SIZE")) if _ev("FM3_SUN_SIZE") != "" else 1.0),
+		"brightness": float(s["brightness"]) * (float(_ev("FM3_SUN_GAIN")) if _ev("FM3_SUN_GAIN") != "" else 1.0)}, _sun_tex.get_rid())
+	print("world_view: the sun's glare on: size %s, brightness %s, scale %s" % [s["size"], s["brightness"], s["scale"]])
+
+
+var _sun_tex: ImageTexture = null
 
 
 func _post_views() -> void:

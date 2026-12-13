@@ -1610,7 +1610,10 @@ def main():
         places = [(np.eye(3), np.zeros(3), None, 0, ALL_MASK, None, None)]
         if is_sky:
             places = [(np.eye(3), sky_height, None, 0, ALL_MASK, None, None)]
-        if pv is not None and mm and int(mm.group(1)) not in by_model and os.environ.get('FM3_EXPORT_UNPLACED') != '1':
+        # (2026-12-13) the sun glow is placed by the game's code, not by a layout: kept (dropped with the others on 12-12)
+        flare_ = pv is not None and mm and int(mm.group(1)) < len(pv['models']) and any(
+            'track\\flare_' in pv['shaders'][s_] for s_ in pv['models'][int(mm.group(1))]['shaders'])
+        if pv is not None and mm and int(mm.group(1)) not in by_model and not flare_ and os.environ.get('FM3_EXPORT_UNPLACED') != '1':
             # (2026-12-12) No layout places this file (the cones' models), or only as a farther level left out above: it was
             # taken for a world-space piece and drawn for good, at the origin (LeMans 192 files, its horizon cards in the
             # middle of the track). World-space pieces are instances too, at (0, 0, 0).

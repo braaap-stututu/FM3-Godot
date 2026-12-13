@@ -15,7 +15,7 @@ float toe(float v) {
 }
 
 void main() {
-	vec3 s = enc(textureLod(scene, uv, 0.0).rgb);
+	vec3 s = min(enc(textureLod(scene, uv, 0.0).rgb) + sun_glow(uv), vec3(4.0));
 	if (P.toe > 1.5) { // (FM3_POST_VIEW: what live_track.ps1 -Probe reads from the game)
 		frag = vec4(P.toe > 2.5 ? textureLod(bloom_tex, uv, 0.0).rgb : s * 0.25, 1.0);
 		return;
