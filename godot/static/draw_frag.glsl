@@ -378,9 +378,37 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		vec4 la = mix(mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x), T(M.tex.y, uv23.xy * M.scale01.zw), v.g), T(M.tex.w, UV * M.scale23.xy), v.b);
 		a = la.rgb * v.r * M.tint0.rgb;
 		la_ = la.a;
+	} else if (MODE == 31) {
+		// road_blnd_diff_spec(_unlit)_3 and rdedg_blnd_diff_spec_bump_4 (disassembled): rot4 = the asphalt's scale, the bump's v scale, its
+		// world scale, 0 the road / 1 its edge / 2 without the sun's angle
+		vec2 xz = vec2(v_wpos.x, -v_wpos.z);
+		bool ed = M.rot4.w > 0.5 && M.rot4.w < 1.5;
+		vec4 rd = TB(M.tex.x, xz * M.rot4.x, M.bias.x - 1.0);
+		vec4 sk = T(M.tex.y, uv23.xy);
+		vec4 b1 = T(M.tex.z, (ed ? uv23.zw : UV) * vec2(1.0, M.rot4.y));
+		float m = 1.0 - (1.0 - T(M.tex.z, xz * M.rot4.z).g) * sk.a;
+		float e = ed ? b1.r : 1.0;
+		m *= ed ? b1.a : 1.0 - (1.0 - b1.a) * sk.a;
+		vec3 g = (rd.rgb + M.tint0.rgb) * m * e * e * e;
+		a = g * mix(M.tint1.rgb, vec3(1.0), sk.rgb);
+		float ks = mix(V.road_spec.x, V.road_spec.y, rd.a * m) + clamp(mix(V.road_spec.w, V.road_spec.z, sk.r), 0.0, 1.0);
+		float pw = mix(V.road_gloss.x, V.road_gloss.y, ks);
+		if (ed) {
+			vec4 sh = T(M.tex.w, UV * M.scale01.xy);
+			a = mix(sh.rgb * b1.a, a, e);
+			ks = mix(M.add0.x * sh.a * b1.a * b1.a, ks, e);
+			pw = mix(M.add0.y, pw, e);
+		}
+		vec3 N = normalize(NORMAL);
+		vec3 L = normalize(V.sun_dir.xyz);
+		float nl = M.rot4.w > 1.5 ? 1.0 : mix(1.0, dot(N, L), e);
+		float gate = clamp((TB(M.tex_b.y, UV2, M.bias.y).r - V.road_gloss.z) / max(V.road_gloss.w - V.road_gloss.z, 1e-4), 0.0, 1.0);
+		float nh = clamp(dot(N, normalize(VIEW + L)), 0.0, 1.0);
+		late_ = vec3(nl * max(ks * gate, 0.0) * pow(max(nh, 1e-6), max(pw, 0.01)) * (V.sun_dir.w > 0.5 ? 1.0 : 0.0));
+		a *= nl;
 	} else if (MODE == 30) {
 		// rdedg_blnd_diff_spec_ovly_blur_4 (CrownJewel's road edges, disassembled): the shoulder, the road's grain and overlay over it
-		vec3 g = T(M.tex.w, v_wpos.xz * M.rot4.x).rgb;
+		vec3 g = T(M.tex.w, vec2(v_wpos.x, -v_wpos.z) * M.rot4.x).rgb;
 		vec4 o = T(M.tex.y, uv23.xy);
 		a = mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb, mix(g * M.tint0.rgb, g + M.tint1.rgb, o.a) * o.rgb, T(M.tex.z, uv23.zw).rgb);
 	} else if (MODE == 29) {

@@ -383,6 +383,20 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'curb', 'src0': pairs[0], 'src1': pairs[1], 'mask': None, 'lm': pairs[1], 'vclr': False,
                 'scale0': [1.0, 1.0], 'scale1': [1.0, 1.0], 'tint0': list(params[0][:3]), 'tint1': [1.0, 1.0, 1.0],
                 'slots': slots[:2]}
+    if shader in ('road_blnd_diff_spec_3', 'road_blnd_diff_spec_unlit_3') and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 3 and stride == 32:
+        # (2026-12-13, disassembled: CrownJewel's and Fujimi's road; blend mode 31) R the asphalt at world x / z x P[0].x, S the skids at
+        # the lightmap's UV (20), B the bump picture at UV 16 x (1, P[0].y) (.a) and at world x / z x P[0].z (.g):
+        # g = (R + P[1]) (1 - (1 - B.a) S.a) (1 - (1 - B.g) S.a); colour = g lerp(P[2], 1, S) x light x n.sun (the first only). Until then
+        # S x 0.34 x R / its mean, fitted
+        return {'mode': 'road3x', 'src0': 16, 'src1': 20, 'mask': 20, 'lm': 20, 'vclr': False, 'scale0': [1.0, 1.0], 'scale1': [1.0, 1.0],
+                'tint0': list(params[1][:3]), 'tint1': list(params[2][:3]),
+                'rot': [float(params[0][0]), float(params[0][1]), float(params[0][2]), 2.0 if 'unlit' in shader else 0.0], 'slots': slots[:3]}
+    if shader == 'rdedg_blnd_diff_spec_bump_4' and len(slots) >= 4 and min(slots[:4]) >= 0 and len(params) >= 4 and stride == 36:
+        # (the same road's edges, disassembled) with the shoulder (slot 2) at UV 16 x P[0].yz and e = B.r at UV 20 x (1, P[3].y): the road's
+        # g x B.a e^3 (1 - (1 - B2.g) S.a), colour = lerp(shoulder B.a, road, e) x light x lerp(1, n.sun, e). slots: road, skids, bump, shoulder
+        return {'mode': 'road3x', 'src0': 16, 'src1': 24, 'mask': 20, 'lm': 24, 'vclr': False, 'scale0': list(params[0][1:3]),
+                'scale1': [1.0, 1.0], 'tint0': list(params[1][:3]), 'tint1': list(params[2][:3]), 'add0': [float(params[0][3]), float(params[3][0]), 0.0],
+                'rot': [float(params[0][0]), float(params[3][1]), float(params[3][2]), 1.0], 'slots': [slots[0], slots[1], slots[3], slots[2]]}
     if ROAD_DIFF.match(shader) and len(slots) >= 2 and min(slots[:2]) >= 0 and params:
         return {'mode': 'road', 'src0': 'xz', 'src1': 20 if stride >= 28 else pairs[0], 'mask': None, 'lm': None,
                 'vclr': False, 'scale0': [params[0][0]] * 2, 'scale1': [1.0, 1.0], 'tint0': [1.0, 1.0, 1.0], 'tint1': [1.0, 1.0, 1.0],

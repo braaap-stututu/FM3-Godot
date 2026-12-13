@@ -273,9 +273,37 @@ void fragment() {
 		vec3 lb = fm3_tb(tex1, uv23.xy * scale1).rgb;
 		vec3 lc = fm3_tb(tex3, UV * scale2).rgb;
 		a = mix(mix(la, lb, v.g), lc, v.b) * v.r * tint0;
+	} else if (mode == 31) {
+		// road_blnd_diff_spec(_unlit)_3 and rdedg_blnd_diff_spec_bump_4 (disassembled): rot4 = the asphalt's scale, the bump's v scale, its
+		// world scale, 0 the road / 1 its edge / 2 without the sun's angle
+		vec2 xz = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz * vec2(1.0, -1.0);
+		bool ed = rot4.w > 0.5 && rot4.w < 1.5;
+		vec4 rd = texture(albedo_tex, xz * rot4.x, tex_bias - 1.0);
+		vec4 sk = fm3_tb(tex1, uv23.xy);
+		vec4 b1 = fm3_tb(tex2, (ed ? uv23.zw : UV) * vec2(1.0, rot4.y));
+		float m = 1.0 - (1.0 - fm3_tb(tex2, xz * rot4.z).g) * sk.a;
+		float e = ed ? b1.r : 1.0;
+		m *= ed ? b1.a : 1.0 - (1.0 - b1.a) * sk.a;
+		vec3 g = (rd.rgb + tint0) * m * e * e * e;
+		a = g * mix(tint1, vec3(1.0), sk.rgb);
+		float ks = mix(road_spec.x, road_spec.y, rd.a * m) + clamp(mix(road_spec.w, road_spec.z, sk.r), 0.0, 1.0);
+		float pw = mix(road_gloss.x, road_gloss.y, ks);
+		if (ed) {
+			vec4 sh = fm3_tb(tex3, UV * scale0);
+			a = mix(sh.rgb * b1.a, a, e);
+			ks = mix(add0.x * sh.a * b1.a * b1.a, ks, e);
+			pw = mix(add0.y, pw, e);
+		}
+		vec3 N = normalize(NORMAL);
+		vec3 L = normalize((VIEW_MATRIX * vec4(sun_dir, 0.0)).xyz);
+		float nl = rot4.w > 1.5 ? 1.0 : mix(1.0, dot(N, L), e);
+		float gate = clamp((texture(light_tex, UV2, lm_bias).r - road_gloss.z) / max(road_gloss.w - road_gloss.z, 1e-4), 0.0, 1.0);
+		float nh = clamp(dot(N, normalize(VIEW + L)), 0.0, 1.0);
+		late_ = vec3(nl * max(ks * gate, 0.0) * pow(max(nh, 1e-6), max(pw, 0.01)) * (road_spec_on ? 1.0 : 0.0));
+		a *= nl;
 	} else if (mode == 30) {
 		// rdedg_blnd_diff_spec_ovly_blur_4 (CrownJewel's road edges, disassembled)
-		vec3 g = fm3_tb(tex3, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz * rot4.x).rgb;
+		vec3 g = fm3_tb(tex3, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz * vec2(1.0, -1.0) * rot4.x).rgb;
 		vec4 o = fm3_tb(tex1, uv23.xy);
 		a = mix(texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb, mix(g * tint0, g + tint1, o.a) * o.rgb, fm3_tb(tex2, uv23.zw).rgb);
 	} else if (mode == 29) {

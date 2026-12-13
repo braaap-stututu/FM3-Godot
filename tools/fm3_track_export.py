@@ -1078,6 +1078,10 @@ EXPORT_CELL = float(os.environ.get('FM3_EXPORT_CELL', '1024') or 0)
 EXPORT_LOD = os.environ.get('FM3_EXPORT_LOD', '0') == '1'
 
 
+# (2026-12-13) The grain laid by world x / z: the shaders pass the game's own (vs o5), whose z is ours mirrored. FM3_EXPORT_XZ=0: ours as is
+XZ = np.array([1.0, 1.0 if os.environ.get('FM3_EXPORT_XZ') == '0' else -1.0])
+
+
 def lod_key(i):
     """An instance's switch distances, comparable (None: always drawn)."""
     d = [float(x) for x in i.get('lod', [-1, -1, -1])]
@@ -1952,7 +1956,7 @@ def main():
                         def uv_src(o, me=me):
                             if o == 'uv1':  # (the mesh's lightmap UV, wherever its stride keeps it)
                                 return me['uv1'] if me.get('uv1') is not None else me['uv0']
-                            return me['positions'][:, [0, 2]] if o == 'xz' else fm3_track.uv_pair(me, o)
+                            return me['positions'][:, [0, 2]] * XZ if o == 'xz' else fm3_track.uv_pair(me, o)
                         base_png, uv = pngs[0], uv_src(r_['src0']).astype(np.float32)
                         ub_ = fm3_trackshader.uv_bytes(shader_files[mm_[0]]) if shader_files.get(mm_[0]) else None
                         if ub_ and ub_[1] == me['stride']:  # (the recipe's bytes against the shader's code: reported only)
@@ -2134,9 +2138,9 @@ def main():
                 if fam_ex is not None:
                     ex = dict(fam_ex)
                     if fam['src0'] == 'xz':  # world-space grain: the placed position
-                        uv = P[:, [0, 2]].astype(np.float32)
+                        uv = (P[:, [0, 2]] * XZ).astype(np.float32)
                     if fam.get('src1') == 'xz':  # (the second layer at world x / z: LeMans' high road edges)
-                        ex['uv2'] = P[:, [0, 2]].astype(np.float32)
+                        ex['uv2'] = (P[:, [0, 2]] * XZ).astype(np.float32)
                     if decal_drop and os.environ.get('FM3_DECAL_SHADE') != '0':
                         ex['decal_shade'] = True
                 elif 'nolm' in ft_sh.lower() and me['stride'] == 24 and uv is not None and not is_sky and luv is None:
