@@ -2227,8 +2227,11 @@ def main():
                         if not len(tr_) or sh_.startswith(('sun_', 'flare_')):
                             continue
                         sl_ = [pv['textures'][tl_[k]]['id'] for k in mt_['slots'] if 0 <= k < len(tl_)]
-                        part_ = compact_part((np.asarray(me_['positions'], np.float64), tr_, np.asarray(me_['uv0'], np.float32),
-                                              None, None, {'fnormal': np.asarray(me_['normals'], np.float64)}))
+                        # (object space is Godot's handedness already, as every .pvs model's: the .pvs rotation is the XML's with
+                        # its third axis turned round; without it the brake boards showed their backs, 2026-12-13)
+                        z_ = np.array([1.0, 1.0, -1.0])
+                        part_ = compact_part((np.asarray(me_['positions'], np.float64) * z_, tr_, np.asarray(me_['uv0'], np.float32),
+                                              None, None, {'fnormal': np.asarray(me_['normals'], np.float64) * z_}))
                         nm_ = re.sub(r'[^a-z0-9]+', '_', (me_['material'] or 'x').lower())
                         parts_.append((nm_, sh_, part_[0], part_[1], part_[2], part_[5]['fnormal'], bix_png(sl_[0]) if sl_ else None, sl_,
                                        [list(map(float, q)) for q in mt_['params']]))
