@@ -445,3 +445,19 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
 - **Road decals** (rdline / rddet_diff_opac_2): x P[0].z and the sun's shine (t0 x P[0].w, power P[1].x) were left out: Mugello's tar cracks
   stood out black where the game's melt into the sunlit road, and the plain lines were 1.25 times too bright. Mugello 8.9 -> 7.8.
 - `work/sweep.py` lists every track shader in use with its recipe: > 99 % of the triangles run the game's formula now.
+
+## The cars' shadows and light, mirrors (2026-12-14, ~01:30-03:15)
+
+- **A car's shadow has its whole shape** (Laguna Seca: half of it was cut off 2-3 m from the car): its range goes by the sun's height
+  (`_update_car_shadow_tex`; the game's box is 5.4 m to each side across the light), and the light under it is the game's: min(lightmap light,
+  DarkColor + (LightColor - DarkColor) x lerp(ShadowColor, 1, s)), the highlights x s (`draw_frag.glsl` shade_light, `fm3_blend.gdshaderinc`
+  light()). Shadowed road [47 45 42], the game's [48 45 42]; no second shadow in a tunnel any more.
+- **The soft blob under every car** (the game draws it beside the sun's shadow), blended in gamma space and near black; also in the mirrors and
+  the cube, where the cars floated. `FM3_MIRROR_SHADOWS=0` none, `=2` in those views only.
+- **The track's light per pixel on every car** (`FM3Live.shade_window`, global shader parameters fm3_shade_*): a 128 m window of the shade
+  map round the player, cells of 0.5 m now (`fm3_shademap.py`; rebuild the tracks), so a light edge runs across a car as in the game.
+  `FM3_SHADE_PX=0` one value a car.
+- **Mirrors at 4x MSAA** (chain-link fences came out as dots): `FM3_MIRROR_MSAA=0|2`. They show more than the game's (parked cars, crowd, fences).
+- The sixteen tracks, frozen 33 s in, in-car, with the HUD: Suzuka 6.1, Le Mans 6.4, Tsukuba 6.6, New York 6.8, CrownJewel 6.8, Silverstone
+  7.1, Road Atlanta 7.0, Amalfi 7.3, Nurburgring GP 7.4, Catalunya 7.6, Motegi 7.6, Sebring 7.8, Mugello 7.8, Laguna Seca 7.8, Road America
+  8.0, Sunset 8.5, Maple Valley 9.1 (2026-12-12: 12-22).

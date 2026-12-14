@@ -26,7 +26,7 @@ def _samples(P, T, cell):
     a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
     e = np.maximum.reduce([np.linalg.norm((b - a)[:, [0, 2]], axis=1), np.linalg.norm((c - b)[:, [0, 2]], axis=1),
                            np.linalg.norm((a - c)[:, [0, 2]], axis=1)])
-    k = np.clip(np.ceil(e / (0.5 * cell)), 1, 96).astype(np.int64)
+    k = np.clip(np.ceil(e / (0.5 * cell)), 1, 192).astype(np.int64)
     ws, ti = [], []
     for kk in np.unique(k):
         idx = np.nonzero(k == kk)[0]
@@ -42,7 +42,7 @@ def _samples(P, T, cell):
     return np.concatenate(ws), np.concatenate(ti)
 
 
-def build(groups, tex_out, out_base, read_rgba, dark=0.3, light=0.5, cell=1.0, tile=32, lines=None, near=100.0):
+def build(groups, tex_out, out_base, read_rgba, dark=0.3, light=0.5, cell=0.5, tile=64, lines=None, near=100.0):  # (0.5 m cells since 2026-12-14: the light edges run across the cars, per pixel)
     """groups: the exporter's {(name, base png, lightmap png, family): [(P, T, uv, luv, rec, ex), ...]} (lightmaps not
     yet in atlas pages); read_rgba(path) -> (h, w, 4) uint8 or None. Writes <out_base>_shade.json / .bin.
     Kept: the tiles with any cell darker than LightPoint (a missing tile reads as fully lit, the viewer's default) and,

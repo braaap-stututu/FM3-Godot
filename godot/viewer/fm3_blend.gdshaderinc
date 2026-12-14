@@ -93,6 +93,7 @@ uniform vec4 road_gloss = vec4(10.0, 20.0, 0.5, 0.75);
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);  // towards the sun, world space
 
 varying vec4 uv23;  // glTF TEXCOORD_2 (xy) and TEXCOORD_3 (zw), Godot's CUSTOM0 (vertex stage only)
+varying vec3 v_lit;  // (the light of this pixel, for light()'s shadow)
 
 // A reflective material's own cube (2026-12-13; fm3_track_export.py cube_png: D3D's faces +X -X +Y, -Y +Z -Z as 3 x 2 in one picture),
 // in the game's directions (its world's z is ours mirrored). The level from the direction's change a pixel.
@@ -418,6 +419,7 @@ void fragment() {
 		float fres = 0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 		c = mix(c, env, k * fres);  // reflective glazing replaces the base where the mask says so
 	}
+	v_lit = light;
 	ALBEDO = to_linear(fm3_fog(c, VERTEX));
 	if (debug_out == 1) { ALBEDO = to_linear(a); }  // (tests, FM3_BLEND_DEBUG=1: the unlit colour)
 	if (debug_out == 2) { ALBEDO = to_linear(light / 2.5); }  // (=2: the light alone)
@@ -430,6 +432,13 @@ void fragment() {
 
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		DIFFUSE_LIGHT += shadow_tint.r >= 0.0 ? mix(shadow_tint, vec3(1.0), fm3_car_shadow(ATTENUATION)) : vec3(1.0 - shadow_strength + shadow_strength * fm3_car_shadow(ATTENUATION));
+		float s_ = fm3_car_shadow(ATTENUATION);
+		if (shadow_tint.r >= 0.0) {
+			// (2026-12-14, as draw_frag.glsl shade_light: the share of the light that is left)
+			vec3 l2_ = min(v_lit, mix(ambient, sun, mix(pow(shadow_tint, vec3(1.0 / 2.2)), vec3(1.0), s_)));
+			DIFFUSE_LIGHT += pow(clamp(l2_ / max(v_lit, vec3(0.001)), vec3(0.0), vec3(1.0)), vec3(2.2));
+		} else {
+			DIFFUSE_LIGHT += vec3(1.0 - shadow_strength + shadow_strength * s_);
+		}
 	}
 }

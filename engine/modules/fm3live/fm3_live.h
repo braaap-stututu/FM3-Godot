@@ -27,6 +27,11 @@ class FM3Live : public RefCounted {
 		bool direct = false; // a plain mesh (no children, not a mirror): its transform may go straight to the rendering server
 	};
 	bool direct_mode = false;
+
+	// (the track's shade map, tools/fm3_shademap.py: shade_set)
+	PackedByteArray shade_bin;
+	HashMap<Vector2i, int> shade_tiles;
+	int shade_tile = 32;
 	LocalVector<Part> parts;
 	// (2026-12-07) the viewer's merged car groups (world_view.gd _body_merge_*): their RenderingServer instances, placed
 	// every frame at their car's move (wk -1) or their wheel's move
@@ -41,6 +46,8 @@ protected:
 	static void _bind_methods();
 
 public:
+	void shade_set(const PackedByteArray &p_bin, const PackedInt32Array &p_tiles, int p_tile);
+	PackedByteArray shade_window(int p_x0, int p_z0, int p_n, float p_y) const;
 	void set_parts(const Array &p_nodes, const PackedInt64Array &p_cars, const Array &p_offsets, const PackedInt32Array &p_wk,
 			const PackedInt32Array &p_blur);
 	int place(const Dictionary &p_moves, const Dictionary &p_wmoves, const Dictionary &p_speeds);

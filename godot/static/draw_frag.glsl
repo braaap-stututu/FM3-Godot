@@ -201,6 +201,17 @@ vec3 fm3_cube(uint t, vec3 r) {
 	return textureLod(sampler2D(TX(t), samp), (vec2(mod(f, 3.0), floor(f / 3.0)) + uv) / vec2(3.0, 2.0), l).rgb;
 }
 
+float g_sh = 1.0; // (the cars' shadow here: 1 none)
+
+// The light under a car's shadow (2026-12-14, every track shader): min(the lightmap's light, the one with the sun's part at the track's
+// ShadowColor), so a shadow in the shade shows nothing; the highlights go with the shadow. Until then the whole colour x ShadowColor.
+vec3 shade_light(vec3 light) {
+	if (g_sh >= 1.0 || V.shadow_tint.r < 0.0) {
+		return light;
+	}
+	return min(light, mix(V.ambient.rgb, V.sun.rgb, mix(pow(V.shadow_tint.rgb, vec3(1.0 / 2.2)), vec3(1.0), g_sh)));
+}
+
 vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, vec3 VIEW) {
 	vec3 late_ = vec3(0.0); // (added after the light: diff_opac_refl_3's reflection)
 	float refl_s_ = 0.0;
@@ -219,10 +230,10 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		}
 		a = (M.tex_b.z & MF_VTINT) != 0u ? t.rgb * COLOR.rgb : t.rgb;
 		vec3 lm = (M.tex_b.z & MF_VLIGHT) != 0u ? COLOR.rgb : TB(M.tex_b.y, UV2, M.bias.y).rgb;
-		vec3 c0 = a * mix(V.ambient.rgb, V.sun.rgb, lm) * M.bias.w;
+		vec3 c0 = a * shade_light(mix(V.ambient.rgb, V.sun.rgb, lm)) * M.bias.w;
 #ifndef NO_HIGHLIGHT
 		if (M.tint2.z > 1.5 && V.sun_dir.w > 0.5) {
-			c0 += M.tint2.z > 3.5 ? sun_highlight2(M, T(M.tex.w, uv * M.scale23.zw).r, M.add0.xy, lm.r, NORMAL, VIEW) : sun_highlight(M, t, lm.r, NORMAL, VIEW);
+			c0 += g_sh * (M.tint2.z > 3.5 ? sun_highlight2(M, T(M.tex.w, uv * M.scale23.zw).r, M.add0.xy, lm.r, NORMAL, VIEW) : sun_highlight(M, t, lm.r, NORMAL, VIEW));
 		}
 #endif
 		return c0;
@@ -500,7 +511,9 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		vec3 Lv = normalize(V.sun_dir.xyz);
 		light *= max(1.0 + M.tint0.w * (dot(Nm, Lv) - dot(N0, Lv)), 0.0);
 	}
-	vec3 c = a * light + late_;
+	light = shade_light(light);
+	vec3 c = a * light + late_ * (MODE == 29 ? 1.0 : g_sh);
+	vec3 c_lit = c;
 #ifndef NO_HIGHLIGHT
 	if (MODE == 29) {
 		if (M.tint2.z > 2.5 && V.sun_dir.w > 0.5 && (M.tex_b.z & MF_LIGHTMAP) != 0u) {
@@ -530,6 +543,7 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 	} else if (MODE == 15 && M.tint2.z > 1.5 && V.sun_dir.w > 0.5 && (M.tex_b.z & MF_LIGHTMAP) != 0u) {
 		c += sun_highlight(M, TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x), TB(M.tex_b.y, UV2, M.bias.y).r, NORMAL, VIEW);
 	}
+	c = c_lit + (c - c_lit) * g_sh;
 #endif
 	if ((V.sun_dir.w > 0.5) && spec_mask >= 0.0 && ((M.tex_b.z & MF_LIGHTMAP) != 0u) && 0 == 1) {
 		spec_mask = 0.0;
@@ -549,7 +563,7 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		vec3 l = normalize(V.sun_dir.xyz);
 		vec3 h = normalize(VIEW + l);
 		float nh = max(dot(normalize(NORMAL), h), 0.0);
-		c += vec3(max(m, 0.0) * gate * pow(nh, max(mix(V.road_gloss.x, V.road_gloss.y, m), 1.0)));
+		c += g_sh * vec3(max(m, 0.0) * gate * pow(nh, max(mix(V.road_gloss.x, V.road_gloss.y, m), 1.0)));
 	}
 	if (MODE == 7) {
 		vec3 r = reflect(-VIEW, NORMAL);
@@ -588,11 +602,13 @@ void main() {
 	if (TWO_SIDED && !gl_FrontFacing) {
 		n = -n;
 	}
+	if (CAR_SHADOW) {
+		g_sh = car_shadow();
+	}
 	vec3 c = recipe(M, v_uv.xy, v_uv.zw, v_uv23, v_col, n, normalize(V.cam.xyz - v_wpos));
 	c = to_linear(fm3_fog(c));
-	if (CAR_SHADOW) {
-		float s = car_shadow();
-		c *= V.shadow_tint.r >= 0.0 ? mix(V.shadow_tint.rgb, vec3(1.0), s) : vec3(1.0 - V.sun.w + V.sun.w * s);
+	if (CAR_SHADOW && V.shadow_tint.r < 0.0) {
+		c *= vec3(1.0 - V.sun.w + V.sun.w * g_sh);
 	}
 #ifdef SAMPLE_MASK
 	if (CUT == 2) {

@@ -1309,7 +1309,7 @@ static func _drop_shadows() -> bool:
 # The body's drop shadow quad (GlobalCarAttribs.xml DropShadowSettings), in car space: the body's footprint (the union of
 # its carbin meshes) x 1.075 (the settings' 1.05-1.10 length / 1.06-1.09 width), on the ground under the wheels
 # (their centres at attach less the tyre radius).
-func _add_drop_shadow(scene_: Node, car, a_att: Transform3D, w_att: Array) -> void:
+func _add_drop_shadow(scene_: Node, car, a_att: Transform3D, w_att: Array, layers := 1) -> void:
 	var box := AABB()
 	var first := true
 	var radius := 0.0
@@ -1339,6 +1339,7 @@ func _add_drop_shadow(scene_: Node, car, a_att: Transform3D, w_att: Array) -> vo
 	pm.material = mat
 	var mi := MeshInstance3D.new()
 	mi.name = "dropshadow_body"
+	mi.layers = layers
 	mi.mesh = pm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	scene_.add_child(mi)
@@ -1625,6 +1626,9 @@ func _shade_load(gltf_path: String) -> void:
 	_shade_loaded = true
 	_shade_tiles.clear()
 	_shade_val.clear()
+	_shade_px_set = false
+	_shade_px_center = Vector3(INF, INF, INF)
+	RenderingServer.global_shader_parameter_set("fm3_shade_win", Vector4.ZERO)
 	if _ev("FM3_SHADEMAP") == "0" or gltf_path == "":
 		return
 	var sb := gltf_path.get_basename()
@@ -1669,95 +1673,45 @@ func _shade_raw(p: Vector3) -> float:
 	return float(_shade_bin[off + li]) / 255.0
 
 
-# The shade per pixel for the player's car (2026-12-01; opt-in, FM3_SHADE_PX=1: in a sunlit slot it read 1.0 where
-# the car's mean was 0.9, gloves 55 vs 48, the game's 39; its case, a shadow edge across the car, not caught yet): the game samples its track lightmap at each
-# pixel's own world position (a 256 x 256 map centred on the player, LIVE.md), so a shadow edge across the car lights
-# half its cabin; here a 64 m window of the shade map (1 m texels; the layer the car stands on) around the player's car,
-# rebuilt when the car is 8 m from its centre, given to the car's own materials (shade_tex / shade_win / shade_dl).
-const SHADE_PX_N := 64
+# The shade per pixel for every car (2026-12-14): the game draws the track's lightmaps from above into one map round the player and each
+# car pixel reads it at its own place, so a light edge runs across a car. Here a 128 m window of the shade map (cells of the layer that
+# belongs to the player's height; FM3Live.shade_window), moved along every 8 m, as global shader parameters (fm3_shade_tex / _win / _dl);
+# farther cars keep their one value (track_shade). FM3_SHADE_PX=0: one value for every car. (2026-12-01: the player's car alone, opt-in.)
+const SHADE_PX_N := 256
 var _shade_px_tex: ImageTexture = null
-var _shade_px_center := Vector2(INF, INF)
-var _shade_px_car = -1
-var _shade_px_low := false
+var _shade_px_center := Vector3(INF, INF, INF)
+var _shade_px_set := false
 
 
 func _shade_px_update(moves: Dictionary, player) -> void:
-	if _shade_tiles.is_empty() or _ev("FM3_SHADE_PX") != "1":
+	var nat = _fm3_live()
+	if _shade_tiles.is_empty() or _ev("FM3_SHADE_PX") == "0" or not nat or not nat.has_method("shade_window"):
 		return
 	if not moves.has(player) or not _car_inv.has(player):
 		return
 	var o: Vector3 = (moves[player] as Transform3D) * ((_car_inv[player] as Transform3D).affine_inverse().origin)
-	var low := _shade_is_low(o)
-	if player == _shade_px_car and low == _shade_px_low and Vector2(o.x, o.z).distance_to(_shade_px_center) < 8.0:
+	if absf(o.x - _shade_px_center.x) < 8.0 and absf(o.z - _shade_px_center.z) < 8.0 and absf(o.y - _shade_px_center.y) < 1.5:
 		return
-	var t := _shade_tile
-	var t2 := t * t
+	if not _shade_px_set:
+		_shade_px_set = true
+		var keys := PackedInt32Array()
+		keys.resize(_shade_tiles.size() * 2)
+		for tk in _shade_tiles:
+			keys[int(_shade_tiles[tk]) * 2] = tk.x
+			keys[int(_shade_tiles[tk]) * 2 + 1] = tk.y
+		nat.call("shade_set", _shade_bin, keys, _shade_tile)
+		RenderingServer.global_shader_parameter_set("fm3_shade_dl", _shade_dl)
+	_shade_px_center = o
 	var cx0 := int(floor(o.x / _shade_cell)) - SHADE_PX_N / 2
 	var cz0 := int(floor(o.z / _shade_cell)) - SHADE_PX_N / 2
-	var data := PackedByteArray()
-	for r in SHADE_PX_N:
-		var cz := cz0 + r
-		var tz := int(floor(float(cz) / t))
-		var lz := cz - tz * t
-		var cx := cx0
-		var left := SHADE_PX_N
-		while left > 0:
-			var tx := int(floor(float(cx) / t))
-			var lx := cx - tx * t
-			var n := mini(t - lx, left)
-			var key := Vector2i(tx, tz)
-			if _shade_tiles.has(key):
-				var off: int = int(_shade_tiles[key]) * t2 * 6 + (t2 if low else 0) + lz * t + lx
-				data.append_array(_shade_bin.slice(off, off + n))
-			else:
-				var fill := PackedByteArray()
-				fill.resize(n)
-				fill.fill(255)
-				data.append_array(fill)
-			cx += n
-			left -= n
-	var img := Image.create_from_data(SHADE_PX_N, SHADE_PX_N, false, Image.FORMAT_L8, data)
+	var img := Image.create_from_data(SHADE_PX_N, SHADE_PX_N, false, Image.FORMAT_L8, nat.call("shade_window", cx0, cz0, SHADE_PX_N, o.y))
 	if _shade_px_tex == null:
 		_shade_px_tex = ImageTexture.create_from_image(img)
+		RenderingServer.global_shader_parameter_set("fm3_shade_tex", _shade_px_tex)
 	else:
 		_shade_px_tex.update(img)
-	var win := Vector4(cx0 * _shade_cell, cz0 * _shade_cell, 1.0 / (SHADE_PX_N * _shade_cell), 0.0)
-	var changed_car: bool = player != _shade_px_car
-	for part in _car_parts:
-		var mine: bool = part[1] == player
-		if not mine and not (changed_car and part[1] == _shade_px_car):
-			continue
-		var mi := part[0] as MeshInstance3D
-		if mi == null:
-			continue
-		for s_ in mi.get_surface_override_material_count():
-			var sm := mi.get_surface_override_material(s_) as ShaderMaterial
-			if sm == null:
-				continue
-			if mine:
-				sm.set_shader_parameter("shade_tex", _shade_px_tex)
-				sm.set_shader_parameter("shade_win", win)
-				sm.set_shader_parameter("shade_dl", _shade_dl)
-			else:
-				sm.set_shader_parameter("shade_win", Vector4.ZERO)  # (the car that was the player's before)
-	_shade_px_car = player
-	_shade_px_low = low
-	_shade_px_center = Vector2(o.x, o.z)
+	RenderingServer.global_shader_parameter_set("fm3_shade_win", Vector4(cx0 * _shade_cell, cz0 * _shade_cell, 1.0 / (SHADE_PX_N * _shade_cell), 0.0))
 
-
-func _shade_is_low(p: Vector3) -> bool:
-	# (the car stands on the lower layer: under a bridge's deck or a tree's crown, as _shade_raw decides)
-	var cx := int(floor(p.x / _shade_cell))
-	var cz := int(floor(p.z / _shade_cell))
-	var tk := Vector2i(int(floor(float(cx) / _shade_tile)), int(floor(float(cz) / _shade_tile)))
-	if not _shade_tiles.has(tk):
-		return false
-	var t2 := _shade_tile * _shade_tile
-	var off: int = int(_shade_tiles[tk]) * t2 * 6
-	var li := (cz - tk.y * _shade_tile) * _shade_tile + (cx - tk.x * _shade_tile)
-	var th := _shade_bin.decode_s16(off + 2 * t2 + 2 * li)
-	var lh := _shade_bin.decode_s16(off + 4 * t2 + 2 * li)
-	return th != -32768 and lh != -32768 and p.y < float(th) / 10.0 - 1.5
 
 
 var _shade_t := {}  # car -> usec of its last shade sample
@@ -5252,7 +5206,6 @@ var _logo_shader: Shader
 
 func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle = null) -> void:
 	_shade_val.erase(car)  # (its new part takes the car's track_shade on the next update)
-	_shade_px_car = -1  # (and the player's window, set again on its new parts)
 	if String(m.name).contains("_cockpit_mirror"):
 		_add_mirror(m, car)
 	if String(m.name).begins_with("cockpit_"):
@@ -5657,6 +5610,8 @@ func _update_mirrors(player, in_car: bool, eye: Transform3D) -> void:
 			var vp := SubViewport.new()
 			vp.size = Vector2i(MIRROR_SIZE.x, clampi(int(MIRROR_SIZE.x * float(mr["hh"]) / maxf(float(mr["hw"]), 0.01)), 32, MIRROR_SIZE.x))
 			vp.positional_shadow_atlas_size = 0
+			# (2026-12-14: 4x, the chain-link fences came out as dots without)  FM3_MIRROR_MSAA=0|2|4
+			vp.msaa_3d = {"0": Viewport.MSAA_DISABLED, "2": Viewport.MSAA_2X}.get(_ev("FM3_MIRROR_MSAA"), Viewport.MSAA_4X)
 			vp.mesh_lod_threshold = 4.0
 			var c3 := Camera3D.new()
 			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER & ~MERGE_CUBE_LAYER  # (not the cube's merged meshes, TRACK-MERGE.md)
@@ -5725,6 +5680,8 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 			var vp := SubViewport.new()
 			vp.size = MIRROR_GAME_SIZE
 			vp.positional_shadow_atlas_size = 0
+			# (2026-12-14: 4x, the chain-link fences came out as dots without)  FM3_MIRROR_MSAA=0|2|4
+			vp.msaa_3d = {"0": Viewport.MSAA_DISABLED, "2": Viewport.MSAA_2X}.get(_ev("FM3_MIRROR_MSAA"), Viewport.MSAA_4X)
 			vp.mesh_lod_threshold = 4.0
 			var c3 := Camera3D.new()
 			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER & ~MERGE_CUBE_LAYER  # (not the cube's merged meshes, TRACK-MERGE.md)
@@ -7669,6 +7626,10 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 		print("world_view: car %08X shadow proxy: %d triangles" % [car, (proxy[1] as PackedInt32Array).size() / 3])
 	if _drop_shadows():
 		_add_drop_shadow(scene_, car, a_att, w_att)
+	elif _sun_layers_on and _ev("FM3_MIRROR_SHADOWS") != "0":
+		# (2026-12-14: the game draws its soft quad under every car beside the sun's shadow: all that is left of it in a tunnel, and what keeps
+		# the cars in the mirrors and the cube, whose sun casts no shadows (_sun_layers), from floating. FM3_MIRROR_SHADOWS=2: in those only)
+		_add_drop_shadow(scene_, car, a_att, w_att, SUN_AUX_LAYER if _ev("FM3_MIRROR_SHADOWS") == "2" else (1 | SUN_AUX_LAYER))
 	_dmg_pending[car] = [scene_, base + "_damage.bin"]  # (loaded once the car is damaged: ~0.27 s a car, _damage_ensure)
 	_damage_prefetch(car, base + "_damage.bin")
 	_car_scene[car] = scene_
@@ -9042,17 +9003,20 @@ func _car_in_frame(car: int, k: int):
 
 
 # The cars' positions for the track shaders' shadow limit (fm3_carshadow.gdshaderinc): their sun shadows count only
-# within CAR_SHADOW_R metres (full, then faded to zero) of a car, as the game projects each car's shadow near it only.
+# within some metres (full, then faded to zero) of a car, as the game projects each car's shadow near it only.
 # FM3_CAR_SHADOW_R=<full>,<zero> (0 = Godot's shadows everywhere, as before).
-const CAR_SHADOW_R := Vector2(2.0, 3.0)  # RoadAtlanta (2026-11-26): 2 / 3 m: the changed pixels 38.9 -> 28.9, lower half 17.76 -> 17.42, whole 19.98 -> 19.82 (3 / 4.5 and 5 / 7: hardly cut)
 var _drawn_car_pos := {}  # car -> where it is drawn this frame (body origin, interpolated: _update_live_cars)
 var _car_shadow_img: Image = null
 var _car_shadow_tex: ImageTexture = null
 func _update_car_shadow_tex() -> void:
-	var r := CAR_SHADOW_R
+	# (2026-12-14: as far as the shadow of a car of 1.6 m reaches, at this sun; the game's shadow box is 5.4 m to each side of the car across
+	# the light. Until then 2 / 3 m, fitted in November before the track's shadow formula was right: at Laguna Seca's 26 degrees half of each was missing)
+	var el_ := clampf(_sun_to.normalized().y, 0.12, 1.0)
+	var rr_ := clampf(2.8 + 1.6 * sqrt(1.0 - el_ * el_) / el_, 4.0, 14.0)
+	var r := Vector2(rr_, rr_ + 1.0)
 	var e := _ev("FM3_CAR_SHADOW_R")
 	if e != "":
-		var f := e.split_floats(",")
+		var f := e.replace("_", ",").split_floats(",")
 		r = Vector2(f[0], f[1] if f.size() > 1 else f[0] * 1.5)
 	if r.x <= 0.0:
 		RenderingServer.global_shader_parameter_set("fm3_car_k", Vector4(0, 0, 0, 0))

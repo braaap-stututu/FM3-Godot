@@ -135,20 +135,20 @@ uniform float min_shadow = 0.25;
 instance uniform float track_shade = 1.0;
 // (2026-12-01) the shade per pixel for the player's car, as the game samples its track lightmap at each pixel's own
 // position: a window of the scene's shade map around the car (world_view.gd _shade_px_update); off (z = 0): track_shade
-uniform sampler2D shade_tex : filter_linear, repeat_disable, hint_default_white;
-uniform vec4 shade_win = vec4(0.0);  // window origin x / z (scene metres), 1 / size, 0 = off
-uniform vec2 shade_dl = vec2(0.3, 0.5);  // TrackLightMapParams DarkPoint / LightPoint
+global uniform sampler2D fm3_shade_tex : filter_linear, repeat_disable, hint_default_white;
+global uniform vec4 fm3_shade_win;  // window origin x / z (scene metres), 1 / size, 0 = off
+global uniform vec2 fm3_shade_dl;  // TrackLightMapParams DarkPoint / LightPoint
 varying float v_ts;
 
 float fm3_shade_px(vec3 wp) {
-	if (shade_win.z <= 0.0) {
+	if (fm3_shade_win.z <= 0.0) {
 		return track_shade;
 	}
-	vec2 uv = (wp.xz - shade_win.xy) * shade_win.z;
+	vec2 uv = (wp.xz - fm3_shade_win.xy) * fm3_shade_win.z;
 	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
 		return track_shade;
 	}
-	return smoothstep(shade_dl.x, shade_dl.y, texture(shade_tex, uv).r);
+	return smoothstep(fm3_shade_dl.x, fm3_shade_dl.y, texture(fm3_shade_tex, uv).r);
 }
 uniform int debug_out = 0;
 

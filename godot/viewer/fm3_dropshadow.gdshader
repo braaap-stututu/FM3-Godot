@@ -9,7 +9,7 @@ render_mode blend_mul, unshaded, cull_disabled, depth_draw_never, shadows_disabl
 
 uniform vec3 shadow_color = vec3(0.35, 0.35, 0.38);  // the track's ShadowColor (gamma)
 uniform float peak = 0.63;  // the texture's alpha over the middle (160 / 255)
-uniform float opacity = 0.8;  // DropShadowSettings OpacityForMinHeightAboveGround
+uniform float opacity = 1.0;  // DropShadowSettings OpacityForMinHeightAboveGround
 uniform vec2 rim = vec2(0.25, 0.3);  // the blob's falloff from each edge (u, v), as the texture's rows / columns
 
 vec3 to_linear(vec3 c) {
@@ -21,5 +21,7 @@ void fragment() {
 	vec2 e = min(UV, vec2(1.0) - UV);
 	float a = smoothstep(0.0, rim.x, e.x) * smoothstep(0.0, rim.y, e.y) * peak * opacity;
 	// (the game blends its near-black blob over the gamma framebuffer: the ground x (1 - a) + colour x a)
-	ALBEDO = mix(vec3(1.0), to_linear(shadow_color), a);
+	// (2026-12-14: so in gamma space, the factor to the power 2.2 here, and the blob itself near black: under Laguna Seca's cars the game's
+	// ground is 0.34-0.39 of the sun-shadowed ground beside it, ours was 0.68)
+	ALBEDO = pow(mix(vec3(1.0), shadow_color * 0.06, a), vec3(2.2));
 }

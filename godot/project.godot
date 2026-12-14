@@ -57,3 +57,15 @@ fm3_cabin_map={
 "type": "sampler2D",
 "value": ""
 }
+fm3_shade_tex={
+"type": "sampler2D",
+"value": ""
+}
+fm3_shade_win={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+fm3_shade_dl={
+"type": "vec2",
+"value": Vector2(0.3, 0.5)
+}

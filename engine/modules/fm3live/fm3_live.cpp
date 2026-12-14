@@ -11,6 +11,8 @@
 #include "servers/rendering/rendering_server.h"
 
 void FM3Live::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("shade_set", "bin", "tiles", "tile"), &FM3Live::shade_set);
+	ClassDB::bind_method(D_METHOD("shade_window", "x0", "z0", "n", "y"), &FM3Live::shade_window);
 	ClassDB::bind_method(D_METHOD("set_parts", "nodes", "cars", "offsets", "wheel", "blur"), &FM3Live::set_parts);
 	ClassDB::bind_method(D_METHOD("place", "moves", "wheel_moves", "speeds"), &FM3Live::place);
 	ClassDB::bind_method(D_METHOD("set_parts_from", "car_parts"), &FM3Live::set_parts_from);
@@ -820,6 +822,49 @@ Dictionary FM3Live::spin_wheels(const Dictionary &p_moves, const Dictionary &p_w
 			ws[k] = w * Transform3D(Basis(), c0) * r * Transform3D(Basis(), -c0);
 		}
 		out[car] = ws;
+	}
+	return out;
+}
+
+// The track's shade map (2026-12-14; <scene>_shade.bin: per tile top and lower brightness, then their heights in decimetres, -32768
+// none): the cars' window of it, p_n x p_n cells from (p_x0, p_z0), each cell the layer that belongs to the height p_y (under a
+// bridge's deck or a tree's crown the lower one, as world_view.gd _shade_raw decides).
+void FM3Live::shade_set(const PackedByteArray &p_bin, const PackedInt32Array &p_tiles, int p_tile) {
+	shade_bin = p_bin;
+	shade_tile = MAX(1, p_tile);
+	shade_tiles.clear();
+	const int64_t size = int64_t(shade_tile) * shade_tile * 6;
+	for (int i = 0; i + 1 < p_tiles.size(); i += 2) {
+		if ((i / 2 + 1) * size <= p_bin.size()) {
+			shade_tiles[Vector2i(p_tiles[i], p_tiles[i + 1])] = i / 2;
+		}
+	}
+}
+
+PackedByteArray FM3Live::shade_window(int p_x0, int p_z0, int p_n, float p_y) const {
+	PackedByteArray out;
+	p_n = CLAMP(p_n, 1, 1024);
+	out.resize(p_n * p_n);
+	uint8_t *o = out.ptrw();
+	memset(o, 255, p_n * p_n);
+	const int t = shade_tile, t2 = t * t;
+	const float lim = (p_y + 1.5f) * 10.0f;
+	for (int tz = Math::floor(float(p_z0) / t); tz * t < p_z0 + p_n; tz++) {
+		for (int tx = Math::floor(float(p_x0) / t); tx * t < p_x0 + p_n; tx++) {
+			const int *at = shade_tiles.getptr(Vector2i(tx, tz));
+			if (!at) {
+				continue;
+			}
+			const uint8_t *b = shade_bin.ptr() + int64_t(*at) * t2 * 6;
+			const int16_t *h = (const int16_t *)(b + 2 * t2);
+			for (int z = MAX(p_z0, tz * t); z < MIN(p_z0 + p_n, (tz + 1) * t); z++) {
+				for (int x = MAX(p_x0, tx * t); x < MIN(p_x0 + p_n, (tx + 1) * t); x++) {
+					const int i = (z - tz * t) * t + (x - tx * t);
+					const bool low = h[i] != -32768 && h[t2 + i] != -32768 && h[i] > lim;
+					o[(z - p_z0) * p_n + (x - p_x0)] = b[low ? t2 + i : i];
+				}
+			}
+		}
 	}
 	return out;
 }
