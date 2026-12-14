@@ -189,7 +189,7 @@ void fragment() {
 		// shldr_blnduv2_spec_vclr_mix_4 (disassembled)
 		vec4 v_ = fm3_tb(tex2, uv23.xy * scale1);
 		vec3 b_ = mix(texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb, fm3_tb(tex1, fm3_rot(UV * scale0, rot4.x)).rgb, v_.b) * COLOR.rgb + COLOR.a * tint0;
-		a = mix(b_, fm3_tb(tex3, UV * scale2).rgb * tint1, v_.r);
+		a = mix(b_, fm3_tb(tex3, (rot4.y > 0.5 ? uv23.zw : UV) * scale2).rgb * tint1, v_.r);
 	} else if (mode == 25) {
 		// shldr_blnd_2uv_spec_vclr_3 (CrownJewel's rumble strips, disassembled)
 		vec3 la = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb * COLOR.rgb + COLOR.a * tint0;
@@ -221,6 +221,14 @@ void fragment() {
 		// rdedg_diff_opac_2 (road-edge decals, disassembled): t0 at UV * scale0, opacity = t1.a at CUSTOM0.xy * scale1
 		a = texture(albedo_tex, UV * scale0, grain_bias + tex_bias).rgb;
 		alpha_v = fm3_tb(tex1, uv23.xy * scale1).a;
+		// (2026-12-14) x tint0 and the sun's shine t0 x add0.x, power add0.y, where the track is sunlit
+		if (add0.x > 0.0) {
+			vec3 L = normalize((VIEW_MATRIX * vec4(sun_dir, 0.0)).xyz);
+			float nh = clamp(dot(normalize(NORMAL), normalize(VIEW + L)), 0.0, 1.0);
+			float gate = clamp((texture(light_tex, UV2, lm_bias).r - road_gloss.z) / max(road_gloss.w - road_gloss.z, 1e-4), 0.0, 1.0);
+			late_ = a * (add0.x * gate * pow(max(nh, 1e-6), max(add0.y, 0.01)) * (road_spec_on ? 1.0 : 0.0));
+		}
+		a *= tint0;
 	} else if (mode == 18) {
 		// road_blnd_2 (disassembled): g * tint0 + v * (g + tint1 - g * tint0)
 		vec4 g = texture(albedo_tex, UV * scale0, grain_bias + tex_bias);
@@ -278,7 +286,7 @@ void fragment() {
 		// world scale, 0 the road / 1 its edge / 2 without the sun's angle
 		vec2 xz = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz * vec2(1.0, -1.0);
 		bool ed = rot4.w > 0.5 && rot4.w < 1.5;
-		vec4 rd = texture(albedo_tex, xz * rot4.x, tex_bias - 1.0);
+		vec4 rd = texture(albedo_tex, xz * rot4.x, grain_bias + tex_bias);
 		vec4 sk = fm3_tb(tex1, uv23.xy);
 		vec4 b1 = fm3_tb(tex2, (ed ? uv23.zw : UV) * vec2(1.0, rot4.y));
 		float m = 1.0 - (1.0 - fm3_tb(tex2, xz * rot4.z).g) * sk.a;

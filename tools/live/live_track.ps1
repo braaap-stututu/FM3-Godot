@@ -61,6 +61,7 @@ if ($env:LT_THROTTLE) {  # (2026-12-13: full throttle by the debug pad from 12 s
     else { Start-Sleep ($FreezeAfter - 12) }
 }
 else { Tour-Press A $FreezeAfter }             # Start race; the car intro and countdown
+if ($env:LT_MOVESHOT) { Fm3 "shot $out\$Name-move.png" | Out-Null }  # (the moving game's picture, a moment before: what stops with the world, the road's streaks)
 Fm3 'env FM3_FREEZE_TIME 1' | Out-Null          # the world stops (frame_time.cpp)
 Start-Sleep 2
 for ($k = 0; $k -lt $Cameras; $k++) { Fm3 'press RB 500' | Out-Null; Start-Sleep 2 }

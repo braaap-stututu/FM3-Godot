@@ -1,5 +1,9 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-13 evening / night (STATIC-WORLD.md, its last two sections):** the sun's glare, the buildings' own reflections, spectators facing
+the road, the cabin's leather and the gloves, CrownJewel's and Fujimi's road and grass by the shaders' own code (CrownJewel 8.3 -> 6.0), the
+gauges of 129 cars that stood at 0. Once per PC: `fm3_car_bump.py`, `fm3_driver_maps.py`, `fm3_driver_fp.py` again; after pulling: the
+new engine DLL, FM3 rebuilt ("FM3E" v11), every track rebuilt.
 **2026-12-13 afternoon (STATIC-WORLD.md, its last section):** the sun's highlight of every track shader, the game's own texture mips
 (.bct files), texture coordinates from the shaders' code (the grass stood flat), grass by coverage, the cars on the fixed reflection
 cube the right way round (no live cube in the cockpit view), chrome and rims, broken lamps. Once per PC: `fm3_car_damage_tex.py`,

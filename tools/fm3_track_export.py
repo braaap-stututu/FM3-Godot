@@ -40,6 +40,7 @@ import fm3_collobj  # noqa: E402
 import fm3_anim  # noqa: E402
 import fm3_spec  # noqa: E402
 import fm3_shademap  # noqa: E402
+import fm3_road  # noqa: E402
 import fm3_sun  # noqa: E402
 import fir_read as fr  # noqa: E402
 import fir_frame  # noqa: E402
@@ -1411,7 +1412,7 @@ def main():
         print(f'lightmap atlases: {len(stx_where)} entries placed, '
               f'{sum(1 for i_, a_ in stx_where.items() if a_ != fm3_tex.stx_atlas_of(stx, i_))} not in the one opened last before them')
 
-    def cube_png(tid):
+    def cube_png(tid, smallest=64):
         # (2026-12-13) a reflective material's own cube (material slot 1, Cube_MapSampler): its six faces (D3D order) as one 3 x 2
         # picture, from the .stx stream (256 x 256 DXT5 or 8888, the faces one after the other, 4 KiB aligned); the file name, or None.
         # The viewer's fm3_cube reads it
@@ -1423,7 +1424,7 @@ def main():
             f_ = (max(32, (e_['w'] + bs_ - 1) // bs_) * max(32, (e_['h'] + bs_ - 1) // bs_) * bpb_ + 4095) // 4096 * 4096
             o_ = stx['gpu'] + e_['offset']
             name = None
-            if e_['w'] == e_['h'] and e_['w'] >= 64 and o_ + 6 * f_ <= len(stx_data):
+            if e_['w'] == e_['h'] and e_['w'] >= smallest and o_ + 6 * f_ <= len(stx_data):
                 im_ = [fm3_tex.decode(stx_data[o_ + k_ * f_: o_ + (k_ + 1) * f_], e_['w'], e_['h'], e_['format'], e_['endian']) for k_ in range(6)]
                 if all(i_ is not None for i_ in im_):
                     a_ = np.concatenate([np.concatenate([np.asarray(i_, np.uint8) for i_ in im_[r_:r_ + 3]], 1) for r_ in (0, 3)], 0).copy()
@@ -1558,6 +1559,13 @@ def main():
                 print('no sun glare:', repr(e_))
             if sun_:
                 light_['Sun'] = sun_
+            try:
+                road_ = fm3_road.road(os.path.dirname(ts), os.path.splitext(out)[0] + '_tex')  # (the asphalt: fm3_road.gd)
+            except Exception as e_:
+                road_ = None
+                print('no road texture:', repr(e_))
+            if road_:
+                light_['RoadTex'] = road_
             if light_:
                 with open(os.path.splitext(out)[0] + '_track.json', 'w', newline='') as f_:
                     json.dump(light_, f_)
@@ -1702,6 +1710,28 @@ def main():
                     continue
                 raw_ = np.frombuffer(me['raw'], np.uint8).reshape(-1, me['stride'])
                 me = dict(me, uv0=raw_[:, 12:16].copy().view('>u2').reshape(-1, 2) / 65535.0, normals=None)
+            if fm3_anim.water(shader_) and pv is not None and os.environ.get('FM3_EXPORT_WATER') != '0' and mesh_mat.get(me['index_offset']) is not None:
+                # (2026-12-13) the sea, lakes, rivers and their foam by their own shaders (fm3_anim.water_code), beside the flags in
+                # <scene>_anim.json. FM3_EXPORT_WATER=0: the fitted sea and glossy lakes as before
+                _, mt_, texl_ = mesh_mat[me['index_offset']]
+                ids_ = [pv['textures'][texl_[k]]['id'] if 0 <= k < len(texl_) else None for k in mt_['slots'][:5]]
+                txs_ = [None if t_ is None else (cube_png(t_, 8) if k_ == 0 and not shader_.startswith('add_') else bix_png(t_)) for k_, t_ in enumerate(ids_)]
+                cl_ = fm3_track.vertex_colour(me, fm3_anim.water(shader_)[1]['c']) if 'c' in fm3_anim.water(shader_)[1] else None
+                ok_ = bool(places) and all(t_ is not None for t_, i_ in zip(txs_, ids_) if i_ is not None)
+                if not ok_:
+                    print('water: %s in %s: pictures %s of %s' % (shader_, os.path.basename(path), txs_, ['%x' % i_ if i_ is not None else None for i_ in ids_]))
+                for q_ in places if ok_ else []:
+                    lp_, lr_ = None, (0.0, 0.0, 1.0, 1.0)
+                    le_ = q_[2] or mesh_lm.get(me['index_offset']) or file_lm
+                    if le_:
+                        lp_ = bix_png(le_['id'])
+                        if lp_ is None:
+                            lp_ = atlas_png(le_['id'])
+                            sx, sy, ox, oy = le_['rect']
+                            lr_ = (ox, oy, sx, sy)
+                    ok_ = ANIM.add_water(shader_, me, tris, mt_, txs_, cl_, lp_, lr_, q_[0], q_[1], q_[4]) and ok_
+                if ok_:
+                    continue
             if fm3_anim.wanted(shader_) and pv is not None and mm and os.environ.get('FM3_EXPORT_ANIM') != '0' \
                     and mesh_mat.get(me['index_offset']) is not None:
                 # (2026-12-13) flags, flagpoles, Ferris wheels: moved by their own vertex shader (fm3_anim.py: a side file the

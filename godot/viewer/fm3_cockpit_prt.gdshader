@@ -204,7 +204,7 @@ void fragment() {
 	}
 	v_ts = fm3_shade_px((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	v_nb = NORMAL;
-	if (glove > 0) {
+	if (glove > 0 && glove < 4) {
 		vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX);
 		vec2 ux = dFdx(UV), uy = dFdy(UV);
 		vec3 px = cross(dy, NORMAL), py = cross(NORMAL, dx);
@@ -252,7 +252,11 @@ void fragment() {
 		// the CR-X's gloves under RoadAtlanta's start bridge 17 in the game (0.35 of CrownJewel's sunlit grid, 48), ours 55
 		alb_g *= mix(shade_floor, 1.0, v_ts);
 	}
+	if (glove == 4) {
+		alb_g = to_gamma(t.rgb);
+	}
 	ALBEDO = vec3(1.0);
+	//ALPHA
 }
 
 void light() {
@@ -272,12 +276,14 @@ void light() {
 			}
 		}
 		float g = max(min(v_ts, vis), 0.25);
-		float hs = pow(clamp(dot(v_nb, normalize(VIEW + LIGHT)), 1e-4, 1.0), glove == 1 ? 15.0 : 10.72);
+		float hs = pow(clamp(dot(v_nb, normalize(VIEW + LIGHT)), 1e-4, 1.0), glove == 1 ? 15.0 : (glove == 4 ? 20.0 : 10.72));
 		vec3 c;
 		if (glove == 1) {
 			c = vec3(0.55 * 0.1 + (w * 0.55 + hs * 0.05098) * 0.9 * g);
 		} else if (glove == 2) {
 			c = vec3(0.345098 * v_gl.y * (0.1 + v_gl.x * (2.0 - clamp(dot(v_nb, VIEW), 0.0, 1.0)) * w * g));
+		} else if (glove == 4) { // (the logo, ps 0d59116ec420c1ec: pc116 0.5, pc117 0.8, pc45 0.4, pc44 20)
+			c = alb_g * 0.5 + (w * alb_g + hs * 0.4) * 0.8 * g;
 		} else {
 			c = vec3(0.94, 0.26, 0.14) * 0.2 + (w * vec3(0.94, 0.26, 0.14) + hs * 0.22) * 0.8 * g;
 		}

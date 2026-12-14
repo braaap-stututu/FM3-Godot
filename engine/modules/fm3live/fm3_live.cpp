@@ -355,6 +355,7 @@ static bool fm3_has(const Array &p_a, int p_i) {
 
 Array FM3Live::bake_arrays(const Array &p_items, bool p_skin) {
 	bool has_n = false, has_t = false, has_c = false, has_uv = false, has_uv2 = false, has_c0 = false;
+	int c0w = 1;
 	for (int k = 0; k < p_items.size(); k++) {
 		const Array it = p_items[k];
 		const Array a = it[0];
@@ -364,6 +365,10 @@ Array FM3Live::bake_arrays(const Array &p_items, bool p_skin) {
 		has_uv = has_uv || fm3_has(a, Mesh::ARRAY_TEX_UV);
 		has_uv2 = has_uv2 || fm3_has(a, Mesh::ARRAY_TEX_UV2);
 		has_c0 = has_c0 || fm3_has(a, Mesh::ARRAY_CUSTOM0);
+		if (fm3_has(a, Mesh::ARRAY_CUSTOM0) && a[Mesh::ARRAY_CUSTOM0].get_type() == Variant::PACKED_FLOAT32_ARRAY) {
+			// (2026-12-13: one float a vertex, the damage, or two, the cabin's bump UV; until then two became zeros)
+			c0w = MAX(c0w, int(PackedFloat32Array(a[Mesh::ARRAY_CUSTOM0]).size() / MAX(1, int(PackedVector3Array(a[Mesh::ARRAY_VERTEX]).size()))));
+		}
 	}
 	PackedVector3Array pos, nrm;
 	PackedFloat32Array tan, wts, c0;
@@ -388,13 +393,18 @@ Array FM3Live::bake_arrays(const Array &p_items, bool p_skin) {
 		}
 		if (has_c0) {
 			const int c0b = c0.size();
-			c0.resize(c0b + n);
+			c0.resize(c0b + n * c0w);
 			PackedFloat32Array src;
 			if (fm3_has(a, Mesh::ARRAY_CUSTOM0) && a[Mesh::ARRAY_CUSTOM0].get_type() == Variant::PACKED_FLOAT32_ARRAY) {
 				src = a[Mesh::ARRAY_CUSTOM0];
 			}
+			const int sw = n > 0 ? int(src.size() / n) : 0;
+			float *cw = c0.ptrw() + c0b;
+			const float *sr = src.ptr();
 			for (int i = 0; i < n; i++) {
-				c0.set(c0b + i, src.size() == n ? src[i] : 0.0f);
+				for (int q = 0; q < c0w; q++) {
+					cw[i * c0w + q] = q < sw ? sr[i * sw + q] : 0.0f;
+				}
 			}
 		}
 		if (has_n) {

@@ -272,6 +272,10 @@ var _race_laps := 0
 var _race_lap_start := 0.0
 var _race_last_lap := -1.0
 var _race_best_lap := -1.0
+var _gauge_top := 74.0  # (FM3E v11: the gauges' ranges: top speed m/s, fuel left 0..1, boost and its highest, psi)
+var _gauge_fuel := 1.0
+var _gauge_boost := 0.0
+var _gauge_boost_max := 15.0
 var _engine_redline := -1.0  # (FM3E: the player's redline, rpm; the HUD's red zone)
 var _hud: Control = null  # fm3_hud.gd (live only; FM3_HUD=0: off)
 var _cockpit_ids := 0  # (FM3_COCKPIT_ID: the next cockpit surface's id colour)
@@ -3024,6 +3028,8 @@ func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
 				lm_.albedo_texture = sm_.albedo_texture
 				lm_.cull_mode = BaseMaterial3D.CULL_DISABLED
 				mi_.material_override = lm_
+				if COCKPIT_PRT and _ev("FM3_GLOVES") != "0":
+					mi_.set_meta("fm3_logo", sm_.albedo_texture)
 				mi_.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			scene_.add_child(mi_)
 			_fp_steer_parts.append([mi_, own["steer"]])
@@ -3066,6 +3072,8 @@ func _attach_driver(scene_: Node, base: String, nd: Dictionary) -> void:
 				lm.cull_mode = BaseMaterial3D.CULL_DISABLED
 				lm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 				mi.material_override = lm
+				if pre_ == "cockpit_driver_" and COCKPIT_PRT and _ev("FM3_GLOVES") != "0":
+					mi.set_meta("fm3_logo", srcm.albedo_texture)
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			scene_.add_child(mi)
 			# (the cockpit's hands turn with its steering wheel; the outside driver's stay: the exterior model's own
@@ -3249,6 +3257,23 @@ func _load_bct(png: String) -> Image:
 	return Image.create_from_data(b.decode_u32(8), b.decode_u32(12), true, fmt, b.slice(20))
 
 
+const ROAD_TEX := preload("res://viewer/fm3_road.gd")
+var _road_tex = null
+var _car_vel := {}  # car -> its velocity, the game's world
+
+
+func _road_update() -> void:
+	if _road_tex == null:
+		return
+	var v := Vector3.ZERO
+	if _ev("FM3_ROADTEX_SPEED") != "":
+		v = -_cam.global_transform.basis.z * float(_ev("FM3_ROADTEX_SPEED"))  # (the way the camera looks)
+		v.z = -v.z
+	elif _car_vel.has(_live_player) and Time.get_ticks_msec() - int(_car_seen.get(_live_player, 0)) < 200:
+		v = _car_vel[_live_player]
+	_road_tex.update(v)
+
+
 func _load_tex(gltf_path: String, rel: String) -> Texture2D:
 	var p := gltf_path.get_base_dir().path_join(rel)
 	if not _tex_cache.has(p):
@@ -3261,6 +3286,15 @@ func _load_tex(gltf_path: String, rel: String) -> Texture2D:
 			_tex_cache[p] = ImageTexture.create_from_image(pre_)  # (decoded with mipmaps on the library worker)
 			return _tex_cache[p]
 		img = _load_bct(p)
+		if gltf_path == _gltf_path and rel.get_file() == String((_track_json().get("RoadTex", {}) as Dictionary).get("png", "")) and _ev("FM3_ROADTEX") != "0":
+			# (2026-12-14: the road's asphalt, the game's own live copy of it, fm3_road.gd)
+			var ri_ := img if img != null else Image.load_from_file(p)
+			var ro_ = ROAD_TEX.new()
+			if ro_.setup(ri_, _track_json()["RoadTex"]):
+				_road_tex = ro_
+				_tex_cache[p] = ro_.texture
+				print("world_view: the road's asphalt drawn live from ", rel.get_file())
+				return _tex_cache[p]
 		if img != null:
 			_tex_cache[p] = ImageTexture.create_from_image(img)
 			return _tex_cache[p]
@@ -3374,22 +3408,27 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 		# (0 softer than the game on the GP: the score rewards blur). FM3_GRAIN_BIAS_DECODED=<b> tests
 		var gbd := _ev("FM3_GRAIN_BIAS_DECODED")
 		sm.set_shader_parameter("grain_bias", float(gbd) if gbd != "" else GRAIN_BIAS_DECODED)
-	if mode_name == "blend3" and _tex_bias == 0.0:
+	if _road_tex != null and _road_tex.texture == sm.get_shader_parameter("albedo_tex"):
+		# (the game's fetch of it carries -1.375 where every other texture has -0.75; its mips are the game's now: grain correlation 0.984, at -1 0.982) FM3_ROADTEX_BIAS=<b> tests
+		sm.set_shader_parameter("grain_bias", float(_ev("FM3_ROADTEX_BIAS")) if _ev("FM3_ROADTEX_BIAS") != "" else -1.375 - _tex_bias)
+	if mode_name == "blend3" and _ev("FM3_TEX_BIAS") == "":
 		# (2026-12-01) the terrain's layers at the game's sharper mips: its fetches carry -1.1875 (AmalfiGP capture); with
 		# 16x, -1 there: the cliff's detail 22.3 / 27.2 / 24.8 -> 29.2 / 32.4 / 30.9 at -1.1875, the game's 26.9 / 30.4 / 29.5
 		sm.set_shader_parameter("tex_bias", BLEND3_TEX_BIAS)
 	if mode_name in ["road", "paint", "edge"]:
 		var g := _load_tex(gltf_path, tex[0])
 		if g != null:
-			var gi := g.get_image()
+			var gi := g.get_image() if not (g is Texture2DRD) else null
 			if gi != null and gi.is_compressed():
 				gi.decompress()  # (2026-12-13: the game's own blocks, _load_bct: get_pixel reads black from them: CrownJewel's road white)
-			gi.resize(8, 8)
-			var sum := 0.0
-			for y in 8:
-				for x in 8:
-					var c := gi.get_pixel(x, y)
-					sum += (c.r + c.g + c.b) / 3.0
+			var sum := 19.2  # (the live asphalt, fm3_road.gd: no picture to read back; 0.3)
+			if gi != null:
+				sum = 0.0
+				gi.resize(8, 8)
+				for y in 8:
+					for x in 8:
+						var c := gi.get_pixel(x, y)
+						sum += (c.r + c.g + c.b) / 3.0
 			sm.set_shader_parameter("grain_mean", sum / 64.0)
 	sm.set_shader_parameter("has_lightmap", m.ao_enabled and m.ao_texture != null)
 	if m.ao_texture != null:
@@ -3493,6 +3532,9 @@ static func wheel_transform(b: PackedByteArray, k: int, axes: PackedFloat32Array
 var _steer_log_ms := 0
 
 
+var _needle_log := _ev("FM3_NEEDLE_LOG") == "1"
+
+
 func needle_turn(n: Dictionary, car) -> Transform3D:
 	var gauge := String(n.get("gauge", ""))
 	if gauge == "steering":
@@ -3516,12 +3558,21 @@ func needle_turn(n: Dictionary, car) -> Transform3D:
 		var sp := Vector3(pv0[0], pv0[1], pv0[2])
 		return Transform3D(sb, sp - sb * sp)
 	var param := 0.0
+	var ticks: Array = n.get("ticks", [])
+	var value := 0.0
 	if gauge == "fuel":
-		param = 1.0
+		param = needle_param(ticks, _gauge_fuel, 0.0, 1.0)
+	elif gauge == "boost":
+		value = _gauge_boost
+		param = needle_param(ticks, value, -14.7, _gauge_boost_max)
 	else:
-		var rpm := _engine_rpm if _engine_rpm >= 0.0 else NEEDLE_IDLE_RPM
-		var value := float(_car_speed.get(car, 0.0)) if gauge == "speed" else rpm
-		param = needle_param(n.get("ticks", []), value)
+		# (the player's speed as streamed: its instruments' own value; other cars from their motion)
+		value = (_player_speed if car == _live_player and _player_speed > 0.0 else float(_car_speed.get(car, 0.0))) if gauge == "speed" \
+				else (_engine_rpm if _engine_rpm >= 0.0 else NEEDLE_IDLE_RPM)
+		param = needle_param(ticks, value, 0.0, _gauge_top if gauge == "speed" else (_engine_redline if _engine_redline > 0.0 else 8000.0))
+		if _needle_log and car == _live_player and _frames % 200 == 0:
+			print("gauges: top %.1f m/s, redline %.0f, fuel %.2f, boost %.1f of %.1f" % [_gauge_top, _engine_redline, _gauge_fuel, _gauge_boost, _gauge_boost_max])
+			print("needle %s: value %.2f (rpm %.0f, speed %.2f) param %.3f" % [gauge, value, _engine_rpm, float(_car_speed.get(car, 0.0)), param])
 	param = clampf(param, 0.0, 1.0)
 	var mid := float(n["mid"])
 	var angle := param / 0.5 * mid if param <= 0.5 else mid + (param - 0.5) / 0.5 * (float(n["max"]) - mid)
@@ -3543,24 +3594,24 @@ const CHROME_SCALE := 0.25  # car chrome's reflection level (see the material lo
 const STEER_GAME_DEG := 90.0
 
 
-func needle_param(ticks: Array, value: float) -> float:
-	if ticks.is_empty():
-		return 0.0
-	if ticks.size() == 1:
-		return float(ticks[0][0])
-	# (below a first tick above 0, from the _min part (param 0 = value 0), not the next segment's slope extended: the
-	# CR-X's tach starts at (0.3, 3000) with 0.125 per 1000 after it, and its idle read ~0.7 where the game's needle
-	# shows ~1.15; 112 of the library's 519 gauges start above 0. 2026-11-30)
-	if value >= 0.0 and value < float(ticks[0][1]) and float(ticks[0][0]) > 0.0:
-		return value * float(ticks[0][0]) / maxf(float(ticks[0][1]), 1e-6)
-	var k := 0
-	while k < ticks.size() - 2 and value > float(ticks[k + 1][1]):
-		k += 1
-	var p0 := float(ticks[k][0])
-	var v0 := float(ticks[k][1])
-	var p1 := float(ticks[k + 1][0])
-	var v1 := float(ticks[k + 1][1])
-	return p0 + (value - v0) * (p1 - p0) / maxf(v1 - v0, 1e-6)
+# The game's own rule (2026-12-13, code at 8258EAC0): between the tick marks round the value, where (0, lowest) comes before the first
+# and (1, highest) after the last; without ticks (129 of the 436 cars) straight from the lowest to the highest. Until then those cars'
+# speedometer and tacho stood at 0, and past the last tick its slope went on.
+func needle_param(ticks: Array, value: float, lowest := 0.0, highest := 0.0) -> float:
+	var p0 := 0.0
+	var v0 := lowest
+	var p1 := 1.0
+	var v1 := highest
+	for t in ticks:
+		if value < float(t[1]):
+			p1 = float(t[0])
+			v1 = float(t[1])
+			break
+		p0 = float(t[0])
+		v0 = float(t[1])
+	if v1 - v0 <= 1e-6:
+		return p0
+	return p0 + (p1 - p0) * clampf((value - v0) / (v1 - v0), 0.0, 1.0)
 
 
 # Brake and reverse lights per car (see _car_accel): the player's brake from its input, the others' from deceleration,
@@ -5196,6 +5247,9 @@ func _lamp_glow(nm: String, kind: String) -> Vector3:
 	return c
 
 
+var _logo_shader: Shader
+
+
 func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle = null) -> void:
 	_shade_val.erase(car)  # (its new part takes the car's track_shade on the next update)
 	_shade_px_car = -1  # (and the player's window, set again on its new parts)
@@ -5203,6 +5257,17 @@ func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle
 		_add_mirror(m, car)
 	if String(m.name).begins_with("cockpit_"):
 		m.layers = COCKPIT_LAYER  # (not lit by the sun: FM3's cockpit has no directional light, SHCockpitDir 0)
+		if m.has_meta("fm3_logo"):  # (the gloves' logo in the cabin's light, blended)
+			var lb := StandardMaterial3D.new()
+			lb.albedo_texture = m.get_meta("fm3_logo")
+			var lg := _cockpit_material(lb)
+			if _logo_shader == null:
+				_logo_shader = Shader.new()
+				_logo_shader.code = lg.shader.code.replace("//ALPHA\n", "ALPHA = t.a;\n")
+			lg.shader = _logo_shader
+			lg.set_shader_parameter("glove", 4)
+			m.material_override = null
+			m.set_surface_override_material(0, lg)
 		for s_ in m.get_surface_override_material_count():
 			var bm_ := m.get_surface_override_material(s_) as BaseMaterial3D
 			if bm_ != null and bm_.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and CABIN_SUN:
@@ -5796,17 +5861,19 @@ const HDR_MAX := 64.0
 # 16x (2026-12-01: 16x made it speckled again, live near-right road detail 19.1 against the game's 9.6; offline from the
 # live camera 0 / 1 / 2: 29.7 / 16.5 / 8.3 there, left road 20.6 / 15.1 / 11.5 vs 14.2). The ovly recipe (AmalfiGP's
 # cobbles) keeps 0
-const GRAIN_BIAS_GENERIC := 1.0
-const GRAIN_BIAS_DECODED := -0.5  # (2026-12-02: the decoded recipes; see _blend_material)
+const GRAIN_BIAS_GENERIC := 0.0
+const GRAIN_BIAS_DECODED := 0.0  # (2026-12-02: the decoded recipes; see _blend_material)
 # (AmalfiGP's cobbles, the ovly recipe: +1.5 tried 2026-12-01 from an offline region that held the game's car (no cars
 # offline): live the near cobbles went blurry (tile detail 28 vs ours 13); the game's own fetches are at -1.19 / -1.375.
 # Live A/B (agp_ovly_ab.ps1, one boot each) 0 / -1: mean |diff| 21.5 / 19.4, sharpness over the tiles 0.87 / 0.96 of the
 # game's, no tile too sharp at -1)
-const GRAIN_BIAS_OVLY := -1.0
+const GRAIN_BIAS_OVLY := 0.0
 const BLEND3_TEX_BIAS := -1.0
 # The game's texture LOD biases (fm3_baked / fm3_blend tex_bias, lm_bias; 2026-12-01, read from a MapleValley capture's
 # fetch constants: track diffuse -1.1875, lightmaps -0.75). FM3_TEX_BIAS / FM3_LM_BIAS=<b> override (0 = Godot's)
-var _tex_bias := float(_ev("FM3_TEX_BIAS")) if _ev("FM3_TEX_BIAS") != "" else 0.0
+# (2026-12-14: -0.75, what the game's own fetches carry, now that the mips are the game's too (.bct); until then 0 and a bias of the base
+# layers alone: fine detail's correlation with the game CrownJewel 0.926 -> 0.934, Mugello 0.896 -> 0.898, its strength 1.02 / 0.99)
+var _tex_bias := float(_ev("FM3_TEX_BIAS")) if _ev("FM3_TEX_BIAS") != "" else -0.75
 var _lm_bias := float(_ev("FM3_LM_BIAS")) if _ev("FM3_LM_BIAS") != "" else 0.0
 
 
@@ -6007,7 +6074,7 @@ func _merge_baked() -> void:
 			var id_ := tx.get_instance_id()
 			var cl_: Dictionary = classes[j]
 			if not tex_cls.has(id_):
-				var im := tx.get_image()
+				var im := tx.get_image() if not (tx is Texture2DRD) else null
 				if im == null:
 					continue
 				var key := "%dx%d f%d m%d" % [im.get_width(), im.get_height(), im.get_format(), int(im.has_mipmaps())]
@@ -8051,6 +8118,14 @@ func _live_step() -> void:
 						_engine_rpm, _player_throttle, b.decode_float(44), b.decode_float(52),
 						b.decode_float(56) if b.size() >= 76 else -1.0])
 				_player_gear = g_
+			if b.decode_u32(4) >= 11 and b.size() >= 156:
+				# v11: what the gauges run over
+				if b.decode_float(136) > 1.0:
+					_gauge_top = b.decode_float(136)
+				if b.decode_float(144) > 0.0:
+					_gauge_fuel = b.decode_float(140) / b.decode_float(144)
+				_gauge_boost = b.decode_float(148)
+				_gauge_boost_max = b.decode_float(152)
 			if b.decode_u32(4) >= 5 and b.size() >= 76:
 				# v5: the car's speed and its four wheels' speeds, m/s
 				_player_speed = b.decode_float(56)
@@ -8154,6 +8229,7 @@ func _live_step() -> void:
 				if dtk > 0.002 and dtk < 0.2:
 					var v_old := float(_car_speed.get(car, 0.0))
 					_car_speed[car] = lerpf(v_old, pos.distance_to(_car_prev[car][0]) / dtk, 0.2)
+					_car_vel[car] = (_car_vel.get(car, Vector3.ZERO) as Vector3).lerp((pos - (_car_prev[car][0] as Vector3)) / dtk, 0.2)
 					_car_accel[car] = lerpf(float(_car_accel.get(car, 0.0)), (float(_car_speed[car]) - v_old) / dtk, 0.15)
 					# backwards: the displacement against the car's nose (car space -z is forward: the cockpit's hood)
 					var nose := -Vector3(b.decode_float(48), b.decode_float(52), b.decode_float(56))
@@ -9088,6 +9164,7 @@ func _process(_delta: float) -> bool:
 
 
 func _process_frame(_delta: float) -> bool:
+	_road_update()
 	_frames += 1
 	_mv_sync()
 	_merge_async_poll()  # (the hybrid merge finishing on a worker)

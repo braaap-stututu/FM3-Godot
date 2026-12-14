@@ -70,6 +70,90 @@ void fragment() {
 }
 """
 
+# The water (2026-12-13): the sea, lakes, rivers and Fujimi's foam by the game's own shaders (tools/fm3_anim.py water_code), with their
+# cube (its six faces as one 3 x 2 picture), normal maps, foam, lightmap and the game's fog. FM3_WATER=0: none.
+const WATER_T := """shader_type spatial;
+render_mode cull_disabled, unshaded, ambient_light_disabled, specular_disabled, shadows_disabled%MODE%;
+global uniform vec3 fm3_fog_color;
+global uniform vec4 fm3_fog_k;
+uniform sampler2D t0_tex : filter_linear_mipmap, repeat_disable, hint_default_white;
+uniform sampler2D t1_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D t2_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D t3_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D t4_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D t7_tex : filter_linear_mipmap, repeat_disable, hint_default_white;
+uniform vec4 v3; uniform vec4 v4; uniform vec4 v5; uniform vec4 v6; uniform vec4 v7; uniform vec4 v8; uniform vec4 v9;
+uniform vec4 k0; uniform vec4 k1; uniform vec4 k2; uniform vec4 k3; uniform vec4 k4; uniform vec4 k5; uniform vec4 k6; uniform vec4 k7; uniform vec4 k8; uniform vec4 k9;
+uniform vec4 lm_rect = vec4(0.0, 0.0, 1.0, 1.0);
+uniform vec4 road_gloss = vec4(0.0, 0.0, 0.0, 1.0);
+uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
+uniform vec3 ambient = vec3(0.14);
+uniform vec3 sun = vec3(1.5);
+uniform float out_max = 1.0;
+varying vec4 q0; varying vec4 q1; varying vec4 q2; varying vec4 q3; varying vec4 q4; varying vec4 q5; varying vec4 q6; varying vec4 q7; varying vec4 q8;
+// (the console's cube instruction: tc, sc, 2 x the major axis, the face)
+vec4 fm3_cubeop(vec3 d) {
+	vec3 a = abs(d);
+	if (a.z >= a.x && a.z >= a.y) {
+		return vec4(-d.y, d.z < 0.0 ? -d.x : d.x, 2.0 * d.z, d.z < 0.0 ? 5.0 : 4.0);
+	}
+	if (a.y >= a.x) {
+		return vec4(d.y < 0.0 ? -d.z : d.z, d.x, 2.0 * d.y, d.y < 0.0 ? 3.0 : 2.0);
+	}
+	return vec4(-d.y, d.x < 0.0 ? d.z : -d.z, 2.0 * d.x, d.x < 0.0 ? 1.0 : 0.0);
+}
+vec3 fm3_cube(vec3 r) {
+	vec3 d = normalize(r) * vec3(1.0, 1.0, -1.0);
+	vec3 a = abs(d);
+	float f, m;
+	vec2 s;
+	if (a.x >= a.y && a.x >= a.z) {
+		f = d.x > 0.0 ? 0.0 : 1.0;
+		m = a.x;
+		s = vec2(d.x > 0.0 ? -d.z : d.z, -d.y);
+	} else if (a.y >= a.z) {
+		f = d.y > 0.0 ? 2.0 : 3.0;
+		m = a.y;
+		s = vec2(d.x, d.y > 0.0 ? d.z : -d.z);
+	} else {
+		f = d.z > 0.0 ? 4.0 : 5.0;
+		m = a.z;
+		s = vec2(d.z > 0.0 ? d.x : -d.x, -d.y);
+	}
+	float n = float(textureSize(t0_tex, 0).y) * 0.5;
+	float l = clamp(log2(max(max(length(dFdx(d)), length(dFdy(d))), 1e-6) * n * 0.5 / m), 0.0, 5.0);
+	float h = 0.5 * exp2(ceil(l)) / n;
+	vec2 uv = clamp(s / m * 0.5 + 0.5, h, 1.0 - h);
+	return textureLod(t0_tex, (vec2(mod(f, 3.0), floor(f / 3.0)) + uv) / vec2(3.0, 2.0), l).rgb;
+}
+
+vec4 fm3_cubeat(vec3 c) { // (back to the direction, whose screen derivatives have no seams at the faces' edges)
+	vec2 s = (c.xy - 1.0) * 2.0 - 1.0;
+	int f = int(c.z + 0.5);
+	vec3 d = f == 0 ? vec3(1.0, -s.y, -s.x) : f == 1 ? vec3(-1.0, -s.y, s.x) : f == 2 ? vec3(s.x, 1.0, s.y) : f == 3 ? vec3(s.x, -1.0, -s.y)
+		: f == 4 ? vec3(s.x, -s.y, 1.0) : vec3(-s.x, -s.y, -1.0);
+	return vec4(fm3_cube(d), 1.0);
+}
+%CODE%
+void vertex() {
+	vec4 w0 = vec4(MODEL_MATRIX[0].x, MODEL_MATRIX[1].x, MODEL_MATRIX[2].x, MODEL_MATRIX[3].x);
+	vec4 w1 = vec4(MODEL_MATRIX[0].y, MODEL_MATRIX[1].y, MODEL_MATRIX[2].y, MODEL_MATRIX[3].y);
+	vec4 w2 = vec4(MODEL_MATRIX[0].z, MODEL_MATRIX[1].z, MODEL_MATRIX[2].z, MODEL_MATRIX[3].z);
+	vec3 p;
+	vec4 a0; vec4 a1; vec4 a2; vec4 a3; vec4 a4; vec4 a5; vec4 a6; vec4 a7; vec4 a8;
+	fm3_water_vs(VERTEX, NORMAL, UV, UV2, COLOR, CUSTOM0.xyz, CUSTOM1.xyz, TIME, w0, w1, w2, CAMERA_POSITION_WORLD, vec3(fm3_fog_k.xy, fm3_fog_k.z * fm3_fog_k.w),
+		p, a0, a1, a2, a3, a4, a5, a6, a7, a8);
+	q0 = a0; q1 = a1; q2 = a2; q3 = a3; q4 = a4; q5 = a5; q6 = a6; q7 = a7; q8 = a8;
+	VERTEX = p;
+}
+
+void fragment() {
+	vec4 c = fm3_water_ps(q0, q1, q2, q3, q4, q5, q6, q7, q8, sun_dir, ambient, sun, road_gloss, lm_rect, %FOG%, TIME);
+	vec3 g = clamp(c.rgb, 0.0, out_max);
+	ALBEDO = mix(g / 12.92, pow((g + 0.055) / 1.055, vec3(2.4)), step(0.04045, g));
+%ALPHA%}
+"""
+
 var _view
 var nodes: Array = []  # [MultiMeshInstance3D, layout mask]
 var _shaders := {}
@@ -91,19 +175,24 @@ func build(gltf_path: String, parent: Node) -> int:
 		return 0
 	var n_inst := 0
 	for it in items:
+		if it.has("water") and _view._ev("FM3_WATER") == "0":
+			continue
 		var sh := _shader(String(it["shader"]), bool(it["two_sided"]), gltf_path)
 		if sh == null:
 			continue
 		var mesh := _mesh(it, bin)
 		var m := ShaderMaterial.new()
 		m.shader = sh
-		for i in 3:
+		for i in (5 if it.has("water") else 3):
 			var t = it["tex"][i] if i < (it["tex"] as Array).size() else null
 			if t != null:
 				m.set_shader_parameter("t%d_tex" % i, _texture(String(t), gltf_path))
 		for i in (it["vs"] as Array).size():
 			m.set_shader_parameter("v%d" % (3 + i), _v4(it["vs"][i]))
-		for i in mini((it["ps"] as Array).size(), 4):
+		if it.get("lm") != null:
+			m.set_shader_parameter("t7_tex", _texture(String(it["lm"]), gltf_path))
+			m.set_shader_parameter("lm_rect", _v4(it["lm_rect"]))
+		for i in mini((it["ps"] as Array).size(), 10 if it.has("water") else 4):
 			m.set_shader_parameter("k%d" % i, _v4(it["ps"][i]))
 		_view._apply_track_light(m, gltf_path)
 		var tl = _view._track_light_cache.get(gltf_path)
@@ -159,6 +248,12 @@ func _shader(name: String, two: bool, gltf_path: String) -> Shader:
 	var f := gltf_path.get_base_dir().path_join("anim/%s.gdshaderinc" % name)
 	if FileAccess.file_exists(f):
 		var s := Shader.new()
+		if name.begins_with("ocean_") or name.begins_with("lake_") or name.begins_with("river_") or name.begins_with("add_anim_foam"):
+			var add := name.begins_with("add_")
+			s.code = WATER_T.replace("%MODE%", ", blend_add, depth_draw_never" if add else "").replace("%FOG%", "vec3(0.0)" if add else "fm3_fog_color") \
+				.replace("%ALPHA%", "\tALPHA = clamp(c.a, 0.0, 1.0);\n" if name.contains("opac") and not add else "").replace("%CODE%", FileAccess.get_file_as_string(f))
+			_shaders[name] = s
+			return s
 		s.code = TEMPLATE.replace("%CULL%", "cull_disabled" if two else "cull_back").replace("%CODE%", FileAccess.get_file_as_string(f)) \
 			.replace("%CUT%", "\tALPHA = c.a;\n\tALPHA_SCISSOR_THRESHOLD = 0.5;\n" if name.contains("opac") else "")
 		_shaders[name] = s
@@ -182,7 +277,7 @@ static func _mesh(it: Dictionary, bin: PackedByteArray) -> ArrayMesh:
 	var nv := int(it["nv"])
 	var at := int(it["at"])
 	var out := []
-	for w in [3, 3, 2, 2, 3, 3]:
+	for w in [3, 3, 2, 2, 3, 3] + ([4] if it.has("water") else []):
 		out.append(bin.slice(at, at + nv * w * 4).to_float32_array())
 		at += nv * w * 4
 	var a := []
@@ -192,6 +287,8 @@ static func _mesh(it: Dictionary, bin: PackedByteArray) -> ArrayMesh:
 	a[Mesh.ARRAY_TEX_UV] = _vec2(out[2])
 	a[Mesh.ARRAY_TEX_UV2] = _vec2(out[3])
 	a[Mesh.ARRAY_CUSTOM0] = out[4]
+	if out.size() > 6:
+		a[Mesh.ARRAY_COLOR] = out[6].to_byte_array().to_color_array()
 	a[Mesh.ARRAY_CUSTOM1] = out[5]
 	a[Mesh.ARRAY_INDEX] = bin.slice(at, at + int(it["ni"]) * 4).to_int32_array()
 	var m := ArrayMesh.new()

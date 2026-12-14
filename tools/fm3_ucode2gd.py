@@ -93,7 +93,7 @@ class Gen:
         return self.op('clamp({0}, 0.0, 1.0)', [a], lambda x: min(1.0, max(0.0, x)))
 
 
-def translate(words, consts, fetches=None, inputs=None, textures=None, outputs=None):
+def translate(words, consts, fetches=None, inputs=None, textures=None, outputs=None, cube=False):
     """(list of GLSL lines, {name: [component expressions]}).
 
     consts: register number -> 4 values, each a number or an expression; fetches (vertex): one list of 4 expressions per
@@ -143,8 +143,9 @@ def translate(words, consts, fetches=None, inputs=None, textures=None, outputs=N
                             old[c] = old[c] if q == 7 else 0.0 if q in (4, 6) else 1.0 if q == 5 else float(flat[q])
                         regs[dest] = old
                         continue
-                    t = g.new(textures[slot]('vec2(%s, %s)' % tuple(fl(x) if isinstance(x, float) else x for x in (u, v))),
-                              [x for x in (u, v) if isinstance(x, str)])
+                    uv_ = (u, v, r[(swz >> 4) & 3]) if getattr(textures[slot], 'three', False) else (u, v)  # (a cube: the face too)
+                    t = g.new(textures[slot]('vec%d(%s)' % (len(uv_), ', '.join(fl(x) if isinstance(x, float) else x for x in uv_))),
+                              [x for x in uv_ if isinstance(x, str)])
                     g.names[t] = 'vec4'
                     src = [g.new('%s.%s' % (t, XYZW[c]), [t]) for c in range(4)]
                 else:
@@ -176,6 +177,12 @@ def translate(words, consts, fetches=None, inputs=None, textures=None, outputs=N
                 for c in range({15: 4, 16: 3, 17: 2}[vop]):
                     r = g.add(r, g.mul(A[c], B[c]))
                 res = [g.add(r, C[2]) if vop == 17 else r] * 4
+            elif vop == 18 and cube:
+                # (cube: src0 = r.zzxy, src1 = r.yxzz; the caller's fm3_cubeop(direction) = tc, sc, 2 x the major axis, the face)
+                d_ = (A[2], A[3], A[0])
+                t = g.new('fm3_cubeop(vec3(%s))' % ', '.join(fl(x) if isinstance(x, float) else x for x in d_), [x for x in d_ if isinstance(x, str)])
+                g.names[t] = 'vec4'
+                res = [g.new('%s.%s' % (t, XYZW[c]), [t]) for c in range(4)]
             elif vop == 18:
                 res = [0.5] * 4  # (cube: the face coordinates of an environment map the caller answers with a flat colour)
             elif a['vmask']:

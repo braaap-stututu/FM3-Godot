@@ -282,7 +282,7 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		// shldr_blnduv2_spec_vclr_mix_4 (disassembled)
 		vec4 v_ = T(M.tex.z, uv23.xy * M.scale01.zw);
 		vec4 f_ = mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x), T(M.tex.y, fm3_rot(UV * M.scale01.xy, M.rot4.x)), v_.b);
-		vec4 fc = T(M.tex.w, UV * M.scale23.xy);
+		vec4 fc = T(M.tex.w, (M.rot4.y > 0.5 ? uv23.zw : UV) * M.scale23.xy);
 		a = mix(f_.rgb * COLOR.rgb + COLOR.a * M.tint0.rgb, fc.rgb * M.tint1.rgb, v_.r);
 		la_ = mix(f_.a, fc.a, v_.r);
 	} else if (MODE == 25) {
@@ -323,6 +323,14 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		// rdedg_diff_opac_2 (road-edge decals, disassembled): t0 at UV * M.scale01.xy, opacity = t1.a at CUSTOM0.xy * M.scale01.zw
 		a = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x).rgb;
 		alpha_v = T(M.tex.y, uv23.xy * M.scale01.zw).a;
+		// (2026-12-14) x M.tint0 and the sun's shine t0 x M.add0.x, power M.add0.y, where the track is sunlit
+		if (M.add0.x > 0.0) {
+			vec3 L = normalize(V.sun_dir.xyz);
+			float nh = clamp(dot(normalize(NORMAL), normalize(VIEW + L)), 0.0, 1.0);
+			float gate = clamp((TB(M.tex_b.y, UV2, M.bias.y).r - V.road_gloss.z) / max(V.road_gloss.w - V.road_gloss.z, 1e-4), 0.0, 1.0);
+			late_ = a * (M.add0.x * gate * pow(max(nh, 1e-6), max(M.add0.y, 0.01)) * (V.sun_dir.w > 0.5 ? 1.0 : 0.0));
+		}
+		a *= M.tint0.rgb;
 	} else if (MODE == 18) {
 		// road_blnd_2 (disassembled): g * M.tint0.rgb + v * (g + M.tint1.rgb - g * M.tint0.rgb)
 		vec4 g = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + M.bias.x);
@@ -383,7 +391,7 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		// world scale, 0 the road / 1 its edge / 2 without the sun's angle
 		vec2 xz = vec2(v_wpos.x, -v_wpos.z);
 		bool ed = M.rot4.w > 0.5 && M.rot4.w < 1.5;
-		vec4 rd = TB(M.tex.x, xz * M.rot4.x, M.bias.x - 1.0);
+		vec4 rd = TB(M.tex.x, xz * M.rot4.x, M.bias.z + M.bias.x);
 		vec4 sk = T(M.tex.y, uv23.xy);
 		vec4 b1 = T(M.tex.z, (ed ? uv23.zw : UV) * vec2(1.0, M.rot4.y));
 		float m = 1.0 - (1.0 - T(M.tex.z, xz * M.rot4.z).g) * sk.a;

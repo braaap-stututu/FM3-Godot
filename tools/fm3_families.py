@@ -177,7 +177,7 @@ def recipe(shader, params, stride, slots):
         # drawn as an opaque t0 they were solid strips along the track edges (fm3_blend_alpha.gdshader)
         return {'mode': 'opac2', 'src0': 16, 'src1': 24, 'mask': None, 'lm': 20, 'vclr': False,
                 'scale0': list(params[0][:2]), 'scale1': list(params[1][:2]), 'tint0': [1.0, 1.0, 1.0],
-                'tint1': [1.0, 1.0, 1.0], 'slots': slots[:2]}
+                'tint1': [1.0, 1.0, 1.0], 'add0': [float(params[0][2]), float(params[0][3]), 0.0], 'slots': slots[:2]}  # (add0: the sun's shine, strength x t0 and power)
     if shader in ('rdline_diff_opac_2', 'rddet_diff_opac_2', 'rdline_mip_diff_opac_2') and slots and slots[0] >= 0 and params \
             and stride >= 24:
         # road decals (Fujimi's zebra crossings: material 'sidewalk'; RDLINE_DIFF_OPAC_2.fxobj disassembled, 2026-12-01):
@@ -187,8 +187,10 @@ def recipe(shader, params, stride, slots):
         # rdline_mip_diff_opac_2, the Nurburgring's lines: the same code; their soft alpha (cracks at most 180 of 255) was
         # cut out at 0.5 by the plain path)
         return {'mode': 'opac2', 'src0': 16, 'src1': 16, 'mask': None, 'lm': 20, 'vclr': False,
-                'scale0': list(params[0][:2]), 'scale1': list(params[0][:2]), 'tint0': [1.0, 1.0, 1.0],
-                'tint1': [1.0, 1.0, 1.0], 'slots': [slots[0], slots[0]]}
+                'scale0': list(params[0][:2]), 'scale1': list(params[0][:2]), 'tint0': [float(params[0][2])] * 3,
+                'tint1': [1.0, 1.0, 1.0], 'add0': [float(params[0][3]), float(params[1][0]) if len(params) > 1 else 10.0, 0.0], 'slots': [slots[0], slots[0]]}
+        # (2026-12-14: x P[0].z, and the sun's shine t0 x P[0].w to the power P[1].x: the tar of Mugello's cracks is 2 and 6 and melts into
+        # the sunlit road; the lines 0.8. Both were left out until then)
     if shader == 'rdline_blnd_diff_spec_opac_3' and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 3 and stride >= 24:
         # NewYork's road lines (disassembled): as rdline_blnd_spec_opac_3, but the opacity is a third texture's alpha
         # (Opacity_Map, slot 2 = material slot 3 here, at UV 16 * P[2].xy); drawn opaque they were bright white bars
@@ -292,6 +294,14 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'vclrmix', 'src0': 20, 'src1': 24, 'mask': None, 'lm': 28, 'vclr': True, 'vclr_at': 16,
                 'scale0': list(params[0][:2]), 'scale1': list(params[1][:2]), 'scale2': list(params[4][:2]),
                 'rot': [params[0][2], 0.0, 0.0, 0.0], 'tint0': list(params[2][:3]), 'tint1': list(params[3][:3]), 'slots': slots[:4]}
+    if shader in ('shldr_blnd_spec_vclr_mix_3', 'terr_blnd_spec_vclr_mix_3') and len(slots) >= 4 and min(slots[:4]) >= 0 and len(params) >= 4 \
+            and stride == (32 if shader.startswith('terr') else 28):
+        # CrownJewel's grass verges (2026-12-13, disassembled): the same with v at the lightmap's UV 24, x P[1] for the vertex alpha's colour,
+        # B x P[2] at P[3].xy x UV 20, or x UV 28 (the terrain: rot[1] = 1). Until then A against B alone: no vertex colour, too green
+        te = shader.startswith('terr')
+        return {'mode': 'vclrmix', 'src0': 20, 'src1': 24, 'mask': 28 if te else 24, 'lm': 24, 'vclr': True, 'vclr_at': 16,
+                'scale0': list(params[0][:2]), 'scale1': [1.0, 1.0], 'scale2': list(params[3][:2]),
+                'rot': [params[0][2], 1.0 if te else 0.0, 0.0, 0.0], 'tint0': list(params[1][:3]), 'tint1': list(params[2][:3]), 'slots': slots[:4]}
     if shader == 'shldr_blnd_2uv_spec_vclr_3' and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 4 and stride >= 32:
         # CrownJewel's rumble strips (disassembled, 2026-12-12): lerp(A x vertex colour + its alpha x P[1], B x P[2], v); A (slot 0)
         # at UV 20 x P[0].xy, B (slot 1) at UV 24 x P[3].xy, v = slot 2 at the lightmap's UV 28, the vertex colour at 16
