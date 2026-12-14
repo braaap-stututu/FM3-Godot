@@ -428,6 +428,18 @@ def recipe(shader, params, stride, slots):
         return {'mode': 'edgeovly', 'src0': pairs[0], 'src1': pairs[0], 'mask': pairs[1], 'lm': pairs[-1], 'vclr': False,
                 'scale0': list(params[0][:2]), 'scale1': list(params[1][:2]), 'scale2': list(params[2][:2]),
                 'tint0': [1.0, 1.0, 1.0], 'tint1': [1.0, 1.0, 1.0], 'slots': slots[:3]}
+    if shader in ('rdedg_blnd_diff_spec_decal_high_6', 'rdedg_blnd_diff_spec_decal_low_6') and len(slots) >= 5 and min(slots[:5]) >= 0 \
+            and len(params) >= 5 and stride == 28:
+        # LeMans' striped shoulders (2026-12-14, disassembled; blend mode 32, where the two recipes below left the paint out): the road r at
+        # world x / z, the paint d laid over it, r + add + (d - r) d.a, against the sand by V.r. high: sand = slot 0 at UV 16 x P[1].xy x
+        # P[0], road = slot 2 x P[1].w + P[3], paint = slot 3 at UV 20 x P[4].xy, V.r the road's share; low: road = slot 0 x P[1].x + P[0],
+        # paint = slot 1 at UV 16 x P[1].yz, sand = slot 2 at UV 20 x P[3].xy x P[2], V.r the sand's
+        hi = 'high' in shader
+        return {'mode': 'decal6', 'src0': 16, 'src1': 20, 'mask': 24, 'lm': 24, 'vclr': False,
+                'scale0': list(params[1][:2]) if hi else list(params[1][1:3]), 'scale1': list(params[4][:2]) if hi else list(params[3][:2]),
+                'tint0': list(params[0][:3]) if hi else list(params[2][:3]), 'tint1': list(params[3][:3]) if hi else list(params[0][:3]),
+                'rot': [params[1][3] if hi else params[1][0], 0.0 if hi else 1.0, 0.0, 0.0],
+                'slots': [slots[2], slots[0], slots[4], slots[3]] if hi else [slots[0], slots[2], slots[4], slots[1]]}
     if shader in ('rdedg_blnd_diff_spec_high_4', 'rdedg_blnd_diff_spec_decal_high_6') and len(params) >= 2 \
             and len(pairs) >= 2 and len(slots) >= (5 if shader.endswith('_6') else 4):
         # LeMans' road edges, the high-detail kinds (RDEDG_BLND_DIFF_SPEC_HIGH_4 / _DECAL_HIGH_6.fxobj disassembled,

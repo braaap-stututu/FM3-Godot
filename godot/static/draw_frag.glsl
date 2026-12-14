@@ -403,6 +403,14 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		vec4 la = mix(mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + fm3_bi(M.bias.x, 0)), TK(1, M.tex.y, uv23.xy * M.scale01.zw), v.g), TK(3, M.tex.w, UV * M.scale23.xy), v.b);
 		a = la.rgb * v.r * M.tint0.rgb;
 		la_ = la.a;
+	} else if (MODE == 32) {
+		// rdedg_blnd_diff_spec_decal_high_6 / _low_6 (LeMans' striped shoulders, disassembled): rot4 = the road's scale, 1 = low
+		bool lo = M.rot4.y > 0.5;
+		vec3 rd = TB(M.tex.x, vec2(v_wpos.x, -v_wpos.z) * M.rot4.x, fm3_bi(M.bias.x, 0)).rgb;
+		vec2 u0 = UV * M.scale01.xy, u1 = uv23.xy * M.scale01.zw;
+		vec4 dc = TK(3, M.tex.w, lo ? u0 : u1);
+		float v = TK(2, M.tex.z, uv23.zw).r;
+		a = mix(TK(1, M.tex.y, lo ? u1 : u0).rgb * M.tint0.rgb, rd + M.tint1.rgb + (dc.rgb - rd) * dc.a, lo ? 1.0 - v : v);
 	} else if (MODE == 31) {
 		// road_blnd_diff_spec(_unlit)_3 and rdedg_blnd_diff_spec_bump_4 (disassembled): rot4 = the asphalt's scale, the bump's v scale, its
 		// world scale, 0 the road / 1 its edge / 2 without the sun's angle

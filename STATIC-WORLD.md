@@ -477,3 +477,18 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   GPU makes coverage of it, dithered over 2 x 2 pixels (our log line "rb colorcontrol" in REGPU_LOG_PS). So leaves are nearly solid from 0.5
   up, and Sunset's footbridge glass (0.58) covers 3 samples in three of four pixels, 2 in the fourth. `draw_frag.glsl` SAMPLE_MASK does the
   same; `FM3_STATIC_DEFS=COV_PLAIN`: the alpha itself, as before. Maple Valley: fine detail's correlation 0.79 -> 0.86.
+
+## The last round: seventeen tracks, Le Mans' stripes, speed (2026-12-14, ~06:00-07:45)
+
+- **Le Mans' blue and orange shoulder stripes** were missing (a road decal left out on 2026-12-01): `rdedg_blnd_diff_spec_decal_high_6` /
+  `_low_6` disassembled, blend mode 32 ("decal6"), 172 pieces; only Le Mans has these shaders. Le Mans 7.0 (another spot than before: 7.4).
+- **All seventeen tracks**, every track rebuilt, frozen 33 s in, in-car, HUD included (green channel): Road Atlanta 6.0, CrownJewel 6.3,
+  Tsukuba 6.5, Suzuka 6.7, Silverstone 6.9, Le Mans 7.0, Motegi 7.1, New York 7.2, Amalfi 7.2, Catalunya 7.5, Nurburgring GP 7.5, Mugello
+  7.6, Sebring 8.1, Laguna Seca 8.2, Maple Valley 8.7, Sunset 9.9, Road America 11.3. Runs stop at different spots, so +-1 between two
+  tours means nothing. Road America is evenly 4-9 % darker than the game's picture (its exposure was probably still settling when the
+  game froze; 8.0 in the tour before).
+- **Open:** Sunset's cabin 13-19 % brighter than the game's at that one spot while the view outside matches (the tour before: within 2 %
+  on wheel, dash right and pillar); cause not looked for. CrownJewel's cabin ~10 % brighter in both tours.
+- **Speed** (Suzuka, live triple, hidden, one race each, before mode 32): 341 fps in the car / 404 outside; with the old sharpness and
+  coverage 328 / 407, so those cost nothing measurable. Everything off had been 361 / 423: the whole night costs about 5 %, near the
+  +-6 % two boots differ by.

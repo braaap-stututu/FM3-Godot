@@ -5,8 +5,8 @@ improving the visuals for the next 24h". The sun's glare, the buildings' own ref
 gloves and gauges (129 cars' needles stood at 0), CrownJewel's and Fujimi's road and grass and all water by the game's own shaders, **the
 asphalt as the game makes it (streaked along the driving direction by speed, `fm3_road.gd`)**, each texture at the game's own sharpness
 (`tools/fm3_bias.json`), cut-outs at the recomp's own coverage steps, the cars' whole shadows by the game's formula, the track's light
-per pixel on every car, mirrors at 4x MSAA. Seventeen tracks frozen in mid-race against the game: mean |diff| 6-9 with the HUD (12-22 on 12-12).
-All of it together costs at most 3 % of the triple's speed. **Needed on another PC / after pulling:** the new engine DLL (FM3Live.shade_window,
+per pixel on every car, mirrors at 4x MSAA. Seventeen tracks frozen in mid-race against the game: mean |diff| 6-10 with the HUD, Road America 11 (12-22 on 12-12).
+All of it together costs about 5 % of the triple's speed (341 / 404 fps in-car / outside, hidden, Suzuka). **Needed on another PC / after pulling:** the new engine DLL (FM3Live.shade_window,
 two-float bakes), FM3 rebuilt ("FM3E" v11), every track rebuilt; once per PC `fm3_car_bump.py`, `fm3_driver_maps.py`, `fm3_driver_fp.py`.
 **2026-12-13 afternoon (STATIC-WORLD.md, its last section):** the sun's highlight of every track shader, the game's own texture mips
 (.bct files), texture coordinates from the shaders' code (the grass stood flat), grass by coverage, the cars on the fixed reflection

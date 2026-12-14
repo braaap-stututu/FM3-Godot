@@ -286,6 +286,14 @@ void fragment() {
 		vec3 lb = fm3_tb(1, tex1, uv23.xy * scale1).rgb;
 		vec3 lc = fm3_tb(3, tex3, UV * scale2).rgb;
 		a = mix(mix(la, lb, v.g), lc, v.b) * v.r * tint0;
+	} else if (mode == 32) {
+		// rdedg_blnd_diff_spec_decal_high_6 / _low_6 (LeMans' striped shoulders, disassembled): rot4 = the road's scale, 1 = low
+		bool lo = rot4.y > 0.5;
+		vec3 rd = texture(albedo_tex, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz * vec2(1.0, -1.0) * rot4.x, fm3_bi(0)).rgb;
+		vec2 u0 = UV * scale0, u1 = uv23.xy * scale1;
+		vec4 dc = fm3_tb(3, tex3, lo ? u0 : u1);
+		float v = fm3_tb(2, tex2, uv23.zw).r;
+		a = mix(fm3_tb(1, tex1, lo ? u1 : u0).rgb * tint0, rd + tint1 + (dc.rgb - rd) * dc.a, lo ? 1.0 - v : v);
 	} else if (mode == 31) {
 		// road_blnd_diff_spec(_unlit)_3 and rdedg_blnd_diff_spec_bump_4 (disassembled): rot4 = the asphalt's scale, the bump's v scale, its
 		// world scale, 0 the road / 1 its edge / 2 without the sun's angle
