@@ -13,12 +13,15 @@ layout(location = 2) out vec4 v_uv;     // UV, UV2
 layout(location = 3) out vec4 v_uv23;
 layout(location = 4) out vec4 v_col;
 layout(location = 5) out flat uint v_mat;
+layout(location = 6) centroid out vec2 v_luv; // (the lightmap's UV inside the triangle: an edge pixel's centre may lie outside it, on another
+                                              // patch of the atlas: bright dots along the edges in Amalfi's tunnels, 2026-12-14)
 invariant gl_Position;  // (the prepass and the colour pass must agree to the bit)
 
 void main() {
 	v_wpos = MODE == MODE_SKY ? a_pos + V.cam.xyz + vec3(0.0, V.shadow_tint.w, 0.0) : a_pos;
 	v_nrm = a_nrm.xyz;
 	v_uv = vec4(a_uv, a_uv2);
+	v_luv = a_uv2;
 	v_uv23 = a_uv23;
 	v_col = a_col;
 	v_mat = chunks[gl_InstanceIndex].material;

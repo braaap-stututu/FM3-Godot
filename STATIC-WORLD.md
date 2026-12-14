@@ -461,3 +461,7 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
 - The sixteen tracks, frozen 33 s in, in-car, with the HUD: Suzuka 6.1, Le Mans 6.4, Tsukuba 6.6, New York 6.8, CrownJewel 6.8, Silverstone
   7.1, Road Atlanta 7.0, Amalfi 7.3, Nurburgring GP 7.4, Catalunya 7.6, Motegi 7.6, Sebring 7.8, Mugello 7.8, Laguna Seca 7.8, Road America
   8.0, Sunset 8.5, Maple Valley 9.1 (2026-12-12: 12-22).
+- **Bright dots along dark edges** (Amalfi's tunnels): an edge pixel is shaded at its centre, which can lie outside its triangle, on another
+  patch of the lightmap atlas. The lightmap's UV is interpolated `centroid` now (`draw_vert.glsl` v_luv).
+- **What the night's additions cost** (Suzuka, the live triple, hidden, one race each): everything off 361 fps in the car / 423 outside, all on
+  332-357 / 409-414; no single one stands out of the noise.

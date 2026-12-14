@@ -93,6 +93,7 @@ var _usets := []
 var _strip_set: RID
 var _next := 0  # the next angle's strips
 var _last := Vector2(-1.0, 0.0)  # s, angle of the picture as it is
+var _at := 0  # (when the picture was last made, us)
 var _free := []
 
 
@@ -223,6 +224,11 @@ func update(v: Vector3) -> void:
 	var a := fposmod(atan2(v.z, v.x), PI)  # (the grain lies on the game's x and z)
 	if absf(s - _last.x) < 0.004 and (s < 0.004 or absf(angle_difference(a * 2.0, _last.y * 2.0)) < 0.005):
 		return
+	# (at most 60 times a second; the game every third frame)
+	var now := Time.get_ticks_usec()
+	if now - _at < 16000:
+		return
+	_at = now
 	_last = Vector2(s, a)
 	RenderingServer.call_on_render_thread(_mix.bind(Vector4(maxf(1.0 - 3.0 * absf(s - 1.0 / 3.0), 0.0), maxf(1.0 - 3.0 * absf(s - 2.0 / 3.0), 0.0),
 		maxf(1.0 - 3.0 * absf(s - 1.0), 0.0), maxf(1.0 - 3.0 * s, 0.0)), a))

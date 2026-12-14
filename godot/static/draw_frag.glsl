@@ -11,6 +11,7 @@ layout(location = 2) in vec4 v_uv;
 layout(location = 3) in vec4 v_uv23;
 layout(location = 4) in vec4 v_col;
 layout(location = 5) in flat uint v_mat;
+layout(location = 6) centroid in vec2 v_luv;
 layout(location = 0) out vec4 o_color;
 
 layout(set = 0, binding = 5, std430) readonly buffer Materials { Material materials[]; };
@@ -605,7 +606,7 @@ void main() {
 	if (CAR_SHADOW) {
 		g_sh = car_shadow();
 	}
-	vec3 c = recipe(M, v_uv.xy, v_uv.zw, v_uv23, v_col, n, normalize(V.cam.xyz - v_wpos));
+	vec3 c = recipe(M, v_uv.xy, v_luv, v_uv23, v_col, n, normalize(V.cam.xyz - v_wpos));
 	c = to_linear(fm3_fog(c));
 	if (CAR_SHADOW && V.shadow_tint.r < 0.0) {
 		c *= vec3(1.0 - V.sun.w + V.sun.w * g_sh);
