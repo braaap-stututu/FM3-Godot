@@ -17,6 +17,9 @@ compositor"): the triple is bound by the GPU's span plus a wait between frames**
    2026-12-13): not proven reached; real fullscreen decides.
 2. Real screens: exclusive fullscreen again when the user offers them, briefly (2026-12-10: 107-130 fps where hidden gave ~270).
 3. Ask about pushing, and about deleting the test scenes `out/world/crownjewel_cmp*`, `lmtest*`.
+4. Pictures, what is left after 2026-12-14 (small): Maple Valley's big maples a little thinner than the game's; a car's chrome in a tunnel; brake
+   lights of the others in frozen pictures come from their slowing down; what the game leaves out of its mirrors (crowd, fences, parked cars) is
+   in ours on purpose; CrownJewel's rock in the mirrors brighter than the game's (its mirror pass has simpler shaders).
 
 ## Before (2026-12-10): pick one, ask the user (state of 2026-12-09 evening)
 
