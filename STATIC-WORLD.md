@@ -465,3 +465,15 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   patch of the lightmap atlas. The lightmap's UV is interpolated `centroid` now (`draw_vert.glsl` v_luv).
 - **What the night's additions cost** (Suzuka, the live triple, hidden, one race each): everything off 361 fps in the car / 423 outside, all on
   332-357 / 409-414; no single one stands out of the noise.
+
+## Every texture at the game's own sharpness, cut-outs at its own steps (2026-12-14, ~04:20-06:00)
+
+- **The mip bias is set per shader and sampler** (read from the running game with REGPU_LOG_PS over every track shader: `work/biasall.ps1`,
+  `biastab.py` -> `tools/fm3_bias.json`, 97.6 % of the triangles): plain textures -1.1875, lightmaps -0.75, road lines and decals -1.59, trees,
+  bushes -0.375, asphalt -1.375, normal maps and cubes 0. `tools/fm3_bias.py` gives them to the exporter (recipes' "bias", extras fm3_bias: rebuild
+  the tracks), the viewer packs four into the material's `tex_bias` (six bits each), `fm3_bi` in both shaders takes them out again.
+  (The -0.75 for all of the section above was the road draws' alone.) `FM3_TEX_BIAS=<b>` one for all as before, `FM3_LM_BIAS`.
+- **Cut-outs**: the recomp's main target keeps two bits of alpha (RB_COLOR_INFO format 3), and it is rounded to 0, 1/3, 2/3, 1 before the
+  GPU makes coverage of it, dithered over 2 x 2 pixels (our log line "rb colorcontrol" in REGPU_LOG_PS). So leaves are nearly solid from 0.5
+  up, and Sunset's footbridge glass (0.58) covers 3 samples in three of four pixels, 2 in the fourth. `draw_frag.glsl` SAMPLE_MASK does the
+  same; `FM3_STATIC_DEFS=COV_PLAIN`: the alpha itself, as before. Maple Valley: fine detail's correlation 0.79 -> 0.86.

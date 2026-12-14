@@ -709,6 +709,9 @@ func _init() -> void:
 				sm.set_shader_parameter("albedo_color", m.albedo_color)
 				sm.set_shader_parameter("gain", baked_gain)
 				_apply_track_light(sm, gltf_path)
+				if m.has_meta("extras") and m.get_meta("extras") is Dictionary and m.get_meta("extras").has("fm3_bias") and _ev("FM3_TEX_BIAS") == "":
+					sm.set_shader_parameter("tex_bias", minf(float(m.get_meta("extras")["fm3_bias"]), 0.0))  # (the game's, tools/fm3_bias.py)
+					sm.set_meta("fm3_bias", true)
 				if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
 					sm.set_shader_parameter("alpha_cut", m.alpha_scissor_threshold)
 					_cutout_tests(sm)
@@ -2487,7 +2490,9 @@ static func _cutout_tests(sm: ShaderMaterial) -> void:
 	# the cut-outs at the game's track bias (-1.1875): with alpha-to-coverage the GP's chain-link fences read as the
 	# game's mesh (live A/B 2026-12-01: coverage + bias 19.7 / 22.6 / 17.4, plain cut + bias 20.1 / 22.9 / 17.5, old
 	# 20.0 / 22.6 / 19.0; coverage alone made thin wires vanish). FM3_CUT_BIAS=<b> tests
-	sm.set_shader_parameter("tex_bias", float(_ev("FM3_CUT_BIAS")) if _ev("FM3_CUT_BIAS") != "" else -1.1875)
+	# (2026-12-14: where the scene knows the shader's own, that one: trees and bushes -0.375, or their leaves thin out)
+	if _ev("FM3_CUT_BIAS") != "" or not sm.has_meta("fm3_bias"):
+		sm.set_shader_parameter("tex_bias", float(_ev("FM3_CUT_BIAS")) if _ev("FM3_CUT_BIAS") != "" else -1.1875)
 
 
 # Name tags (_hud_feed): the capitals' pixel height at 1440 lines = TAG_A + TAG_B / metres, clamped (fitted on the game's
@@ -3362,10 +3367,14 @@ func _blend_material(m: BaseMaterial3D, f: Dictionary, gltf_path: String) -> Sha
 		# (0 softer than the game on the GP: the score rewards blur). FM3_GRAIN_BIAS_DECODED=<b> tests
 		var gbd := _ev("FM3_GRAIN_BIAS_DECODED")
 		sm.set_shader_parameter("grain_bias", float(gbd) if gbd != "" else GRAIN_BIAS_DECODED)
-	if _road_tex != null and _road_tex.texture == sm.get_shader_parameter("albedo_tex"):
-		# (the game's fetch of it carries -1.375 where every other texture has -0.75; its mips are the game's now: grain correlation 0.984, at -1 0.982) FM3_ROADTEX_BIAS=<b> tests
-		sm.set_shader_parameter("grain_bias", float(_ev("FM3_ROADTEX_BIAS")) if _ev("FM3_ROADTEX_BIAS") != "" else -1.375 - _tex_bias)
-	if mode_name == "blend3" and _ev("FM3_TEX_BIAS") == "":
+	if f.get("bias") is Array and _ev("FM3_TEX_BIAS") == "":
+		# (2026-12-14: the game's mip bias of each texture, tools/fm3_bias.py, packed: draw_frag.glsl fm3_bi)
+		var pk_ := 0
+		for k_ in mini((f["bias"] as Array).size(), 4):
+			pk_ |= clampi(int(round(-32.0 * float(f["bias"][k_]))), 0, 63) << (6 * k_)
+		sm.set_shader_parameter("tex_bias", float(pk_))
+		sm.set_shader_parameter("grain_bias", 0.0)
+	elif mode_name == "blend3" and _ev("FM3_TEX_BIAS") == "":
 		# (2026-12-01) the terrain's layers at the game's sharper mips: its fetches carry -1.1875 (AmalfiGP capture); with
 		# 16x, -1 there: the cliff's detail 22.3 / 27.2 / 24.8 -> 29.2 / 32.4 / 30.9 at -1.1875, the game's 26.9 / 30.4 / 29.5
 		sm.set_shader_parameter("tex_bias", BLEND3_TEX_BIAS)
@@ -5831,7 +5840,7 @@ const BLEND3_TEX_BIAS := -1.0
 # (2026-12-14: -0.75, what the game's own fetches carry, now that the mips are the game's too (.bct); until then 0 and a bias of the base
 # layers alone: fine detail's correlation with the game CrownJewel 0.926 -> 0.934, Mugello 0.896 -> 0.898, its strength 1.02 / 0.99)
 var _tex_bias := float(_ev("FM3_TEX_BIAS")) if _ev("FM3_TEX_BIAS") != "" else -0.75
-var _lm_bias := float(_ev("FM3_LM_BIAS")) if _ev("FM3_LM_BIAS") != "" else 0.0
+var _lm_bias := float(_ev("FM3_LM_BIAS")) if _ev("FM3_LM_BIAS") != "" else -0.75  # (2026-12-14: the game's, every lightmap fetch)
 
 
 # The static world's ambient / sun (c247 / c248) from the track's TrackSettings DarkColor / LightColor, written by

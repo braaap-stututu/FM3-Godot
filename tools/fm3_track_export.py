@@ -40,6 +40,7 @@ import fm3_collobj  # noqa: E402
 import fm3_anim  # noqa: E402
 import fm3_spec  # noqa: E402
 import fm3_shademap  # noqa: E402
+import fm3_bias  # noqa: E402
 import fm3_road  # noqa: E402
 import fm3_sun  # noqa: E402
 import fir_read as fr  # noqa: E402
@@ -1854,6 +1855,7 @@ def main():
                     # grass_* cards are soft decals (flat tuft shadows, upright tufts): alpha-blended; other opac: cut out
                     rec = {'factor': [1, 1, 1, 1], 'blend': 'BLEND' if sh.startswith('grass') else
                            ('MASK' if ('opac' in sh or 'tree' in sh) else False)}
+                    rec['bias'] = fm3_bias.one(sh)
                     if 'clampv' in sh:
                         rec['clampv'] = True
                     if 'clampv' not in sh and os.environ.get('FM3_A2C_THIN') != '1' or sh.startswith(('chain', 'tree', 'bush')):
@@ -1998,9 +2000,10 @@ def main():
                                     if w_ is not None and h_ is not None and w_ != h_ and w_ != 'uv1']
                             if bad_:
                                 uv_differs[(mm_[0], r_['mode'], str(bad_))] = uv_differs.get((mm_[0], r_['mode'], str(bad_)), 0) + 1
-                        fam = dict(r_, tex=pngs, slots=None)
+                        fam = dict(r_, tex=pngs, slots=None, bias=fm3_bias.of(mm_[0], mm_[1]['slots'], r_['slots']))  # (the game's sharpness of each)
                         if r_['mode'] == 'refl2':
                             fam['tex'] = [pngs[0], pngs[1], cube_, pngs[0]] + pngs[2:3]
+                            fam['bias'] = [fam['bias'][0], fam['bias'][1], 0.0, fam['bias'][0]]
                         if r_['mode'] == 'palette' or r_.get('palette_slot') is not None:
                             fam.pop('palette_slot', None)
                             p2_ = fam.pop('palette2_slot', None)
@@ -2620,6 +2623,8 @@ def main():
                 mat['extras'] = dict(mat.get('extras', {}), fm3_clampv=True)
             if rec.get('a2c'):
                 mat['extras'] = dict(mat.get('extras', {}), fm3_a2c=True)
+            if rec.get('bias') is not None:
+                mat['extras'] = dict(mat.get('extras', {}), fm3_bias=rec['bias'])
             if rec.get('cov'):
                 mat['extras'] = dict(mat.get('extras', {}), fm3_cov=rec['cov'])
             if rec.get('fade'):
