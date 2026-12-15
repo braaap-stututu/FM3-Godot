@@ -1,5 +1,16 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-15 evening to 2026-12-16 morning (where we stopped; STATIC-WORLD.md from "Where the triple frame's GPU time goes" on):** the
+user: "keep optimizing and improving the visuals for the next 9 hours". **The GPU frame taken apart** (`FM3_GPU_PROFILE=1`: Godot's own
+per-pass timestamps through `FM3Live.profile`; the track's draws timed apart in our engine patch; `FM3_AB_TOGGLE=<var>` flips an engine
+switch every 5 s in one race): Suzuka triple 1.77 ms, the track 0.8-1.0 of it, two thirds geometry and the 3D crowd, a third shading.
+Kept: the track drawn class by class (-0.05 ms). Tried and left off: merged bins, a depth prepass, the game's LODs (`FM3_EXPORT_LOD=1`:
+-2 % in a close view; the GPU cull handles them now, `FM3Static.set_ranges`), coarser crowd levels (the cheering arms go). **Outside the
+cockpit for the first time against the game** (`work/tourc.ps1 -Cameras n`): the rear-view mirror at the top of the screen in the hood
+and bumper views (`_update_hud_mirror`, fitted on Sebring), brake lights that light the bulbs rather than flood the lens. Open: the
+exhaust tips and New York's rear window (the game's car shadow map / cube), damaged paint more mottled than the game's.
+**Needed after pulling:** the engine DLL rebuilt (FM3Live.profile, FM3Static set_ranges / compact, the opaque-pass split under the
+profile); nothing to rebuild in the tracks.
 **2026-12-13 evening to 2026-12-14 morning (where we stopped; STATIC-WORLD.md from "The sun's glare" on):** the user's "keep optimizing and
 improving the visuals for the next 24h". The sun's glare, the buildings' own reflections, spectators facing the road, the cabin's leather,
 gloves and gauges (129 cars' needles stood at 0), CrownJewel's and Fujimi's road and grass and all water by the game's own shaders, **the
