@@ -546,3 +546,17 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   few trees on the bank. Not made the exporter's default (every track would need rebuilding for ~2 %); the path is ready.
 - **The crowd's far levels at twice the height** (`FM3_STATIC_CROWD_FAR=48,10`): 1.517 -> 1.442 ms, but the people of 24-48 px lose their
   arms' cheering and the stands get gaps (zoomed): not taken. The near levels doubled (`FM3_STATIC_CROWD_LOD=440,120`): -0.02 ms: no.
+
+## The rear-view mirror at the top of the screen (2026-12-16, ~00:00-01:15)
+
+- **Found by the first frozen comparisons outside the cockpit** (`work/tourc.ps1`: `lt_hl.ps1 -Cameras <n>` presses the camera button n
+  times before the freeze; 2 = bumper, 3 = chase, 1 = hood): in its hood and bumper views FM3 shows a rear-view mirror at the top of the
+  screen; we had none. Not in the chase view (Silverstone, checked).
+- **Ours** (`_update_hud_mirror`, `fm3_hud_mirror.gdshader`): a panel 0.57 x 0.151 of the screen's height, its top 0.047 down, centred
+  (measured on the game's picture: the same pixels, 820 x 217 at 1440), rounded, a thin dark rim; its picture from a rear camera 1.1 m over
+  the player car's centre, 0.5 degrees down, 17 degrees high, the near plane 2.7 m (past the car's tail), left and right as in a mirror.
+  Fitted on Sebring's bumper view: the car behind the same size, the yellow line the same; far things matched at 17 degrees. The panel
+  is a quad in front of the middle screen's camera (layer `HUD_MIRROR_LAYER`, which the mirrors, the cube and the exposure meter leave
+  out), so it passes through the game's post pass like the cockpit's mirrors (tint 1.1). `FM3_HUD_MIRROR=0` off; H hides it with the
+  HUD; `FM3_HUD_MIRROR_FOV` / `_UP` / `_PITCH` for tests. Like our cockpit mirrors it shows more than the game's (power lines, parked
+  campers, palms).

@@ -175,6 +175,7 @@ const DYNLIT_LAYER := 32  # (the track's sun-lit surfaces, fm3_dynlit: lit by th
 const SUN_MAIN_LAYER := 1 << 18
 const SUN_AUX_LAYER := 1 << 19
 const CUBE_SKIP_LAYER := 1 << 17
+const HUD_MIRROR_LAYER := 1 << 14  # (the HUD rear-view mirror's panel: the main views only)
 const MERGE_CUBE_LAYER := 1 << 15  # (TRACK-MERGE.md hybrid, FM3_MERGE_BAKED=2: the merged meshes, seen by the live cube's cameras only)
 const PLAYER_SHADOW_LAYER := 1 << 16  # (the player's body in-car with FM3_CABIN_SUN: the cabin sun's only shadow casters)  # (small track meshes left out of the live reflection cube, _cube_skip_small)
 var _sun_layers_on := false
@@ -2795,7 +2796,7 @@ func _make_live_cube(at: Vector3) -> void:
 		c.keep_aspect = Camera3D.KEEP_HEIGHT
 		c.near = 0.05
 		c.far = float(_ev("FM3_LIVE_CUBE_FAR")) if _ev("FM3_LIVE_CUBE_FAR") != "" else 3000.0  # (tests: the cube cameras' far plane)
-		c.cull_mask = 0xFFFFF & ~2 & ~COCKPIT_LAYER & ~CROWD_LAYER & ~CUBE_SKIP_LAYER  # (not layer 2: the cars; nor the cockpits, nor the crowd)
+		c.cull_mask = 0xFFFFF & ~2 & ~COCKPIT_LAYER & ~CROWD_LAYER & ~CUBE_SKIP_LAYER & ~HUD_MIRROR_LAYER  # (not layer 2: the cars; nor the cockpits, nor the crowd)
 		c.add_to_group("fm3_side_view")  # (the shadowless sun, _sun_layers)
 		if _sun_layers_on:
 			c.cull_mask = (c.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
@@ -5625,7 +5626,99 @@ func _add_mirror(m: MeshInstance3D, car) -> void:
 
 # Each frame: the player's mirrors while in-car (the driver's eye = the drawn camera, reflected in each mirror's plane;
 # near plane at the mirror so the dash in front of a reflected eye is cut away); other mirrors stop rendering.
+# FM3's rear-view mirror at the top of the screen in the hood and bumper views (2026-12-16; the frozen Sebring bumper view: a panel 0.57 x 0.151
+# of the screen's height, its top 0.047 down, centred): a rear camera above the view's eye, level, looking back, its picture on a quad
+# in front of the middle screen's camera (fm3_hud_mirror.gdshader). FM3_HUD_MIRROR=0: none; H hides it with the HUD.
+const HUD_MIRROR := Vector3(0.57, 0.151, 0.047)  # (width, height, top: fractions of the screen's height)
+const HUD_MIRROR_FOV := 17.0  # (vertical)
+var _hm_vp: SubViewport = null
+var _hm_cam: Camera3D = null
+var _hm_quad: MeshInstance3D = null
+var _hm_mat: ShaderMaterial = null
+var _hm_player_c := Vector3.INF  # (the player car's centre: the rear camera sees past it)
+
+
+func _update_hud_mirror(in_car: bool, eye: Transform3D) -> void:
+	var cam: Camera3D = (_screens[1]["camera"] if _screens.size() == 3 else _cam)
+	# (the game shows it in its hood and bumper views alone, 2026-12-16: none in the chase view, Silverstone)
+	var vt_ := _live_vtable if _live_vtable != 0 else _dir_vtable
+	var kind_ := _game_cam_mode if _game_cam_mode != "" else ("hood" if vt_ == 0x82001FF4 else ("bumper" if vt_ == 0x82001F7C else ""))
+	var on := not in_car and (kind_ == "hood" or kind_ == "bumper") and _mirrors_on and cam != null and _ev("FM3_HUD_MIRROR") != "0" \
+			and (_hud == null or _hud.visible)
+	if not on:
+		if _hm_vp != null and _hm_vp.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			_hm_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			_hm_quad.visible = false
+		return
+	var h := float(cam.get_viewport().get_visible_rect().size.y)
+	var w := float(cam.get_viewport().get_visible_rect().size.x)
+	var size := Vector2i(maxi(int(HUD_MIRROR.x * h), 64), maxi(int(HUD_MIRROR.y * h), 16))
+	if _hm_vp == null:
+		_hm_vp = SubViewport.new()
+		_hm_vp.positional_shadow_atlas_size = 0
+		_hm_vp.msaa_3d = {"0": Viewport.MSAA_DISABLED, "2": Viewport.MSAA_2X}.get(_ev("FM3_MIRROR_MSAA"), Viewport.MSAA_4X)
+		_hm_vp.mesh_lod_threshold = 4.0
+		_hm_cam = Camera3D.new()
+		_hm_cam.cull_mask = 0xFFFFF & ~COCKPIT_LAYER & ~MERGE_CUBE_LAYER & ~HUD_MIRROR_LAYER
+		_hm_cam.add_to_group("fm3_side_view")
+		if _sun_layers_on:
+			_hm_cam.cull_mask = (_hm_cam.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
+		_hm_cam.far = _mirror_far()
+		_hm_cam.near = 0.3
+		_hm_cam.keep_aspect = Camera3D.KEEP_HEIGHT
+		_hm_vp.add_child(_hm_cam)
+		root.add_child(_hm_vp)
+		_hm_mat = ShaderMaterial.new()
+		_hm_mat.shader = load("res://viewer/fm3_hud_mirror.gdshader")
+		_hm_mat.render_priority = 100
+		_hm_mat.set_shader_parameter("view_tex", _hm_vp.get_texture())
+		_hm_mat.set_shader_parameter("tint", float(_ev("FM3_MIRROR_TINT")) if _ev("FM3_MIRROR_TINT") != "" else MIRROR_GAME_TINT)
+		_hm_quad = MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(1.0, 1.0)
+		_hm_quad.mesh = qm
+		_hm_quad.material_override = _hm_mat
+		_hm_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_hm_quad.layers = HUD_MIRROR_LAYER  # (not in the mirrors', the cube's or the exposure meter's views)
+		_hm_quad.extra_cull_margin = 16384.0
+		print("world_view: HUD rear-view mirror on (%d x %d)" % [size.x, size.y])
+	if _hm_vp.size != size:
+		_hm_vp.size = size
+		_hm_mat.set_shader_parameter("px", Vector2(size))
+		_hm_mat.set_shader_parameter("radius", 0.0075 * h)
+	if _hm_quad.get_parent() != cam:
+		if _hm_quad.get_parent() != null:
+			_hm_quad.get_parent().remove_child(_hm_quad)
+		cam.add_child(_hm_quad)
+	_hm_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_hm_quad.visible = true
+	_hm_cam.fov = float(_ev("FM3_HUD_MIRROR_FOV")) if _ev("FM3_HUD_MIRROR_FOV") != "" else HUD_MIRROR_FOV
+	# the panel at 0.5 m in front of the camera, in its own space (it moves with it)
+	var top := HUD_MIRROR.z * h
+	var tl := cam.project_position(Vector2(0.5 * w - 0.5 * HUD_MIRROR.x * h, top), 0.5)
+	var br := cam.project_position(Vector2(0.5 * w + 0.5 * HUD_MIRROR.x * h, top + HUD_MIRROR.y * h), 0.5)
+	var inv := cam.global_transform.affine_inverse()
+	var a := inv * tl
+	var b := inv * br
+	_hm_quad.transform = Transform3D(Basis.from_scale(Vector3(b.x - a.x, a.y - b.y, 1.0)), Vector3(0.5 * (a.x + b.x), 0.5 * (a.y + b.y), a.z))
+	# the rear camera: 0.25 m above the eye, level, looking back
+	var back := eye.basis.z
+	back.y = 0.0
+	if back.length() < 0.01:
+		return
+	# (2026-12-16, the Sebring bumper view against the game's: far things the same size at a vertical field of 17 degrees, the car behind
+	# 1.26 x larger, the horizon 46 % down: the game's camera stands over the car's middle, level. Here: 1.1 m over the player car's centre,
+	# 0.5 degrees down, the near plane past its tail (2.4 m behind the centre); without the car's centre, over the eye)
+	var bn := back.normalized()
+	var up_ := float(_ev("FM3_HUD_MIRROR_UP")) if _ev("FM3_HUD_MIRROR_UP") != "" else 1.1
+	var o := (_hm_player_c + Vector3.UP * up_) if _hm_player_c != Vector3.INF else eye.origin + Vector3.UP * 0.25
+	_hm_cam.near = 0.3 if _hm_player_c == Vector3.INF else 2.7
+	var pt := deg_to_rad(float(_ev("FM3_HUD_MIRROR_PITCH")) if _ev("FM3_HUD_MIRROR_PITCH") != "" else -0.5)
+	_hm_cam.global_transform = Transform3D(Basis(), o).looking_at(o + bn * cos(pt) + Vector3.UP * sin(pt), Vector3.UP)
+
+
 func _update_mirrors(player, in_car: bool, eye: Transform3D) -> void:
+	_update_hud_mirror(in_car, eye)
 	if _ev("FM3_MIRROR_GAME") != "0":
 		_update_mirrors_game(player, in_car, eye)
 		return
@@ -5646,7 +5739,7 @@ func _update_mirrors(player, in_car: bool, eye: Transform3D) -> void:
 			vp.msaa_3d = {"0": Viewport.MSAA_DISABLED, "2": Viewport.MSAA_2X}.get(_ev("FM3_MIRROR_MSAA"), Viewport.MSAA_4X)
 			vp.mesh_lod_threshold = 4.0
 			var c3 := Camera3D.new()
-			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER & ~MERGE_CUBE_LAYER  # (not the cube's merged meshes, TRACK-MERGE.md)
+			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER & ~MERGE_CUBE_LAYER & ~HUD_MIRROR_LAYER  # (not the cube's merged meshes, TRACK-MERGE.md)
 			c3.add_to_group("fm3_side_view")  # (the shadowless sun, _sun_layers)
 			if _sun_layers_on:
 				c3.cull_mask = (c3.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
@@ -5716,7 +5809,7 @@ func _update_mirrors_game(player, in_car: bool, eye: Transform3D) -> void:
 			vp.msaa_3d = {"0": Viewport.MSAA_DISABLED, "2": Viewport.MSAA_2X}.get(_ev("FM3_MIRROR_MSAA"), Viewport.MSAA_4X)
 			vp.mesh_lod_threshold = 4.0
 			var c3 := Camera3D.new()
-			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER & ~MERGE_CUBE_LAYER  # (not the cube's merged meshes, TRACK-MERGE.md)
+			c3.cull_mask = 0xFFFFF & ~COCKPIT_LAYER & ~MERGE_CUBE_LAYER & ~HUD_MIRROR_LAYER  # (not the cube's merged meshes, TRACK-MERGE.md)
 			c3.add_to_group("fm3_side_view")  # (the shadowless sun, _sun_layers)
 			if _sun_layers_on:
 				c3.cull_mask = (c3.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
@@ -6741,7 +6834,7 @@ func _exposure_update() -> void:
 			_expo_cam.near = cam.near
 			_expo_cam.far = cam.far
 			_expo_cam.keep_aspect = cam.keep_aspect
-			_expo_cam.cull_mask = (cam.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER if _sun_layers_on else cam.cull_mask  # (the shadowless sun)
+			_expo_cam.cull_mask = ((cam.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER if _sun_layers_on else cam.cull_mask) & ~HUD_MIRROR_LAYER  # (the shadowless sun)
 			_expo_cam.environment = cam.environment
 			_expo_cam.attributes = cam.attributes
 			_expo_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -8882,6 +8975,8 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 	_shade_update(moves, player)
 	_shade_px_update(moves, player)
 	_cabin_update(moves, player, in_car)
+	if moves.has(player) and _car_inv.has(player):
+		_hm_player_c = (moves[player] as Transform3D) * ((_car_inv[player] as Transform3D).affine_inverse().origin)
 	_update_mirrors(player, in_car, cam)
 	tuc0_ = _pf("cars_shade", tuc0_)
 	if not _live_cube_cams.is_empty() and not (_live_in_car and _ev("FM3_AI_LIVE") == ""):
