@@ -46,6 +46,7 @@ class FM3Static : public RefCounted {
 	};
 	struct Slot { // one view's buffers, reused every frame in the order the views are drawn
 		RID view_ub, commands, counts, cull_set, depth_set, draw_set, shadow_tex, light_buf;
+		RID merged, totals, compact_set; // (FM3_STATIC_MERGE: each class's bins in one list, compact.glsl)
 		RID people_cmd, people_vis, people_cull_set, people_draw_set;
 		// (one a view: kept by its render buffers)
 		ObjectID owner;
@@ -82,6 +83,10 @@ class FM3Static : public RefCounted {
 	RID vbuf_pos, vbuf_attr, varray, ibuf, iarray, chunk_buf, mat_buf, hidden_buf;
 	RID sampler, shadow_sampler;
 	RID cull_shader, cull_pipeline, draw_shader, mask_shader, depth_shader, tex_set;
+	RID compact_shader, compact_pipeline, class_tab, range_buf;
+	PackedFloat32Array ranges_in;
+	uint32_t max_room = 0;
+	int merge_bins = -1; // (FM3_STATIC_MERGE, 2026-12-15: 1 a class's bins drawn as one counted draw (compact.glsl), 0 one draw a bin)
 	// (2026-12-12) the static world's own depth first (positions only, no colour), then each pixel shaded once (depth equal)
 	bool prepass = false;
 	int draw_order = -1; // (FM3_STATIC_ORDER, 2026-12-15: 1, the default: class by class, its bins near to far after one pipeline bind (the track's draw
@@ -162,6 +167,9 @@ public:
 	bool get_prepass() const { return prepass; }
 	// The hidden nodes (layouts, the PVS): one byte per node, 1 = hidden.
 	void set_hidden(const PackedByteArray &p_hidden);
+	// (2026-12-15) The game's levels of detail: each node's distance band, 5 floats a node (centre x y z, begin, end; begin and end
+	// 0: always), measured from each view's camera to the centre in the cull (cull.glsl). Before build.
+	void set_ranges(const PackedFloat32Array &p_ranges);
 	// What every material shares (a Dictionary by the shader parameters' names).
 	void set_globals(const Dictionary &p_g);
 	// The cars' shadow windows: world x, z per car.

@@ -2246,6 +2246,29 @@ func _static_build() -> void:
 		refs.append(ref_of[BLEND_SHADER])
 	if ref_of.has(BAKED_SHADER):
 		refs.append(ref_of[BAKED_SHADER])
+	if _lod_mode == 1 and not _lod_nodes.is_empty() and _sw.has_method("set_ranges"):
+		# (2026-12-15) The game's levels of detail in the static world: each node's band, measured by the GPU's cull per view from its
+		# camera to the node's box centre (as Godot's visibility ranges), scaled as _lod_apply's
+		var k_ := _lod_scale()
+		var rg_ := PackedFloat32Array()
+		rg_.resize(_sw_nodes.size() * 5)
+		var n_r := 0
+		for e_ in _lod_nodes:
+			var lmi: MeshInstance3D = e_[0]
+			if not is_instance_valid(lmi) or not lmi.has_meta("fm3_sw"):
+				continue
+			var id2_: int = lmi.get_meta("fm3_sw")
+			if id2_ * 5 + 4 >= rg_.size():
+				continue
+			var cen_: Vector3 = lmi.global_transform * lmi.get_aabb().get_center()
+			rg_[id2_ * 5] = cen_.x
+			rg_[id2_ * 5 + 1] = cen_.y
+			rg_[id2_ * 5 + 2] = cen_.z
+			rg_[id2_ * 5 + 3] = float(e_[1]) * k_ if float(e_[1]) > 0.0 else 0.0
+			rg_[id2_ * 5 + 4] = float(e_[2]) * k_ if float(e_[2]) > 0.0 else 0.0
+			n_r += 1
+		_sw.call("set_ranges", rg_)
+		print("world_view: static world: %d nodes by distance (levels of detail x%.2f)" % [n_r, k_])
 	var err: String = _sw.call("build", "res://static", int(_ev("FM3_STATIC_CHUNK")) if _ev("FM3_STATIC_CHUNK") != "" else 128)
 	if err != "":
 		push_error("static world: " + err)
@@ -9128,14 +9151,17 @@ func _prof_tick() -> void:
 		_prof_on = false
 		return
 	if _prof_t == 0:
-		if not _merge_in_car:
-			return  # (from the first in-car frame)
+		if not _merge_in_car and _bench == 0:
+			return  # (from the first in-car frame; offline --bench: at once)
 		fl.call("profile_enable", true)
 		_prof_t = Time.get_ticks_msec()
 		return
 	var tag := ("in" if _merge_in_car else "out") + (" mode %d" % _gpu_mode if _ev("FM3_GPU_TOGGLE") == "1" else "")
-	if _ev("FM3_ORDER_TOGGLE") == "1":
-		tag += " order " + OS.get_environment("FM3_STATIC_ORDER")
+	if _ev("FM3_SCALE_TOGGLE") == "1":
+		tag += " scale %d" % _scale_mode
+	var ab_ := "FM3_STATIC_ORDER" if _ev("FM3_ORDER_TOGGLE") == "1" else _ev("FM3_AB_TOGGLE")
+	if ab_ != "":
+		tag += " %s=%s" % [ab_, OS.get_environment(ab_)]
 	var fr := {}
 	var areas: Array = fl.call("profile")
 	# (the areas are times since the frame began: a pass's own time is the next area's start minus its own)
@@ -9150,8 +9176,11 @@ func _prof_tick() -> void:
 		_prof_sum[tag][k] = float(_prof_sum[tag].get(k, 0.0)) + float(fr[k])
 	if Time.get_ticks_msec() - _prof_t > 5000:
 		_prof_t = Time.get_ticks_msec()
-		if _ev("FM3_ORDER_TOGGLE") == "1":  # (FM3_ORDER_TOGGLE=1: the static world's draw order flipped every 5 s, FM3Static reads it every 64 frames)
-			OS.set_environment("FM3_STATIC_ORDER", "0" if OS.get_environment("FM3_STATIC_ORDER") == "1" else "1")
+		# (FM3_AB_TOGGLE=<variable>: a variable the engine reads every 64 frames flipped between 0 and 1 every 5 s, same-race A/B, the
+		# profile tagged by it; FM3_ORDER_TOGGLE=1 = FM3_AB_TOGGLE=FM3_STATIC_ORDER)
+		var abv_ := "FM3_STATIC_ORDER" if _ev("FM3_ORDER_TOGGLE") == "1" else _ev("FM3_AB_TOGGLE")
+		if abv_ != "":
+			OS.set_environment(abv_, "0" if OS.get_environment(abv_) == "1" else "1")
 		for t in _prof_sum:
 			var n := float(_prof_n[t])
 			var ks: Array = _prof_sum[t].keys()

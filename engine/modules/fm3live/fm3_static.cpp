@@ -450,10 +450,38 @@ String FM3Static::build(const String &p_dir, int p_chunk_tris) {
 		occ_varray = rd->vertex_array_create(vertex_total, occ_vformat, { vbuf_pos });
 	}
 	chunk_buf = rd->storage_buffer_create(chunks.size() * sizeof(Chunk), bytes_of(chunks));
+	{
+		LocalVector<uint32_t> tab;
+		max_room = 0;
+		for (const Class &cl : classes) {
+			const uint32_t room = cl.cut == 3 ? 0 : cl.chunk_count;
+			tab.push_back(cl.first_chunk * BINS);
+			tab.push_back(room);
+			max_room = MAX(max_room, room);
+		}
+		class_tab = rd->storage_buffer_create(tab.size() * 4, Span<uint8_t>((const uint8_t *)tab.ptr(), tab.size() * 4));
+	}
 	mat_buf = rd->storage_buffer_create(mats.size() * sizeof(Mat), bytes_of(mats));
 	hidden.resize(node_total / 32 + 1);
 	memset(hidden.ptr(), 0, hidden.size() * 4);
 	hidden_buf = rd->storage_buffer_create(hidden.size() * 4, bytes_of(hidden));
+	{
+		LocalVector<float> rg;
+		rg.resize((node_total + 1) * 8);
+		memset(rg.ptr(), 0, rg.size() * 4);
+		for (int i = 0; i + 5 <= ranges_in.size(); i += 5) {
+			// (5 floats a node in node order)
+			const int n = i / 5;
+			if (n >= int(node_total)) {
+				break;
+			}
+			for (int k = 0; k < 4; k++) {
+				rg[n * 8 + k] = ranges_in[i + k];
+			}
+			rg[n * 8 + 4] = ranges_in[i + 4];
+		}
+		range_buf = rd->storage_buffer_create(rg.size() * 4, Span<uint8_t>((const uint8_t *)rg.ptr(), rg.size() * 4));
+	}
 
 	RD::SamplerState ss;
 	ss.mag_filter = RD::SAMPLER_FILTER_LINEAR;
@@ -547,6 +575,14 @@ bool FM3Static::_compile(const String &p_dir) {
 		return false;
 	}
 	cull_pipeline = rd->compute_pipeline_create(cull_shader);
+	{
+		Vector<RD::ShaderStageSPIRVData> ks;
+		if (!stage(RD::SHADER_STAGE_COMPUTE, "compact.glsl", ks)) {
+			return false;
+		}
+		compact_shader = rd->shader_create_from_spirv(ks, "fm3_static_compact");
+		compact_pipeline = rd->compute_pipeline_create(compact_shader);
+	}
 	RendererRD::TextureStorage *ts = RendererRD::TextureStorage::get_singleton();
 	const RID white = ts->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
 	RD::Uniform u;
@@ -705,7 +741,7 @@ void FM3Static::_occluders(Slot &s) {
 
 void FM3Static::_slot_free(Slot &s) {
 	RD *rd = RD::get_singleton();
-	for (RID *r : { &s.view_ub, &s.commands, &s.counts, &s.people_cmd, &s.people_vis, &s.occ_fb, &s.occ_depth, &s.occ_cmd, &s.occ_counts, &s.hiz0, &s.hiz1 }) { // (the sets go with them)
+	for (RID *r : { &s.view_ub, &s.commands, &s.counts, &s.merged, &s.totals, &s.people_cmd, &s.people_vis, &s.occ_fb, &s.occ_depth, &s.occ_cmd, &s.occ_counts, &s.hiz0, &s.hiz1 }) { // (the sets go with them)
 		if (r->is_valid()) {
 			rd->free_rid(*r);
 			*r = RID();
@@ -751,6 +787,8 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 		s.view_ub = rd->uniform_buffer_create(sizeof(View));
 		s.commands = rd->storage_buffer_create(chunks.size() * BINS * COMMAND_SIZE, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
 		s.counts = rd->storage_buffer_create((classes.size() * BINS + 1) * 4, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
+		s.merged = rd->storage_buffer_create(chunks.size() * BINS * COMMAND_SIZE, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
+		s.totals = rd->storage_buffer_create(MAX(classes.size(), 1u) * 4, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
 		si = slots.size();
 		slots.push_back(s);
 	}
@@ -815,7 +853,16 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 4, s.counts));
 		us.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 8, can_hiz ? s.hiz0 : hiz_none));
 		us.push_back(uni(RD::UNIFORM_TYPE_TEXTURE, 9, can_hiz ? s.hiz1 : hiz_none));
+		us.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 10, range_buf));
 		s.cull_set = rd->uniform_set_create(us, cull_shader, 0);
+		Vector<RD::Uniform> ks;
+		ks.push_back(uni(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, s.view_ub)); // (common.glsl's block: the set must name it)
+		ks.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, class_tab));
+		ks.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 2, s.commands));
+		ks.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 3, s.counts));
+		ks.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 4, s.merged));
+		ks.push_back(uni(RD::UNIFORM_TYPE_STORAGE_BUFFER, 5, s.totals));
+		s.compact_set = rd->uniform_set_create(ks, compact_shader, 0);
 		if (s.depth_set.is_valid() && rd->uniform_set_is_valid(s.depth_set)) {
 			rd->free_rid(s.depth_set);
 		}
@@ -896,6 +943,15 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 	rd->compute_list_bind_compute_pipeline(cl, cull_pipeline);
 	rd->compute_list_bind_uniform_set(cl, s.cull_set, 0);
 	rd->compute_list_dispatch(cl, (chunks.size() + 63) / 64, 1, 1);
+	if (merge_bins < 0 || (Engine::get_singleton()->get_frames_drawn() & 63) == 0) {
+		merge_bins = OS::get_singleton()->get_environment("FM3_STATIC_MERGE") == "1" ? 1 : 0; // (read every 64 frames: same-boot A/B)
+	}
+	if (merge_bins == 1 && max_room > 0) {
+		rd->compute_list_add_barrier(cl);
+		rd->compute_list_bind_compute_pipeline(cl, compact_pipeline);
+		rd->compute_list_bind_uniform_set(cl, s.compact_set, 0);
+		rd->compute_list_dispatch(cl, (max_room * BINS + 63) / 64, classes.size(), 1);
+	}
 	rd->compute_list_end();
 	cur_slot = si;
 }
@@ -918,7 +974,8 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 	}
 	for (int pass = prepass ? 1 : 0; pass <= (prepass ? 2 : 0); pass++) {
 		for (int group = 0; group < (pass == 1 ? 1 : 4); group++) {
-			const uint32_t nb = group == 3 ? 1 : BINS;
+			const bool merged = merge_bins == 1 && max_room > 0 && group != 3;
+			const uint32_t nb = (group == 3 || merged) ? 1 : BINS;
 			const uint32_t nc = classes.size();
 			RID bound;
 			for (uint32_t k = 0; k < nb * nc; k++) {
@@ -945,6 +1002,10 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 					}
 					if (group == 3) {
 						rd->draw_list_draw_indirect(p_list, true, s.commands, classes[c].first_chunk * BINS * COMMAND_SIZE, classes[c].chunk_count, COMMAND_SIZE);
+						continue;
+					}
+					if (merged) {
+						rd->draw_list_draw_indexed_indirect_count(p_list, s.merged, classes[c].first_chunk * BINS * COMMAND_SIZE, s.totals, c * 4, classes[c].chunk_count * BINS, COMMAND_SIZE);
 						continue;
 					}
 					rd->draw_list_draw_indexed_indirect_count(p_list, s.commands, (classes[c].first_chunk * BINS + bin * classes[c].chunk_count) * COMMAND_SIZE,
@@ -1267,6 +1328,11 @@ void FM3Static::set_enabled(bool p_on) {
 	}
 }
 
+void FM3Static::set_ranges(const PackedFloat32Array &p_ranges) {
+	ERR_FAIL_COND(ready);
+	ranges_in = p_ranges;
+}
+
 void FM3Static::set_hidden(const PackedByteArray &p_hidden) {
 	if (!ready) {
 		return;
@@ -1411,6 +1477,8 @@ void FM3Static::_free_gpu() {
 	fr(mask_shader);
 	fr(depth_shader);
 	fr(cull_shader);
+	fr(compact_shader);
+	fr(class_tab);
 	fr(iarray);
 	fr(ibuf);
 	fr(varray);
@@ -1419,10 +1487,12 @@ void FM3Static::_free_gpu() {
 	fr(chunk_buf);
 	fr(mat_buf);
 	fr(hidden_buf);
+	fr(range_buf);
 	fr(sampler);
 	fr(shadow_sampler);
 	tex_set = RID();
 	cull_pipeline = RID();
+	compact_pipeline = RID();
 }
 
 void FM3Static::clear() {
@@ -1454,6 +1524,7 @@ void FM3Static::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_occlusion"), &FM3Static::get_occlusion);
 	ClassDB::bind_method(D_METHOD("get_prepass"), &FM3Static::get_prepass);
 	ClassDB::bind_method(D_METHOD("set_hidden", "hidden"), &FM3Static::set_hidden);
+	ClassDB::bind_method(D_METHOD("set_ranges", "ranges"), &FM3Static::set_ranges);
 	ClassDB::bind_method(D_METHOD("set_globals", "globals"), &FM3Static::set_globals);
 	ClassDB::bind_method(D_METHOD("set_cars", "cars", "full", "zero"), &FM3Static::set_cars);
 	ClassDB::bind_method(D_METHOD("set_fog", "color", "k"), &FM3Static::set_fog);

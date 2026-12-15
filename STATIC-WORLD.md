@@ -528,3 +528,21 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   (330 / 409 the race before: different cars in view; the same-race number is the one that counts).
 - Left: the triangle count itself (LODs are the game's; the bins could merge into one counted draw a class if the cull wrote them
   contiguously, ~150 draws a screen instead of ~450).
+
+## The track's draw taken apart (2026-12-15, ~21:15-23:55)
+
+- **Same-race A/B for any engine switch**: `FM3_AB_TOGGLE=<variable>` flips it between 0 and 1 every 5 s (FM3Static reads its switches
+  every 64 frames) and tags the profile; `FM3_SCALE_TOGGLE=1` / `FM3_GPU_TOGGLE=1` tag it by their modes too.
+- **One counted draw a class instead of eight bins** (`compact.glsl`, a pass after the cull lays each class's bins one after another,
+  nearest first; `FM3_STATIC_MERGE=1`): the draw 0.791 -> 0.782 ms, the cull 0.082 -> 0.092: nothing. Off; pictures equal.
+- **Half the resolution** (`FM3_SCALE_TOGGLE=1`, same race): the track's draw 0.80 -> 0.36 ms: ~0.59 of it scales with the pixels.
+- **A fixed-camera triple bench** (`work/fb1.ps1`: our engine, `--triple`, `--bench 3000`, the profile; Suzuka from a race camera
+  outside the car), the track's draw 1.52 ms: with every pixel a flat colour (`FM3_STATIC_DEFS=FLAT_COLOR`) 1.00, with the smallest mips
+  (`ONE_TEXEL`) 1.24. So shading 0.5 (textures 0.28, arithmetic ~0.23), geometry, depth and MSAA 1.0. **The 3D crowd is ~0.5 of it** in
+  that view (the scene without its crowd file: 0.99).
+- **The game's levels of detail in the static world** (`FM3Static.set_ranges`, a node's band tested per view in `cull.glsl` from the camera
+  to its box centre, scaled as Godot's visibility ranges; the viewer hands them over when the scene has them): Suzuka built with
+  `FM3_EXPORT_LOD=1` (`out/world/suzuka_lod`, 2,582 ranged groups): 1.517 -> 1.488 ms in that view (-2 %), the picture the same but for a
+  few trees on the bank. Not made the exporter's default (every track would need rebuilding for ~2 %); the path is ready.
+- **The crowd's far levels at twice the height** (`FM3_STATIC_CROWD_FAR=48,10`): 1.517 -> 1.442 ms, but the people of 24-48 px lose their
+  arms' cheering and the stands get gaps (zoomed): not taken. The near levels doubled (`FM3_STATIC_CROWD_LOD=440,120`): -0.02 ms: no.

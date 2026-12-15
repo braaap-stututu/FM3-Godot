@@ -5,6 +5,7 @@ layout(set = 0, binding = 2, std430) readonly buffer Hidden { uint hidden_bits[]
 struct Command { uint index_count; uint instance_count; uint first_index; int vertex_offset; uint first_instance; };
 layout(set = 0, binding = 3, std430) writeonly buffer Commands { Command commands[]; };
 layout(set = 0, binding = 4, std430) buffer Counts { uint counts[]; };
+layout(set = 0, binding = 10, std430) readonly buffer Ranges { vec4 ranges[]; };  // a node's level of detail: centre, begin; end
 
 void main() {
 #ifdef NO_DRAW
@@ -19,6 +20,14 @@ void main() {
 		c.sphere.xyz += V.cam.xyz + vec3(0.0, V.shadow_tint.w, 0.0);
 	}
 	bool seen = (c.layers & V.cull.y) != 0u && (hidden_bits[c.node >> 5u] & (1u << (c.node & 31u))) == 0u;
+	if (seen) {     // (2026-12-15: the game's levels of detail, a node's distance band from this view's camera to its centre)
+		vec4 r0 = ranges[c.node * 2u];
+		float e = ranges[c.node * 2u + 1u].x;
+		if (r0.w > 0.0 || e > 0.0) {
+			float d = distance(V.cam.xyz, r0.xyz);
+			seen = d >= r0.w && (e <= 0.0 || d < e);
+		}
+	}
 	for (int p = 0; p < 6 && seen; p++) {
 		seen = dot(V.planes[p].xyz, c.sphere.xyz) - V.planes[p].w <= c.sphere.w;
 	}
