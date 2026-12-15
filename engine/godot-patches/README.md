@@ -21,6 +21,7 @@ loaded by `Godot_libhost.exe` and by FM3 in process) and the Tracy build (`Godot
 | **The glass reads the resolved picture itself** (2026-12-12): with MSAA the screen texture is the resolved colour buffer, no full-size copy | `render_forward_clustered.cpp` (`fm3_screen_direct`) | `FM3_GD_SCREEN_COPY=1` (upstream) | live: the copy's 0.10 ms -> 0.01 |
 | **Who waits for whom** (2026-12-12): every 5 s the CPU's time in the fence wait, acquire, submit and present, and the GPU's span a frame (first to last timestamp) and the gap to the next | `rendering_device_driver_vulkan.cpp`, `rendering_device.cpp` | `FM3_RD_TIMES=1` | a measurement |
 | **A title's own final pass** (2026-12-12): `fm3_post_hook(render target, scene colour, framebuffer, size)` in the tonemapper's place; false = Godot's tonemapper | `renderer_scene_render_rd.h/.cpp` | without an `FM3Post` object nothing is called (`FM3_POST=0` in the viewer) | the game's bloom and exposure on the unclipped scene |
+| **The static world's draws timed apart** (2026-12-15): while the frame profile captures timestamps, Godot's opaque draws and the static world's go into two draw lists with "FM3 Static Draw" between them | `render_forward_clustered.cpp` (`_render_list_with_draw_list`) | only with timestamps on (world_view.gd `FM3_GPU_PROFILE=1`) | measurement only |
 
 The environment switches are read once, when the renderer first needs them (the process's environment: FM3 in
 process, `bg_run.ps1 -Env`, or `set` before the host).

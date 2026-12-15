@@ -17,7 +17,8 @@ compositor"): the triple is bound by the GPU's span plus a wait between frames**
    2026-12-13): not proven reached; real fullscreen decides.
 2. Real screens: exclusive fullscreen again when the user offers them, briefly (2026-12-10: 107-130 fps where hidden gave ~270).
 3. (Done 2026-12-15: pushed, test scenes deleted.) The GPU's split per pass: `FM3_GPU_PROFILE=1` (STATIC-WORLD.md's last section);
-   the opaque pass (1.06 of 1.77 ms) is what is left to cut.
+   the opaque pass (1.06 of 1.77 ms) is what is left to cut: the track 0.83-0.99 of it, bound by triangles and commands, not pixels;
+   class-by-class drawing took 0.05 off; next: one counted draw a class instead of eight bins (STATIC-WORLD.md's last section).
 4. Pictures, what is left after 2026-12-14 (small): Sunset's cabin 13-19 % too bright at one spot, CrownJewel's ~10 %; Maple Valley's big maples a little thinner than the game's; a car's chrome in a tunnel; brake
    lights of the others in frozen pictures come from their slowing down; what the game leaves out of its mirrors (crowd, fences, parked cars) is
    in ours on purpose; CrownJewel's rock in the mirrors brighter than the game's (its mirror pass has simpler shaders).

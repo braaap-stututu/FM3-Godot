@@ -9133,7 +9133,9 @@ func _prof_tick() -> void:
 		fl.call("profile_enable", true)
 		_prof_t = Time.get_ticks_msec()
 		return
-	var tag := "in" if _merge_in_car else "out"
+	var tag := ("in" if _merge_in_car else "out") + (" mode %d" % _gpu_mode if _ev("FM3_GPU_TOGGLE") == "1" else "")
+	if _ev("FM3_ORDER_TOGGLE") == "1":
+		tag += " order " + OS.get_environment("FM3_STATIC_ORDER")
 	var fr := {}
 	var areas: Array = fl.call("profile")
 	# (the areas are times since the frame began: a pass's own time is the next area's start minus its own)
@@ -9148,6 +9150,8 @@ func _prof_tick() -> void:
 		_prof_sum[tag][k] = float(_prof_sum[tag].get(k, 0.0)) + float(fr[k])
 	if Time.get_ticks_msec() - _prof_t > 5000:
 		_prof_t = Time.get_ticks_msec()
+		if _ev("FM3_ORDER_TOGGLE") == "1":  # (FM3_ORDER_TOGGLE=1: the static world's draw order flipped every 5 s, FM3Static reads it every 64 frames)
+			OS.set_environment("FM3_STATIC_ORDER", "0" if OS.get_environment("FM3_STATIC_ORDER") == "1" else "1")
 		for t in _prof_sum:
 			var n := float(_prof_n[t])
 			var ks: Array = _prof_sum[t].keys()

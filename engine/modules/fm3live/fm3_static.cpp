@@ -1,5 +1,7 @@
 #include "fm3_static.h"
 
+#include "core/config/engine.h"
+
 #include "core/io/file_access.h"
 #include "core/math/projection.h"
 #include "core/object/class_db.h"
@@ -904,6 +906,9 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 	}
 	const Slot &s = slots[cur_slot];
 	cur_slot = -1;
+	if (draw_order < 0 || (Engine::get_singleton()->get_frames_drawn() & 63) == 0) {
+		draw_order = OS::get_singleton()->get_environment("FM3_STATIC_ORDER") == "0" ? 0 : 1; // (read again every 64 frames: same-boot A/B)
+	}
 	RD *rd = RD::get_singleton();
 	const RD::FramebufferFormatID fmt = rd->framebuffer_get_format(p_fb);
 	// solid near to far, the cut-outs near to far, the sky, the blended in their order (the cut-outs: their coverage is known only after shading: what stands before them
@@ -913,22 +918,31 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 	}
 	for (int pass = prepass ? 1 : 0; pass <= (prepass ? 2 : 0); pass++) {
 		for (int group = 0; group < (pass == 1 ? 1 : 4); group++) {
-			for (uint32_t bin = 0; bin < (group == 3 ? 1 : BINS); bin++) {
-				for (uint32_t c = 0; c < classes.size(); c++) {
-					if ((classes[c].cut == 0 ? 0 : (classes[c].cut == 4 ? 2 : (classes[c].cut == 3 ? 3 : 1))) != group) {
-						continue;
-					}
+			const uint32_t nb = group == 3 ? 1 : BINS;
+			const uint32_t nc = classes.size();
+			RID bound;
+			for (uint32_t k = 0; k < nb * nc; k++) {
+				// (draw_order 1: class by class, its bins near to far after one pipeline bind; 0: bin by bin over all classes)
+				const uint32_t bin = draw_order == 1 ? k % nb : k / nc;
+				const uint32_t c = draw_order == 1 ? k / nb : k % nc;
+				if ((classes[c].cut == 0 ? 0 : (classes[c].cut == 4 ? 2 : (classes[c].cut == 3 ? 3 : 1))) != group) {
+					continue;
+				}
+				{
 					const RID p = _pipeline(c, fmt, p_reverse_cull, pass);
 					if (p.is_null()) {
 						continue;
 					}
-					rd->draw_list_bind_render_pipeline(p_list, p);
-					rd->draw_list_bind_uniform_set(p_list, pass == 1 ? s.depth_set : s.draw_set, 0);
-					if (pass != 1) {
-						rd->draw_list_bind_uniform_set(p_list, tex_set, 1);
+					if (p != bound) {
+						rd->draw_list_bind_render_pipeline(p_list, p);
+						rd->draw_list_bind_uniform_set(p_list, pass == 1 ? s.depth_set : s.draw_set, 0);
+						if (pass != 1) {
+							rd->draw_list_bind_uniform_set(p_list, tex_set, 1);
+						}
+						rd->draw_list_bind_vertex_array(p_list, varray);
+						rd->draw_list_bind_index_array(p_list, iarray);
+						bound = p;
 					}
-					rd->draw_list_bind_vertex_array(p_list, varray);
-					rd->draw_list_bind_index_array(p_list, iarray);
 					if (group == 3) {
 						rd->draw_list_draw_indirect(p_list, true, s.commands, classes[c].first_chunk * BINS * COMMAND_SIZE, classes[c].chunk_count, COMMAND_SIZE);
 						continue;

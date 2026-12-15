@@ -511,3 +511,20 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
 - The engine DLL with the profile hook is installed (non-PGO, same speed: 346 / 410 fps against 337 / 411 with the one before, one race
   each); the one before is `godot_pre_prof.dll`.
 - The old test scenes `out/world/crownjewel_cmp*`, `lmtest*` are deleted (2.9 GB; the user's yes).
+
+## The opaque pass split, the track drawn class by class (2026-12-15, ~20:05-21:10)
+
+- **The opaque pass split** (engine patch, only while the profile captures timestamps: Godot's draws and the static world's in two draw
+  lists with "FM3 Static Draw" between them): Suzuka, live triple race, **the track 0.83-0.99 ms, Godot's draws (cars, cockpit) 0.22-0.38**
+  (the cars in view differ from race to race).
+- **What the track's 0.83 ms is not**, each one profiled race: its own depth prepass (`FM3_STATIC_PREPASS=1`) 0.834 vs 0.825 and -7 % fps
+  outside; blurrier textures (`FM3_TEX_BIAS=0;FM3_LM_BIAS=0`) 0.83 vs 0.83; MSAA 2x or off (`FM3_GPU_TOGGLE=1`, same race, the profile
+  tagged by mode) 0.87 against 0.93 at most. So not overdraw, texture reading or samples: the triangles (1.9 M on Suzuka) and the commands.
+- **The commands: 19 shader classes x 8 distance bins, a pipeline bind before each** (~450 indirect draws a screen). Now class by class, its
+  eight bins near to far after one bind (`FM3_STATIC_ORDER`, default 1; 0 the old bin-by-bin order; read every 64 frames, so
+  `FM3_ORDER_TOGGLE=1` flips it every 5 s in one race and tags the profile): **the track's draw 1.02 -> 0.97 ms, the same race, four pairs
+  alike**. Offline pictures in both orders (CrownJewel, Le Mans, Maple Valley): they differ only as much as two renders in the same order
+  (CrownJewel 377 vs 362 pixels by more than 8 levels: the crowd and time). A race each with it on: 359 / 408 fps in-car / outside
+  (330 / 409 the race before: different cars in view; the same-race number is the one that counts).
+- Left: the triangle count itself (LODs are the game's; the bins could merge into one counted draw a class if the cull wrote them
+  contiguously, ~150 draws a screen instead of ~450).

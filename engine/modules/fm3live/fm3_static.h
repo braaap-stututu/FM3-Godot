@@ -84,6 +84,8 @@ class FM3Static : public RefCounted {
 	RID cull_shader, cull_pipeline, draw_shader, mask_shader, depth_shader, tex_set;
 	// (2026-12-12) the static world's own depth first (positions only, no colour), then each pixel shaded once (depth equal)
 	bool prepass = false;
+	int draw_order = -1; // (FM3_STATIC_ORDER, 2026-12-15: 1, the default: class by class, its bins near to far after one pipeline bind (the track's draw
+	// 1.02 -> 0.97 ms, same race, pictures equal); 0: bin by bin over all classes, as before)
 	RD::VertexFormatID vformat = 0;
 	HashMap<uint64_t, RID> pipelines;
 	String last_error;
