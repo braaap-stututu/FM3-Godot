@@ -560,3 +560,16 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   out), so it passes through the game's post pass like the cockpit's mirrors (tint 1.1). `FM3_HUD_MIRROR=0` off; H hides it with the
   HUD; `FM3_HUD_MIRROR_FOV` / `_UP` / `_PITCH` for tests. Like our cockpit mirrors it shows more than the game's (power lines, parked
   campers, palms).
+
+## Outside the cockpit: the chase views against the game (2026-12-16, ~01:15-02:00)
+
+- **Eight tracks frozen in the chase view** (`work/tourc.ps1 -Cameras 3`, prefix `ch_`, the game's HUD in its picture): Amalfi 4.5,
+  CrownJewel 6.0, Sunset 9.0, Catalunya 9.2, Road Atlanta 9.5, Laguna Seca 12.6 (the game braking: a frozen picture cannot carry it
+  over), Maple Valley 12.1, New York 15.3 (the game's car had crashed into the tyres). Camera, horizon, the car's place and shape match.
+- **Brake lights**: our red lens glowed with the brake, a flat red over the whole lamp; the game lights the bulbs alone (two round lamps
+  each side), the lens stays dark. The lens's glow is off now (`FM3_LENS_GLOW=1`: as before); New York with the brakes held on
+  (`FM3_BRAKE_TEST=1`, a new test switch) 7.2 -> 6.7, the lamps as the game's.
+- **Not changed, found:** the exhaust tips are bright chrome (44) where the game's lie dark (7) under the car: the game's chrome takes
+  the car's own shadow map, our cars cast none on themselves. In New York the player's rear window reflects a bright white sky where
+  the game's shows the dark buildings (the interior is not it: `FM3_INTERIOR_SOLID=1`, the cabin through the car-solid shader with the
+  track's shade, changed nothing). Both need the game's car shadow / cube probed.

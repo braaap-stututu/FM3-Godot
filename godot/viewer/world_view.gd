@@ -1548,7 +1548,7 @@ func _car_solid_material(m: BaseMaterial3D, nm: String, mesh: Mesh, s: int) -> S
 		return null
 	if not (mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_TEX_UV2) or m.metallic >= 0.5 or _blended(m):
 		return null
-	if nm.contains("_interior_") or nm.contains("_seat") or (nm.begins_with("wheel_") and _ev("FM3_CAR_SH_WHEELS") != "1"):
+	if ((nm.contains("_interior_") or nm.contains("_seat")) and _ev("FM3_INTERIOR_SOLID") != "1") or (nm.begins_with("wheel_") and _ev("FM3_CAR_SH_WHEELS") != "1"):
 		return null
 	if nm.begins_with("cockpit_"):
 		# (the cockpit keeps fm3_cockpit.gdshader (_register_part): it sits on a render layer the sun leaves out, and this
@@ -2717,7 +2717,7 @@ func _car_material(shader: Shader, m: BaseMaterial3D, gltf_path: String, env: St
 			sm.set_shader_parameter("debug_out", int(_ev("FM3_PAINT_DEBUG")))
 		if _ev("FM3_OLD_PAINT_REFL") != "":
 			sm.set_shader_parameter("game_refl", false)
-		var pe := _ev("FM3_PAINT_ENV").split_floats(",")
+		var pe := _ev("FM3_PAINT_ENV").replace("_", ",").split_floats(",")
 		if pe.size() >= 1 and _ev("FM3_PAINT_ENV") != "":
 			sm.set_shader_parameter("game_env_gain", pe[0])
 		if pe.size() >= 2:
@@ -3684,6 +3684,8 @@ func _update_lights(player) -> void:
 			on = 1.0 if _player_brake > 0.01 else 0.0
 		elif float(_car_accel.get(car, 0.0)) < -BRAKE_DECEL and float(_car_speed.get(car, 0.0)) > 1.5:
 			on = 1.0
+		if _ev("FM3_BRAKE_TEST") == "1":
+			on = 1.0  # (tests: every car's brake lights on)
 		var shown := on
 		_car_lit[car] = shown
 		var back := bool(_car_back.get(car, false))
@@ -3695,9 +3697,12 @@ func _update_lights(player) -> void:
 		_lights_set[car] = lkey
 		for e in _light_mats[car]:
 			if e[1] == "lens":
-				(e[0] as ShaderMaterial).set_shader_parameter("glow", shown)
+				# (2026-12-16: the lens no longer glows with the brake: the game lights the bulbs alone, which shine through the dark lens
+				# (New York, frozen with the brakes on); the whole lens flooded red. FM3_LENS_GLOW=1: as before)
+				var lg_ := shown if _ev("FM3_LENS_GLOW") == "1" else 0.0
+				(e[0] as ShaderMaterial).set_shader_parameter("glow", lg_)
 				if (e[0] as ShaderMaterial).next_pass is ShaderMaterial:
-					((e[0] as ShaderMaterial).next_pass as ShaderMaterial).set_shader_parameter("glow", shown)
+					((e[0] as ShaderMaterial).next_pass as ShaderMaterial).set_shader_parameter("glow", lg_)
 				continue
 			if String(e[1]).ends_with("_lamp"):
 				(e[0] as ShaderMaterial).set_shader_parameter("glow", shown * BRAKE_ENERGY if e[1] == "brake_lamp" else (1.5 if back else 0.0))
