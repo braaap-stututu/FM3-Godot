@@ -16,7 +16,8 @@ compositor"): the triple is bound by the GPU's span plus a wait between frames**
 1. The goal, 7680 x 1440 at 360 Hz = 2.78 ms a frame: hidden in-car 360-386 fps median with the monitor off, ~292 with it on (STATIC-WORLD.md,
    2026-12-13): not proven reached; real fullscreen decides.
 2. Real screens: exclusive fullscreen again when the user offers them, briefly (2026-12-10: 107-130 fps where hidden gave ~270).
-3. Ask about pushing, and about deleting the test scenes `out/world/crownjewel_cmp*`, `lmtest*`.
+3. (Done 2026-12-15: pushed, test scenes deleted.) The GPU's split per pass: `FM3_GPU_PROFILE=1` (STATIC-WORLD.md's last section);
+   the opaque pass (1.06 of 1.77 ms) is what is left to cut.
 4. Pictures, what is left after 2026-12-14 (small): Sunset's cabin 13-19 % too bright at one spot, CrownJewel's ~10 %; Maple Valley's big maples a little thinner than the game's; a car's chrome in a tunnel; brake
    lights of the others in frozen pictures come from their slowing down; what the game leaves out of its mirrors (crowd, fences, parked cars) is
    in ours on purpose; CrownJewel's rock in the mirrors brighter than the game's (its mirror pass has simpler shaders).

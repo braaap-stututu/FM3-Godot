@@ -48,6 +48,10 @@ protected:
 public:
 	void shade_set(const PackedByteArray &p_bin, const PackedInt32Array &p_tiles, int p_tile);
 	PackedByteArray shade_window(int p_x0, int p_z0, int p_n, float p_y) const;
+	// (2026-12-15) Godot's own per-pass GPU / CPU timestamps (the editor's visual profiler): on / off, and the last frame's
+	// [name, gpu ms, cpu ms] areas
+	void profile_enable(bool p_on);
+	Array profile();
 	void set_parts(const Array &p_nodes, const PackedInt64Array &p_cars, const Array &p_offsets, const PackedInt32Array &p_wk,
 			const PackedInt32Array &p_blur);
 	int place(const Dictionary &p_moves, const Dictionary &p_wmoves, const Dictionary &p_speeds);

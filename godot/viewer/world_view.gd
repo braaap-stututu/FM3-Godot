@@ -9114,11 +9114,62 @@ var _incar_n := 0  # (fps log: frames in-car / all since the last line)
 var _incar_all := 0
 
 
+# FM3_GPU_PROFILE=1 (2026-12-15; FM3_PROFILE is the game's settings profile): Godot's own per-pass GPU timestamps (FM3Live.profile, our build), summed by name over each frame
+# (the screens' passes add up), averaged over 5 s, in-car and outside apart; the heaviest 14 printed
+var _prof_on := _ev("FM3_GPU_PROFILE") == "1"
+var _prof_sum := {}
+var _prof_n := {}
+var _prof_t := 0
+
+
+func _prof_tick() -> void:
+	var fl = _fm3_live()
+	if fl == null or not fl.has_method("profile"):
+		_prof_on = false
+		return
+	if _prof_t == 0:
+		if not _merge_in_car:
+			return  # (from the first in-car frame)
+		fl.call("profile_enable", true)
+		_prof_t = Time.get_ticks_msec()
+		return
+	var tag := "in" if _merge_in_car else "out"
+	var fr := {}
+	var areas: Array = fl.call("profile")
+	# (the areas are times since the frame began: a pass's own time is the next area's start minus its own)
+	for i in range(areas.size() - 1):
+		var nm := String(areas[i][0])
+		fr[nm] = float(fr.get(nm, 0.0)) + float(areas[i + 1][1]) - float(areas[i][1])
+	if not _prof_sum.has(tag):
+		_prof_sum[tag] = {}
+		_prof_n[tag] = 0
+	_prof_n[tag] += 1
+	for k in fr:
+		_prof_sum[tag][k] = float(_prof_sum[tag].get(k, 0.0)) + float(fr[k])
+	if Time.get_ticks_msec() - _prof_t > 5000:
+		_prof_t = Time.get_ticks_msec()
+		for t in _prof_sum:
+			var n := float(_prof_n[t])
+			var ks: Array = _prof_sum[t].keys()
+			ks.sort_custom(func(x, y): return float(_prof_sum[t][x]) > float(_prof_sum[t][y]))
+			var tot := 0.0
+			for k in ks:
+				tot += float(_prof_sum[t][k]) / n
+			var parts := []
+			for k in ks.slice(0, 14):
+				parts.append("%s %.3f" % [k, float(_prof_sum[t][k]) / n])
+			print("world_view: gpu profile %s (n %d, %.2f ms): %s" % [t, int(n), tot, " | ".join(parts)])
+		_prof_sum = {}
+		_prof_n = {}
+
+
 func _process(_delta: float) -> bool:
 	var tw0_ := Time.get_ticks_usec()
 	var before_ := _pf_sum.duplicate() if _fps_log_on else {}
 	var r_ := _process_frame(_delta)
 	_pf("process_all", tw0_)
+	if _prof_on:
+		_prof_tick()
 	if _fps_log_on:
 		_incar_all += 1
 		_incar_n += int(_merge_in_car)

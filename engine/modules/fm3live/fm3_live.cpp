@@ -11,6 +11,8 @@
 #include "servers/rendering/rendering_server.h"
 
 void FM3Live::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("profile_enable", "on"), &FM3Live::profile_enable);
+	ClassDB::bind_method(D_METHOD("profile"), &FM3Live::profile);
 	ClassDB::bind_method(D_METHOD("shade_set", "bin", "tiles", "tile"), &FM3Live::shade_set);
 	ClassDB::bind_method(D_METHOD("shade_window", "x0", "z0", "n", "y"), &FM3Live::shade_window);
 	ClassDB::bind_method(D_METHOD("set_parts", "nodes", "cars", "offsets", "wheel", "blur"), &FM3Live::set_parts);
@@ -865,6 +867,23 @@ PackedByteArray FM3Live::shade_window(int p_x0, int p_z0, int p_n, float p_y) co
 				}
 			}
 		}
+	}
+	return out;
+}
+
+void FM3Live::profile_enable(bool p_on) {
+	RS::get_singleton()->set_frame_profiling_enabled(p_on);
+}
+
+Array FM3Live::profile() {
+	Array out;
+	Vector<RenderingServerTypes::FrameProfileArea> areas = RS::get_singleton()->get_frame_profile();
+	for (int i = 0; i < areas.size(); i++) {
+		Array a;
+		a.push_back(areas[i].name);
+		a.push_back(areas[i].gpu_msec);
+		a.push_back(areas[i].cpu_msec);
+		out.push_back(a);
 	}
 	return out;
 }

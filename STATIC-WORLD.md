@@ -492,3 +492,22 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
 - **Speed** (Suzuka, live triple, hidden, one race each, before mode 32): 341 fps in the car / 404 outside; with the old sharpness and
   coverage 328 / 407, so those cost nothing measurable. Everything off had been 361 / 423: the whole night costs about 5 %, near the
   +-6 % two boots differ by.
+
+## Where the triple frame's GPU time goes (2026-12-15, ~19:15-20:05)
+
+- **`FM3_GPU_PROFILE=1`**: Godot's own per-pass timestamps (the editor's visual profiler; `FM3Live.profile_enable` / `profile`, new in the
+  module: rebuild the engine), summed by name over a frame (the three screens' passes add up), averaged over 5 s, printed as
+  "gpu profile". It starts at the first in-car frame. **Not `FM3_PROFILE`: the game reads that as its settings profile's name** (the menu
+  route then gets stuck before the manufacturer screen; it cost three runs).
+- **Suzuka, live triple race, hidden, 1.77 ms of the GPU a frame:** opaque pass (Godot's cars and cockpit, then the static track in the same
+  draw list) 1.06, the game's post (FM3Post's bloom and final pass, under "Tonemap") 0.25, canvas (the three SubViewports into the window
+  and the HUD) 0.135, the static world's GPU cull 0.08, sun shadows 0.074, MSAA resolves 0.085, transparent pass 0.055. The GPU's whole
+  span is 2.1-2.2 ms (the game's own frame and the present's copy on top); the CPU waits 0.65 in the fence and 0.67 in the present.
+- Tried: **two sun cascades instead of four** (`FM3_SUN_SPLITS=2`): 0.073 vs 0.074 ms: nothing, left at four. The post passes are close
+  to what reading and writing three 2560 x 1440 pictures costs (~0.08 a screen). The canvas copy is how Godot shows a SubViewport;
+  attaching the viewports straight to the screen would save at most ~0.05 ms and touch the Eyefinity fullscreen path: not done.
+- What is left to cut is inside the opaque pass. Splitting it (Godot's draws apart from the static track) needs a timestamp between
+  the two, i.e. two draw lists: a debug-only engine change, not made yet.
+- The engine DLL with the profile hook is installed (non-PGO, same speed: 346 / 410 fps against 337 / 411 with the one before, one race
+  each); the one before is `godot_pre_prof.dll`.
+- The old test scenes `out/world/crownjewel_cmp*`, `lmtest*` are deleted (2.9 GB; the user's yes).
