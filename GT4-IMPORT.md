@@ -172,3 +172,13 @@ left banner 48.1 -> 45.3.
    flags; 3 of them were drawn in the recording with set 4).
 3. Additive flares approximated as cut-outs; the viewer has no additive mode.
 4. A purely static path for courses and race cars: the opaque (encrypted?) blocks.
+
+## FM3 look (2026-12-17)
+
+`python tools/import_env.py out/imports/world/gt4_grandcanyon.gltf --from amalfi` (Amalfi's cloudy sky, sun and
+TrackSettings; IMPORTING.md). Every course material carries the PS2's baked vertex light, so the exporter marks them
+`fm3_vlit` (FM3's vertex-lit track shader) with `fm3_vlit_mod` 1.5: from the game's own camera (frame_80, FM3_FOV=36)
+region means ours / game: hill 125 / 121 (before 80), ground 113 / 100 (84), sky 197 / 153 (61, the old dark-grey
+background); mean |diff| hill 52.0 -> 43.1, ground 38.2 -> 26.2, sky 92.4 -> 53.6. At 1.0 the hill was 82 (FM3's
+exposure darkened it). No AO bake (every primitive already has vertex colours). Picture
+`out/imports/world/gt4_grandcanyon_look_game80.png`.

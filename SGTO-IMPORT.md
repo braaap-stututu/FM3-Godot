@@ -117,3 +117,14 @@ Every offset is from file offset 0x10. Tags are four characters stored reversed 
 - The vertex light (FVF 0x1c2) is used as is (mean 0.46); whether the game doubles it (modulate 2x) was not checked
   against the recomp's pictures.
 - The in-game course name; only course04 and one car were built and looked at.
+
+## FM3 look (2026-12-17)
+
+`python tools/import_env.py out/imports/world/sgto_course04.gltf --from suzuka --no-sky --sun 9.4,-136.5`, then
+`tools/import_ao.py` (IMPORTING.md). The course's own sky dome is kept (`skydome_sgto_amb_sky01`, unlit; the texture
+name starts with `amb_sky`); the sun goes where the game's sun billboard is (`cs04_amb_sun`: elevation 9.4, azimuth
+-136.5). Prelit draws (FVF 0x1c2) get their own materials (`*_vl`, extras `fm3_vlit`, `fm3_vlit_mod` 1: D3D MODULATE,
+texture x colour; not checked against a game frame of this course) and are drawn by FM3's vertex-lit shader; the lit
+draws (0x112) by the import shader with the AO bake (160 materials). Sunset Infield as the donor blacked the scene out
+(its DarkColor -0.11, LightColor 1.3, a dusk fog): Suzuka's daylight values instead. Picture
+`out/imports/world/sgto_course04_look_8.png`.

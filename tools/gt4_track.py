@@ -121,8 +121,12 @@ def main():
                 mats[mk] = g.material('s%d_t%02d' % mk, texture=g.image(mk, 'gt4_%s_tex/%s' % (a.name, name)),
                                       alpha='MASK', double=True)
             elif ti:
+                # the PS2's baked vertex light (COLOR_0 = colour / 128, texels already doubled): FM3's vertex-lit track
+                # shader (IMPORTING.md, 2026-12-17). fm3_vlit_mod 1.5 measured against the game's frame_80 from its own
+                # camera (hill 82 -> 125, game 121; ground 69 -> 113, game 100; at 1.0 FM3's exposure left it dark)
                 mats[mk] = g.material('s%d_t%02d' % mk, texture=g.image(mk, 'gt4_%s_tex/%s' % (a.name, ti['file'])),
-                                      alpha='MASK' if ti['alpha'] else None, double=True)
+                                      alpha='MASK' if ti['alpha'] else None, double=True,
+                                      extras={'fm3_vlit': True, 'fm3_vlit_mod': 1.5})
             else:
                 rng = np.random.default_rng(tex)
                 mats[mk] = g.material('s%d_t%02d' % mk, colour=tuple(rng.uniform(0.3, 0.9, 3)) + (1,), double=True)
