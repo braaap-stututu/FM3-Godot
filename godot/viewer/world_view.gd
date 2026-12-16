@@ -6711,6 +6711,8 @@ func _expo_apply(k: float) -> void:
 
 
 func _expo_k(lum: float) -> float:
+	if _ev("FM3_EXPO_K") != "":
+		return float(_ev("FM3_EXPO_K"))  # (tests: the blend forced, 2026-12-16)
 	# (in the in-car views the game adapts within TrackCockpitLumLimits, lower than the track's: CrownJewel 30-117
 	# against 60-117; FM3_NO_COCKPIT_LUM=1: the track's limits in-car too)
 	var lim: Array = _expo_tone["cockpit_lum"] if _was_in_car and _expo_tone.has("cockpit_lum") and _ev("FM3_NO_COCKPIT_LUM") == "" else _expo_tone["lum"]

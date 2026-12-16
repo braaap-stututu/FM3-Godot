@@ -610,3 +610,7 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   sits at its ceiling (`k 1.000`: L 0.40 = 102 / 255 against Motegi's Tone lum limits 50-100, so the light curve, white 229.6), the game
   plainly on a darker k (white sky, pale road). Our metered luminance is higher than the game's in that view; why (what the game's
   luminance pass sees from the chase camera) is open: `tools/research/wtrack.ps1` reads the game's W on a Free Play track.
+  Measured with the blend forced (`FM3_EXPO_K=<k>`, new test switch), the same frozen game picture: k 0.5 -> 43.5, 0.25 -> 26.1,
+  **0 -> 10.2**: the game used the dark curve, so it metered that view at Motegi's lower limit (50 / 255) or below, where our picture
+  measures 102. In-car on Motegi and in the other tracks' chase views our metering agrees with the game's; what the game's luminance
+  pass sees from Motegi's chase camera is the lead.
