@@ -12,6 +12,7 @@ TEXCOORD_1, with <out>_track.json (DarkColor / LightColor): the viewer's --lit l
 shaders otherwise (one base texture per draw). Formats: FM2-IMPORT.md.
 """
 import argparse
+import collections
 import os
 import struct
 import sys
@@ -111,6 +112,16 @@ def base_bind(binds, tl, pvs, work):
                 # normals 0x59 first, the water colour 0x5b after: the river came out purple) is not a base either
                 cands.append((f in (59, 49, 2) or is_normal_map(work, tid), len(cands), tid, tc))
     return (min(cands)[2], min(cands)[3]) if cands else (-1, 0)
+
+
+def normal_bind(binds, tl, pvs, work):
+    """The first bound whole texture that is a tangent-space normal map, or -1 (2026-12-17: the water's wave normals)."""
+    for k, _, tc in binds:
+        if k < len(tl):
+            tid, _, fl = pvs['textures'][tl[k]]
+            if fl in (0, 1, 4) and tex_format(work, tid) is not None and is_normal_map(work, tid):
+                return tid
+    return -1
 
 
 def is_normal_map(work, tid):
@@ -560,6 +571,7 @@ def main():
              'placed': 0, 'placed by texture': 0, 'road': 0, 'lm at word 12': 0, 'base by vs': 0, 'lm by vs': 0}
     seen_place = {}
     lm_cache = {}
+    waves = {}  # base texture -> Counter of the normal maps bound with it (the water: shader_water, FM2-IMPORT.md)
     track_light(tdir)
     for mi, tl in enumerate(pvs['models']):
         path = os.path.join(work, '%s%05d.rmb.bin' % (prefix, mi))
@@ -571,6 +583,11 @@ def main():
         stats['models'] += 1
         for dr in m['draws']:
             tid, tc = base_bind(dr['tex'], tl, pvs, work)
+            # (the water: a model of shader_water (Laguna Seca: one, model 38), its wave normal map bound before the colour;
+            # other shaders bind normal maps too (bump: the grey 0x1, 11,600 triangles), so the shader's name decides)
+            nm_ = normal_bind(dr['tex'], tl, pvs, work) if tid >= 0 and any('water' in n_.lower() for n_ in m['names']) else -1
+            if nm_ >= 0:
+                waves.setdefault(tid, collections.Counter())[nm_] += 1
             if tid < 0:
                 stats['notex'] += 1
             # (2026-12-16) FM2's model files hold z already as glTF has it (= -game z, FM3's convention): FM2's and FM3's AI lines
@@ -685,6 +702,7 @@ def main():
             base[tid] = saved[(t_, g_)] = save_road_texture(work, t_, g_, tex_dir, a.max_tex) if g_ \
                 else save_texture(work, t_, tex_dir, a.max_tex)
     mats = {}
+    nwater = 0
     for tid, lmn in sorted({(k[2], k[3]) for k in merged}, key=lambda q: (q[0], q[1] or '')):
         lt = G.image(('lm', lmn), rel + '/' + lmn) if lmn else None
         r = base[tid]
@@ -693,9 +711,24 @@ def main():
             continue
         name, alpha, mean = r
         alpha = alpha and not tid & OPAQUE
+        wv = waves.get(tid & 0xFFFFFFFF) if not (tid >> 32) & 0xFFFFFF else None
+        if wv:
+            # (2026-12-17) the water (shader_water: its wave normal map bound before the colour): FM3's sea shader in the
+            # viewer (extras fm3_water + the normal map), not a lit ground texture (the lake came out light teal)
+            nmt = wv.most_common(1)[0][0]
+            nr = save_texture(work, nmt, tex_dir, a.max_tex)
+            wc = [round(float(c), 3) for c in mean[:3]] if mean is not None else None
+            m_ = G.material('fm2_%08x_water' % (tid & 0xFFFFFFFF), texture=G.image(tid & ~OPAQUE, rel + '/' + name),
+                            lightmap=lt, extras={'fm3_water': True, **({'fm3_water_col': wc} if wc else {})})
+            if nr:
+                G.j['materials'][m_]['normalTexture'] = {'index': G.image(('n', nmt), rel + '/' + nr[0])}
+            mats[(tid, lmn)] = m_
+            nwater += 1
+            continue
         mats[(tid, lmn)] = G.material(('fm2_%08x' % (tid & 0xFFFFFFFF)) + ('_road' if (tid >> 32) & 0xFFFFFF else '') + ('_' + os.path.splitext(lmn)[0] if lmn else ''),
                                       texture=G.image(tid & ~OPAQUE, rel + '/' + name), alpha='MASK' if alpha else None,
                                       double=alpha, lightmap=lt)
+    print('water materials: %d (wave normal maps %s)' % (nwater, sorted('%x' % k for v in waves.values() for k in v)))
     root = G.node({'name': a.track.lower() + '_fm2'})
     for key in sorted(merged, key=lambda k: (k[0], k[1], k[2], k[3] or '')):
         parts = merged[key]

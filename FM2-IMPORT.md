@@ -317,3 +317,16 @@ made with the tools from before the imports. Intermediates: `frame-ir/work/<game
   draws keep the old coordinates: their program's second UV export is not a `mul`); FM3 has nothing there. The left pit wall
   at the start is plain concrete where FM3 has ROAD&TRACK boards (maybe FM2's own art). Literal constants other than c255 and
   exports through `mad` / `dp4` are not decoded.
+
+## FM3 look (2026-12-17)
+
+`python tools/import_env.py out/imports/world/lagunaseca_fm2.gltf --from lagunaseca --keep-track-json --no-sky`: FM3's own
+Laguna Seca gives the TrackSettings FM2's lacked (Tone = the exposure curve, Fog, SH, the sun and its glare, ShadowColor);
+FM2's DarkColor / LightColor (its lightmaps' scale) and its sky stay. Rerun after `fm2_track.py` (it rewrites the
+`_track.json`). **Water**: the one model of `shader_water` (model 38, its wave normal map 0x59 bound before the colour 0x5b)
+is marked `fm3_water` with the normal map and `fm3_water_col` (the colour texture's mean, a dark teal): FM3's sea shader
+in that colour; other shaders that bind normal maps (bump: the grey 0x1, 11,600 triangles) are not water. Block luminance
+against FM3 (as above): high view corr 0.676 -> 0.675, mean |diff| 32.0 -> 29.3; start view corr 0.542 -> 0.549, 37.0 ->
+34.5 (the `_check_vs_*` baselines re-measured with today's viewer). Pictures `out/imports/world/lagunaseca_fm2_look_{hi,start}.png`.
+Still open: the green X-shaped cards on the lake (their UVs).
+

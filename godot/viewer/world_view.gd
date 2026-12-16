@@ -605,7 +605,11 @@ func _init() -> void:
 					sw.shader = WATER_SHADER
 					sw.set_shader_parameter("normal_tex", m.normal_texture)
 					sw.set_shader_parameter("sun_dir", _sun_to)
-					if _import_look is Dictionary and not m.albedo_color.is_equal_approx(Color(1, 1, 1, m.albedo_color.a)):
+					var wcol_ = m.get_meta("extras").get("fm3_water_col")
+					if _import_look is Dictionary and wcol_ is Array:
+						# (an import's water in its own texture's mean colour, gamma: FM2's 0x5b dark teal, not FM3's open-sea cyan)
+						sw.set_shader_parameter("base_col", Vector3(wcol_[0], wcol_[1], wcol_[2]))
+					elif _import_look is Dictionary and not m.albedo_color.is_equal_approx(Color(1, 1, 1, m.albedo_color.a)):
 						# (an import's water with its game's own colour, e.g. PGR4 Macau's record colour: the base, not FM3's sea)
 						sw.set_shader_parameter("base_col", Vector3(m.albedo_color.r, m.albedo_color.g, m.albedo_color.b))
 					for kv in [["FM3_SEA_BASE", "base_col"], ["FM3_SEA_REFL", "refl_col"]]:
