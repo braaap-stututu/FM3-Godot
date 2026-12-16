@@ -7573,6 +7573,48 @@ func _library_step() -> void:
 		_lib_tasks[car] = WorkerThreadPool.add_task(_lib_load.bind(car, path, info.duplicate()), false, "library car")
 
 
+# (2026-12-16, a test of imported models in the live race) FM3_CAR_SWAP=<the game's car name>=<a model in out/cars>[,...] (lowercase,
+# e.g. acu_rsxtypes_02=fm2_acu_42_nsx_02, the FM2 import, FM2-IMPORT.md): the library car's body (its carbin_ parts) replaced by that
+# model's meshes, in the same car space (metres, x right, y up, the FM3 axes); the library car's wheels, brakes and cockpit stay, as do
+# the stream's matrices. The model's own materials are used as they come (none of the game's car shaders by name).
+func _swap_body(scene_: Node, lname: String) -> void:
+	if _ev("FM3_CAR_SWAP") == "":
+		return
+	var to_ := ""
+	for pair_ in _ev("FM3_CAR_SWAP").split(",", false):
+		if pair_.get_slice("=", 0).strip_edges().to_lower() == lname:
+			to_ = pair_.get_slice("=", 1).strip_edges()
+	if to_ == "":
+		return
+	var p_ := _gltf_path.get_base_dir().path_join("../cars/%s.gltf" % to_).simplify_path()
+	var doc_ := GLTFDocument.new()
+	var st_ := GLTFState.new()
+	if not FileAccess.file_exists(p_) or doc_.append_from_file(p_, st_) != OK:
+		print("world_view: car swap: %s did not load" % p_)
+		return
+	var other_ := doc_.generate_scene(st_)
+	var gone_ := 0
+	for mi_ in scene_.find_children("carbin_*", "MeshInstance3D", true, false):
+		mi_.get_parent().remove_child(mi_)
+		mi_.free()
+		gone_ += 1
+	var added_ := 0
+	for mi_ in other_.find_children("*", "MeshInstance3D", true, false):
+		var xf_ := Transform3D()
+		var n_: Node = mi_
+		while n_ != null and n_ != other_:
+			if n_ is Node3D:
+				xf_ = (n_ as Node3D).transform * xf_
+			n_ = n_.get_parent()
+		mi_.get_parent().remove_child(mi_)
+		mi_.name = "carbin_swap_" + String(mi_.name)
+		scene_.add_child(mi_)
+		(mi_ as Node3D).transform = xf_
+		added_ += 1
+	other_.free()
+	print("world_view: car swap: %s's body (%d parts) replaced by %s (%d meshes)" % [lname, gone_, to_, added_])
+
+
 func _attach_library_car(car, loaded: Node = null) -> void:
 	_library_tried[car] = true
 	var info: Dictionary = _car_names[car]
@@ -7602,6 +7644,7 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 	else:
 		tt_.append(Time.get_ticks_usec())
 		tt_.append(Time.get_ticks_usec())
+	_swap_body(scene_, lname)
 	var slice_ := _ev("FM3_LIB_SLICE") != "0" and _live_packets > 0
 	if slice_:
 		(scene_ as Node3D).visible = false  # (shown once its meshes are set up and placed)

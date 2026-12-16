@@ -163,3 +163,11 @@ nowhere into them:
 shadows and the slopes' light, but several terrain pieces show as dark or smeared rectangles (unmatched tiling matrices or other
 shaders) and some walls are too dark: not yet better everywhere than the unlit export. `--no-lightmaps` / `--no-blend` / `--no-place`
 give the earlier looks.
+
+## In the live race: a body swap (2026-12-16)
+
+`FM3_CAR_SWAP=<the game's car>=<model in out/cars>[,...]` (lowercase; world_view.gd `_swap_body`): a library car's body parts
+(`carbin_*`) are replaced by another model's meshes in the same car space, keeping the library car's wheels, brakes and cockpit and
+the stream's matrices. `FM3_CAR_SWAP=acu_rsxtypes_02=fm2_acu_42_nsx_02` puts this NSX in place of the player's RSX: checked frozen in the
+chase view on Suzuka (`out/live/tracks/sw_pair.png`: the game, ours, ours swapped), 94 parts replaced by 27, livery and lights as
+exported. The model's own materials are used; the names it shares with FM3's (glass, chrome, ...) take our car shaders.
