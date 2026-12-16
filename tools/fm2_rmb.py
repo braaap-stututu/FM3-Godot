@@ -1,0 +1,132 @@
+"""fm2_rmb.py: Forza Motorsport 2 track models (<track>out.NNNNN.rmb.bin in the track's bin.zip), 2026-12-16.
+
+A CAFF container ("CAFF21.11.05.0034", as FM3's): 0x190-byte header with section records of 0x28 bytes from 0x50
+(name 8 bytes, size at +0x10), the sections' data back to back from 0x190 in record order: .gpu (vertex / index
+buffers and shader microcode), .data (a serialized "rendergraph 30.06.06.0036" object: bounds, texture slots, D3D
+resource objects, embedded shaders with their constant tables, material names, relocation lists), .stream (the draw
+list). Empty models (1.5 KB) have no .gpu.
+
+.stream: u32 header size (0x24) + 8 words, then commands: u16 size, u8 op, u8 0, payload (big-endian words):
+    01  draw: u32 primitive (4 = triangle list, the only one used), u32 index count, u32 index buffer object (.data)
+    2e  vertex buffer + shader: u32 patch, u32 vertex buffer object (.data offset; its u32 there = the stride),
+        u32 0x10000 (the colour pass; 0 = a second, depth-only pass), u32 0, u32 shader object, ...
+    2d  textures: u32 patch, u32 (n << 16 | m), then n + m pairs (u32 index into the model's .pvs texture list,
+        u32 sampler << 16 | kind); kind 1 = a whole texture (the base colour), 0 = a lightmap (atlas) entry, 2 = other
+    03 / 06  vertex / pixel shader constants (u32 0, u32 register << 16 | count, vec4s); 16 / 19 branches; 0c / 1a /
+             0d / 08 render states
+.data: the vertex buffer object at its offset: u32 stride, u32 self pointer, u32 .gpu offset, u32 size. The index buffer
+    objects are empty in the file; their .gpu offset and size are in a relocation list (u32 object, u32 .gpu offset,
+    u32 size, u32 1 = 16-bit indices), found here by searching for the object's offset with a size of count x 2.
+    Positions are world-space (every model's matrix is identity; the .pvs has no placed instances).
+
+Vertex layouts (big-endian, found from the data: normals by fitting against face normals, |cos| 0.83 for 10:10:10):
+    12  position f32[3]
+    16  position, UV0
+    20  position, UV0 (12), UV1 = lightmap (16)
+    24  position, normal (12, 10:10:10 signed, x in the low bits), UV0 (16), UV1 (20)
+    28  position, colour? (12), normal (16), UV0 (20), UV1 (24)
+    32  as 28 + 4 unknown bytes
+  UVs are signed 16-bit pairs; scale UV_SCALE (see FM2-IMPORT.md: how it was chosen).
+"""
+import struct
+
+import numpy as np
+
+UV_SCALE = 1.0 / 32768.0
+LAYOUT = {12: (None, None, None), 16: (None, 12, None), 20: (None, 12, 16), 24: (12, 16, 20), 28: (16, 20, 24),
+          32: (16, 20, 24)}  # stride -> (normal, uv0, uv1) byte offsets
+
+
+def sections(d):
+    """[(name, file offset, size)] of a CAFF file."""
+    out, o, pos = [], 0x50, 0x190
+    while o < 0x190 and d[o:o + 1] == b'.':
+        name = d[o:o + 8].split(b'\0')[0].decode()
+        size = struct.unpack_from('>I', d, o + 0x10)[0]
+        out.append((name, pos, size))
+        pos += size
+        o += 0x28
+    return out
+
+
+def stream_ops(s):
+    o = struct.unpack_from('>I', s, 0)[0]
+    while o + 4 <= len(s):
+        size, op, _ = struct.unpack_from('>HBB', s, o)
+        if size < 4:
+            break
+        yield o, op, s[o + 4:o + size]
+        o += size
+
+
+def load(path):
+    """{'draws': [{'stride', 'P' (n,3), 'N' (n,3) or None, 'uv0', 'uv1' (n,2) or None, 'T' (m,3), 'tex' [(index,
+    sampler, kind)]}], 'names': material names} or None (an empty model)."""
+    d = open(path, 'rb').read()
+    S = {n: (p, s) for n, p, s in sections(d)}
+    if '.stream' not in S or '.gpu' not in S or '.data' not in S:
+        return None
+    g = d[S['.gpu'][0]:S['.gpu'][0] + S['.gpu'][1]]
+    D = d[S['.data'][0]:S['.data'][0] + S['.data'][1]]
+    st = d[S['.stream'][0]:S['.stream'][0] + S['.stream'][1]]
+    W = np.frombuffer(D[:len(D) // 4 * 4], '>u4')
+
+    def vreloc(ptr, stride):
+        for i in np.nonzero(W == ptr)[0]:
+            if i + 2 < len(W):
+                off, size = int(W[i + 1]), int(W[i + 2])
+                if size > 0 and size % stride == 0 and off + size <= len(g):
+                    return off, size
+        return None
+
+    def ireloc(ptr, count):
+        for i in np.nonzero(W == ptr)[0]:
+            if i + 3 < len(W):
+                off, size, fmt = int(W[i + 1]), int(W[i + 2]), int(W[i + 3])
+                if fmt in (0, 1) and off + size <= len(g) and size == count * (2 if fmt == 1 else 4):
+                    return off, size, fmt
+        return None
+
+    draws, vb, tex = [], None, []
+    for o, op, p in stream_ops(st):
+        w = struct.unpack('>%dI' % (len(p) // 4), p)
+        if op == 0x2e and len(w) > 2 and w[2] == 0x10000:
+            vb = w[1]
+        elif op == 0x2d:
+            n = (w[1] >> 16) + (w[1] & 0xFFFF)
+            t = [(w[2 + 2 * k], w[3 + 2 * k] >> 16, w[3 + 2 * k] & 0xFFFF) for k in range(n)]
+            # (a draw can follow two branches binding different sets, e.g. the roads' full set and a lightmap-only
+            # one: the longest set seen since the last draw is kept)
+            if len(t) > len(tex):
+                tex = t
+        elif op == 0x01 and vb is None:
+            tex = []
+        elif op == 0x01 and vb is not None:
+            stride = int(W[vb // 4])
+            off, size = int(W[vb // 4 + 2]), int(W[vb // 4 + 3])  # (the object's own .gpu offset and size)
+            vr = (off, size) if size > 0 and size % stride == 0 and off + size <= len(g) else vreloc(vb + 4, stride)
+            ir = ireloc(w[2], w[1])
+            if vr is None or ir is None or stride not in LAYOUT or w[0] != 4:
+                continue
+            V = np.frombuffer(g[vr[0]:vr[0] + vr[1]], np.uint8).reshape(-1, stride)
+            I = np.frombuffer(g[ir[0]:ir[0] + ir[1]], '>u2' if ir[2] == 1 else '>u4').astype(np.int64)
+            I = I[:len(I) // 3 * 3]
+            if len(I) == 0 or I.max() >= len(V):
+                continue
+            no, uo, lo = LAYOUT[stride]
+            P = V[:, :12].copy().view('>f4').reshape(-1, 3).astype(np.float32)
+            N = None
+            if no is not None:
+                q = V[:, no:no + 4].copy().view('>u4').ravel().astype(np.int64)
+
+                def sx(v, b):
+                    return np.where(v >= (1 << (b - 1)), v - (1 << b), v)
+                N = np.stack([sx(q & 1023, 10), sx((q >> 10) & 1023, 10), sx((q >> 20) & 1023, 10)], 1) / 511.0
+                N = (N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)).astype(np.float32)
+            uv0 = V[:, uo:uo + 4].copy().view('>i2').reshape(-1, 2) * UV_SCALE if uo is not None else None
+            uv1 = V[:, lo:lo + 4].copy().view('>i2').reshape(-1, 2) * UV_SCALE if lo is not None else None
+            draws.append({'stride': stride, 'P': P, 'N': N, 'uv0': uv0, 'uv1': uv1, 'T': I.reshape(-1, 3), 'tex': tex})
+            tex = []
+    import re
+    names = [m.decode() for m in re.findall(rb'shader_[ -~]+', D)]
+    return {'draws': draws, 'names': names}
