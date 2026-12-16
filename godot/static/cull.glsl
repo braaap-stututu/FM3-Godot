@@ -31,6 +31,19 @@ void main() {
 	for (int p = 0; p < 6 && seen; p++) {
 		seen = dot(V.planes[p].xyz, c.sphere.xyz) - V.planes[p].w <= c.sphere.w;
 	}
+	// (2026-12-16) every triangle turned away from the camera: the angle from the cone's axis to the chunk, widened by the
+	// cone's own and the sphere's, still below a right angle
+	if (seen && V.hiz.w > 0.5 && c.cone.w < 9.0) {
+		vec3 d = c.sphere.xyz - V.cam.xyz;
+		float l = length(d);
+		if (l > c.sphere.w * 1.01) {
+			float a = acos(clamp(dot(c.cone.xyz, d) / l, -1.0, 1.0));
+			if (a + c.cone.w + asin(c.sphere.w / l) < 1.5607963) {
+				seen = false;
+				atomicAdd(counts[V.cull.z * BINS + 1u], 1u);
+			}
+		}
+	}
 	if (seen && (c.layers & CHUNK_SKY) == 0u && occluded(c.sphere.xyz, c.sphere.w)) {
 		seen = false;
 		atomicAdd(counts[V.cull.z * BINS], 1u);     // (the statistics: after the classes' counts)

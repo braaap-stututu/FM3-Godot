@@ -22,7 +22,9 @@ class FM3Static : public RefCounted {
 		float sphere[4];
 		uint32_t first_index, index_count, material, cls;
 		uint32_t node, layers, base, pad;
+		float cone[4]; // (2026-12-16) its triangles' facing: axis, half-angle (radians); NO_CONE: never back-facing as a whole
 	};
+	static constexpr float NO_CONE = 10.0f;
 	struct Mat {
 		uint32_t tex[4], tex_b[4];
 		float scale01[4], scale23[4], rot4[4], tint0[4], tint1[4], tint2[4], add0[4], add1[4], color[4], bias[4];
@@ -89,6 +91,9 @@ class FM3Static : public RefCounted {
 	int merge_bins = -1; // (FM3_STATIC_MERGE, 2026-12-15: 1 a class's bins drawn as one counted draw (compact.glsl), 0 one draw a bin)
 	// (2026-12-12) the static world's own depth first (positions only, no colour), then each pixel shaded once (depth equal)
 	bool prepass = false;
+	int cone_cull = -1; // (FM3_STATIC_CONE, 2026-12-16: chunks whose every triangle faces away from the camera dropped in the cull)
+	uint32_t cone_chunks = 0;
+	double cone_agree = 0.0; // (the share of one-sided triangles whose winding agrees with their vertex normals; < 0.5: flipped)
 	int draw_order = -1; // (FM3_STATIC_ORDER, 2026-12-15: 1, the default: class by class, its bins near to far after one pipeline bind (the track's draw
 	// 1.02 -> 0.97 ms, same race, pictures equal); 0: bin by bin over all classes, as before)
 	RD::VertexFormatID vformat = 0;

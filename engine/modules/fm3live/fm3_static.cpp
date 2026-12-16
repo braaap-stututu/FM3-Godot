@@ -218,6 +218,7 @@ String FM3Static::build(const String &p_dir, int p_chunk_tris) {
 	LocalVector<LocalVector<Chunk>> per_class;
 	per_class.resize(classes.size());
 	LocalVector<TriKey> keys;
+	uint64_t cone_yes = 0, cone_no = 0;
 	for (const Item &it : items) {
 		const Array a = it.mesh->surface_get_arrays(0);
 		const PackedVector3Array v = a[Mesh::ARRAY_VERTEX];
@@ -314,11 +315,66 @@ String FM3Static::build(const String &p_dir, int p_chunk_tris) {
 			ch.sphere[1] = ce.y;
 			ch.sphere[2] = ce.z;
 			ch.sphere[3] = Math::sqrt(r2) + 0.01;
+			// (2026-12-16) the normal cone: the triangles' winding normals, their mean direction and widest angle from it
+			ch.cone[3] = NO_CONE;
+			const Class &cc = classes[it.cls];
+			if (!cc.two_sided && cc.cut != 3 && cc.cut != 4) {
+				Vector3 sum;
+				for (int t = t0; t < t1; t++) {
+					const uint32_t i0 = vi(keys[t].tri * 3), i1 = vi(keys[t].tri * 3 + 1), i2 = vi(keys[t].tri * 3 + 2);
+					Vector3 g = (at(i1) - at(i0)).cross(at(i2) - at(i0));
+					const real_t gl = g.length();
+					if (gl < 1e-9) {
+						continue;
+					}
+					g /= gl;
+					sum += g;
+					Vector3 vn;
+					for (uint32_t k : { i0, i1, i2 }) {
+						vn += Vector3(ap[k].n[0], ap[k].n[1], ap[k].n[2]);
+					}
+					const real_t dd = g.dot(vn);
+					cone_yes += dd > 0 ? 1 : 0;
+					cone_no += dd < 0 ? 1 : 0;
+				}
+				if (sum.length() > 1e-6) {
+					const Vector3 ax = sum.normalized();
+					real_t a = 0;
+					for (int t = t0; t < t1; t++) {
+						const uint32_t i0 = vi(keys[t].tri * 3), i1 = vi(keys[t].tri * 3 + 1), i2 = vi(keys[t].tri * 3 + 2);
+						const Vector3 g = (at(i1) - at(i0)).cross(at(i2) - at(i0));
+						if (g.length() >= 1e-9) {
+							a = MAX(a, Math::acos(CLAMP(ax.dot(g.normalized()), real_t(-1), real_t(1))));
+						}
+					}
+					if (a < 1.40) { // (wider than ~80 degrees: never all turned away together)
+						ch.cone[0] = ax.x;
+						ch.cone[1] = ax.y;
+						ch.cone[2] = ax.z;
+						ch.cone[3] = a;
+					}
+				}
+			}
 			per_class[it.cls].push_back(ch);
 		}
 	}
 	if (idx.is_empty()) {
 		return "nothing to draw";
+	}
+	// (the winding normals are front faces' if they mostly agree with the vertex normals; else they all turn round)
+	cone_agree = (cone_yes + cone_no) ? double(cone_yes) / double(cone_yes + cone_no) : 1.0;
+	cone_chunks = 0;
+	for (LocalVector<Chunk> &pc : per_class) {
+		for (Chunk &ch : pc) {
+			if (ch.cone[3] < NO_CONE) {
+				cone_chunks++;
+				if (cone_agree < 0.5) {
+					for (int k = 0; k < 3; k++) {
+						ch.cone[k] = -ch.cone[k];
+					}
+				}
+			}
+		}
 	}
 	// Doubles (2026-12-12): FM3's tracks hold some surfaces twice in one place in two versions (parked cars, tyre walls, flags,
 	// a house). The last drawn shows, but the GPU writes the draws of a distance bin in any order, so they would flicker:
@@ -786,7 +842,7 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 		s.owner = owner;
 		s.view_ub = rd->uniform_buffer_create(sizeof(View));
 		s.commands = rd->storage_buffer_create(chunks.size() * BINS * COMMAND_SIZE, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
-		s.counts = rd->storage_buffer_create((classes.size() * BINS + 1) * 4, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
+		s.counts = rd->storage_buffer_create((classes.size() * BINS + 2) * 4, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
 		s.merged = rd->storage_buffer_create(chunks.size() * BINS * COMMAND_SIZE, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
 		s.totals = rd->storage_buffer_create(MAX(classes.size(), 1u) * 4, Span<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
 		si = slots.size();
@@ -929,6 +985,10 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 	v.hiz[0] = (vsize.x + 7) / 8;
 	v.hiz[1] = (vsize.y + 7) / 8;
 	v.hiz[2] = occ_now ? 1.0 : 0.0;
+	if (cone_cull < 0 || (Engine::get_singleton()->get_frames_drawn() & 63) == 0) {
+		cone_cull = OS::get_singleton()->get_environment("FM3_STATIC_CONE") == "1" ? 1 : 0; // (off: it dropped ~1 % of the chunks, nothing measurable; read every 64 frames)
+	}
+	v.hiz[3] = cone_cull == 1 && !sd->cam_projection.is_orthogonal() ? 1.0 : 0.0;
 	rd->buffer_update(s.view_ub, 0, sizeof(View), &v);
 	if (occ_now) {
 		_occluders(s);
@@ -937,7 +997,7 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 	if (people_now) {
 		_people_slot(s);
 	}
-	rd->buffer_clear(s.counts, 0, (classes.size() * BINS + 1) * 4);
+	rd->buffer_clear(s.counts, 0, (classes.size() * BINS + 2) * 4);
 
 	RD::ComputeListID cl = rd->compute_list_begin();
 	rd->compute_list_bind_compute_pipeline(cl, cull_pipeline);
@@ -1439,6 +1499,14 @@ Dictionary FM3Static::stats() {
 		occ.push_back(((const uint32_t *)b.ptr())[classes.size() * BINS]);
 	}
 	d["occluded_chunks"] = occ;
+	Array conec;
+	for (const Slot &s : slots) {
+		const Vector<uint8_t> b = RD::get_singleton()->buffer_get_data(s.counts);
+		conec.push_back(((const uint32_t *)b.ptr())[classes.size() * BINS + 1]);
+	}
+	d["cone_culled"] = conec;
+	d["cone_chunks"] = cone_chunks;
+	d["cone_agree"] = cone_agree;
 	if (people_ready) { // (tests: the people each view drew per level of detail, and their triangles)
 		Array pl, pt;
 		for (const Slot &s : slots) {

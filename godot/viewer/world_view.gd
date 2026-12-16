@@ -9992,6 +9992,7 @@ func _process_frame(_delta: float) -> bool:
 		var ss_: Dictionary = _sw.call("stats")
 		print("world_view: static at the end: ", ss_.get("visible_chunks"), " occluded ", ss_.get("occluded_chunks"))
 		print("world_view: people per level ", ss_.get("people_levels"), " triangles ", ss_.get("people_triangles"))
+		print("world_view: cone culled ", ss_.get("cone_culled"), " of chunks with cones ", ss_.get("cone_chunks"), " winding agrees ", ss_.get("cone_agree"))
 	if _bench > 0 and _frames == 8 + 60 + _bench:
 		var secs := (Time.get_ticks_usec() - _bench_t0) / 1e6
 		print("world_view: bench %d frames in %.3f s = %.1f fps (%s, %d draws visible to the renderer)" % [_bench, secs, _bench / secs,

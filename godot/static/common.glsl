@@ -10,6 +10,7 @@ struct Chunk {
 	uint layers;        // the render layers it is in (20 bits); bits 24-30: its rank among doubles; bit 31: CHUNK_SKY
 	uint base;          // the class's first command (bin 0)
 	uint room;          // the commands each distance bin has room for; 0: a fixed slot at base (blended)
+	vec4 cone;          // its triangles' facing: axis, half-angle; w >= 10: never back-facing as a whole
 };
 
 const uint CHUNK_SKY = 0x80000000u;    // (Chunk.layers: on the camera)
@@ -56,5 +57,5 @@ layout(set = 0, binding = 0, std140) uniform ViewBlock {
 	vec4 shadow_px;     // directional shadow pixel size, samples, debug
 	vec4 kernel[32];
 	vec4 viewport;      // width, height, pixels a metre spans at 1 m
-	vec4 hiz;           // hiz0's size (occlusion.glsl); z: 1 = usable
+	vec4 hiz;           // hiz0's size (occlusion.glsl); z: 1 = usable; w: 1 = back-facing chunks dropped (cull.glsl)
 } V;

@@ -630,3 +630,15 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
 - **Not built:** under 24 px the gain is 2 %; down to 60 px the people must keep cheering, and animated cards for 34 body shapes x 28
   animations (~150 frames each) x angles come to hundreds of MB of video memory even at 8 frames and 8 angles, with stepping arms.
   The far levels at twice the height (12-15, rejected) are the same trade with the cheering lost.
+
+## Back-facing chunks: built, measured, off (2026-12-16, ~08:45-09:30)
+
+- **The track is already culled in groups of 128 triangles** (chunks along a space-filling curve per mesh; frustum, layout, PVS and this
+  frame's occluders per chunk on the GPU); 32 / 64 were slower (2026-12-12). New: **a normal cone per chunk** (the winding normals' mean
+  direction and widest angle from it, built at load; none for two-sided, blended or sky classes, nor wider than 80 degrees) and a
+  test in `cull.glsl` (`FM3_STATIC_CONE=1`, read every 64 frames; ortho views never; `stats()` `cone_culled` / `cone_chunks` / `cone_agree`).
+  The scenes' winding is the reverse of their vertex normals (agreement 0.002), so the cones turn round.
+- **Suzuka, the fixed-camera triple bench:** only 1,186 of 15,547 chunks have a cone narrower than 80 degrees (a chunk of 128 neighbours
+  mixes faces: both sides of barriers, walls and roofs together); the test drops 60 of ~6,850 visible chunks; the track's draw 1.493 vs
+  1.494 ms, 396.7 vs 396.4 fps. Off by default. (Back faces are thrown away before rasterising anyway: only their vertices were
+  to save.)
