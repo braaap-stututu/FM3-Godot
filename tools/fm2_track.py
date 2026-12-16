@@ -62,7 +62,16 @@ def read_pvs(path):
         k = struct.unpack_from('>I', b, o)[0]
         models.append(list(struct.unpack_from('>%dI' % k, b, o + 4)))
         o += 4 + 4 * k + 52
-    return {'textures': tex, 'models': models, 'version': struct.unpack_from('>I', b, 4)[0]}
+    # (2026-12-16) after the models: zero words, then u32 n + u32[n] texture-table indices: the sky model's own list
+    # (Laguna Seca: 6, 770..775 = sky_cap, sky1..4 and the sun flare; the sky's 2d binds index it as a model's list)
+    while o + 4 <= len(b) and struct.unpack_from('>I', b, o)[0] == 0:
+        o += 4
+    sky = []
+    if o + 4 <= len(b):
+        k = struct.unpack_from('>I', b, o)[0]
+        if 0 < k < 64 and o + 4 + 4 * k <= len(b):
+            sky = [i for i in struct.unpack_from('>%dI' % k, b, o + 4) if i < n]
+    return {'textures': tex, 'models': models, 'sky': sky, 'version': struct.unpack_from('>I', b, 4)[0]}
 
 
 _FMT = {}
@@ -116,6 +125,49 @@ def terrain_blend(binds, tl, pvs, work):
             or tex_format(work, by[3][0]) in (None, 59, 49, 2):
         return None
     return by[1][0], by[2][0], by[3][0]
+
+
+ROAD_PLANAR = 0.3  # (the road shaders' world-planar place2d matrix: u = 0.3 x + 0.5, v = -0.3 z + 0.5, a 3.3 m repeat)
+
+
+def road_grain(binds, tl, pvs, work, tid):
+    """The asphalt grain of a road draw (2026-12-16), or None. FM2's road shaders (shader_Road_* / Shoulder_* /
+    Rumblestrip_*; their pixel shader disassembled from the .gpu: s_sampler2..6 + the shadow maps) bind: the two global
+    textures (s0 / s1 = s_shadowMapFar0 / Near0: the 'globals 12 / 13' are the sun's shadow maps, not the grain), the
+    lightmap, a near-flat colour texture (0x10f / 0xbe, 32 / 128 px, std ~2), right after it the grain (0xbf: a 512 px
+    DXT5A noise, .pvs flags 20), a rubber mask at UV0 (the racing line's dark streaks) and a second noise (0xc1).
+    The colour is colour x grain (mad r1 = t_colour x t_grain); the grain is read at a world-planar place2d matrix in
+    the model's .data, rows (0.3, 0, 0, 0.5), (0, 0, -0.3, 0.5) on the position. The grain is the bind whose sampler
+    follows the colour's, flags 20 and one channel (DXT5A); concrete barriers that also bind it have another base."""
+    smp = None
+    for k, s_, _ in binds:
+        if k < len(tl) and pvs['textures'][tl[k]][0] == tid:
+            smp = s_
+            break
+    if smp is None:
+        return None
+    for k, s_, _ in binds:
+        if k < len(tl) and s_ == smp + 1:
+            gid, _, fl = pvs['textures'][tl[k]]
+            if fl == 20 and tex_format(work, gid) == 59:
+                return gid
+    return None
+
+
+def save_road_texture(work, tid, grain, tex_dir, max_size):
+    """colour x grain (road_grain) as <colour>_<grain>.png: the near-flat colour at its mean, the grain at 512 px."""
+    from PIL import Image
+    mc = tex_mean(work, tid)
+    g = load_lightmap(('own', grain), work, None, None)
+    if mc is None or g is None:
+        return None
+    a = np.clip(np.rint(g[:, :, None].astype(np.float64) * mc[None, None, :]), 0, 255).astype(np.uint8)
+    img = Image.fromarray(a)
+    while max(img.size) > max_size:
+        img = img.resize((max(img.size[0] // 2, 1), max(img.size[1] // 2, 1)), Image.LANCZOS)
+    name = '%08x_%08x.png' % (tid, grain)
+    img.save(os.path.join(tex_dir, name))
+    return name, False, a.reshape(-1, 3).mean(0) / 255.0
 
 
 LM_FLAGS = (8, 9, 12)  # .pvs texture-table flags of a lightmap entry (12: own .bix, 8: own CAFF .bin, 9: atlas only)
@@ -325,6 +377,68 @@ def track_light(tdir, out=None):
         print('track light (x 2)', t)
 
 
+def export_sky(G, work, prefix, pvs, tdir, tex_dir, rel):
+    """The sky dome (2026-12-16): <prefix>sky.rmb.bin, as FM3's (fm3_track_export.py). Five draws of one 16-byte vertex
+    buffer (position f32[3], UV u16 pair at 12 / 16384: 0..1; fm2_rmb reads it as s16 / 32768, so x 2): sky_cap and
+    sky1..4 (a 1294 m wide dome round the origin, -75..337 m), each binding entry k of the .pvs's sky list (read_pvs
+    'sky': Laguna Seca b1d = the cap, b1e..b21 = the four panels of the panorama, DXT5; b22 the sun flare's star, a
+    one-channel quad: not exported, as the stride-12 draw: the sun's occlusion query). Written as FM3's: nodes
+    'skydome_<k>' at the origin (the viewer keeps them on its camera), the vertices raised by TrackSettings
+    SkyboxHeightOffset, unlit materials with the textures' alpha (RGBA, not a cut-out) and extras fm3_sky_scale /
+    fm3_sky_alpha (TrackSettings skyGain: the sky formula texture x (scale + gain x alpha); FM2 has no skyScale: 1),
+    sampled clamped (the panels' edges)."""
+    import re
+    from PIL import Image
+    path = os.path.join(work, prefix + 'sky.rmb.bin')
+    m = fm2_rmb.load(path) if os.path.exists(path) and pvs.get('sky') else None
+    if not m:
+        print('sky: none')
+        return
+    ts = os.path.join(tdir, 'TrackSettings.xml')
+    txt = open(ts, errors='replace').read() if os.path.exists(ts) else ''
+    mo = re.search(r'SkyboxHeightOffset value="([-0-9.e]+)"', txt)
+    lift = float(mo.group(1)) if mo else 0.0
+    mo = re.search(r'<skyGain value="([-0-9.e]+)"', txt)
+    gain = float(mo.group(1)) if mo else 0.0
+    mo = re.search(r'<skyScale value="([-0-9.e]+)"', txt)
+    scale = float(mo.group(1)) if mo else 1.0
+    G.j['samplers'].append({'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071})
+    clamp = len(G.j['samplers']) - 1
+    n = 0
+    for dr in m['draws']:
+        if dr['stride'] != 16 or len(dr['tex']) != 1 or dr['uv0'] is None:
+            continue
+        k = dr['tex'][0][0]
+        if k >= len(pvs['sky']):
+            continue
+        tid = pvs['textures'][pvs['sky'][k]][0]
+        if tex_format(work, tid) in (None, 59, 49, 2):
+            continue
+        hdr, base = (os.path.join(work, '_0x%08X%s' % (tid, s_)) for s_ in ('.bix', '_B.bix'))
+        if not os.path.exists(hdr):
+            continue
+        img = Image.fromarray(np.asarray(fm3_tex.load_bix(hdr, base if os.path.exists(base) else None), np.uint8), 'RGBA')
+        name = 'sky_%08x.png' % tid
+        img.save(os.path.join(tex_dir, name))
+        G.j['images'].append({'uri': rel + '/' + name})
+        G.j['textures'].append({'source': len(G.j['images']) - 1, 'sampler': clamp})
+        mat = G.material('fm2_sky_%08x' % tid, texture=len(G.j['textures']) - 1, double=True,
+                         extras={'fm3_sky_scale': round(scale, 4), 'fm3_sky_alpha': round(gain, 4)})
+        G.j['materials'][mat]['extensions'] = {'KHR_materials_unlit': {}}
+        G.j.setdefault('extensionsUsed', [])
+        if 'KHR_materials_unlit' not in G.j['extensionsUsed']:
+            G.j['extensionsUsed'].append('KHR_materials_unlit')
+        T = dr['T']
+        used = np.unique(T)
+        remap = np.zeros(len(dr['P']), np.int64)
+        remap[used] = np.arange(len(used))
+        P = dr['P'][used].astype(np.float32) + np.array([0, lift, 0], np.float32)
+        UV = (dr['uv0'][used] * 2.0).astype(np.float32)
+        G.mesh('skydome_%d' % k, [(P, None, UV, remap[T], mat)])
+        n += 1
+    print('sky: %d dome meshes (height +%.1f m, scale %.2f, gain %.2f)' % (n, lift, scale, gain))
+
+
 def extract(zip_path, work):
     if os.path.isdir(work) and any(f.endswith('.rmb.bin') for f in os.listdir(work)):
         return
@@ -372,6 +486,8 @@ def main():
     ap.add_argument('--no-lightmaps', action='store_true', help='as before 2026-12-16: base textures only')
     ap.add_argument('--no-blend', action='store_true', help='terrain: layer A only (no second layer in the lightmap)')
     ap.add_argument('--no-place', action='store_true', help='terrain: UV0 as is (no c_place2d tiling)')
+    ap.add_argument('--no-road', action='store_true', help='roads: their flat colour texture only (no grain)')
+    ap.add_argument('--no-sky', action='store_true', help='no sky dome')
     ap.add_argument('--uv-scale', type=float, help='override fm2_rmb.UV_SCALE (tests)')
     a = ap.parse_args()
     if a.uv_scale:
@@ -392,7 +508,7 @@ def main():
     groups = {}  # (tile x, tile z, texture id or -1, lightmap key or None) -> [(P, N, UV, T, lightmap UV or None)]
     uses = {}  # lightmap key -> its UVs stay in 0..1 (packable)
     stats = {'models': 0, 'draws': 0, 'tris': 0, 'skipped': 0, 'notex': 0, 'lit': 0, 'black lm': 0, 'blended': 0,
-             'placed': 0, 'placed by texture': 0}
+             'placed': 0, 'placed by texture': 0, 'road': 0}
     seen_place = {}
     lm_cache = {}
     track_light(tdir)
@@ -421,6 +537,12 @@ def main():
             N = fm2_gltf.vertex_normals(P, T)
             uv = dr['uv0']
             pl = dr['place'].get({1: 36, 2: 72}.get(tc, -1)) if not a.no_place else None
+            gr = road_grain(dr['tex'], tl, pvs, work, tid) if (tid >= 0 and not a.no_road) else None
+            if gr is not None:
+                # (a road: colour x grain at the world-planar 3.3 m repeat, tid = (grain << 32) | colour)
+                uv = np.stack([ROAD_PLANAR * P[:, 0] + 0.5, -ROAD_PLANAR * P[:, 2] + 0.5], 1)
+                tid, pl, tc = (gr << 32) | tid, None, 0
+                stats['road'] += 1
             if uv is not None and pl is not None:
                 uv = uv * np.array([pl[0], pl[2]]) + np.array([pl[1], pl[3]])  # (the terrain's tiling)
                 stats['placed'] += 1
@@ -488,7 +610,8 @@ def main():
             merged.setdefault((tx, tz, tid, lm[0] if lm else None), []).append((P, N, UV, T, luv if lm else None))
     base = {}
     for tid in sorted({k[2] for k in merged}):
-        base[tid] = save_texture(work, tid, tex_dir, a.max_tex) if tid >= 0 else None
+        base[tid] = None if tid < 0 else save_road_texture(work, tid & 0xFFFFFFFF, tid >> 32, tex_dir, a.max_tex) \
+            if tid >> 32 else save_texture(work, tid, tex_dir, a.max_tex)
     mats = {}
     for tid, lmn in sorted({(k[2], k[3]) for k in merged}, key=lambda q: (q[0], q[1] or '')):
         lt = G.image(('lm', lmn), rel + '/' + lmn) if lmn else None
@@ -497,7 +620,7 @@ def main():
             mats[(tid, lmn)] = G.material('fm2_%x_flat' % (tid & 0xFFFFFFFF), (0.5, 0.5, 0.5, 1), lightmap=lt)
             continue
         name, alpha, mean = r
-        mats[(tid, lmn)] = G.material('fm2_%08x' % tid + ('_' + os.path.splitext(lmn)[0] if lmn else ''),
+        mats[(tid, lmn)] = G.material(('fm2_%08x' % (tid & 0xFFFFFFFF)) + ('_road' if tid >> 32 else '') + ('_' + os.path.splitext(lmn)[0] if lmn else ''),
                                       texture=G.image(tid, rel + '/' + name), alpha='MASK' if alpha else None,
                                       double=alpha, lightmap=lt)
     root = G.node({'name': a.track.lower() + '_fm2'})
@@ -512,9 +635,12 @@ def main():
             Ls.append(luv if luv is not None else np.zeros((len(P), 2), np.float32))
             Ts.append(T + n)
             n += len(P)
-        G.mesh('tile_%d_%d_%x%s' % (key[0], key[1], key[2] & 0xFFFFFFFF, ('_' + os.path.splitext(key[3])[0]) if lit else ''),
+        G.mesh('tile_%d_%d_%x%s%s' % (key[0], key[1], key[2] & 0xFFFFFFFF, '_road' if key[2] >> 32 else '',
+                                      ('_' + os.path.splitext(key[3])[0]) if lit else ''),
                [(np.concatenate(Ps), np.concatenate(Ns), np.concatenate(UVs), np.concatenate(Ts), mats[(key[2], key[3])],
                  np.concatenate(Ls) if lit else None)], parent=root)
+    if not a.no_sky:
+        export_sky(G, work, prefix, pvs, tdir, tex_dir, rel)
     G.save(out)
     allP = np.concatenate([p[0] for v in groups.values() for p in v])
     print('wrote %s: %d meshes, %d materials; bounds %s .. %s' % (out, len(merged), len(mats), allP.min(0).round(1),

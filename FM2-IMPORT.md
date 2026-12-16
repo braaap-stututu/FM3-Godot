@@ -39,8 +39,8 @@ materials, bounds x -984..1501, z -1313..1090 (glTF), 1,290 meshes (per base tex
   - `01` draw: u32 primitive (4 = triangle list: the only one on this track), u32 index count, u32 index-buffer object
   - `2e` u32 patch, u32 vertex-buffer object, u32 0x10000 (colour pass; 0 = depth pass), u32 0, u32 shader object
   - `2d` textures: u32 patch, u32 `n << 16 | m`, then n + m pairs (u32 index into the model's `.pvs` texture list,
-    u32 `sampler << 16 | k`). With m = 2 the two first pairs are 12 and 13: global textures (outside the model's list;
-    the road grain?). k is **not** base vs lightmap (varies by shader); the base is found by the `.pvs` flags (below)
+    u32 `sampler << 16 | k`). With m = 2 the two first pairs are 12 and 13: global textures (outside the model's list):
+    the sun's shadow maps (s_shadowMapFar0 / Near0 in the road shaders), not the grain. k is **not** base vs lightmap (varies by shader); the base is found by the `.pvs` flags (below)
   - `03` / `06` vertex / pixel constants (u32 0, u32 `register << 16 | count`, vec4s; VS c64 = (1, 0, 0, 1) always);
     `16` conditional branch (two stream targets), `19` jump; `0c`, `0d`, `1a`, `08`, `05`, `15`, `1d`, `20`, `5c` states
   - a draw may follow two branches with different `2d` sets (roads: full set or lightmap only): the longest is used
@@ -148,12 +148,11 @@ nowhere into them:
 ## Missing / approximated
 
 - **Track**: lightmaps and the terrain's two layers (above), but layer B only as its mean colour, through the
-  lightmap; other shaders still one base texture per draw (roads show their grey base only: their grain comes from the
-  global textures 12 / 13, not resolved; c1 = 1.5 / 1.65 on the 4-texture road shaders not applied); terrain draws
+  lightmap; other shaders still one base texture per draw (roads: colour x grain since 2026-12-16, below; their rubber mask
+  not applied); terrain draws
   whose place2d matrices were not matched keep UV0 as is (blurry patches); some concrete walls / tyre walls come out
   dark (lightmap ~0.2: maybe a mirrored or shared lightmap, unchecked); atlas tiles used past their padding are
-  clamped (the game reads the neighbour); no reference picture from the game to compare against; the decoded vertex word at 12 / 16 is ignored (normals rebuilt); no sky dome
-  (`lagunasecaout.sky.rmb.bin`: textures not linked), no other ribbons, no crowd / `CollObjs.xml` / `.col`.
+  clamped (the game reads the neighbour); no reference picture from the game to compare against; the decoded vertex word at 12 / 16 is ignored (normals rebuilt); the sky dome since 2026-12-16 (below); no other ribbons, no crowd / `CollObjs.xml` / `.col`.
 - **Car**: LOD 1 only (FM2's best); no wheels, brakes, driver or cockpit (not in the car zip: FM2 keeps wheels
   elsewhere); no paint colour / livery system, no damage; part-to-pool assignment by fitting (above); glass and
   trim colours taken from FM3, not from FM2's shaders.
@@ -181,3 +180,60 @@ exported. The model's own materials are used; the names it shares with FM3's (gl
   `lagunaseca=lagunaseca_fm2`; the viewer also makes a camera now for a scene without one when live (it quit before). Checked frozen
   in the chase view (`out/live/tracks/ts3_pair.png`): FM3's race on FM2's Laguna Seca, the cars on the road at the start straight.
 - Left: the roads' own textures (a flat sand colour now), the sky dome, the lightmaps' dark rectangles (above).
+
+## Roads and sky (2026-12-16)
+
+Check pictures (`--lit`): `out/world/lagunaseca_fm2_check_road_b.png` is the start straight in the live picture's direction
+(look-from -364.7,4.5,-254.4 at -324.8,1.5,-323.4, about 1.5 m above FM3's AI line). `..._check_road.png` looks the other
+way (from the AI line's start -354.7,3.1,-271.7 at -384.6,4.6,-220.0). `..._check_road_hi.png` uses the old high camera
+(-250,80,60 at -386,-3,-50). `..._check_road_hi_noblend.png` is the same view from a `--no-blend` export: the dark
+rectangles stay (see below).
+
+- **Roads** (`road_grain`, `save_road_texture`; `--no-road` gives the old export). The road shaders are `shader_Road_*`,
+  `Shoulder_*` and `Rumblestrip_*`. Their pixel shader was disassembled from model 168's `.gpu` with `fir_disasm` (0x30c
+  bytes at `.gpu` 0x560). They bind:
+  - s0 / s1: the shadow maps;
+  - s2: the lightmap (at `c_uvAtlas` c170);
+  - a near-flat colour texture: 0x10f (32 px, mean 0.66) or 0xbe (128 px, mean 0.5), std ~2. This is why the road was a
+    flat sand colour once lit warm;
+  - right after it, **the grain**: 0xbf, a 512 px DXT5A noise, `.pvs` flags **20**;
+  - a rubber mask at UV0 (the racing line's streaks: 0x15b, 0x72e ...);
+  - a second noise, 0xc1.
+
+  Colour = colour x grain (`mad r1 = t3 x t4`). For the grain's coordinate, the model's `.data` holds two place2d
+  matrices for the op-05 loads (c72 / c76). One is (0.00938, 0, 0, 0.2; 0, 0.00938, 0, 0.2; 0, 0, 0.0156, 0). The other
+  is world-planar: rows (0.3, 0, 0, 0.5), (0, 0, -0.3, 0.5) on the position, so u = 0.3 x + 0.5 and v = -0.3 z + 0.5
+  (a 3.3 m repeat). `place_matrices` missed both: the 0.3 matrix takes its v from z, and with only one of the two matched,
+  the count check dropped them.
+  Export: the draw's UV0 becomes that world-planar coordinate, and its texture `<colour>_<grain>.png` = mean colour x grain
+  (grey asphalt, mean 0.42 / 0.32). Materials are `fm2_<colour>_road*` and meshes `tile_*_road*`; 115 draws. The road is
+  now grey with its grain (`check_road_b.png`). Which of the two matrices belongs to 0xbf and which to 0xc1 is not
+  settled; 0xbf at 0.3 / m looks right.
+  Not applied: the rubber mask (per draw at UV0: the darker racing line), the second noise (0.45 x 0xc1 + 0.55 x (1 -
+  rubber): a specular term?), the per-draw `c5` (PS reg 5: 1.2 / 0.8, a brightness?), and the shadow maps.
+- **Sky dome** (`export_sky`, `--no-sky`), from `lagunasecaout.sky.rmb.bin`:
+  - One 16-byte vertex buffer: position, then a u16 UV pair at 12 = value / 16384 (fm2_rmb's s16 / 32768, x 2).
+  - Five draws, `shader_sky_cap` and `sky1..4`: a 1294 m dome round the origin, y -75..337.
+  - Draw k binds entry k of the **`.pvs` sky list**: after the models come zero words, then u32 n and n texture-table
+    indices (`read_pvs` 'sky'). On Laguna Seca these are 770..775: id b1d (the cap, 1024 px), b1e..b21 (the four
+    panorama panels, 512 x 1024 DXT5, the alpha a gain) and b22 (the sun's star, DXT5A).
+  - Not exported: b22's 4-vertex quad and the stride-12 occlusion mesh.
+
+  The dome is written as FM3's is (fm3_track_export): nodes `skydome_<k>` at the origin, which the viewer keeps on its
+  camera (its log says "5 sky dome meshes"). The vertices are raised by SkyboxHeightOffset (5 m). Materials are unlit
+  RGBA with a clamped sampler and extras `fm3_sky_scale` 1 (FM2 has no skyScale) and `fm3_sky_alpha` = skyGain 0.08.
+  The viewer draws them with its fm3_sky shader (the static renderer's sky class).
+- **Dark rectangles on the terrain: not fixed.** Id renders of the high view show they are `OuterTerrain` draws with
+  their own lightmaps (e.g. 0x58b / 0x58d / 0x58f on models 1143-1145, 0x6c1 on 1453). They stay with `--no-blend`, so the
+  dark comes from the lightmap as sampled, not from the layer-B fold. The three on models 1143-1145 have UV1 u in -0.6..0.05
+  (the wrapped case) and a `.pvs` rect with a negative x scale.
+  The road PS's lightmap coordinate starts with `cndgt r0.xy = -c170.x, r0.zw, r4.xy`: the **sign of the atlas x scale
+  selects between two coordinate sources** before the abs (the decoded operand order is not certain). Hypothesis to test
+  next: for negative-u draws the game mirrors u (u' = -u) or reads another interpolator instead of wrapping. A test
+  correlating the lightmap against the sun's N.L over 1,323 terrain draws did not separate UV1 / -u / -v / swapped
+  (all |r| < 0.1: the lightmaps are mostly shadows and occlusion). Settling it needs a game picture of those slopes or the
+  VS's output layout.
+  Also seen: the mainbarriers' concrete (`Concrete01`, model 74) picks 0x99 (a concrete-block detail at s0) as its base,
+  where the real colour is s3 (0x95 / 0x76: the walls with their signs). It shows as a flat beige apron next to the pit wall.
+- (Checked by eye, `out/world/lagunaseca_fm2_check_road_b.png`: grey asphalt and the sky now; some small pieces float in the air over
+  the start straight (flags or other moved parts without their own placement): open.)
