@@ -3882,3 +3882,6 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   in-car view): FM3 now uses the tick stream only while the player's physics clock (+2704) moves (`LiveTickActive`); paused, before
   the start, in the menus and replays the drawn frames as before. Same race again (`sync_gate`): camera step jitter p95 2.5-3.7 %,
   cars 0.03-0.07 cm median; the pause shows the in-car view on the track.
+- **Chase view** (same race, Suzuka, the view the race starts in; `ch_tick` / `ch_drawn` with `FM3_LIVE_TICK=0`): camera step jitter
+  p95 2.3-2.9 % against 6.8-8.6 % on the drawn frames, medians 0.8-1.0 % against 0.9-1.2 %; cars 0.02-0.05 cm median both ways. After the
+  finish both show ~9.5 cm car shake (the post-race camera; not from this change).
