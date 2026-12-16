@@ -600,7 +600,13 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		// the game's dark kerb blocks look scratched grey, ours were black. NO_CURB_SPEC: none, as before
 		float m = curb_spec.x + clamp(mix(V.road_spec.w, V.road_spec.z, curb_spec.y), 0.0, 1.0);
 		float gate = clamp((TB(M.tex_b.y, UV2, M.bias.y).r - V.road_gloss.z) / max(V.road_gloss.w - V.road_gloss.z, 1e-4), 0.0, 1.0);
+#ifdef CURB_PHONG
 		float rl = max(dot(reflect(-VIEW, normalize(NORMAL)), normalize(V.sun_dir.xyz)), 0.0);
+#else
+		// (2026-12-16, the race variant disassembled: pow(saturate(N . normalize(view + sun)), P[1].z): the half vector, as the other
+		// road highlights (sun_highlight); the reflected vector's lobe was ~4 x narrower: CrownJewel's dark kerb blocks stayed black)
+		float rl = clamp(dot(normalize(NORMAL), normalize(VIEW + normalize(V.sun_dir.xyz))), 0.0, 1.0);
+#endif
 		c += g_sh * vec3(m * gate * pow(rl, M.tint1.x > 1.5 ? M.tint1.x : 10.0));
 	}
 #endif

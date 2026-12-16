@@ -688,3 +688,8 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   lerp(V2LightmapColor1, 2, lightmap.r), P0 0, UV scales P1.xy / P2.xy 1 (one material 2, 1). Left: the base texture's red channel as
   decoded (`bix_008d1`: dark 37, mean 105) and the mip the game reads at that grazing angle. (Also checked: the rumble strips,
   `vclr2uv`, are not these blocks; their vertex alpha at a third moved no visible pixel.)
+- **Solved: the kerb highlight's angle term.** The race variant of shldr_road_blnd_spec_3 (`work/red.py ... 1`) adds
+  pow(saturate(N . normalize(view + sunDir)), P[1].z) x (base.a + saturate(lerp(RSP1.w, RSP1.z, value.r))) x the lightmap gate x the
+  shadow: **the half vector**, where our MODE 6 term (12-16 night) took the reflected one, a ~4 x narrower lobe. Now the half vector
+  (`CURB_PHONG`: as before). Same frozen in-car picture (CrownJewel, Free Play 6): on the kerb's pixels ours 120 / game 124 (was 71),
+  its dark blocks 83 / 99 (was 35), |diff| 64 -> 26; the frame 7.5 -> 7.2.
