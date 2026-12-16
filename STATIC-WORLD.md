@@ -667,3 +667,16 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   (old vs new: mean 1.2 / 0.8, two renders of the old path 2.0: the crowd and flags move).
 - **Slower, same run** (`FM3_AB_TOGGLE=FM3_STATIC_CUTPRE`): the bench camera 1.527 -> 1.558 ms, the low camera 0.763 -> 0.781. So the
   cut-outs cost their triangles and coverage, not layers of leaves shaded over each other. Off.
+
+## Parity checks after the 360 Hz switch (2026-12-16, ~09:30-11:05)
+
+- **Large areas match** (frozen bumper / chase pictures, region means game / ours): sky, road and grass within 1-8 levels on Road America,
+  Mugello, Maple Valley, Suzuka and Le Mans; the cockpit (dash top, lower dash, vents, console, pillar, roof, gauges) within ~5 % on all 17
+  in-car tour tracks. What is left is in single objects.
+- **Maple Valley's maples:** our foliage covers 272 k pixels of a frozen in-car frame against the game's 288 k (-5.4 %), the same with
+  `COV_PLAIN` and `FACE_NV` (one boot, three variants): not the coverage handling; which cards are drawn, or the cards' own alpha. Open.
+- **The player's exhaust tip / mirror faces** (the chrome recipe, mesh 27 / 84 / 87 of the RSX, baked sky pair present, 0.38 at the tip):
+  the player's chrome in the chase view as the fixed cube (a test switch) changed no pixel: not the live cube. Open.
+- **The pause screen after the switch to the tick stream:** the viewer's camera stood elsewhere than in the 60 Hz run at the pause (the game
+  draws no world under its pause menu, so the pictures cannot tell which is right; the menu overlay and its key are the same). Open: check
+  the hand-off camera while paused.
