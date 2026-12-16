@@ -1439,6 +1439,29 @@ Dictionary FM3Static::stats() {
 		occ.push_back(((const uint32_t *)b.ptr())[classes.size() * BINS]);
 	}
 	d["occluded_chunks"] = occ;
+	if (people_ready) { // (tests: the people each view drew per level of detail, and their triangles)
+		Array pl, pt;
+		for (const Slot &s : slots) {
+			if (s.people_cmd.is_null()) {
+				continue;
+			}
+			const Vector<uint8_t> b = RD::get_singleton()->buffer_get_data(s.people_cmd);
+			const uint32_t *c = (const uint32_t *)b.ptr();
+			PackedInt32Array lv, tr;
+			lv.resize(PEOPLE_LODS);
+			tr.resize(PEOPLE_LODS);
+			lv.fill(0);
+			tr.fill(0);
+			for (uint32_t i = 0; i < pcmd_count; i++) {
+				lv.write[i % PEOPLE_LODS] += c[i * 5 + 1];
+				tr.write[i % PEOPLE_LODS] += c[i * 5 + 1] * (c[i * 5] / 3);
+			}
+			pl.push_back(lv);
+			pt.push_back(tr);
+		}
+		d["people_levels"] = pl;
+		d["people_triangles"] = pt;
+	}
 	d["occluder_triangles"] = occ_tris;
 	d["doubles"] = doubles;
 	d["visible_chunks"] = vis;

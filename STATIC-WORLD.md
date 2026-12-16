@@ -618,3 +618,15 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   still on its way after the camera switch (the race starts in-car, its cockpit limits; the tests set ours at once, FM3_EXPO_INSTANT).
   Chase-view comparisons need a later freeze, or a camera switch before the race.
   Frozen at 60 s (`ch6_`): Laguna Seca's chase view 12.6 -> 8.6, Maple Valley's 12.1 -> 11.1 (its maples).
+
+## Flat cards for the far crowd: measured, not built (2026-12-16, ~07:45-08:30)
+
+- **The people per level of detail** (`stats()` now has `people_levels` / `people_triangles` per view; the bench prints them at its end):
+  Suzuka, the fixed-camera triple bench (`work/fb1.ps1`), **1.23 M crowd triangles a frame**: the 440-triangle level 681 people (308 k),
+  the 149-triangle level 3,776 (567 k), the 37-triangle level 9,199 (340 k), the 11-triangle level 1,674 (19 k).
+- **What cards could save at most** (those people drawn with the game's 11-triangle level, about a card's cost; same bench, the track's
+  draw 1.515 ms): under 24 px (`FM3_STATIC_CROWD_FAR=24,24`) 1.480 ms, 396 -> 404 fps; under 60 px (`60,60`) 1.334 ms, 427 fps (+8 %), in
+  a view full of stands (in-car far less crowd shows).
+- **Not built:** under 24 px the gain is 2 %; down to 60 px the people must keep cheering, and animated cards for 34 body shapes x 28
+  animations (~150 frames each) x angles come to hundreds of MB of video memory even at 8 frames and 8 angles, with stepping arms.
+  The far levels at twice the height (12-15, rejected) are the same trade with the cheering lost.
