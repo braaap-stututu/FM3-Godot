@@ -410,8 +410,12 @@ def recipe(shader, params, stride, slots):
                 'scale1': [1.0, 1.0], 'tint0': list(params[1][:3]), 'tint1': list(params[2][:3]), 'add0': [float(params[0][3]), float(params[3][0]), 0.0],
                 'rot': [float(params[0][0]), float(params[3][1]), float(params[3][2]), 1.0], 'slots': [slots[0], slots[1], slots[3], slots[2]]}
     if ROAD_DIFF.match(shader) and len(slots) >= 2 and min(slots[:2]) >= 0 and params:
+        # (FM4, 2026-12-16) road_blnd_diff_spec_trilin_3 (TopGear's runway) has P[0] = (0, 0, 0, 1) and the world scale in
+        # P[1] = (0.0595, 0.0595, 0.0529): P[0].x gave scale 0, the asphalt read at one texel (a flat road)
+        fm4_trilin = shader.startswith('road_blnd_diff_spec_trilin') and len(params) >= 2 and params[0][0] == 0.0 \
+            and __import__('fm3_tex').FM4
         return {'mode': 'road', 'src0': 'xz', 'src1': 20 if stride >= 28 else pairs[0], 'mask': None, 'lm': None,
-                'vclr': False, 'scale0': [params[0][0]] * 2, 'scale1': [1.0, 1.0], 'tint0': [1.0, 1.0, 1.0], 'tint1': [1.0, 1.0, 1.0],
+                'vclr': False, 'scale0': [params[1][0] if fm4_trilin else params[0][0]] * 2, 'scale1': [1.0, 1.0], 'tint0': [1.0, 1.0, 1.0], 'tint1': [1.0, 1.0, 1.0],
                 'slots': slots[:2]}
     if shader == 'rdedg_blnd_diff_opac_3' and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 4 \
             and len(pairs) >= 2:

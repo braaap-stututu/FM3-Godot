@@ -53,7 +53,8 @@ All behind version checks; FM3's files never reach the new code (checked on ever
 | vertex strides | mostly 24 / 28 | mostly **36** (853 of 1,784 sections), 32, 28, 24, 40, 20, 12, 16: FM3's layouts by stride give usable UVs / lightmap UVs | unchanged |
 | `.pvs` | version 24: u16 ribbon at 12, cells from 20, 56-byte instances | version **27**: one header word more (ribbon at 16, cell count at 20), **68-byte instances** (three f32 more after data_x: LOD at 32, position at 38, rotation at 50); after the models **three vec u16** (FH1's always / models_a / models_b) then the movable list (68-byte records) instead of FM3's instance + model record | `fm3_pvs.py` (`inst_size`, `fm4_movables_at`), `fm3_collobj.dynamic_models`, `fm3_sun.movables` |
 | `.bix` | `BIX0` | `BIX1`, same 28-byte header (the format word has 0x7f in bits 8-15) | `fm3_tex.bix_header` |
-| `.stx.bin` (lightmap atlases, stream copies) | fix-up table read as 28-byte records | the table has extra 14-byte `0x0070` entries (only 276 of 565 records in step): the 28-byte reading put every atlas at a wrong offset (black lightmaps, the grass black). Now read as a fix-up stream: `u16 0x74, u16 0x105, u32 object, u32 GPU offset, u32 size` before a `0x020c` entry gives the offsets of the 192 textures with GPU data (all 7 atlases); 373 small stream copies have no such entry (offsets unknown, see open items) | `fm3_tex.load_stx` (when < 90 % of records are in step) |
+| `.stx.bin` (lightmap atlases, stream copies) | fix-up table read as 28-byte records | the table has extra 14-byte `0x0070` entries (only 276 of 565 records in step): the 28-byte reading put every atlas at a wrong offset (black lightmaps, the grass black). Now read as a fix-up stream: `u16 0x74, u16 0x105, u32 object, u32 GPU offset, u32 size` before a `0x020c` entry gives the offsets of the 192 textures with GPU data (all 7 atlases). The other 373 (small stream copies) carry their own addresses in the 128-byte record: u32 base at +0x28, u32 mip chain at +0x2C (0 / 0xFFFFFFFF in the fix-up ones), **counted from the end of the fix-up textures' data** (TopGear 0x3BB000; the last copy ends 0x1000 before the .gpu end). Checked against the `.bix` of the same id box-filtered to the copy's size: median \|diff\| 8.4 over 320 copies (115 before) | `fm3_tex.load_stx` (when < 90 % of records are in step) |
+| road shader `road_blnd_diff_spec_trilin_3` | `road_blnd_diff_spec*`: world scale in P[0].x | P[0] = (0, 0, 0, 1), the world x / z scale in **P[1]** (0.0595, 0.0595, 0.0529): with P[0].x the asphalt was read at one texel (a flat runway) | `fm3_families.recipe` (`fm3_tex.FM4` only) |
 | sky | one `<track>out.sky.rmb.bin` | the sky domes are **numbered models** `SKY_<track>_Skydome_NNN` (TopGear 001 = clear, 002 = overcast), both placed by the `.pvs`: drawn together they striped the sky. TrackSettings `SkyboxIndex` picks one (TopGear: 1; `TrackSettings1.xml`, the other weather, 2) | `fm3_track_export.py` (version-6 files only) |
 | track car cube `staticcarcubemap.xpr` | DXT5 | format **54** `k_2_10_10_10_AS_16_16_16_16` (HDR, 128 px, exponent bias 4 = x16 in the fetch constant; stored values ~22 of 1023) | `fm3_tex` (`enable_fm4()`; FM3's menu scenes' format-54 cubes stay undecoded as before) |
 | shader `shldr_diff_spec_decal_mult_norm_5` | (not met) | slot 0 is a speckle mask multiplied over slot 1, the concrete: the aprons came out white with black dots; slot 1 is the base now | `fm3_track_export.py` (version-6 files only) |
@@ -104,9 +105,23 @@ copy of the tools with these changes taken out (`work\fm4\orig_tools`, run from 
   -6 .. 2046), so its bottom lands at -613.5 + 430 = **-183.5** m below the camera, as Tsukuba's 87 - 275 = -188 (Laguna Seca
   -324); with -430 it would be -1,043. The band from high up is the camera-centred dome itself (its horizon stays at eye
   level while the ground's horizon drops): FM3's domes are placed the same way. Not changed.
-- **`.stx` stream copies**: 373 of 565 have no GPU entry in the fix-up stream (packed small textures?). They keep the old
-  offsets, likely wrong. They are only used where a texture has no `.bix` (16 images here); the atlases are all right.
-- Some dark blotches on the grass (decal / shadow cards) and scattered dark pixels on roofs: not identified.
+- **Dark blotches on the grass: fixed (2026-12-16).** Cause: the grass tufts (`Yellow`, 75 parts), grass shadow / straw / weed
+  cards and the tree walls (`VEG_TOPG_Treewall_*`, `Material__27`) take whole lightmaps from four `.stx` stream copies
+  (0x164, 0x28f, 0x292, 0x293, 4 x 4 and 32 x 32 DXT1) whose offsets were unknown: read from the wrong place they were
+  black. With the record addresses (table above) the exporter's lightmap dump gives 150 of 150 of those parts black ->
+  0 (all lightmapped parts: 154 of 2,145 black -> 4, 200,794 -> 62 vertices). Runway view (`--look-from -300,2.5,-40
+  --look-at -60,1,-60`), tuft / card pixels darker than 25: 17.4 % -> 12.9 % (p5 0 -> 22; what is left is the shadow
+  cards' own dark lightmap, 0x28f = (65, 71, 84), soft green-dark patches as authored); tree-wall pixels darker than 25:
+  68.9 % -> 50.2 % (median 2 -> 25). Pictures before: `fm4_topgear_check*_before_stx.png`; after: `fm4_topgear_check.png`,
+  `_check_low.png`, `_check_roofs.png` (`--look-from 150,60,40 --look-at 250,5,-120`).
+- **The runway is lighter now** (runway view mean 59 -> 82, the roofs view 59 -> 126 on its centre): its second texture
+  (0x171, no `.bix`) is a 4 x 4 white stream copy; before it read garbage (0.47 grey) that darkened the road. With white,
+  the generic road recipe gives the asphalt texture (0x16c, mean 0.345) as is. The white runway markings (`RDLINE_*`,
+  `rdline_blnd_spec_opac_3`, P[0] = 0.0097, P[1].z = 0.6) are now barely brighter than the asphalt (the X 101 on 126):
+  FM4's road / paint balance is not fitted (no FM4 game picture). Also open: the asphalt grain looks coarse.
+- Dark pixels on roofs and the car park: not stx. The car park's black patches are `Material__25` (clr_0, vertex-lit, the
+  plain colour P[0] = (27, 26, 24) of 255); `BuildingPart` roofs get 0.44-0.48 from their own `.bix` lightmap (0xe7). Not
+  changed.
 - The cube's HDR values are written to 8 bits unscaled (0..~50 of 255) with the x16 exponent in the JSON. Coarse.
 - Car: the FM4 shader byte differences the backport note mentions (shadows blacking out FM4 cars in FM3) concern the game's
   own renderer, not ours. Damage morphs (FM4 stores morph buffers, not FM3's per-vertex damage word) are not read: the

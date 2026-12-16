@@ -350,15 +350,23 @@ def load_stx(path):
         # (FM4, 2026-12-16) the table is not 28-byte records there (TopGear: 276 of 565 records in step, FM3's .stx 99 %+):
         # its entries vary in length (14-byte 0x0070 entries between). It is a fix-up stream; the textures with GPU data have u16 0x74, u16 0x105, u32 object (texture
         # i + 1), u32 GPU offset, u32 size, then a 0x020c entry. Their offsets from that; the rest (small stream copies,
-        # 373 of 565 on TopGear, no such entry) keep the reading above (likely wrong: decode them with care); atlases
-        # without one are dropped.
+        # 373 of 565 on TopGear, no such entry) from their records (below); atlases with neither are dropped.
+        # (2026-12-16, later) The other textures (the small stream copies) carry their own addresses in the record: u32 base
+        # at +0x28, u32 mip chain at +0x2C (the fix-up ones hold 0 / 0xFFFFFFFF there), counted from the end of the
+        # fix-up textures' data (TopGear: 0x3BB000; the last copy ends 0x1000 before the .gpu section's end, 0x8D3000).
+        # Checked against the .bix of the same id (box-filtered to 32 x 32): median |diff| 8.4 over 320 copies (115 with the
+        # 28-byte reading). The grass tufts' and tree walls' whole lightmaps (0x164, 0x28f, 0x292, 0x293) were black there.
         gpu = {}
         for m in re.finditer(rb'\x00\x74\x01\x05(.{4})(.{4})(.{4})(?=\x02\x0c|\Z)', d[table:], re.S):
             i_, o_, s_ = struct.unpack('>3I', m.group(1) + m.group(2) + m.group(3))
-            gpu[i_] = o_
-        for i, n in enumerate(names):
+            gpu[i_] = (o_, s_)
+        origin = max((o_ + s_ for o_, s_ in gpu.values()), default=0)
+        for i, (r, n) in enumerate(zip(recs, names)):
+            base_, mip_ = struct.unpack_from('>II', d, r + 0x28)
             if i + 1 in gpu:
-                out['atlases' if n.endswith('_a') else 'stream'][int(n[:8], 16)]['offset'] = gpu[i + 1]
+                out['atlases' if n.endswith('_a') else 'stream'][int(n[:8], 16)]['offset'] = gpu[i + 1][0]
+            elif mip_ != 0xFFFFFFFF:
+                out['atlases' if n.endswith('_a') else 'stream'][int(n[:8], 16)]['offset'] = origin + base_
             elif n.endswith('_a'):
                 out['atlases'].pop(int(n[:8], 16), None)
     return out
