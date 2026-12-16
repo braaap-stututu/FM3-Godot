@@ -827,7 +827,9 @@ func _init() -> void:
 				im_.set_shader_parameter("albedo_tex", m.albedo_texture)
 				im_.set_shader_parameter("albedo_color", _vec4(m.albedo_color))
 				var ex2_ = m.get_meta("extras") if m.has_meta("extras") and m.get_meta("extras") is Dictionary else {}
-				im_.set_shader_parameter("use_ao", bool(ex2_.get("fm3_ao", false)))
+				im_.set_shader_parameter("use_ao", bool(ex2_.get("fm3_ao", false)) and _ev("FM3_IMPORT_AO") != "0")
+				if _ev("FM3_IMPORT_AO_K") != "":
+					im_.set_shader_parameter("ao_k", float(_ev("FM3_IMPORT_AO_K")))  # (tests: the bake's strength)
 				if icut_ and bool(ex2_.get("fm3_foliage", false)) and _ev("FM3_IMPORT_FOLIAGE") != "0":
 					im_.set_shader_parameter("foliage", true)  # (FM3's tree-card light and fade; FM3_IMPORT_FOLIAGE=0: off)
 					if _ev("FM3_IMPORT_FOLIAGE_OWN") != "":

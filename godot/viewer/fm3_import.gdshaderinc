@@ -12,7 +12,10 @@
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform vec4 albedo_color = vec4(1.0);
 uniform vec3 sky = vec3(0.3);  // TrackSettings LightAmbient: the lightmap level of the shade
-uniform bool use_ao = false;  // COLOR_0.r = the sky's visibility (a bake)
+uniform bool use_ao = false;  // COLOR_0.r = the sky's visibility (a bake: tools/import_ao.py)
+// (how much of the bake: 1 - ao_k (1 - ao). At 1 the backs of signs and gantries in the sun's shadow went black (sky x ao
+// alone, ao ~0.1-0.3); FM3's own lightmaps keep some light there (bounce): 0.6 keeps 40 % of the sky everywhere)
+uniform float ao_k = 0.6;
 uniform bool use_vcol = false;  // COLOR_0.rgb tints the albedo (the glTF material's vertex colours)
 // Foliage (extras fm3_foliage, tools/import_env.py: green cut-outs): lit as FM3's tree cards, whose lightmap holds the
 // light of the ground they stand in, not the card's own facing (per-card n.l turned cards facing away dark and those
@@ -30,7 +33,7 @@ void fragment() {
 	fm3_wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec4 t = texture(albedo_tex, UV, tex_bias) * albedo_color;
 	alb = t.rgb * (use_vcol ? COLOR.rgb : vec3(1.0));
-	ao = use_ao ? COLOR.r : 1.0;
+	ao = use_ao ? 1.0 - ao_k * (1.0 - COLOR.r) : 1.0;
 	fog_f = clamp(length(VERTEX) * fm3_fog_k.x + fm3_fog_k.y, 0.0, fm3_fog_k.z) * fm3_fog_k.w;
 	up_v = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	ALBEDO = vec3(1.0);
