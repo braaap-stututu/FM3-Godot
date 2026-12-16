@@ -3852,3 +3852,29 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   `work/assets/wheelzips`, the packs' `*_merge.slt` in `work/assets/dlc_db` for the colours): `fm3_car_library.py`, `fm3_car_anchors.py`,
   `fm3_car_basetex.py`, then `fm3_cabin.py <FM3-files> work/assets/cars out/cars` (the cabins' materials and shadow radius, all cars at once).
   A log line "no library model" names a car still missing: the downloaded packs are in `<FM3 repo>/Project Forza Plus 3/Disc 2 and DLCs`.
+
+## 2026-12-16: the cars and camera from the game's 360 Hz physics steps (the user: "find the raw physics data ... it runs at 360hz")
+
+- **What the logic step holds** (FM3 `FM3_PHYS_REC=<file>`: the player's 8 KB physics object, 16 KB car object, drawn body and
+  camera at every logic step; scratchpad `physan*.py`): the physics position (+2544) changes on all 360 steps a second; the
+  drawn body (car +0x10, the stream's car matrix so far) is rewritten ~125 times a second, irregularly (1, 4 or 6 steps
+  apart), each time **an exact copy of the physics state 2 steps earlier** (median error 0.0 mm) at a fixed offset in the
+  car's frame ((0, -0.3007, 0.2837) m on the CR-X; learnt per car at runtime). The physics object holds no orientation at
+  that rate (no matrix, quaternion or clean angular velocity; the wheel blocks hold per-wheel frames that follow the body
+  within ~0.25 degrees); car +80 / +912 are the previous body. (The 12-06 note "the cars do not move at the tick" was
+  measured before the start: in the race they move ~120-135 times a second.)
+- **Now (FM3 `live_camera.cpp`, default on):** the tick stream (`FM3_LIVE_TICK`, now on unless `0`) sends the camera at every
+  logic step and each car with **the physics position of that step** plus the drawn rows, and the step those rows belong to
+  (FM3K version 2, `rotAge` at bytes 80-83; `FM3_LIVE_PHYSPOS=0` the drawn body). The viewer (`_rot_key`) blends each car's
+  rows between their keyframes in the stored frames (`FM3_ROT_KEYS=0` off) and shows the game 4 steps behind
+  (`FM3_LIVE_DELAY_TICK`, ~14.5 ms with the smoothing; it was 35 ms at the drawn 60 Hz frames).
+- **Measured** (`work`-style race, Suzuka in-car triple, AI driving, `--live-log` + `live_smoothness.py`, the racing minute):
+  | | camera step jitter median / p95 | car shake median / p95 | shown behind |
+  |---|---|---|---|
+  | drawn 60 Hz frames (before) | 1.0 % / 9-10 % | 0.02-0.05 / 0.14-1.6 cm | 35 ms |
+  | tick stream, drawn bodies | 0.7 % / 2.0-2.4 % | 8-9 / 20-22 cm | 7.6 ms |
+  | + physics positions, rows blended, 8 steps | 1.4-2.1 % / 3.7-4.5 % | 0.03-0.05 / 0.1-0.9 cm | 25.6 ms |
+  | **+ 4 steps (default)** | **0.9-1.2 % / 2.5-3.5 %** | **0.03-0.06 / 0.2-2.1 cm** | **~14.5 ms** |
+  Frozen in-car pictures against the game: Suzuka 6.1, CrownJewel 7.1 (5.9 / 6.8 in the last tour, another moment); aligned.
+- `FM3_LIVE_MARGIN=1`: the slack between the moment shown and the newest frame every 5 s; `FM3_LIVE_DELAY=<frames>` /
+  `FM3_LIVE_SMOOTH=<w>` override the delay and smoothing.

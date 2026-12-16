@@ -8294,7 +8294,7 @@ func _live_step() -> void:
 			if not _live_frames.is_empty():
 				_live_frames[-1]["wheels"][wcar] = ws
 			continue
-		if b.size() != 96 or b.decode_u32(4) != 1:
+		if b.size() != 96 or (b.decode_u32(4) != 1 and not (mg_ == "FM3K" and b.decode_u32(4) == 2)):
 			continue
 		var magic := mg_
 		if magic == "FM3V":
@@ -8347,6 +8347,8 @@ func _live_step() -> void:
 				_car_first_ms = Time.get_ticks_msec()
 			if not _live_frames.is_empty():
 				_live_frames[-1]["cars"][car] = car_transform(b, _live_axes)
+				if b.decode_u32(4) == 2 and _ev("FM3_ROT_KEYS") != "0":
+					_rot_key(car, b)
 				var h_: Array = _car_hist.get(car, [])  # (the last ~3 s, _loose_on_car)
 				h_.append(_live_frames[-1]["cars"][car])
 				if h_.size() > 180:
@@ -8454,6 +8456,8 @@ func _show_drawn(now: float) -> void:
 		# game moves its cars by uneven steps on about 12% of its frames (+-4-9%, often alternating); W = 1 cancels
 		# that frame-to-frame alternation, for W/2 game frames more delay.
 		var t := now - _clock_off - _live_delay()
+		if _ev("FM3_LIVE_MARGIN") == "1":
+			_live_margin(t + 0.5 * _live_smooth * _frame_dt)
 		if _live_smooth > 0.0:
 			var h := 0.5 * _live_smooth * _frame_dt
 			var a := _sample(t - h)
@@ -9024,10 +9028,83 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 		_live_log.store_line("%.6f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f" % [now, cam.origin.x, cam.origin.y, cam.origin.z, best_o.x, best_o.y, best_o.z])
 
 
+# (2026-12-16) The tick stream's cars (FM3K version 2, FM3 FM3_LIVE_PHYSPOS): the position is the physics step's own (360 a
+# second), the rows the drawn body's, which the game rewrites ~125 times a second, each a copy of an earlier step; rotAge
+# (bytes 80-83) = that step's moment minus the packet's. Each new set of rows is a keyframe at its own moment: the frames
+# stored since the last keyframe get their rows blended between the two (FM3_ROT_KEYS=0: the rows held, as sent).
+var _rot_keys := {}  # car -> [moment (frame timeline), Basis of the game's rows]
+
+
+func _rot_key(car: int, b: PackedByteArray) -> void:
+	var rows := Basis(Vector3(b.decode_float(16), b.decode_float(20), b.decode_float(24)), Vector3(b.decode_float(32), b.decode_float(36), b.decode_float(40)),
+		Vector3(b.decode_float(48), b.decode_float(52), b.decode_float(56)))
+	var t_now := float(_live_frames[-1]["t"])
+	var t_r := t_now + b.decode_float(80)
+	var k_ = _rot_keys.get(car)
+	if k_ != null and (k_[1] as Basis).is_equal_approx(rows):
+		return
+	_rot_keys[car] = [t_r, rows]
+	if k_ == null or t_r <= float(k_[0]) or rows.determinant() < 0.5:
+		return
+	var t0 := float(k_[0])
+	var b0 := (k_[1] as Basis).orthonormalized()
+	var b1 := rows.orthonormalized()
+	var sc := Vector3(_live_axes[0], _live_axes[1], _live_axes[2])
+	for i in range(_live_frames.size() - 2, -1, -1):
+		var f_: Dictionary = _live_frames[i]
+		var t := float(f_["t"])
+		if t <= t0:
+			break
+		if not f_["cars"].has(car):
+			continue
+		var bb := b0.slerp(b1, clampf((t - t0) / (t_r - t0), 0.0, 1.0))
+		var xf := f_["cars"][car] as Transform3D
+		f_["cars"][car] = Transform3D(Basis(bb.x * sc, bb.y * sc, bb.z * sc), xf.origin)
+
+
 # How far behind the game the viewer shows it: 1.5 game frames (so the frame after the moment has arrived), plus half
 # the smoothing width, plus 2 ms.
 func _live_delay() -> float:
-	return _frame_dt * (1.5 + 0.5 * _live_smooth) + 0.002
+	if _live_delay_frames < 0.0:
+		# (FM3_LIVE_DELAY=<game frames>, 2026-12-16: the base delay before the smoothing's half; 1.5 by default)
+		_live_delay_frames = float(_ev("FM3_LIVE_DELAY")) if _ev("FM3_LIVE_DELAY") != "" else 1.5
+		if _ev("FM3_LIVE_SMOOTH") != "":
+			_live_smooth = float(_ev("FM3_LIVE_SMOOTH"))  # (as --live-smooth)
+	# (the tick stream, frames under 5 ms apart (FM3's default since 2026-12-16): 4 steps, ~14.5 ms behind with the smoothing
+	# (35 ms at the drawn 60 Hz frames); measured in-car on Suzuka: 8 steps camera step jitter p95 3.7-4.5 %, 4 steps 2.5-3.5 %
+	# (the drawn frames 9-10 %), the cars as steady; FM3_LIVE_DELAY_TICK=<steps>)
+	if _frame_dt < 0.005 and _ev("FM3_LIVE_DELAY") == "":
+		var dk_ := float(_ev("FM3_LIVE_DELAY_TICK")) if _ev("FM3_LIVE_DELAY_TICK") != "" else 4.0
+		return _frame_dt * (dk_ + 0.5 * _live_smooth) + 0.002
+	return _frame_dt * (_live_delay_frames + 0.5 * _live_smooth) + 0.002
+
+
+var _live_delay_frames := -1.0
+# (2026-12-16) the slack between the latest moment the shown frame needs and the newest game frame, ms, per 5 s:
+# how much of the delay is spare (FM3_LIVE_MARGIN=1 prints it)
+var _lm_vals := PackedFloat32Array()
+var _lm_t := 0
+
+
+func _live_margin(need_t: float) -> void:
+	if _live_frames.is_empty():
+		return
+	var newest_ := -INF
+	for f_ in _live_frames.slice(-8):
+		newest_ = maxf(newest_, float(f_["t"]))
+	_lm_vals.append((newest_ - need_t) * 1000.0)
+	if Time.get_ticks_msec() - _lm_t > 5000:
+		_lm_t = Time.get_ticks_msec()
+		var v := _lm_vals.duplicate()
+		v.sort()
+		var n := v.size()
+		var late := 0
+		for x in v:
+			late += int(x < 0.0)
+		if n > 50:
+			print("world_view: live margin ms p0.1 %.2f p1 %.2f p50 %.2f max %.2f, past the newest frame %.2f %% (n %d, game frame %.2f ms, delay %.2f ms)" % [
+				v[int(n * 0.001)], v[int(n * 0.01)], v[n / 2], v[n - 1], 100.0 * late / n, n, _frame_dt * 1000.0, _live_delay() * 1000.0])
+		_lm_vals = PackedFloat32Array()
 
 
 # The game at time t (game clock; INF = the newest frame): camera, field of view and each car's move D = A(t) * A(0)^-1,
@@ -9405,7 +9482,7 @@ func _process_frame(_delta: float) -> bool:
 				# (same-boot A/B, 2026-12-06: the game's camera and cars from its logic thread at 360 Hz (1) or from its drawn
 				# frames (0): FM3's live_camera.cpp reads FM3_LIVE_TICK from this process's environment)
 				if _tick_mode < 0:
-					_tick_mode = 1 if OS.get_environment("FM3_LIVE_TICK") == "1" else 0
+					_tick_mode = 0 if OS.get_environment("FM3_LIVE_TICK") == "0" else 1
 				print("world_view: fps log: tick mode %d" % _tick_mode)
 				_tick_mode = 1 - _tick_mode
 				OS.set_environment("FM3_LIVE_TICK", str(_tick_mode))
