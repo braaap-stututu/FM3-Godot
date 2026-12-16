@@ -23,8 +23,9 @@ FMT = dict(TEX_FMT)
 FMT.update({2: 26, 6: 19, 5: 19})  # (guesses for formats not seen in PGR3; decoded only if fm3_tex knows them)
 
 
-def read_texset(d, p, data=True):
-    """Texture set at p -> ([slot dict or None], end). Slot: w, h, W, H, fmt, mips, data (bytes or None)."""
+def read_texset(d, p, data=True, only=None):
+    """Texture set at p -> ([slot dict or None], end). Slot: w, h, W, H, fmt, mips, data (bytes or None).
+    only = a slot index: decompress only that slot's data."""
     assert d[p:p + 4] in VERS
     a, b, n = struct.unpack_from('>3I', d, p + 4)
     if a or b or n > 256:
@@ -45,13 +46,14 @@ def read_texset(d, p, data=True):
         q += 23
         t = {'w': w, 'h': h, 'W': W, 'H': H, 'fmt': fmt, 'mips': mips, 'data': None}
         x, = struct.unpack_from('>I', d, q)
-        q += 4
+        if mips != -1 or (x == 0 and d[q + 4] in (0, 1)):
+            q += 4  # (a record without data: the u32 0 is there in some sets, absent in others, e.g. Macau's 16262)
         if mips != -1:
             flag2, one, raw, z, raw2, cs = struct.unpack_from('>6I', d, q)
             q += 24
-            if data:
+            if data and (only is None or only == i):
                 body = d[q:q + cs]
-                if body[0] == 0x78:
+                if body[0] == 0x78 and d[p + 3] == 5:  # (0x00080005 items: zlib; 0x00080006: LZX, which can start 0x78)
                     import zlib
                     t['data'] = zlib.decompress(body)
                 else:
@@ -80,6 +82,28 @@ def texsets(d, lo=0, hi=None):
         except Exception:
             p += 4
     return out
+
+
+def best_slot(d, levels, zones, slot):
+    """The largest stored version (with data) of a texture-set slot over a STRM resource's levels
+    [(zone, offset, stored size, size)]: slot dict with data, or None (levels that do not decode are skipped)."""
+    cands = []
+    for z, off, st, sz in levels:
+        if st <= 0x14:
+            continue
+        try:
+            ts, _ = read_texset(d, zones[z] + off, data=False)
+        except Exception:
+            continue
+        if slot < len(ts) and ts[slot] is not None and ts[slot]['mips'] != -1:
+            cands.append((ts[slot]['w'] * ts[slot]['h'], zones[z] + off))
+    for size, p in sorted(cands, reverse=True):
+        try:
+            ts, _ = read_texset(d, p, only=slot)
+            return ts[slot]
+        except Exception:
+            continue
+    return None
 
 
 def image(t):

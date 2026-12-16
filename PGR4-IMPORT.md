@@ -10,19 +10,20 @@ for what is shared; this file lists what is the same and what differs.
 |---|---|
 | `tools/pgr4_lzx.py` | XMem LZX decompression (PGR4's `.stream2` blobs): the FM3 recomp's `src/lzx.cpp`, built once into `work/pgr4/lzx/pgr4_lzx.dll` (MSVC via the FM3 repo's `tools/vcenv.cmd`), called with ctypes |
 | `tools/pgr4_scne.py` | geometry items (car SCNE and `.stream2`): `read_item`, `items`, `decode` (vertex elements), `strip_to_list` |
-| `tools/pgr4_tex.py` | texture-set items: `read_texset`, `texsets`, `image` (via `fm3_tex.decode`), `save_png` |
-| `tools/pgr4_track.py` | city -> `out/imports/world/pgr4_<city>.gltf` (+ `.bin`); `load_city()` is reused by the check |
+| `tools/pgr4_tex.py` | texture-set items: `read_texset` (`only=` one slot's data), `best_slot` (largest stored version of a slot over a resource's levels), `texsets`, `image` (via `fm3_tex.decode`), `save_png` |
+| `tools/pgr4_track.py` | city -> `out/imports/world/pgr4_<city>.gltf` (+ `.bin`, `pgr4_<city>_tex/`); draws, instances and materials from `pgr3_scne.parse(..., 'pgr4')`; `load_city()` is reused by the check |
 | `tools/pgr4_car.py` | car -> `out/imports/cars/pgr4_<car>.gltf` (+ `.bin`, `pgr4_<car>_tex/`) |
 | `tools/pgr4_routecheck.py` | the check: `<City>_game.pak`'s route points against the exported surface |
 
-Imports from the PGR3 modules (unchanged): `pgr3_pak` (container), `pgr3_stream2` (`blob`, `read_strm`, `TEX_FMT`).
+Imports from the PGR3 modules: `pgr3_pak` (container), `pgr3_stream2` (`blob`, `read_strm`, `TEX_FMT`), `pgr3_scne`
+(the SCNE reader, with `game='pgr4'`).
 Reuses `fm3_tex.decode` (Xenos untiling, DXT) and `fm2_gltf` (writer).
 
 ## Regenerate
 
     cd frame-ir
     python tools/pgr4_lzx.py --build   # once per PC (else done on first use; needs the FM3 repo beside Godot)
-    python tools/pgr4_track.py         # --city Macau --weather sunny [--areas <disc>\Game\Areas] [--no-instances]; ~7 s
+    python tools/pgr4_track.py         # --city Macau --weather sunny [--areas <disc>\Game\Areas] [--no-instances] [--no-textures]; ~2.5 min
     python tools/pgr4_car.py           # --car Mazda_MX5 [--cars <disc>\Game\Cars] [--lod 1]; ~3 s
     python tools/pgr4_routecheck.py    # numbers below; ~5 s
 
@@ -34,20 +35,29 @@ Check pictures (bg_run.ps1, `world_view.gd --lit`, 1600x900, glTF coordinates):
 - `out/imports/world/pgr4_macau_check_street_rt09.png`: from RT09's start point (2305.9, 2.8, -1721.9) at (2365, 1.5, -1729.5):
   the track between barriers, lamp posts and gantries (placed templates), an overhead walkway.
 - `out/imports/world/pgr4_macau_check_street_rt03.png`: from RT03's start (1518.9, 3, -1330.2) at (1570, 1.5, -1354).
+- The pictures before the material link (one grey material) are kept as `*_before.png` beside each.
 - `out/imports/cars/pgr4_mazda_mx5_check.png`: from (-3.6, 1.8, -4.2) at (0, 0.3, 0) (front three-quarter).
 - `out/imports/cars/pgr4_mazda_mx5_check_rear.png`: from (0, 0.42, 3) at (0, 0.38, 1.9): the rear badges read correctly
   (the "mazda" lettering left, the Mazda emblem, the "MX-5" badge right), so the car is not mirrored.
 
 ## Results (numbers)
 
-- **Macau**: `Macau_sunny.stream2` (576 MB) holds 10,427 mesh items (all of them STRM resources; 4.65 M vertices)
-  among 113,488 empty items and the texture sets. 9,573 world meshes + 9,445 placed template instances (of 9,465
-  instance records; 20 dropped because the template does not lie in the record's box) = 19,018 draws,
-  **4.86 M triangles**, 238 glTF meshes (one grey material per 200 m tile), `.bin` 306 MB. Bounds (glTF) x -1050..4614,
-  y -60..336, z -4118..1630.
-- **Template placement check**: with position = raw x f0[4] + f0[1:4], the template lies exactly in its record's box
-  (max corner error < 0.05 m) for **99.8 %** of the records; template index shifted by +-1: 21 % / 18 %; random: 4 %.
-  With f0[0] as the scale (my first guess): 1.5 %.
+- **Macau** (2026-12-16 evening, with the SCNE reader): `Macau_sunny.stream2` (576 MB) holds 10,427 mesh items (all
+  of them STRM resources; 4.65 M vertices) among 113,488 empty items and the texture sets. SCNE parses to its exact end:
+  95,591 graph nodes, 17,666 draw items, 2,154 models, 55,096 template instance nodes. Exported: 15,990 world draws
+  (every one of the 8,273 drawn world meshes; their ranges tile the index buffers, all but 7) + 54,184 placed instances
+  (217 outside their box, 695 without a model / mesh) giving 109,470 template part draws = 125,460 draws,
+  **10.66 M triangles**, 236 tile meshes, 6,579 materials (6,431 textured), 6,082 textures (PNG, at most 1024 px),
+  `.bin` 736 MB. Bounds (glTF) x -1050..4614, y -48..336, z -4118..1630.
+  The earlier pattern search found 9,465 instance records (the ones with u32 0 before an exactly orthogonal matrix);
+  the graph has 55,096 (52,072 distinct positions: not LOD copies).
+- **Textured share, before -> after**: 0 % (one grey material, 4.86 M triangles) -> **97.5 %** of triangles
+  (10,392,284 of 10,662,974). The rest: materials without texture refs (table 9: 206,869 triangles, 5 records
+  `u16 0x15d, f32, table ref (0, n)`; probably glass / emissive), and 148 materials whose set did not decode.
+  Check pictures: the peninsula with the Guia hill's trees, the casino, the bridge; street views: road with the grid
+  boxes and lane markings, facades with shop signs (Chinese characters, "Edificio Marbela") reading correctly.
+- **Template placement**: template t = model t of the SCNE, whose material list 0 ends with the mesh resource
+  (model + 1, + 2 or + 10 in Macau: the "t-th mesh resource" rule of the first notes held for the 9,465 found then).
 - **Route check** (`pgr4_routecheck.py`): Macau_game.pak's RT00..RT12 hold 31 points (2 per route, RT00 9). 30 have a
   surface within 10 m under or over them: median 1.00 m above it, 24 within 2 m, 10 within 0.5 m. Per route the offset
   is constant (RT01, RT09..RT12: 1.00 m on both points; RT05: 2.00; RT07: 0.00), so the points are car/camera origins
@@ -105,23 +115,28 @@ Check pictures (bg_run.ps1, `world_view.gd --lit`, 1600x900, glTF coordinates):
     u8 1, u16 2, u16 4, u32 N, N range records (u32 n, n x (u32 index start, u16 index count), 14 bytes), u32 1, u32 N,
     N material entries (20 bytes: u32 0, u16 0, u16 material, ...; +16 bytes when the next word is 1).
     **Pair 0 of every range is LOD 0, pair 1 LOD 1**: both LODs share the item's vertex and index buffers.
-- City SCNE: the material table moved: u32 6,355 at 0x15a, then (mostly) 28-byte records `u16 0x0160, u16 k,
-  (u16 texture resource, u16 slot) x 3, ...` (142 of them do not start with 0x0160: records are not all 28 bytes).
-  Texture resources are 13,953 and up (after the meshes).
-- Draw leaves carry `u32 n, n x (u16 mesh resource, u16 second id)`, u16 1, u16 0, u16 0, f32 bbox[6] (the second id
-  is in the texture range: probably the lightmap page), followed by `u8 1, u16 0x11, u16 5, ...` objects.
+- **City SCNE** = PGR3's (PGR3-IMPORT.md, "SCNE": the same reader, version word 5) with three more fields, found from
+  the data and checked by the parse ending at the chunk's exact end (10,219,868 bytes):
+  - model parts (class 1 version 4): one more u32 after the key (0 in Macau);
+  - draw items (class 17 version 5): one more u32 after the key;
+  - template instances: one more u32 at the end (0).
+  16 typed tables: table 1 = the 6,355 materials (u16 shader 0x160, 3 texture refs (slot, set), u16, table ref; the
+  "28-byte records at 0x15a" of the first notes), table 8 = 153 materials with 10 texture refs, 6 = 64 layered
+  materials (3 table refs), 4 = 160 lightmap records (u16 0xcb, 2 texture refs: the draws' second ref), ...
+  Diffuse = the material's first texture ref, as PGR3 (`pgr3_scne.texrefs`).
+- **Texture sets** in the `.stream2`: a record without data (mips -1) is followed by u32 0 in some sets and directly by
+  the next record in others (the shared template set 16,262): `pgr4_tex.read_texset` now takes both. A stored blob
+  of a 0x00080006 item is LZX even when its first byte is 0x78 (it was taken for zlib).
 
 ## Missing / approximated
 
-- **City materials**: the link mesh -> material is not decoded (the same SCNE object-reader problem as PGR3), so the city
-  is one grey material. The textures themselves decode (a sample of 58 random texture resources: facades, shop signs,
-  casino fronts, windows; `work/pgr4/macau/tex/`), so the missing piece is only the link. Next step: decode the
-  `01 0011 0005` objects after the draw leaves (they probably hold the material reference), or the material table's
-  variable-length records.
+- **City materials**: decoded (above). Alpha-tested when the texture has cut-out alpha (> 1 % of texels under 128):
+  a texture heuristic; the material's own blend flags are not decoded. Layered materials show their first layer;
+  normal maps are not exported. Water is drawn as an opaque textured surface (bright in the viewer).
 - No lightmaps (UV1 is read, not exported), no vertex colours (the colour-only items), no SH lighting (SHL), no
   alpha-tested foliage.
-- The 66-byte and other matrix records of SCNE / SR## (3,251 matrices not preceded by u32 0, per-route placements) are
-  not placed. Per-route sets (SR / PR / BD / AC) are not used: the export is the whole city, all routes' dressing
+- The per-route placements (SR##) and the matrix records of SCNE's second typed tables are not placed; the graph's
+  instances are (all routes' dressing that is in the main graph). Per-route sets (SR / PR / BD / AC) are not used: the export is the whole city, all routes' dressing
   included only as far as it is in the world meshes and the main instance list.
 - LODs in the city: each mesh resource is one item; whether some are low-detail copies (zone 650 spans the whole city
   with 15 k vertices) is unchecked. No visible doubles in the check pictures.

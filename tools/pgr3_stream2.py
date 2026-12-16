@@ -92,11 +92,17 @@ def read_texset(d, p):
     Returns ([dict], end)."""
     assert d[p:p + 4] == VER
     a, b, n = struct.unpack_from('>3I', d, p + 4)
-    if a != 0 or b != 0 or n > 64:
+    if a != 0 or b != 0 or n > 255:
         raise ValueError('not a texture set')
     q = p + 16
     out = []
     for i in range(n):
+        if d[q] == 0 and q + 1 < len(d) and d[q + 1] in (0, 1):
+            # (an empty slot is one 0 byte: London's shared template set 18950 starts with two, the slots the
+            # materials name as "no texture")
+            out.append({'w': 0, 'h': 0, 'W': 0, 'H': 0, 'fmt': 0, 'mips': -1, 'data': None})
+            q += 1
+            continue
         if d[q] != 1:
             if out and any(t['data'] is not None for t in out):
                 break  # (the Joss's 43-record set ends 4 bytes before the first mesh: kept what was read)

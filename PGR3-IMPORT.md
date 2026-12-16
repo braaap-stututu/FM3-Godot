@@ -1,15 +1,16 @@
 # PGR3 import test: London (sunny) and one car (2026-12-16)
 
 A test of loading **Project Gotham Racing 3** (Xbox 360) files into our Godot viewer: London's city as glTF (geometry
-of the whole city, templates placed, some base textures) and the Joss Supercar (geometry, its textures written beside).
-All file formats were found from the data. The recompiled code (`PGR3ReGPU\out\ppc`) was read only as far as noted.
+of the whole city, templates placed, every draw with its material's base texture) and the Joss Supercar (geometry,
+parts with their materials). The containers and stream formats were found from the data; the scene chunk (SCNE) is
+read as the game reads it, from the recompiled code (`PGR3ReGPU\out\ppc`, section "SCNE" below; 2026-12-16 evening).
 This is written for reuse: PGR4 uses the same `.pak` / `.pak_hrd` / `.stream2` family.
 
 | file | what |
 |---|---|
 | `tools/pgr3_pak.py` | container walker (`.pak`, `.pak_hrd`, `.gm3`): `chunks(path)` -> {tag: inflated body} |
 | `tools/pgr3_stream2.py` | `.stream2` / car SCNE items: mesh items (`read_mesh`, `meshes`, `positions`), texture sets (`read_texset`, `texture_sets`), the STRM index (`read_strm`) |
-| `tools/pgr3_scne.py` | the few SCNE (scene graph) structures used: material table, template instances, draw-leaf materials |
+| `tools/pgr3_scne.py` | the SCNE reader (`parse`: typed tables incl. materials, models, the scene graph with draw items and instances; `texrefs`, `draws`, `instances`, `model_parts`). Also used for PGR4 (`game='pgr4'`) |
 | `tools/pgr3_london.py` | city -> `out/imports/world/pgr3_london.gltf` (+ `.bin`, `pgr3_london_tex/`) |
 | `tools/pgr3_car.py` | car -> `out/imports/cars/pgr3_<car>.gltf` (+ `.bin`, `_tex/`) |
 | `tools/pgr3_routecheck.py` | the check: London_game.pak's route points against the exported surface |
@@ -19,8 +20,8 @@ Reuses `fm3_tex.decode` (Xenos untiling and DXT decoding, unchanged) and `fm2_gl
 ## Regenerate
 
     cd frame-ir
-    python tools/pgr3_london.py     # --areas <disc>\Game\Areas --city London --weather sunny; ~25 s; --no-templates
-    python tools/pgr3_car.py        # --cars <disc>\Game\Cars --car Joss_Supercar; ~5 s
+    python tools/pgr3_london.py     # --areas <disc>\Game\Areas --city London --weather sunny; ~65 s; --no-templates; --maxtex 1024
+    python tools/pgr3_car.py        # --cars <disc>\Game\Cars --car Joss_Supercar [--lod 1]; ~5 s
     python tools/pgr3_routecheck.py # numbers below
 
 Intermediate dumps are in `work\pgr3\` (chunk bodies by `python tools/pgr3_pak.py <file> <dir>`); the exporters read
@@ -31,26 +32,39 @@ the disc files directly. Check pictures (bg_run.ps1, `world_view.gd --lit`, glTF
 - `out/imports/world/pgr3_london_check_street.png`: from route point RT01[0] + 1.8 m, (534.4, 8.6, -63.6) at (532.3, 8, -40).
 - `out/imports/world/pgr3_london_check_street2.png`: from RT07[0], (-286.6, 6.8, 249.3) at (-297.4, 6, 222). The race track:
   crowd barriers on both sides, the start-light gantry overhead.
-- `out/imports/cars/pgr3_joss_supercar_check.png`: from (3.6, 1.8, -4.2) at (0, 0.3, 0), the same camera as the FM2 NSX check.
+- `out/imports/cars/pgr3_joss_supercar_check.png`: from (3.6, 1.8, -4.2) at (0, 0.3, 0), the same camera as the FM2 NSX check;
+  `_check_rear.png` from (-2.2, 1.3, 4.6), `_check_front.png` from (0.9, 0.5, -3) at (0, 0.15, -1.6).
+- The pictures before the material link (flat grey, 2026-12-16 afternoon) are kept as `*_before.png` beside each.
 
 ## Results
 
-- **London**: 6,894 mesh items in `London_sunny.stream2` (3.76 M vertices, 7.15 M strip indices); 4,298 world-space
-  meshes + 34,183 placed template instances (of 35,728 records; 1,545 rejected, see below) = 38,481 draws,
-  **10.38 M triangles**, 209 glTF meshes (per material per 200 m tile), 102 materials, 99 textures (PNG, at most 1024 px).
-  Bounds (glTF) x -1541..1211, y -354..183, z -1326..1844. The `.bin` is 630 MB (positions, normals, UVs as float32).
-- **Route check** (`pgr3_routecheck.py`): the 58 route points of `London_game.pak` (RT00..RT12) against the world
-  meshes. 39 have a surface 0.8 to 2 m under them; the median is 1.59 m and 90 % are within 2.17 m. The offset is the
-  same within each route (RT08: 0.95 to 0.97 m, RT12: 1.97 to 1.99 m), so the points are probably car or camera origins
-  above the road. The other 19 have no world triangle within -3..+2 m: they are over template pieces, under bridges,
-  or (0, 0) records.
+- **London** (2026-12-16 evening, with the SCNE reader): 6,894 mesh items in `London_sunny.stream2` (3.76 M vertices,
+  7.15 M strip indices). SCNE: 75,770 graph nodes, 13,695 draw items, 2,594 models, 42,520 template instance nodes.
+  Exported: 7,647 world draws (each a strip range of one mesh with one material) + 42,488 placed instances (32 have no
+  model or mesh; **0** lie outside their box, against 1,545 rejected with the old `template + 1` guess) giving 145,643
+  template part draws = 153,290 draws, **12.87 M triangles**, 103 tile meshes (one primitive per material),
+  3,221 materials (3,117 textured), 2,817 textures (PNG, at most 1024 px). Bounds (glTF) x -1541..1211,
+  y -354..183, z -1326..1844. The `.bin` is 1.0 GB (positions, normals, UVs as float32).
+- **Textured share, before -> after**: triangles 0.38 % (39,463 of 10.38 M) -> **99.96 %** (12,869,963 of 12,874,730);
+  world draws 135 of 4,298 meshes -> 7,531 of 7,647 draws (98.5 %; 99.7 % of their triangles); template parts 0 ->
+  145,621 of 145,643. The rest are draws whose material has no texture of its own (London's table 7 / 0 shaders).
+  Check pictures: the overview shows St James's Park (paths, lake, trees), Trafalgar Square's fountains, Whitehall's
+  facades and roofs; street views: the start gantry's "START / FINISH" and the sponsor boards read correctly (not
+  mirrored), Big Ben, paving and kerbs. The long stray triangles of the old export are gone (they were the degenerate
+  joins between draws of one index buffer, and wrong template meshes).
+- **Route check** (`pgr3_routecheck.py`, unchanged numbers): the 58 route points of `London_game.pak` (RT00..RT12)
+  against the world meshes. 39 have a surface 0.8 to 2 m under them; the median is 1.59 m and 90 % are within 2.17 m.
+  The offset is the same within each route (RT08: 0.95 to 0.97 m, RT12: 1.97 to 1.99 m), so the points are probably
+  car or camera origins above the road. The other 19 have no world triangle within -3..+2 m: they are over template
+  pieces, under bridges, or (0, 0) records.
 - **Handedness**: glTF = game with z negated. Checked against the real map. In the overview, the Palace and clock tower
   are on the far side of Westminster Bridge and the tree-lined embankment is on the near side. Walking north along the
-  embankment, the river is on your right and Whitehall on your left, as in London. The textures read correctly
-  (the sign texture r05540: plain text).
-- **Joss Supercar**: 77 mesh items, 64 parts exported, 94,264 triangles, bounds x +-0.939, y -0.233..0.838,
-  z -2.094..2.071. Our FM3 cars are +-0.95..1.01 wide and +-2.24..2.33 long, also front at -z. 40 textures written to
-  `pgr3_joss_supercar_tex/` (livery logos, rims, brake discs, gauges, normal maps); they are not mapped onto the parts yet.
+  embankment, the river is on your right and Whitehall on your left, as in London. Signs read correctly.
+- **Joss Supercar**: 77 mesh items; 77 model nodes in SCNE (76 meshes; item 77 is not named by any). LOD 0:
+  78,589 triangles (the old export drew LOD 0 and LOD 1 together: 94,264), 102 materials of the car's 107. Triangles:
+  16,797 textured (rims, brake discs, gauges, badges, Sabelt belts, carbon-fibre parts), 13,845 body paint, 46,375
+  in their material's own colour (trim, tyres, interior), 1,572 glass. Bounds x +-0.939, y -0.335..0.838 (the tyres
+  now reach y = wheel centre - radius), z -2.094..2.071.
 
 ## Container: `.pak` / `.pak_hrd` / `.gm3`
 
@@ -138,55 +152,75 @@ the disc files directly. Check pictures (bg_run.ps1, `world_view.gd --lit`, glTF
 - Every zlib block of the file is accounted for: 22,670 texture blocks (fmt 4: 20,385, 10: 1,337, 7: 947) and the
   21,006 mesh blobs.
 
-## SCNE (scene graph): what is known
+## SCNE (scene graph): read as the game reads it
 
-The game reads it with a polymorphic object reader: `sub_82285EC8` (London's path), `sub_822427A8`, `sub_822437F8`,
-then u32 N objects of 104 bytes (`sub_82231608`). Each object reference is a u8 present flag, u16 class id and
-u16 version, and goes through the factory `sub_82158980`. Values are big-endian and unaligned (`sub_8219FA18` reads n
-bytes). No strings. Structures found from the data:
+Found from the recompiled code (2026-12-16 evening); `tools/pgr3_scne.py` mirrors it and parses London's 10,446,120
+bytes to the **exact end** (and Macau's, see PGR4-IMPORT.md). Function names are PGR3ReGPU's `sub_` names.
 
-- **Material table** at 0xb8, after u32 3,670. Each record is 26 bytes:
-  - u16 0x0144, u16 k
-  - 3 x (u16 texture resource, u16 slot)
-  - u32 0, u16 m, u16 X, u8 a, u8 b
-
-  The common slot triples are (4, 1, 0) and (0, 1, 0). The slot-0 texture is taken as the diffuse; this is checked
-  only by eye, on the decoded pictures.
-- **Template table** at 0x1e08d..0xbd78d: one variable-length record per template mesh resource 1..2590 (u32
-  resource, 01 0001 0003, ...). Probably draw states and shader constants. Not decoded.
-- **Lightmap table**: 22-byte records:
-  - u16 2, u32 mesh resource, u16 0x000b, u32 texture resource (0x4b2b ..), f32 u, f32 v
-
-  This is probably the lightmap atlas placement. The 512 px fmt-4 lightmap pages do **not** decode as DXT1
-  (noise). Not used.
-- **Template instances**: 112-byte records, 35,728 in London:
-  - u32 type (3 / 4), u32 id, u16 1, u16 1, u16 2
-  - f32 bbox[6], f32 radius (206 / 256 / 280)
-  - **u16 template**, u32 0
-  - f32 4x4 matrix (row vectors, translation in row 3)
-
-  The mesh is STRM resource **template + 1**. Placed by the matrix, 94 % of them lie inside their box with equal
-  margins on both sides (0.1..2.5 m). Offsets of 0 or -1 fit far worse. The rest are dropped. The templates sit
-  round (0, -50, 0); the translation's y of ~57 brings them to street level. The 24,139 shorter 66-byte records
-  (u16 6 + 4x4 matrix) are not placed (trees? lights?).
-- **Draw leaves**: u32 n, n x u16 (mesh resource, then a second id), u16 1, u16 1, u16 1..4, f32 bbox[6], u8 1,
-  u16 0x11, u16 2, ...
-  - Only ~150 of them carry an explicit material reference: u16 0x0144 (or 0x8144), u16 material index.
-  - Others carry other class ids there (0x1170 | 0x8000 seen).
+- **Reader**: big-endian, unaligned reads (`sub_8219FA18` reads n bytes). A version stack: the chunk's word (London 5,
+  cars 0; pushed by `sub_82286000`, which checks the tag "SCNE"), then each object's version while it is read. Fields
+  exist only above a version (`r.ver > k` in the code).
+- **Object refs** (`sub_8223A370`): u8 present, u16 class, u16 version. The class's descriptor comes from a factory map
+  (`sub_82158980`) filled at start-up by `sub_8222D790(descriptor, class)`; the reader is slot 5 of the descriptor's
+  vtable. Classes in the scene: 1 = model (`sub_82205A80`), 2 = model + u16 + u8 + u8 (`sub_82206058`), 17 = draw item
+  (`sub_8224CF30`). (Registered classes 1..18: `reg.py` in the session scratch lists them from `out\pgr3.bin`.)
+- **Scene** (`sub_82285EC8` -> `sub_822427A8`, `sub_822437F8`, then u32 N inline mesh objects `sub_82231608`, cars only):
+  1. typed tables (`sub_82242158`): u32 N; per table u32 n (0 = none), a declaration (u32 m, m x (u16 type, u16 usage,
+     u16 index); `sub_8222EC08`), u32 count, count records of the declared types (`sub_82237D50`: sizes 0/2: 2,
+     1/3/4/5/6/14/15/22/23/24: 4, 7/8/17/21: 8, 9: 12, 10: 16). Type 6 = **texture ref (u16 slot in the set, u16
+     texture-set resource)**, type 21 = table ref (u32 table, u32 record), type 1 usage 2 = ARGB colour.
+     London has 8 tables: 0: 6 shader-constant records (u16 0x138, ...); **1: the 3,670 materials** (u16 shader
+     324..330, 3 texture refs, a table ref, u8 x4); 2: 2 (no texture); 3: 199 single-texture records (u16 0xc9);
+     4: 61 (u16 0x131, 3 texture refs); 5: 290 layered materials (u16 0x140, 4 refs to table 4, 12 floats);
+     6: 7 (u16 0x141, 8 refs); 7: 3 (u16 0x139).
+     *Earlier reading*: the "26-byte material records" of the first notes were these, read 2 bytes off (as u16 k,
+     (tex, slot) x 3): the resource was right, the texture within the set often not.
+  2. models: u32 n, n x object ref (class 1 / 2). Model = u32 n parts x (v > 2: u32 k, k x (u32 index start, u16
+     count) = one range per LOD; else one; u16, u16, u16; v > 0: u32 key; [v > 3: u32, PGR4]), then u32 n material
+     lists x (u32 k, k x material ref, u32 **mesh**). A material ref (`sub_82201850`) = u32 table, u32 record, u32, u32,
+     [v > 1] u32. List 0 holds the parts' materials, in part order; its trailing u32 is the model's mesh: the STRM
+     resource in cities (model + 1 for models 0..2,432, model - 1 from 2,434 on: resources 2,593/2,594 are textures),
+     the inline object index in cars (0 is the texture set, so mesh item = index - 1).
+  3. u32 n x `sub_82204420` (material lists; 0 in London); v > 2: u32 n x `sub_8223D6F8` (u32, u32, then three
+     counted arrays of 4 / 12 / 12 bytes; 5 in London).
+  4. typed tables again (`sub_82242348`): London: 24,140 records of 4 matrices (the 66-byte records), 30,640 lightmap
+     atlas records (u16, texture ref, 8 bytes, table ref: the 22-byte records), 11,563 of 3 matrices, ...
+  5. vertex declarations: u32 n x (u32 m, m x (u16 stream, u16 offset, u16 type, u8 method, u16 usage, u8 index)).
+  6. the graph (`sub_822437F8`, recursive): node = u16 a, u16 b, u16 c; case = (c & 7) | (b << 3 & 0x18) (with
+     a = 1 for the 0x20 bit); f32 bbox[6]; then by case: 0 children; 1 object + children; 3 u32 + children
+     (London: a LOD / distance value); 9 object (leaf); 11 u32; 10 template instance; 2 instance + children.
+     Children = u32 n, n nodes. Instance (`sub_82242DD0`) = u32 (radius), u16 **model**, u32 n x material list
+     (0 in London), f32 4x4 row-vector matrix, [v > 1] u32, u32. (The old "112-byte instance records" are these nodes;
+     the old "draw leaves" were node headers + draw items.)
+- **Draw item** (class 17, version 2 in London): u32 index start, u16 index count, u16 type, u16, u16, [v > 0] u32 key,
+  [v > 2] u32 (PGR4), **material ref**, a second ref (London: table 3 / 2: the lightmap), u32 n, n x u16 resources.
+- **The link, proven**: (1) the 7,652 draw items whose first resource is a mesh cover its strip indices exactly:
+  their ranges tile the index buffer from 0 to its end with no overlap (all but 4 of the 4,303 meshes drawn;
+  0 duplicate ranges), and every one of London's 4,298 world meshes has draws; (2) the further u16 resources of a draw are the
+  texture sets it streams: 1,919 of 2,020 are the sets its material names (the rest the lightmap's); (3) every material
+  ref is in range of its table (8,528 of 8,528); (4) the instances' models place all 42,488 meshes inside their
+  boxes. Visually: signs, boards and facades read correctly, the park and squares have their textures.
+- **Diffuse**: the material's first texture ref. Ref 2 / 3 are the normal map (DXN when present) and a second map;
+  they point mostly to the shared set 18,950 (slots 0 / 1 are **empty slots: one 0 byte**, the "no texture" of the
+  materials; `pgr3_stream2.read_texset` now reads them). Tables without texture refs of their own (5, 6) use their
+  first referenced layer's (`texrefs`). Alpha-tested when the decoded texture has cut-out alpha (> 1 % of texels
+  under 128): a texture heuristic, not the material's own flags (the u8 x4 / table ref of the material are not decoded).
+- **Texture sets** can have up to 76 records (set 18,996): `read_texset` accepted 64.
+- Lightmap table: the 22-byte records above (u16 2, u32 mesh resource, ...); the 512 px fmt-4 lightmap pages do
+  **not** decode as DXT1 (noise). Not used.
 
 ## Missing / approximated
 
-- **Materials of most world meshes**: only 135 of 4,298 world meshes get their material from SCNE; the others are
-  flat grey. The link (draw leaf -> material) needs the SCNE object reader. Next step: decode the 104-byte objects
-  of `sub_82231608` and the class ids of the references, or search the data for the class-0x1170 references.
-  Templates have no texture at all.
-- No lightmaps (the pages did not decode, see above), no vertex colours, no SH lighting (SHL), no alpha-tested
-  foliage (no material).
-- Template instances: a few may still be the wrong mesh. The 66-byte matrix records are not placed.
-- LODs: each mesh resource has one stored version; whether some resources are low-detail copies of others is unchecked.
-  No visible doubles in the check pictures.
-- The `.bin` is large (630 MB; `--no-templates` drops the 6 M template triangles).
-- **Car**: parts are classified into flat-colour materials (body red, tyre, rim, glass, lamp, trim) by size and place.
-  The texture of each part is not decoded (the same SCNE problem; the textures are written beside). 13 of the 77
-  mesh items gave no triangles. No wheel rotation, LODs, damage or cockpit separation.
+- No lightmaps (the pages did not decode, see above; the draw's second ref names their table-3 record), no vertex
+  colours, no SH lighting (SHL). The material's own alpha / blend flags are not decoded (alpha from the texture).
+  Layered materials (table 5: 4 layers) show their first layer only; normal maps are not exported.
+- Water (the Thames) shows its material's texture lit as an opaque surface (bright, no water shader).
+- Graph nodes of case 3 (u32 value + children: probably LOD distances) are all exported: no LOD switching. No
+  doubles were seen in the check pictures (the draws of one mesh tile its index buffer).
+- The 66-byte matrix records (table 2 of the second typed tables) are not placed (their meaning is unknown).
+- The `.bin` is large (1.0 GB; `--no-templates` drops the 11.4 M template triangles).
+- **Car**: which ref a shader class uses for colour is read from the textures it names, not from the shaders
+  (`pgr3_car.py` docstring): classes 6 / 7 use ref 0; 2 / 3 / 8 colour 0 with ref 2 as a colour map / decal when it is
+  not a normal map; 1 is the body paint (drawn red: the player's colour); 4 glass. Unchecked against the game; the
+  cockpit is too dark in the viewer to check the belts' logos in place. No wheel rotation, damage, cockpit separation.
 - Not compared with a frame from the game (no capture taken, by the rules of this test).

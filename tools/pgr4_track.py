@@ -6,10 +6,14 @@
 Inputs (read only): <City>_<weather>.pak (STRM, SCNE) and <City>_<weather>.stream2. Formats: PGR4-IMPORT.md.
   - every mesh item of the .stream2 (pgr4_scne.items; blobs are XMem LZX, pgr4_lzx) is a STRM resource;
   - position = raw s16 xyz * f0[4] + f0[1:4] (f0 = the item's first 7 floats), UV0 = raw * f0[0] + f0[5:7];
-  - resources 1..N are templates (props in local space), placed by SCNE's instance records (u16 template t ->
-    resource t + 1, a 4x4 row-vector matrix); all others are already in world space;
+  - the scene graph (pgr3_scne.parse(..., 'pgr4'): PGR3's SCNE reader with PGR4's few extra fields) gives the draws:
+    each world draw item names its mesh resource, the strip index range it covers and its material (table, record);
+    template instance nodes place a model (props in local space, 4x4 row-vector matrix) whose parts carry their own
+    materials;
+  - the material's first texture ref (slot, set resource) is the diffuse; layered materials (tables of references)
+    use their first layer's (pgr3_scne.texrefs);
   - glTF = game with z negated (PGR4, as PGR3, is left-handed); triangles are turned to agree with the vertex normals.
-Meshes are merged per material per 200 m tile."""
+Meshes are merged per 200 m tile, one primitive per material."""
 import argparse
 import bisect
 import collections
@@ -25,7 +29,9 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import pgr3_pak  # noqa: E402
+import pgr3_scne  # noqa: E402
 import pgr3_stream2  # noqa: E402
+import pgr4_tex  # noqa: E402
 from fm2_gltf import Gltf, vertex_normals  # noqa: E402
 from pgr4_scne import decode, read_item, strip_to_list  # noqa: E402
 
@@ -111,11 +117,13 @@ def orient(P, T, N):
     return T
 
 
-def load_city(areas, city, weather, with_instances=True):
-    """[(P game coords, N, UV0, T, resource)] of every world mesh and placed template; and the scene .pak's chunks."""
+def load_city(areas, city, weather, with_instances=True, with_scene=False):
+    """[(P game coords, N, UV0, T, material (table, record) or None)] of every world draw and placed template part;
+    and the scene .pak's chunks (and the parsed scene, with_scene)."""
     t0 = time.time()
     base = os.path.join(areas, '%s_%s' % (city, weather))
-    ch, _, _ = pgr3_pak.chunks(base + '.pak')
+    ch, lst, _ = pgr3_pak.chunks(base + '.pak')
+    ver = {c[0]: c[1] for c in lst}
     zones, res = pgr3_stream2.read_strm(ch['STRM'])
     items = scan_items(base + '.stream2', zones)
     at_res = {}
@@ -124,45 +132,71 @@ def load_city(areas, city, weather, with_instances=True):
             if zones[z] + off in items:
                 at_res[r] = items[zones[z] + off]
     print('%d mesh items, %d mesh resources (%.1f s)' % (len(items), len(at_res), time.time() - t0))
-
-    inst = [] if not with_instances else instances(ch['SCNE'], sorted(at_res))
-    templ = set(r for r, M, bb in inst)
-    # (a template must lie in its record's box; the few that do not are dropped)
+    scene = pgr3_scne.parse(ch['SCNE'], ver['SCNE'], 'pgr4')
+    assert scene['end'] == len(ch['SCNE']), 'SCNE parse ended at %#x of %#x' % (scene['end'], len(ch['SCNE']))
     cache = {}
 
     def mesh(r):
         if r not in cache:
-            P, N, uv, T, col = mesh_of(at_res[r])
-            if N is None:
-                N = vertex_normals(P, T)
-            cache[r] = (P, N, uv, T)
+            it = at_res[r]
+            v = decode(it)
+            f = it['streams'][0][2]
+            P = v['pos'] * f[4] + np.array(f[1:4]) if 'pos' in v else v['pos9']
+            uv = v.get('uv0')
+            if uv is not None and 'pos' in v:
+                uv = uv * f[0] + np.array(f[5:7])
+            cache[r] = (P, v.get('nrm'), uv, it['ib'])
         return cache[r]
 
-    draws = []  # (P world game coords, N, uv, T, key)
-    for r, it in sorted(at_res.items()):
-        if r in templ:
+    def part(r, lo, n):
+        """(P, N, uv, T) of strip indices [lo, lo + n) of mesh r, only the vertices it uses."""
+        P, N, uv, ib = mesh(r)
+        T = strip_to_list(ib, lo, n)
+        if not len(T) or T.max() >= len(P):
+            return None
+        used = np.unique(T)
+        remap = np.zeros(len(P), np.int64)
+        remap[used] = np.arange(len(used))
+        P, T = P[used], remap[T]
+        N = vertex_normals(P, T) if N is None else N[used]
+        return P, N, None if uv is None else uv[used], T
+
+    draws = []  # (P world game coords, N, uv, T, material)
+    for x in pgr3_scne.draws(scene):
+        if not x['ids'] or x['ids'][0] not in at_res:
             continue
-        P, N, uv, T = mesh(r)
-        if len(T):
-            draws.append((P, N, uv, T, r))
+        q = part(x['ids'][0], x['start'], x['count'])
+        if q is not None:
+            draws.append(q + (tuple(x['mat']),))
     nworld = len(draws)
-    bad = 0
-    for r, M, bb in inst:
+    bad = nomodel = 0
+    ninst = 0
+    for mi, M, bb in (pgr3_scne.instances(scene) if with_instances else []):
+        model = scene['models'][mi] if mi < len(scene['models']) else None
+        r, parts = pgr3_scne.model_parts(model) if model else (None, [])
         if r not in at_res:
-            bad += 1
+            nomodel += 1
             continue
-        P, N, uv, T = mesh(r)
+        P = mesh(r)[0]
         W = np.c_[P, np.ones(len(P))] @ M
-        W = W[:, :3]
-        if (W.min(0) < bb[:3] - 0.1).any() or (W.max(0) > bb[3:] + 0.1).any():
-            bad += 1
+        if (W[:, :3].min(0) < bb[:3] - 0.1).any() or (W[:, :3].max(0) > bb[3:] + 0.1).any():
+            bad += 1  # (the instance's box must hold the placed mesh)
             continue
-        NW = N @ np.linalg.inv(M[:3, :3]).T  # (row vectors: n' = n R^-T)
-        NW /= np.maximum(np.linalg.norm(NW, axis=1, keepdims=True), 1e-9)
-        if len(T):
-            draws.append((W, NW, uv, T, r))
-    print('%d world meshes + %d template instances (%d records dropped) (%.1f s)' % (
-        nworld, len(draws) - nworld, bad, time.time() - t0))
+        ninst += 1
+        Ninv = np.linalg.inv(M[:3, :3]).T  # (row vectors: n' = n R^-T)
+        for lo, n, mref in parts:
+            q = part(r, lo, n)
+            if q is None:
+                continue
+            P, N, uv, T = q
+            W = (np.c_[P, np.ones(len(P))] @ M)[:, :3]
+            NW = N @ Ninv
+            NW /= np.maximum(np.linalg.norm(NW, axis=1, keepdims=True), 1e-9)
+            draws.append((W, NW, uv, T, tuple(mref)))
+    print('%d world draws + %d template parts of %d instances (%d outside their box, %d without a model / mesh) '
+          '(%.1f s)' % (nworld, len(draws) - nworld, ninst, bad, nomodel, time.time() - t0))
+    if with_scene:
+        return draws, ch, scene, (base, zones, res)
     return draws, ch
 
 
@@ -174,41 +208,87 @@ def main():
     ap.add_argument('--out', default=os.path.join(FRAME, 'out', 'imports', 'world'))
     ap.add_argument('--no-instances', action='store_true')
     ap.add_argument('--no-textures', action='store_true')
+    ap.add_argument('--maxtex', type=int, default=1024, help='largest texture side written (px)')
     a = ap.parse_args()
     t0 = time.time()
-    draws, ch = load_city(a.areas, a.city, a.weather, not a.no_instances)
+    draws, ch, scene, (base, zones, res) = load_city(a.areas, a.city, a.weather, not a.no_instances, True)
+    os.makedirs(a.out, exist_ok=True)
+    name = 'pgr4_%s' % a.city.lower()
+    texdir = os.path.join(a.out, name + '_tex')
+    os.makedirs(texdir, exist_ok=True)
     g = Gltf()
     g.j['asset']['generator'] = 'frame-ir pgr4_track'
     grey = g.material('pgr4_grey', (0.6, 0.6, 0.58, 1), double=True)
-    tiles = collections.defaultdict(list)
-    for P, N, uv, T, r in draws:
+    f = open(base + '.stream2', 'rb')
+    m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+    tex_cache, mat_ids = {}, {}
+
+    def texture(slot, tset):
+        if (slot, tset) not in tex_cache:
+            tex_cache[(slot, tset)] = None
+            t = pgr4_tex.best_slot(m, res[tset], zones, slot) if 0 < tset < len(res) else None
+            img = pgr4_tex.image(t)
+            if img is not None:
+                fn = 'r%05d_%d.png' % (tset, slot)
+                alpha = (img[:, :, 3] < 128).mean() > 0.01
+                if not alpha:
+                    img = img.copy()
+                    img[:, :, 3] = 255
+                pgr4_tex.save_png(img, os.path.join(texdir, fn), a.maxtex)
+                tex_cache[(slot, tset)] = (g.image(fn, os.path.basename(texdir) + '/' + fn), alpha)
+        return tex_cache[(slot, tset)]
+
+    def material_of(mref):
+        if a.no_textures or mref is None:
+            return grey
+        if mref not in mat_ids:
+            refs = pgr3_scne.texrefs(scene, mref)
+            tc = texture(*refs[0]) if refs else None
+            mat_ids[mref] = grey if tc is None else g.material(
+                'pgr4_t%d_m%04d' % mref, texture=tc[0], alpha='MASK' if tc[1] else None, double=True)
+        return mat_ids[mref]
+
+    tiles = collections.defaultdict(lambda: collections.defaultdict(list))
+    ntex = ntri = 0
+    for P, N, uv, T, mref in draws:
+        mat = material_of(mref)
+        if mat != grey and uv is None:
+            mat = grey
         c = P.mean(0)
-        tiles[(int(c[0] // TILE), int(c[2] // TILE), grey)].append((P, N, uv, T))
-    ntri = 0
+        tiles[(int(c[0] // TILE), int(c[2] // TILE))][mat].append((P, N, uv, T))
+        ntri += len(T)
+        ntex += len(T) if mat != grey else 0
     lo = np.full(3, 1e9)
     hi = -lo
-    for (tx, tz, mat), parts in sorted(tiles.items()):
-        Ps, Ns, Ts = [], [], []
-        n = 0
-        for P, N, uv, T in parts:
-            P = P * np.array([1, 1, -1])
-            N = N * np.array([1, 1, -1])
-            T = orient(P, T[:, [0, 2, 1]], N)
-            Ps.append(P)
-            Ns.append(N)
-            Ts.append(T + n)
-            n += len(P)
-        P = np.concatenate(Ps)
-        lo = np.minimum(lo, P.min(0))
-        hi = np.maximum(hi, P.max(0))
-        T = np.concatenate(Ts)
-        ntri += len(T)
-        g.mesh('tile_%d_%d_m%d' % (tx, tz, mat), [(P, np.concatenate(Ns).astype(np.float32), None, T, mat)])
-    os.makedirs(a.out, exist_ok=True)
-    out = os.path.join(a.out, 'pgr4_%s.gltf' % a.city.lower())
+    for (tx, tz), bymat in sorted(tiles.items()):
+        prims = []
+        for mat, parts in sorted(bymat.items()):
+            Ps, Ns, UVs, Ts = [], [], [], []
+            n = 0
+            for P, N, uv, T in parts:
+                P = P * np.array([1, 1, -1])
+                N = N * np.array([1, 1, -1])
+                T = orient(P, T[:, [0, 2, 1]], N)
+                Ps.append(P)
+                Ns.append(N)
+                UVs.append(uv)
+                Ts.append(T + n)
+                n += len(P)
+            P = np.concatenate(Ps)
+            lo = np.minimum(lo, P.min(0))
+            hi = np.maximum(hi, P.max(0))
+            UV = np.concatenate(UVs).astype(np.float32) if mat != grey else None
+            prims.append((P.astype(np.float32), np.concatenate(Ns).astype(np.float32), UV, np.concatenate(Ts), mat))
+        g.mesh('tile_%d_%d' % (tx, tz), prims)
+    m.close()
+    f.close()
+    out = os.path.join(a.out, name + '.gltf')
     g.save(out)
-    print('wrote %s: %d draws, %d glTF meshes, %d triangles; bounds %s .. %s (%.1f s)' % (
-        out, len(draws), len(tiles), ntri, lo.round(1), hi.round(1), time.time() - t0))
+    print('wrote %s: %d draws, %d tile meshes, %d triangles (%d textured, %.1f %%), %d materials (%d textured), '
+          '%d textures; bounds %s .. %s (%.1f s)' % (
+              out, len(draws), len(tiles), ntri, ntex, 100.0 * ntex / max(ntri, 1), len(mat_ids),
+              sum(1 for v in mat_ids.values() if v != grey), sum(1 for v in tex_cache.values() if v), lo.round(1),
+              hi.round(1), time.time() - t0))
 
 
 if __name__ == '__main__':
