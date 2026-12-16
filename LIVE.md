@@ -3878,3 +3878,7 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   Frozen in-car pictures against the game: Suzuka 6.1, CrownJewel 7.1 (5.9 / 6.8 in the last tour, another moment); aligned.
 - `FM3_LIVE_MARGIN=1`: the slack between the moment shown and the newest frame every 5 s; `FM3_LIVE_DELAY=<frames>` /
   `FM3_LIVE_SMOOTH=<w>` override the delay and smoothing.
+- **Paused** the logic thread's camera went on moving (the viewer showed another place behind the pause menu than the 60 Hz path's
+  in-car view): FM3 now uses the tick stream only while the player's physics clock (+2704) moves (`LiveTickActive`); paused, before
+  the start, in the menus and replays the drawn frames as before. Same race again (`sync_gate`): camera step jitter p95 2.5-3.7 %,
+  cars 0.03-0.07 cm median; the pause shows the in-car view on the track.
