@@ -18,7 +18,7 @@ Reuses `fm2_gltf.py` (subclassed for COLOR_0).
 
     cd frame-ir
     python tools/sgto_track.py     # --course course04 (default), --tile 200; ~3 s
-    python tools/sgto_car.py       # --car jiotto_caspita --model 01a_all --paint 0.55,0.03,0.03 (defaults); ~1 s
+    python tools/sgto_car.py       # --car jiotto_caspita --model 01a_all --colour 0 (defaults; --paint r,g,b overrides); ~1 s
 
 Input: the afs files the recomp keeps extracted in `sega GT online\release\cache\xbox-utility\afs\` (239 archives);
 if one is missing it is read from `Sega GT Online (Europe).xiso.iso` (`sgto_xmx.read_xiso`, the disc filesystem as the
@@ -98,8 +98,14 @@ Every offset is from file offset 0x10. Tags are four characters stored reversed 
   nearly every draw; 0x9902 / 0x9904 draws with alpha textures used it as a window / gloss mask: shown as cut-outs it
   speckled the towers) -> MASK when > 1 % of texels have alpha < 128, else BLEND; materials with diffuse alpha < 1
   (car glass 0.45 / 0.8) BLEND.
-- **Car paint**: the body material is white, untextured, with the cube stages: the game colours it at run time;
-  `--paint` (default dark red) sets it.
+- **Car paint**: the body material is white, untextured, with the cube stages: the game colours it at run time from its
+  paint table in `default.xbe` (`sgto_car.game_paint`, 2026-12-16; read as the recomp's `src/qol/factory_paints.cpp` does:
+  u8 colour count at VA 0x40c648 + model, u32 pointer at 0x40c388 + 4 x model to u16 paint ids, 0x1c-byte entries at
+  0x406388: ambient, **diffuse**, specular as D3DCOLOR B, G, R, A, then floats). The Caspita is model 41 with one colour, paint
+  202: diffuse (140, 140, 140), a silver (the recomp's own "enhanced" table calls it Caspita Silver Metallic, 0x989BA0; the
+  original value is used here). `--colour`, `--model-id` (other cars: `MODEL_ID` in sgto_car.py has only the Caspita),
+  `--paint` overrides. Check picture `out/imports/cars/sgto_jiotto_caspita_check_paint.png` (silver; the old `_check.png` had
+  the dark-red placeholder).
 
 ## Left out / open
 

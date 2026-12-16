@@ -22,8 +22,10 @@ driver elsewhere (not in the car zip). Format notes: FM2-IMPORT.md.
              vertex), 20 damage (11:11:10, 0x3FF = does not move, as FM3), 24..59 not decoded
 """
 import argparse
+import json
 import os
 import re
+import sqlite3
 import struct
 import sys
 import zipfile
@@ -49,6 +51,36 @@ GLASS = {'window': (0.006, 0.016, 0.03, 0.5), 'glass': (0.006, 0.016, 0.03, 0.5)
          'detail_glass_amber': (0.8, 0.4, 0.0, 0.7)}
 LIGHTS = ('tail_light', 'reverse_light', 'textured_reflector')
 MASKED = ('badge', 'liveryBadge')
+
+
+# FM2's database marks livery cars (Data_Car.HasLivery, the livery opaque over the whole body) with this colour: a
+# placeholder that never shows
+LIVERY_PLACEHOLDER = 0xFF0090
+
+
+def car_colours(db, car):
+    """[(sequence, (r, g, b) 0..1, metallic)] from FM2's Media\\DB\\gamedb.slt (Data_Car.MediaName -> Combo_Colors, the
+    same tables as FM3 / FM4; RGB = 0xRRGGBB, checked on the Ferraris: c00000 / ff0001 first)."""
+    if not os.path.exists(db):
+        return []
+    c = sqlite3.connect('file:' + db + '?mode=ro', uri=True)
+    try:
+        row = c.execute('select Id from Data_Car where lower(MediaName) = lower(?)', (car,)).fetchone()
+        if not row:
+            return []
+        return [(int(q), (((v >> 16) & 255) / 255.0, ((v >> 8) & 255) / 255.0, (v & 255) / 255.0), int(m), int(v))
+                for q, v, m in c.execute('select Sequence, RGB, Metallic from Combo_Colors where Ordinal = ? '
+                                         'order by Sequence', (row[0],))]
+    finally:
+        c.close()
+
+
+def paint_over(img, rgb):
+    """The body's albedo: nodamage's alpha is the livery / badge layer over the paint (0 = plain paint, as FM3's
+    car_library paint_mat), here composited over the paint colour itself (the viewer has no paint shader for imports)."""
+    a = img[..., 3:4].astype(np.float32) / 255.0
+    paint = np.array(rgb, np.float32) * 255.0
+    return np.clip(img[..., :3] * a + paint * (1.0 - a) + 0.5, 0, 255).astype(np.uint8)
 
 
 def extract(zip_path, work):
@@ -202,6 +234,9 @@ def main():
     ap.add_argument('--media', default=r'G:\racing games\FM2\game\Media')
     ap.add_argument('--car', default='acu_42_nsx_02')
     ap.add_argument('--lod', type=int, default=1, help='1 (the most detailed in the file) .. 5')
+    ap.add_argument('--colour', type=int, default=0,
+                    help="the factory colour (Combo_Colors.Sequence; 0 = the first)")
+    ap.add_argument('--paint', help="r,g,b 0..1: the body's paint instead of the database's")
     ap.add_argument('--work')
     ap.add_argument('--out')
     a = ap.parse_args()
@@ -221,17 +256,37 @@ def main():
     rel = os.path.basename(tex_dir)
     from PIL import Image
     tex = {}
+    cols = car_colours(os.path.join(a.media, 'DB', 'gamedb.slt'), a.car)
+    with open(os.path.splitext(out)[0] + '_colors.json', 'w', newline='\n') as f:
+        json.dump({q: list(rgb) + [m] for q, rgb, m, _ in cols}, f, indent=1)
+    pick = next((c for c in cols if c[0] == a.colour), cols[0] if cols else None)
+    paint, metal = (0.5, 0.5, 0.5), 0
+    if a.paint:
+        paint = tuple(float(x) for x in a.paint.split(','))
+    elif pick:
+        paint, metal = pick[1], pick[2]
+        if pick[3] == LIVERY_PLACEHOLDER:
+            print('colour %d is the livery placeholder (#%06x): the livery covers the body' % (pick[0], pick[3]))
+            paint = (1.0, 1.0, 1.0)
+    print('paint: %s metallic %d (%d colours in the database)' % (tuple(round(x, 3) for x in paint), metal, len(cols)))
     for name in ('nodamage', 'Lights'):
         f = next((x for x in os.listdir(work) if x.lower() == name.lower() + '.xds'), None)
         if f:
-            img = fm3_tex.load_xds(os.path.join(work, f))
-            Image.fromarray(np.asarray(img, np.uint8)).save(os.path.join(tex_dir, name.lower() + '.png'))
+            img = np.asarray(fm3_tex.load_xds(os.path.join(work, f)), np.uint8)
+            Image.fromarray(img).save(os.path.join(tex_dir, name.lower() + '.png'))
             tex[name] = G.image(name, rel + '/' + name.lower() + '.png')
+            if name == 'nodamage' and img.shape[2] == 4:
+                Image.fromarray(paint_over(img, paint)).save(os.path.join(tex_dir, 'body_paint.png'))
+                tex['body'] = G.image('body', rel + '/body_paint.png')
     mats = {}
 
     def material(mname):
         if mname not in mats:
-            if mname in GLASS:
+            if mname in ('body', 'body_2') and 'body' in tex:
+                # the paint (database colour) under the livery layer; metallic paints a little glossier
+                mats[mname] = G.material(mname + '_paint', texture=tex['body'], rough=0.3 if metal else 0.4,
+                                         metallic=0.3 if metal else 0.0)
+            elif mname in GLASS:
                 mats[mname] = G.material(mname, GLASS[mname], alpha='BLEND', double=True, rough=0.05)
             elif mname in FLAT:
                 mats[mname] = G.material(mname, FLAT[mname], rough=0.3 if mname == 'chrome' else 0.6,

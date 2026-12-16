@@ -279,3 +279,41 @@ glTF in `out/cars` and would otherwise take the imports in. The live viewer uses
 `FM3_TRACK_SWAP`, which look in `out/imports/...` first. FM4's additions to the FM3 exporters run only for FM4 files (FM4's own
 file versions, and `fm3_tex.FM4`, set by `enable_fm4()`, for the texture reader); Tsukuba re-exported byte-identical to the export
 made with the tools from before the imports. Intermediates: `frame-ir/work/<game>/` (git-ignored).
+
+## Car paint, texture coordinates from the vertex shaders, the river (2026-12-16, later)
+
+- **Car paint** (`fm2_car.py car_colours`, `paint_over`): FM2's `Media\DB\gamedb.slt` has the same `Data_Car` / `Combo_Colors`
+  tables as FM3 / FM4 (RGB = 0xRRGGBB: the Ferraris' first colours are c00000 / ff0001). The body material ('body') now takes
+  `nodamage`'s RGB over the paint by its alpha (alpha 0 = plain paint, as FM3's car library): `<out>_tex/body_paint.png`, plus
+  `fm2_<car>_colors.json`. `--colour <Sequence>` / `--paint r,g,b` choose. ME Four-Twelve: one colour, 0xB7B7B1 metallic (silver;
+  91 % of its body triangles sit on alpha < 128): mean colour of the car's pixels 134 -> 93 (`out/imports/cars/fm2_chr_me412_05_check_paint.png`
+  against `..._check.png`). NSX #42: its only colour is **0xFF0090**, the placeholder every `HasLivery = 1` car carries; the livery in
+  `nodamage.xds` covers the whole body (alpha >= 128 on 100 % of the body triangles), so the paint is set to white and the
+  render is pixel-identical (`fm2_acu_42_nsx_02_check_paint.png`).
+- **Texture coordinates** (`fm2_rmb.vertex_programs` / `uv_exports`, `fm2_track.vs_coords`; `--no-vs` = before): the cause of the
+  blurry bridge banner, the wrong walls and much of "objects match at neither word". The vertex shaders are in `.gpu` after the
+  buffers: each main program starts 16-aligned right after its literal constants (c255, big-endian vec4), its first clause
+  fetches the position (fmt 57) and the UV words as **integer** 16_16 (not normalised), then `mul eK = word x c255.comp`. The
+  scales differ per shader: the start bridge's (model 96 draw 1) c255 = (1/8192, 1/32768, 0, 0): word 16 x 1/32768 = its
+  lightmap, word 20 x **1/8192** = the banner texture (4 x the old reading); the guardrail's: word 16 / 32768, word 20 / 16384;
+  model 5: word 20 / 4096 (a texture repeating 7.6 times). The binds' kinds (low half of a `2d` pair) are the texture
+  coordinates: the model's own binds' distinct kinds, in order, = the program's UV exports in export order (checked on these
+  three). The old reading took word 16 as the base and word 20 as the lightmap on every stride-24 draw: on the bridge type
+  (and on 1,305 of 1,752 draws of the most common bind pattern) they are the other way round, which the UV-overlap test
+  confirms (word 16 non-overlapping = a lightmap chart). Programs are mapped to draws by the shader object of op `2e`: the
+  next vertex-shader header in `.data` (`0x102a11xx` + `vs_3_0`, not `0x102a1101` = the depth pass), the k-th header = the
+  k-th main program in `.gpu` (used only when the counts agree). Applied to 3,380 draws' base and 3,239 draws' lightmap
+  coordinates; draws where the kinds and exports do not pair up (terrain with its place2d `dp4`s, some tree cards with one
+  `mul` export) keep the old rules (`lm at word 12` now 209 draws). Black lightmaps dropped 50 -> 8.
+- **The river** was purple: `shader_water` binds its wave normal map 0x59 (mean (0.49, 0.49, 1.0)) before the water colour 0x5b;
+  `base_bind` now passes over normal maps (`is_normal_map`). It is the blue-grey of FM3's water now.
+- Pictures (same cameras; `_before` = `--no-vs` with the old tools, `_fm3ref` = FM3's `out/world/lagunaseca.gltf`):
+  `out/imports/world/lagunaseca_fm2_check_vs_start[_before|_fm3ref].png` (from -322,4,-318 at -352,5.5,-250: the bridge now shows
+  TEXACO / Coca-Cola / mazda LAGUNA SECA as FM3's, the pit building its windows, the right wall its signs),
+  `..._check_vs_hi[...]` (the old high camera), `..._check_vs_water[_fm3ref].png` (-200,25,-40 at -270,-4,60). Block luminance
+  (80 x 32 blocks, rows 250-890) against FM3: start view correlation 0.388 -> **0.523**, mean |diff| 43.4 -> 38.3; high view
+  0.504 -> **0.628**, 43.3 -> 34.9.
+- Still open: green X-shaped cards seen from the high camera on the water's edge near the island (cross-quad tree cards; their
+  draws keep the old coordinates: their program's second UV export is not a `mul`); FM3 has nothing there. The left pit wall
+  at the start is plain concrete where FM3 has ROAD&TRACK boards (maybe FM2's own art). Literal constants other than c255 and
+  exports through `mad` / `dp4` are not decoded.

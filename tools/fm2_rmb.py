@@ -28,9 +28,14 @@ Vertex layouts (big-endian, found from the data: normals by fitting against face
     32  as 28 + 4 unknown bytes
   UVs are signed 16-bit pairs; scale UV_SCALE (see FM2-IMPORT.md: how it was chosen).
 """
+import os
+import re
 import struct
+import sys
 
 import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 UV_SCALE = 1.0 / 32768.0
 LAYOUT = {12: (None, None, None), 16: (None, 12, None), 20: (None, 12, 16), 24: (12, 16, 20), 28: (16, 20, 24),
@@ -72,6 +77,83 @@ def place_matrices(D):
             i += 16
         else:
             i += 1
+    return out
+
+
+# Vertex shaders (2026-12-16, FM2-IMPORT.md "Texture coordinates from the vertex shaders"): the .gpu ends with the
+# models' shader microcode (after the vertex / index buffers). A vertex program starts 16-aligned, right after its literal
+# constants (c255 = the vec4 just before the code, big-endian floats), with an exec clause whose first fetch is the position
+# (fmt 57 = 32_32_32_FLOAT, offset 0). The UV words are fetched as integers (16_16, not normalised) and scaled by a c255
+# component into an export: e.g. the start bridge's shader e1 = word 16 x 1/32768 (its lightmap), e2 = word 20 x 1/8192
+# (the base texture, 4 x the old reading's scale).
+_RX_FETCH = re.compile(r'^\s+(\d+) vfetch r(\d+)\.\w+ <- r\d+\.\w const (\d+) fmt (\d+) stride (\d+) off (\d+)')
+_RX_MUL = re.compile(r'^\s+\d+ mul e(\d+)\.\w+ = (-?)r(\d+)\.(\w+), (-?)c(\d+)\.(\w+), ')
+_RX_DEST = re.compile(r'^\s+\d+ (?:\(p\d\) )?\w+ r(\d+)\.')
+
+
+def vertex_programs(g, start):
+    """[(offset, disassembly)] of the main vertex programs in g[start:] (those with more than the position fetch)."""
+    import fir_disasm
+    import fir_xenos
+    out = []
+    o = (start + 15) & ~15
+    while o + 0x30 <= len(g):
+        head = list(struct.unpack_from('<3I', g, o))
+        try:
+            _, cfs = fir_xenos.parse(head)
+        except Exception:
+            cfs = []
+        if not cfs or ((cfs[0][1] >> 12) & 15) not in (1, 2) or not ((cfs[0][0] >> 12) & 7) or (cfs[0][0] & 0xFFF) > 64:
+            o += 16
+            continue
+        words = list(struct.unpack_from('<%dI' % (min(0x600, len(g) - o) // 4), g, o))
+        try:
+            L = fir_disasm.disasm(words)
+        except Exception:
+            o += 16
+            continue
+        f = [m for m in (_RX_FETCH.match(x) for x in L) if m]
+        if f and L[0].startswith('cf0 exec') and f[0].group(4) == '57' and f[0].group(6) == '0':
+            if len(f) > 1:
+                out.append((o, L))
+            o += 16
+            continue
+        o += 16
+    return out
+
+
+def uv_exports(L, g, o):
+    """[(export, vertex byte offset, scale)] of a program's exports = a fetched 16_16 word x a c255 literal, by export."""
+    lit = struct.unpack_from('>4f', g, o - 16) if o >= 16 else None
+    reg, out = {}, {}
+    for x in L:
+        m = _RX_FETCH.match(x)
+        if m:
+            reg[int(m.group(2))] = (int(m.group(6)) * 4, m.group(4))
+            continue
+        m = _RX_MUL.match(x)
+        if m and lit:
+            r, c, sw = int(m.group(3)), int(m.group(6)), m.group(7)
+            if c == 255 and r in reg and reg[r][1] == '25' and len(set(sw)) == 1 and not m.group(2) and not m.group(5):
+                out[int(m.group(1))] = (reg[r][0], float(lit['xyzw'.index(sw[0])]))
+            continue
+        m = _RX_DEST.match(x)
+        if m:
+            reg.pop(int(m.group(1)), None)
+    return [(e,) + out[e] for e in sorted(out)]
+
+
+def vs_headers(D):
+    """.data offsets of the main vertex shader headers (0x102a11xx followed by vs_3_0; 0x102a1101 = the depth pass)."""
+    out = []
+    for m in re.finditer(rb'\x10\x2a\x11', D):
+        o = m.start()
+        if o % 4:
+            continue
+        magic = struct.unpack_from('>I', D, o)[0]
+        n = D.find(b's_3_0', o)
+        if n > 0 and D[n - 1:n] == b'v' and magic != 0x102a1101:
+            out.append(o)
     return out
 
 
@@ -118,6 +200,7 @@ def load(path):
         mats = []
     place, k05 = {}, 0
     draws, vb, tex, atest = [], None, [], False
+    shader, buf_end = None, 0
     for o, op, p in stream_ops(st):
         if op == 0x05 and len(p) >= 8:
             reg = struct.unpack_from('>I', p, 4)[0] >> 16
@@ -131,6 +214,7 @@ def load(path):
             atest = bool(w[1])  # (render state 0x150 = alpha test on; 0x154 its reference, 0x97; see load's doc)
         if op == 0x2e and len(w) > 2 and w[2] == 0x10000:
             vb = w[1]
+            shader = w[4] if len(w) > 4 else None
         elif op == 0x2d:
             n = (w[1] >> 16) + (w[1] & 0xFFFF)
             t = [(w[2 + 2 * k], w[3 + 2 * k] >> 16, w[3 + 2 * k] & 0xFFFF) for k in range(n)]
@@ -167,9 +251,22 @@ def load(path):
             # (2026-12-16) the word at 12 as an s16 pair: on the terrain shaders (stride 24) it is the lightmap coordinate,
             # not a normal (fm2_track.lightmap_source; checked against FM3's Laguna Seca lightmaps)
             w12 = V[:, 12:16].copy().view('>i2').reshape(-1, 2) * UV_SCALE if stride >= 16 else None
+            buf_end = max(buf_end, vr[0] + vr[1], ir[0] + ir[1])
+            # (the raw signed 16-bit pairs of every word after the position, for the vertex shaders' scales: uv_words)
+            raw = {k: V[:, k:k + 4].copy().view('>i2').reshape(-1, 2).astype(np.float64) for k in range(12, stride, 4)}
             draws.append({'stride': stride, 'P': P, 'N': N, 'uv0': uv0, 'uv1': uv1, 'w12': w12, 'T': I.reshape(-1, 3),
-                          'tex': tex, 'place': place, 'atest': atest})
+                          'tex': tex, 'place': place, 'atest': atest, 'shader': shader, 'raw': raw, 'uvx': None})
             tex, place = [], {}
-    import re
+    # each draw's vertex program: its shader object (op 2e) is followed in .data by its vertex shader header; the main
+    # programs in .gpu come in the headers' order (checked: same count, else none are used)
+    heads = vs_headers(D)
+    if draws and heads:
+        progs = vertex_programs(g, buf_end)
+        if len(progs) == len(heads):
+            ex = [uv_exports(L, g, o) for o, L in progs]
+            for dr in draws:
+                k = next((i for i, h in enumerate(heads) if dr['shader'] is not None and h > dr['shader']), None)
+                if k is not None:
+                    dr['uvx'] = ex[k]
     names = [m.decode() for m in re.findall(rb'shader_[ -~]+', D)]
     return {'draws': draws, 'names': names}

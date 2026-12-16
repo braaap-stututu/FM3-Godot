@@ -107,8 +107,34 @@ def base_bind(binds, tl, pvs, work):
         if fl in (0, 1, 4):
             f = tex_format(work, tid)
             if f is not None:
-                cands.append((f in (59, 49, 2), len(cands), tid, tc))
+                # (2026-12-16) a tangent-space normal map (mean ~(0.5, 0.5, 1): the river's shader_water binds its wave
+                # normals 0x59 first, the water colour 0x5b after: the river came out purple) is not a base either
+                cands.append((f in (59, 49, 2) or is_normal_map(work, tid), len(cands), tid, tc))
     return (min(cands)[2], min(cands)[3]) if cands else (-1, 0)
+
+
+def is_normal_map(work, tid):
+    m = tex_mean(work, tid)
+    return m is not None and m[2] > 0.85 and abs(m[0] - 0.5) < 0.08 and abs(m[1] - 0.5) < 0.08
+
+
+def vs_coords(dr, tl, tid_kind, lm_kind):
+    """(base UV or None, lightmap UV or None) from the draw's vertex program (fm2_rmb.uv_exports, 2026-12-16), or None.
+    The binds' kinds (the low half of a 2d pair) are the shader's texture coordinates: the distinct kinds of the model's
+    own binds (not the global shadow maps), in order, are the program's UV exports (fetched word x c255), in export
+    order. Checked: the start bridge (kinds 1 / 2 = word 16 x 1/32768 its lightmap, word 20 x 1/8192 its banner texture)
+    and model 5 (kind 0 = word 16, the lightmap in 0..1; kind 1 = word 20 x 1/4096, a texture repeating 7.6 times).
+    The old reading took word 16 as the base and word 20 as the lightmap on every stride-24 draw."""
+    ex = dr.get('uvx')
+    if not ex:
+        return None
+    kinds = sorted({k for i, _, k in dr['tex'] if i < len(tl)})
+    if len(kinds) != len(ex):
+        return None
+    by = {k: dr['raw'][w] * sc for k, (_, w, sc) in zip(kinds, ex) if w in dr['raw']}
+    b = by.get(tid_kind) if tid_kind is not None else None
+    lm = by.get(lm_kind) if lm_kind is not None else None
+    return (b, lm) if (b is not None or lm is not None) else None
 
 
 def terrain_blend(binds, tl, pvs, work):
@@ -509,6 +535,8 @@ def main():
     ap.add_argument('--lm-word20', action='store_true', help='lightmaps always at the word at 20 (before 2026-12-16)')
     ap.add_argument('--no-road', action='store_true', help='roads: their flat colour texture only (no grain)')
     ap.add_argument('--no-sky', action='store_true', help='no sky dome')
+    ap.add_argument('--no-vs', action='store_true',
+                    help='texture coordinates by the vertex layout only (before 2026-12-16: not by the vertex programs)')
     ap.add_argument('--uv-scale', type=float, help='override fm2_rmb.UV_SCALE (tests)')
     a = ap.parse_args()
     if a.uv_scale:
@@ -529,7 +557,7 @@ def main():
     groups = {}  # (tile x, tile z, texture id or -1, lightmap key or None) -> [(P, N, UV, T, lightmap UV or None)]
     uses = {}  # lightmap key -> its UVs stay in 0..1 (packable)
     stats = {'models': 0, 'draws': 0, 'tris': 0, 'skipped': 0, 'notex': 0, 'lit': 0, 'black lm': 0, 'blended': 0,
-             'placed': 0, 'placed by texture': 0, 'road': 0, 'lm at word 12': 0}
+             'placed': 0, 'placed by texture': 0, 'road': 0, 'lm at word 12': 0, 'base by vs': 0, 'lm by vs': 0}
     seen_place = {}
     lm_cache = {}
     track_light(tdir)
@@ -558,6 +586,13 @@ def main():
             N = fm2_gltf.vertex_normals(P, T)
             uv = dr['uv0']
             pl = dr['place'].get({1: 36, 2: 72}.get(tc, -1)) if not a.no_place else None
+            lk0, le0 = lightmap_of(dr['tex'], tl, pvs, work, where) if stx else (None, None)
+            lm_kind = next((k for i, _, k in dr['tex'] if i < len(tl) and le0 is not None and
+                            pvs['textures'][tl[i]] is le0), None) if lk0 is not None else None
+            vc = vs_coords(dr, tl, tc if tid >= 0 else None, lm_kind) if not a.no_vs else None
+            if vc and vc[0] is not None and not dr['place']:
+                uv, pl = vc[0], None
+                stats['base by vs'] += 1
             gr = road_grain(dr['tex'], tl, pvs, work, tid) if (tid >= 0 and not a.no_road) else None
             if gr is not None:
                 # (a road: colour x grain at the world-planar 3.3 m repeat, tid = (grain << 32) | colour)
@@ -568,10 +603,14 @@ def main():
                 uv = uv * np.array([pl[0], pl[2]]) + np.array([pl[1], pl[3]])  # (the terrain's tiling)
                 stats['placed'] += 1
                 seen_place.setdefault((tid, tc), []).append(pl)
-            pend = (tid, tc) if (uv is not None and pl is None and tc in (1, 2) and not a.no_place) else None
-            lk, le = lightmap_of(dr['tex'], tl, pvs, work, where) if stx else (None, None)
+            pend = (tid, tc) if (uv is not None and pl is None and tc in (1, 2) and not a.no_place and
+                                 not (vc and vc[0] is not None)) else None
+            lk, le = lk0, le0
             src = dr['uv1'] if dr['uv1'] is not None else dr['uv0']
-            if lk is not None and lightmap_source(dr, lk) == 'w12' and not a.lm_word20:
+            if vc and vc[1] is not None and not dr['place']:
+                src = vc[1]
+                stats['lm by vs'] += 1
+            elif lk is not None and lightmap_source(dr, lk) == 'w12' and not a.lm_word20:
                 src = dr['w12']
                 stats['lm at word 12'] += 1
             luv = None

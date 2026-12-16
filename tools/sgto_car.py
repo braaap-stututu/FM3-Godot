@@ -1,6 +1,6 @@
 """sgto_car.py: a Sega GT Online car (afs\\<car>.afs) as glTF for our Godot viewer (2026-12-16).
 
-    python tools/sgto_car.py [--car jiotto_caspita] [--model 01a_all] [--paint 0.55,0.03,0.03]
+    python tools/sgto_car.py [--car jiotto_caspita] [--model 01a_all] [--colour 0] [--paint r,g,b]
                              [--out <out\\imports\\cars\\sgto_<car>.gltf>]
 
 Reads the car's afs (the recomp's extracted copy, else the disc image), extracts its zips once into
@@ -10,12 +10,14 @@ split it: 01a_body / 02a_body / 03a_body (LODs), the wheels w01a_* (low) / w03a_
 lh01a..04a, the number plate 'zekken', the shadow 'kage'). Car space as our FM3 cars (out\\cars\\<CAR>.gltf): metres,
 x right, y up, the nose towards -z, the origin on the centre line at the ground. The game's car space has the nose
 towards +z and decimetres: glTF = (-x, y, -z) x 0.1 (a half turn, no mirror). The paint is set by the game at run time (the body material is white with the environment cube
-stages): --paint colours it. Formats: sgto_xmx.py, SGTO-IMPORT.md.
+stages): the default is the game's own factory colour (game_paint: the paint table in default.xbe), --paint overrides it.
+Formats: sgto_xmx.py, SGTO-IMPORT.md.
 """
 import argparse
 import collections
 import glob
 import os
+import struct
 import sys
 
 import numpy as np
@@ -28,15 +30,58 @@ SCALE = 0.1  # decimetres -> metres
 TURN = np.array([-1.0, 1.0, -1.0], np.float32)  # half a turn about y: the game's cars face +z, ours -z
 
 
+XBE = os.path.join(X.SGTO, 'sega_gt_online_recompilation', 'original', 'default.xbe')
+# the game's model id of a car (the index into its car tables; from the recomp's factory_paints_data.inc comments and
+# its car descriptions: 41 = CASPITA). Others: --model-id.
+MODEL_ID = {'jiotto_caspita': 41}
+
+
+def game_paint(model_id, colour=0, xbe=XBE):
+    """(r, g, b) 0..1 of a car's factory colour from the game's own paint table in default.xbe (2026-12-16; read as the
+    recomp's src/qol/factory_paints.cpp does at run time): u8 colour count at VA 0x40c648 + model, u32 pointer at
+    0x40c388 + 4 x model to u16 paint ids, entries of 0x1c bytes at 0x406388 + id x 0x1c: +0 ambient, +4 diffuse,
+    +8 specular (D3DCOLOR B, G, R, A), f32 power ... The diffuse is the paint. None if unreadable."""
+    if not os.path.exists(xbe):
+        return None
+    x = open(xbe, 'rb').read()
+    if x[:4] != b'XBEH':
+        return None
+    base = struct.unpack_from('<I', x, 0x104)[0]
+    n, sh = struct.unpack_from('<II', x, 0x11c)
+    secs = [struct.unpack_from('<5I', x, sh - base + i * 0x38)[1:5] for i in range(n)]
+
+    def rd(va, k):
+        for v, _, r, rs in secs:
+            if v <= va and va + k <= v + rs:
+                return x[r + va - v:r + va - v + k]
+        raise KeyError(hex(va))
+    try:
+        if colour >= rd(0x40c648 + model_id, 1)[0]:
+            return None
+        lp = struct.unpack('<I', rd(0x40c388 + model_id * 4, 4))[0]
+        pid = struct.unpack('<H', rd(lp + 2 * colour, 2))[0]
+        e = rd(0x406388 + pid * 0x1c, 0x1c)
+    except (KeyError, struct.error):
+        return None
+    return e[6] / 255.0, e[5] / 255.0, e[4] / 255.0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--car', default='jiotto_caspita')
     ap.add_argument('--model', default='01a_all')
-    ap.add_argument('--paint', default='0.55,0.03,0.03')
+    ap.add_argument('--paint', default=None, help='r,g,b 0..1 (default: the game\'s factory colour, else 0.55,0.03,0.03)')
+    ap.add_argument('--colour', type=int, default=0, help="the car's factory colour index")
+    ap.add_argument('--model-id', type=int, default=None, help="the game's model id (default: MODEL_ID by --car)")
     ap.add_argument('--max-tex', type=int, default=1024)
     ap.add_argument('--out', default=None)
     a = ap.parse_args()
-    paint = tuple(float(v) for v in a.paint.split(',')) + (1.0,)
+    mid = a.model_id if a.model_id is not None else MODEL_ID.get(a.car)
+    gp = game_paint(mid, a.colour) if (a.paint is None and mid is not None) else None
+    paint = tuple(float(v) for v in (a.paint or '0.55,0.03,0.03').split(',')) if gp is None else gp
+    print('paint %s (%s)' % (tuple(round(v, 3) for v in paint), 'the game\'s colour %d of model %s' % (a.colour, mid)
+                                                               if gp else 'given / placeholder'))
+    paint = tuple(paint) + (1.0,)
     out = a.out or os.path.join(X.ROOT, 'out', 'imports', 'cars', 'sgto_%s.gltf' % a.car)
     work = X.extract_afs(a.car)
     xdir = os.path.join(work, 'xmx_' + a.car)

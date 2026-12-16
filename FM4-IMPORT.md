@@ -99,7 +99,11 @@ copy of the tools with these changes taken out (`work\fm4\orig_tools`, run from 
   lighting path. The note "different trackbin variances you have to take into account to match the lighting & lightbox"
   was not followed up (no FM4 game picture to compare against: FM4 was not booted). No numbers against the game.
 - **Aerial views**: from high up the sky dome's lower band (grey / olive) shows above the tree line. From the ground it
-  is hidden as in the game, but `SkyboxHeightOffset` is positive here (+430, FM3's are all negative). Its sign was not checked.
+  is hidden as in the game. **The sign of `SkyboxHeightOffset` is right** (checked 2026-12-16 by the domes' own geometry):
+  FM4's `SKY_TOPG_Skydome_001` is modelled lower (y -613.5 .. 2535) than FM3's domes (Tsukuba 87 .. 2502, Laguna Seca
+  -6 .. 2046), so its bottom lands at -613.5 + 430 = **-183.5** m below the camera, as Tsukuba's 87 - 275 = -188 (Laguna Seca
+  -324); with -430 it would be -1,043. The band from high up is the camera-centred dome itself (its horizon stays at eye
+  level while the ground's horizon drops): FM3's domes are placed the same way. Not changed.
 - **`.stx` stream copies**: 373 of 565 have no GPU entry in the fix-up stream (packed small textures?). They keep the old
   offsets, likely wrong. They are only used where a texture has no `.bix` (16 images here); the atlases are all right.
 - Some dark blotches on the grass (decal / shadow cards) and scattered dark pixels on roofs: not identified.
