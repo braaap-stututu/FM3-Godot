@@ -602,6 +602,6 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   reports, so a wrong name in a tour list still compares the right track): 0 AmalfiGP (ribbon 01), 1 Benchmark (PhysicsTrack), 2 CrownJewel,
   3 Catalunya, 4 Fujimi Kaido, 5 CrownJewel (another ribbon), 6 CrownJewel ribbon 05 (**the tours' "motegi"**), 7 Le Mans, 8 Maple
   Valley, 9 Laguna Seca, 10 Mugello, 11 New York, 12 Nurburgring GP, 13 Nordschleife, 14 Amalfi (ribbon 00), 15 Road America, 16 Road
-  Atlanta, 17 Sebring, 18 Autopark, 19 Sidewinder (TestTrackinfield), 20 Silverstone, 21 Sunset, 22 Suzuka, 23 Tsukuba. Motegi is none of
-  0-23: never compared in a tour. The ones not in the tours before, in-car: Fujimi 4.7, Nordschleife 6.8, Benchmark 7.2, Autopark 8.8,
+  Atlanta, 17 Sebring, 18 Autopark, 19 Sidewinder (TestTrackinfield), 20 Silverstone, 21 Sunset, 22 Suzuka, 23 Tsukuba. **24 Motegi** (never
+  compared in a tour before: in-car 8.1, mostly the mirrors; a few far trees at the left edge the game does not draw). The ones not in the tours before, in-car: Fujimi 4.7, Nordschleife 6.8, Benchmark 7.2, Autopark 8.8,
   Sidewinder 9.0.
