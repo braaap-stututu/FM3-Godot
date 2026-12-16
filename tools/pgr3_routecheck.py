@@ -28,10 +28,11 @@ def route_points(game_pak):
 
 def main():
     areas = sys.argv[1] if len(sys.argv) > 1 else r'G:\claude code projects\PGR3ReGPU\game\disc\Game\Areas'
-    pts = route_points(os.path.join(areas, 'London_game.pak'))
-    ch, _, _ = pgr3_pak.chunks(os.path.join(areas, 'London_sunny.pak'))
+    city = sys.argv[2] if len(sys.argv) > 2 else 'London'  # (2026-12-17: any city, e.g. Tokyo)
+    pts = route_points(os.path.join(areas, city + '_game.pak'))
+    ch, _, _ = pgr3_pak.chunks(os.path.join(areas, city + '_sunny.pak'))
     zones, res = s2.read_strm(ch['STRM'])
-    with open(os.path.join(areas, 'London_sunny.stream2'), 'rb') as f:
+    with open(os.path.join(areas, city + '_sunny.stream2'), 'rb') as f:
         d = f.read()
     tris = []
     for m in s2.meshes(d):

@@ -36,6 +36,22 @@ the disc files directly. Check pictures (bg_run.ps1, `world_view.gd --lit`, glTF
   `_check_rear.png` from (-2.2, 1.3, 4.6), `_check_front.png` from (0.9, 0.5, -3) at (0, 0.15, -1.6).
 - The pictures before the material link (flat grey, 2026-12-16 afternoon) are kept as `*_before.png` beside each.
 
+## Import another city (2026-12-17)
+
+    python tools/pgr3_london.py --city Tokyo                       # ~3 min; also Las_Vegas, New_York, Nurburgring (disc Areas)
+    python tools/pgr3_routecheck.py "<disc>\Game\Areas" Tokyo      # the city's route points against its surface
+    & .\tools\import_finish.ps1 -Gltf out\imports\world\pgr3_tokyo.gltf -From suzuka -Views '<route cameras>'
+
+- **Cameras from the route points** (`pgr3_routecheck.route_points(<city>_game.pak)`: RTnn records, glTF coordinates
+  as they are): the first point of a route, 1.8 m up, looking 40 m towards its second point (the snippet in
+  HANDOFF.md / `work/look/tokyo_views.txt` made `rt01..rt04`).
+- **Tokyo**: 149,808 draws, 11.9 M triangles (99.6 % textured), 2,205 materials, 2,123 textures; route check 65 of 77
+  points on a surface (median 0.27 m above); AO bake 108 s (+102 MB). **Open: large ground areas around the routes are
+  missing** (`pgr3_tokyo_look_sheet.png`; an id render at RT01 shows a road strip and open background beside it): the
+  route check finds surface under 65 points, so pieces exist, but the ground beyond them does not: probably streamed
+  zones or graph nodes the London-based reading does not reach for Tokyo. Not investigated further.
+- Donor: suzuka (Japan). London: silverstone.
+
 ## Results
 
 - **London** (2026-12-16 evening, with the SCNE reader): 6,894 mesh items in `London_sunny.stream2` (3.76 M vertices,
