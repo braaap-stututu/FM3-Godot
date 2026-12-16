@@ -680,3 +680,11 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
 - **The pause screen after the switch to the tick stream:** the viewer's camera stood elsewhere than in the 60 Hz run at the pause (the game
   draws no world under its pause menu, so the pictures cannot tell which is right; the menu overlay and its key are the same). Open: check
   the hand-off camera while paused.
+- **CrownJewel's dark kerb blocks, narrowed down** (Free Play 6 in-car, one boot per test, variants against one frozen game picture):
+  `FM3_STATIC_SKIPCLASS` takes a list now (`10+11+12`); bisected, the blocks are class 16 = the `Curbing` material (shldr_road_blnd_spec_3,
+  our MODE 6), and Godot's own path (`FM3_STATIC=0`) draws them the same: the recipe, not the renderer. On its pixels the game averages
+  119 / its dark blocks 88, ours 69 / 33; without the value factor 153 / 71: no single factor fits, the game's dark-to-white ratio is
+  higher. The disassembly (`work/red.py shldr_road_blnd_spec_3 2`) is exactly ours: Diff_Spec.r x lerp(P0, 1, Blend_Value.a) x
+  lerp(V2LightmapColor1, 2, lightmap.r), P0 0, UV scales P1.xy / P2.xy 1 (one material 2, 1). Left: the base texture's red channel as
+  decoded (`bix_008d1`: dark 37, mean 105) and the mip the game reads at that grazing angle. (Also checked: the rumble strips,
+  `vclr2uv`, are not these blocks; their vertex alpha at a third moved no visible pixel.)

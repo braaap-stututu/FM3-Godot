@@ -1029,6 +1029,13 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 		cut_pre = OS::get_singleton()->get_environment("FM3_STATIC_CUTPRE") == "1" ? 1 : 0;
 		const String sk = OS::get_singleton()->get_environment("FM3_STATIC_SKIPCLASS");
 		skip_class = sk.is_empty() ? -1 : sk.to_int();
+		skip_mask = 0;
+		for (const String &part : sk.split("+", false)) {
+			const int k = part.to_int();
+			if (k >= 0 && k < 64) {
+				skip_mask |= uint64_t(1) << k;
+			}
+		}
 	}
 	RD *rd = RD::get_singleton();
 	const RD::FramebufferFormatID fmt = rd->framebuffer_get_format(p_fb);
@@ -1050,7 +1057,7 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 				// (draw_order 1: class by class, its bins near to far after one pipeline bind; 0: bin by bin over all classes)
 				const uint32_t bin = draw_order == 1 ? k % nb : k / nc;
 				const uint32_t c = draw_order == 1 ? k / nb : k % nc;
-				if (int(c) == skip_class || (classes[c].cut == 0 ? 0 : (classes[c].cut == 4 ? 2 : (classes[c].cut == 3 ? 3 : 1))) != group) {
+				if ((c < 64 && (skip_mask >> c) & 1) || (classes[c].cut == 0 ? 0 : (classes[c].cut == 4 ? 2 : (classes[c].cut == 3 ? 3 : 1))) != group) {
 					continue;
 				}
 				const bool own_depth = cpre && classes[c].cut == 2 && classes[c].mode == 0;
