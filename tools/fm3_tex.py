@@ -16,10 +16,19 @@ import numpy as np
 # Xenos format -> (block size in texels, bytes per block, decoder name)
 FORMATS = {18: (4, 8, 'dxt1'), 19: (4, 16, 'dxt3'), 20: (4, 16, 'dxt5'), 49: (4, 16, 'dxn'), 59: (4, 8, 'dxt5a'),
            6: (1, 4, 'argb8'), 2: (1, 1, 'l8'), 4: (1, 2, 'r5g6b5')}
+# (FM4, 2026-12-16) formats only FM4's files need, added by enable_fm4() (fm4_car.py; fm3_track_export.py with an FM4 .pvs):
+# kept out of FM3 runs, whose results must not change (FM3's menu scenes UIWhite... have format-54 cubes that were left
+# undecoded until now). 54 = k_2_10_10_10_AS_16_16_16_16 (FM4 tracks' StaticCarCubemap_HDR); 51-53 = the DXT formats'
+# _AS_16_16_16_16 variants (fetched at 16 bits a channel, the same blocks: every FM4 car / wheel .xds)
+FM4_FORMATS = {54: (1, 4, 'a2b10g10r10'), 51: (4, 8, 'dxt1'), 52: (4, 16, 'dxt3'), 53: (4, 16, 'dxt5')}
+
+
+def enable_fm4():
+    FORMATS.update(FM4_FORMATS)
 
 
 def bix_header(data):
-    if data[:4] != b'BIX0':
+    if data[:4] not in (b'BIX0', b'BIX1'):  # (BIX1: FM4, 2026-12-16; same header, a 0x7f byte more in the format word)
         return None
     w, h, mips, word, chain, base = struct.unpack_from('>6I', data, 4)
     return {'w': w, 'h': h, 'mips': mips, 'format': word & 63, 'endian': (word >> 6) & 3, 'chain': chain, 'base': base,
@@ -142,6 +151,12 @@ def decode(data, w, h, fmt, endian, tiled=True, pitch=None):
                   else np.stack([b[:, 2], b[:, 1], b[:, 0], b[:, 3]], 1))[:, None, :]
         else:
             px = np.stack([b[:, 1], b[:, 2], b[:, 3], b[:, 0]], 1)[:, None, :]
+    elif kind == 'a2b10g10r10':
+        # (after the swap the dwords are little-endian: R bits 0-9, G 10-19, B 20-29, A 30-31; HDR scale not applied:
+        # 0..1023 -> 0..255)
+        wd = blocks.copy().view('<u4').ravel().astype(np.int64)
+        px = np.stack([(wd & 1023) * 255 // 1023, (wd >> 10 & 1023) * 255 // 1023, (wd >> 20 & 1023) * 255 // 1023,
+                       np.full_like(wd, 255)], 1)[:, None, :]
     elif kind == 'l8':
         b = blocks[:, 0].astype(np.int32)
         px = np.stack([b, b, b, np.full_like(b, 255)], 1)[:, None, :]
@@ -325,6 +340,22 @@ def load_stx(path):
         ent = {'w': w, 'h': h, 'format': word & 63, 'endian': (word >> 6) & 3, 'mips': d[r + 0x30],
                'offset': ((w5 & 0xFFFF) << 16) | (w6 >> 16)}
         out['atlases' if n.endswith('_a') else 'stream'][int(n[:8], 16)] = ent
+    regular = sum(d[table + 28 * i + 12:table + 28 * i + 16] == b'\x00\x00\x00\x74' for i in range(len(recs)))
+    if recs and regular < 0.9 * len(recs):
+        # (FM4, 2026-12-16) the table is not 28-byte records there (TopGear: 276 of 565 records in step, FM3's .stx 99 %+):
+        # its entries vary in length (14-byte 0x0070 entries between). It is a fix-up stream; the textures with GPU data have u16 0x74, u16 0x105, u32 object (texture
+        # i + 1), u32 GPU offset, u32 size, then a 0x020c entry. Their offsets from that; the rest (small stream copies,
+        # 373 of 565 on TopGear, no such entry) keep the reading above (likely wrong: decode them with care); atlases
+        # without one are dropped.
+        gpu = {}
+        for m in re.finditer(rb'\x00\x74\x01\x05(.{4})(.{4})(.{4})(?=\x02\x0c|\Z)', d[table:], re.S):
+            i_, o_, s_ = struct.unpack('>3I', m.group(1) + m.group(2) + m.group(3))
+            gpu[i_] = o_
+        for i, n in enumerate(names):
+            if i + 1 in gpu:
+                out['atlases' if n.endswith('_a') else 'stream'][int(n[:8], 16)]['offset'] = gpu[i + 1]
+            elif n.endswith('_a'):
+                out['atlases'].pop(int(n[:8], 16), None)
     return out
 
 

@@ -193,15 +193,20 @@ def dynamic_models(pvs_path):
     import fm3_pvs
     b = open(pvs_path, 'rb').read()
     try:
-        o = fm3_pvs.parse(b)['end'] + 56
-        for _ in range(2):
-            o += 4 + 4 * struct.unpack_from('>I', b, o)[0]
-        o += 80
-        n = struct.unpack_from('>I', b, o)[0]
-        o += 4
-        if n > 100000 or o + 56 * n > len(b):
+        pv = fm3_pvs.parse(b)
+        sz = pv.get('inst_size', 56)  # (FM4's .pvs v27: 68-byte instances)
+        if sz == 56:
+            o = pv['end'] + sz
+            for _ in range(2):
+                o += 4 + 4 * struct.unpack_from('>I', b, o)[0]
+            o += 80
+            n = struct.unpack_from('>I', b, o)[0]
+            o += 4
+        else:
+            o, n = fm3_pvs.fm4_movables_at(b, pv)
+        if n > 100000 or o + sz * n > len(b):
             return []
-        return [(struct.unpack_from('>H', b, o + 56 * i)[0], struct.unpack_from('>f', b, o + 56 * i + 14)[0]) for i in range(n)]
+        return [(struct.unpack_from('>H', b, o + sz * i)[0], struct.unpack_from('>f', b, o + sz * i + 14)[0]) for i in range(n)]
     except (struct.error, ValueError):
         return []
 

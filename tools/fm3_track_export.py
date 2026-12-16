@@ -1198,6 +1198,8 @@ def main():
     if '--pvs' in sys.argv:
         pvs_path_ = os.path.abspath(sys.argv[sys.argv.index('--pvs') + 1])
         pv = fm3_pvs.parse(open(pvs_path_, 'rb').read())
+        if pv['version'] >= 27:
+            fm3_tex.enable_fm4()  # (an FM4 track, FM4-IMPORT.md: its car cube's format)
         # Layouts as overlays (2026-12-04 night, PLAN-NEXT): every Ribbon_NN of the track places the same models (one
         # model table, one texture table: checked on NewYork, LeMans, CrownJewel) with its own instance list (LeMans 00
         # 7,520 instances, 01 16,507; CrownJewel 00 and 06 share 472) and its own lightmap per instance (NewYork 01: a
@@ -1458,6 +1460,7 @@ def main():
     # (the height offset only), its nodes named 'skydome_...' at the camera (--camera-from's, else 0): the viewer keeps
     # them on its camera (world_view.gd), so the sky follows a flying or live camera on every track.
     sky_origin = np.zeros(3)
+    fm4_sky_index = 1  # (FM4 TrackSettings.xml SkyboxIndex)
     sky_height = np.zeros(3)
     shadow_dir = None  # TrackSettings.xml ShadowLightDirection (game space): the sun of a capture-free scene
     tlm_dl = [0.3, 0.5]  # TrackSettings.xml TrackLightMapParams DarkPoint / LightPoint (the shade map's remap)
@@ -1479,6 +1482,10 @@ def main():
             mo = re.search(r'SkyboxHeightOffset value="([-0-9.]+)"', ts_text)
             if mo:
                 sky_height = np.array([0.0, float(mo.group(1)), 0.0])
+            # (FM4, 2026-12-16: the track's sky domes are numbered models SKY_<track>_Skydome_NNN; this picks one)
+            mo = re.search(r'<SkyboxIndex value="(\d+)"', ts_text)
+            if mo:
+                fm4_sky_index = int(mo.group(1))
             mo = re.search(r'<Crowds [^>]*dark_x="([-0-9.]+)" dark_y="([-0-9.]+)" dark_z="([-0-9.]+)"', ts_text)
             if mo:
                 crowd_shade = [float(mo.group(k)) for k in (1, 2, 3)]
@@ -1574,6 +1581,7 @@ def main():
     n_specs = {}  # (shader -> meshes with a sun highlight)
     ANIM = fm3_anim.Collector(src, out, bix_png)  # (flags, Ferris wheels)
     sky_cam = sky_origin.copy()
+    fm4_sky_left = 0
     families_used = {}
     groups = {}
     nfiles = textured = lit = from_files = placed = unplaced = 0
@@ -1582,6 +1590,18 @@ def main():
         model = fm3_track.parse(data)
         nfiles += 1
         is_sky = os.path.basename(path).endswith('out.sky.rmb.bin')
+        # (FM4, 2026-12-16; model files of version 6, FM3's are 4) the sky domes are ordinary numbered models named
+        # SKY_<track>_Skydome_NNN, one per TrackSettings SkyboxIndex (TopGear: 001 and 002, both placed by the .pvs: drawn
+        # together they striped the sky). The one of the track's SkyboxIndex is the sky dome (textures from its own .pvs
+        # entries), the others are left out.
+        fm4_sky = None
+        if not is_sky and data[:4] == b'\0\0\0\x06' and model['meshes']:
+            mo_sky = re.match(r'^SKY_.*_Skydome_(\d+)$', model['meshes'][0]['name'] or '')
+            if mo_sky:
+                if int(mo_sky.group(1)) != fm4_sky_index:
+                    fm4_sky_left += 1
+                    continue
+                is_sky = fm4_sky = True
         if is_sky:
             # The sky dome: 16-byte vertices are position + u16 UV pair; FM3 centres it on the camera, lowered by the
             # track's SkyboxHeightOffset (TrackSettings.xml), and draws it unlit behind everything.
@@ -1634,11 +1654,14 @@ def main():
                     # (debugging aid: a material's shader, parameters and per-slot texture ids)
                     print('mat', os.path.basename(path), me_['material'], shn, 'stride', me_.get('stride'), [list(map(float, q)) for q in mt_['params']],
                           ['%x' % pv['textures'][texl[s]]['id'] if 0 <= s < len(texl) else None for s in sl])
-                if sl and 0 <= sl[0] < len(texl):
-                    mesh_tex[me_['index_offset']] = (pv['textures'][texl[sl[0]]]['id'], shn)
+                # (FM4, model files of version 6, 2026-12-16: shldr_diff_spec_decal_mult_norm_5's slot 0 is a speckle mask
+                # the shader multiplies over slot 1, the concrete: TopGear's aprons came out white with black dots)
+                b0 = 1 if data[:4] == b'\0\0\0\x06' and 'decal_mult' in shn and len(sl) > 1 and 0 <= sl[1] < len(texl) else 0
+                if sl and 0 <= sl[b0] < len(texl):
+                    mesh_tex[me_['index_offset']] = (pv['textures'][texl[sl[b0]]]['id'], shn)
                 if len(sl) > 7 and 0 <= sl[7] < len(texl):
                     mesh_lm[me_['index_offset']] = pv['textures'][texl[sl[7]]]
-        if is_sky and pv is not None and model.get('materials'):
+        if is_sky and not fm4_sky and pv is not None and model.get('materials'):
             # The sky dome's textures: its material slots 0..n-1 (one per sky mesh) are the last n of the .pvs texture
             # entries with flags 1, in id order (streamed from the .stx; no .pvs model lists them). Checked on
             # CrownJewel against the captured sky: sky1..4 = ids 3509 / 3510 / 3507 / 3508, mean |diff| 3.5-6 (sky5 the

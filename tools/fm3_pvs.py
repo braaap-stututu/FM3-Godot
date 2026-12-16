@@ -30,11 +30,16 @@ def parse(data):
     b = data
     if b[:4] != b'FPVS':
         raise ValueError('not an FPVS file')
-    out = {'version': struct.unpack_from('>I', b, 4)[0], 'ribbon': struct.unpack_from('>H', b, 12)[0]}
+    ver = struct.unpack_from('>I', b, 4)[0]
+    # (FM4, 2026-12-16: version 27 has one header word more, the ribbon at 16 and the cell count at 20; its instance
+    # records are 68 bytes (three f32 more after data_x). FM3's version 24 is read as before.)
+    fm4 = ver >= 27
+    inst_size = 68 if fm4 else 56
+    out = {'version': ver, 'ribbon': struct.unpack_from('>H', b, 16 if fm4 else 12)[0], 'inst_size': inst_size}
     cells = []
     try:
-        o = 20
-        for _ in range(struct.unpack_from('>I', b, 16)[0]):
+        o = 24 if fm4 else 20
+        for _ in range(struct.unpack_from('>I', b, o - 4)[0]):
             c = {}
             for key, f, w in (('instances', 'H', 2), ('models', 'H', 2), ('textures', 'I', 4), ('texture_flags', 'B', 1)):
                 k = struct.unpack_from('>I', b, o)[0]
@@ -85,18 +90,19 @@ def parse(data):
     o += 4
     inst = []
     for i in range(ni):
-        r = b[o + 56 * i:o + 56 * (i + 1)]
-        model, flags, lm, u1, u2, u3 = struct.unpack_from('>HIIIIH', r, 0)
-        lod = _half(struct.unpack_from('>3H', r, 20))
-        pos = struct.unpack_from('>3f', r, 26)
-        rot = _half(struct.unpack_from('>9H', r, 38)).reshape(3, 3)
+        r = b[o + inst_size * i:o + inst_size * (i + 1)]
+        k = 12 if fm4 else 0  # (FM4: f32 x4 instead of one f32 at 14)
+        model, flags, lm, u1, u2 = struct.unpack_from('>HIIII', r, 0)
+        lod = _half(struct.unpack_from('>3H', r, 20 + k))
+        pos = struct.unpack_from('>3f', r, 26 + k)
+        rot = _half(struct.unpack_from('>9H', r, 38 + k)).reshape(3, 3)
         # (u2 as a float: the instance's ModelData.x, e.g. diff_clr_spec_2's palette column 0..31: Sebring's EZ-up
         # tents 2..27 each, 2026-11-30; the flags' bits 9-13, taken for it before, are 4 or 5 on nearly all of them)
         data_x = struct.unpack_from('>f', r, 14)[0]
         inst.append({'model': model, 'flags': flags, 'lightmap': lm, 'lod': lod.tolist(), 'pos': pos, 'rot': rot,
                      'data_x': data_x})
     out['instances'] = inst
-    o += 56 * ni
+    o += inst_size * ni
     nm = struct.unpack_from('>I', b, o)[0]
     o += 4
     models = []
@@ -115,3 +121,13 @@ def parse(data):
     out['models'] = models
     out['end'] = o
     return out
+
+
+def fm4_movables_at(b, pv):
+    """FM4 (.pvs v27, 2026-12-16): (offset, count) of the movable instance list (68-byte records). After the model
+    table: three vec u16 (FH1's "always", "models_a", "models_b"; TopGear: [ffff, 05d0, 05d1], [ffff, 0f, 10], [0f, 10]),
+    then u32 count + records. FM3's walk (one instance record, one model record) does not apply."""
+    o = pv['end']
+    for _ in range(3):
+        o += 4 + 2 * struct.unpack_from('>I', b, o)[0]
+    return o + 4, struct.unpack_from('>I', b, o)[0]

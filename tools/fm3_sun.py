@@ -27,19 +27,24 @@ Z = np.array([1.0, 1.0, -1.0])
 
 def movables(b, pv):
     """[(model, position, 3x3 with the model's axes as rows)] of the .pvs's movable list (fm3_collobj.dynamic_models has the same walk)."""
-    o = pv['end'] + 56
-    for _ in range(2):
-        o += 4 + 4 * struct.unpack_from('>I', b, o)[0]
-    o += 80
-    n = struct.unpack_from('>I', b, o)[0]
-    o += 4
-    if n > 100000 or o + 56 * n > len(b):
+    sz = pv.get('inst_size', 56)  # (FM4's .pvs v27: 68-byte instances, the fields after data_x 12 bytes later)
+    k = sz - 56
+    if sz == 56:
+        o = pv['end'] + sz
+        for _ in range(2):
+            o += 4 + 4 * struct.unpack_from('>I', b, o)[0]
+        o += 80
+        n = struct.unpack_from('>I', b, o)[0]
+        o += 4
+    else:
+        o, n = fm3_pvs.fm4_movables_at(b, pv)
+    if n > 100000 or o + sz * n > len(b):
         return []
     out = []
     for i in range(n):
-        r = b[o + 56 * i: o + 56 * (i + 1)]
-        out.append((struct.unpack_from('>H', r, 0)[0], np.array(struct.unpack_from('>3f', r, 26)),
-                    np.frombuffer(r[38:56], '>f2').astype(np.float64).reshape(3, 3)))
+        r = b[o + sz * i: o + sz * (i + 1)]
+        out.append((struct.unpack_from('>H', r, 0)[0], np.array(struct.unpack_from('>3f', r, 26 + k)),
+                    np.frombuffer(r[38 + k:56 + k], '>f2').astype(np.float64).reshape(3, 3)))
     return out
 
 
