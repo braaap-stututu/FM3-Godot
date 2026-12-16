@@ -7,8 +7,11 @@ switch every 5 s in one race): Suzuka triple 1.77 ms, the track 0.8-1.0 of it, t
 Kept: the track drawn class by class (-0.05 ms). Tried and left off: merged bins, a depth prepass, the game's LODs (`FM3_EXPORT_LOD=1`:
 -2 % in a close view; the GPU cull handles them now, `FM3Static.set_ranges`), coarser crowd levels (the cheering arms go). **Outside the
 cockpit for the first time against the game** (`work/tourc.ps1 -Cameras n`): the rear-view mirror at the top of the screen in the hood
-and bumper views (`_update_hud_mirror`, fitted on Sebring), brake lights that light the bulbs rather than flood the lens. Open: the
-exhaust tips and New York's rear window (the game's car shadow map / cube), damaged paint more mottled than the game's.
+and bumper views (`_update_hud_mirror`, fitted on Sebring), brake lights that light the bulbs rather than flood the lens, at the game's
+BrakeColor 7; CrownJewel's kerbs with the game's own highlight on their scratches (Free Play index 6 is CrownJewel ribbon 05: the tours
+called it "motegi"). All 17 tracks in-car again: 5.7-10.5, none worse; speed unchanged (Suzuka triple 329-337 / 406-409 fps hidden).
+Open: the exhaust tips and New York's rear window (the game's car shadow map / cube), damaged paint more mottled than the game's,
+CrownJewel's dark kerb blocks in-car, Maple Valley's maples (not the fade, the LODs or the culling).
 **Needed after pulling:** the engine DLL rebuilt (FM3Live.profile, FM3Static set_ranges / compact, the opaque-pass split under the
 profile); nothing to rebuild in the tracks.
 **2026-12-13 evening to 2026-12-14 morning (where we stopped; STATIC-WORLD.md from "The sun's glare" on):** the user's "keep optimizing and
