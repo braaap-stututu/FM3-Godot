@@ -223,17 +223,38 @@ rectangles stay (see below).
   camera (its log says "5 sky dome meshes"). The vertices are raised by SkyboxHeightOffset (5 m). Materials are unlit
   RGBA with a clamped sampler and extras `fm3_sky_scale` 1 (FM2 has no skyScale) and `fm3_sky_alpha` = skyGain 0.08.
   The viewer draws them with its fm3_sky shader (the static renderer's sky class).
-- **Dark rectangles on the terrain: not fixed.** Id renders of the high view show they are `OuterTerrain` draws with
-  their own lightmaps (e.g. 0x58b / 0x58d / 0x58f on models 1143-1145, 0x6c1 on 1453). They stay with `--no-blend`, so the
-  dark comes from the lightmap as sampled, not from the layer-B fold. The three on models 1143-1145 have UV1 u in -0.6..0.05
-  (the wrapped case) and a `.pvs` rect with a negative x scale.
-  The road PS's lightmap coordinate starts with `cndgt r0.xy = -c170.x, r0.zw, r4.xy`: the **sign of the atlas x scale
-  selects between two coordinate sources** before the abs (the decoded operand order is not certain). Hypothesis to test
-  next: for negative-u draws the game mirrors u (u' = -u) or reads another interpolator instead of wrapping. A test
-  correlating the lightmap against the sun's N.L over 1,323 terrain draws did not separate UV1 / -u / -v / swapped
-  (all |r| < 0.1: the lightmaps are mostly shadows and occlusion). Settling it needs a game picture of those slopes or the
-  VS's output layout.
-  Also seen: the mainbarriers' concrete (`Concrete01`, model 74) picks 0x99 (a concrete-block detail at s0) as its base,
-  where the real colour is s3 (0x95 / 0x76: the walls with their signs). It shows as a flat beige apron next to the pit wall.
-- (Checked by eye, `out/world/lagunaseca_fm2_check_road_b.png`: grey asphalt and the sky now; some small pieces float in the air over
-  the start straight (flags or other moved parts without their own placement): open.)
+- **Dark rectangles on the terrain**: fixed later the same day (next section). The `cndgt` reading above was a red herring.
+
+## Terrain lightmaps against FM3, and cut-outs (2026-12-16)
+
+The reference is FM3's own Laguna Seca. Both games share the world (same AI line), and `out/world/lagunaseca.gltf` is
+lit by FM3's lightmaps. Its lightmap value was sampled at 7.9 M points (4 per lightmapped triangle) into 2 m x 2 m x 2 m
+cells. Each FM2 draw's lightmap was then sampled at the same points under each coordinate variant, and the two were
+correlated per draw.
+
+- Atlas-tile draws (word 20 = UV1) correlate at a median **0.56**: the method works. Draws with their own lightmap (flags
+  12 / 8) gave about 0 under every variant of word 20 (as is, -u, -v, -u-v, swap, abs, x2, x0.5, u16, clamp) and at
+  word 16.
+- **The cause: the terrain keeps its lightmap coordinate in the word at 12** (as an s16 pair it spans 0..1 in both axes).
+  fm2_rmb read that word as a 10:10:10 "normal", which explains the old "|cos| 0.83, disagrees on the terrain". Plotting
+  FM3's values in word-20 space showed a thin line across the lightmap, so the old export stretched one row of texels
+  over each piece: the dark / smeared rectangles. At word 12 the own-lightmap draws whose word 12 spans 0..1 correlate
+  at **0.72** (119 draws; 0.00 at word 20).
+  Rule (`fm2_track.lightmap_source`; fm2_rmb keeps the word as `w12`): an own lightmap on stride 24 whose word 12 lies in
+  0..1 and spans more than 0.3 in u and v takes word 12. That is 277 draws, 138 of them the OuterTerrain shader's 174
+  stride-24 draws. `--lm-word20` restores the old behaviour.
+- Pictures from the high camera: block luminance (80 x 32 blocks, rows 250-900) against FM3's render correlates **0.185 ->
+  0.499**, and blocks more than 60 darker than FM3 drop 160 -> 95. Files: `out/world/lagunaseca_fm2_check_lmfix_hi.png`
+  (FM2 now), `..._check_lmfix_fm3ref_hi.png` (FM3's scene, same camera), `..._check_road_hi.png` (FM2 before).
+- Still open: the other 1,241 own-lightmap draws on stride 24 (objects) match at neither word (best: word 16, 0.14).
+  Their layout is unknown, and some may simply differ from FM3's models. A few terrain pieces stay dark (the 35
+  OuterTerrain draws whose word 12 is not in 0..1). The layer UV of the terrain (word 16 now; word 20 would give
+  15 m repeats instead of 22) is unchecked.
+- **Cut-outs / floating pieces**: the pieces floating above the start straight were the start bridge and the pagoda,
+  drawn as alpha cut-outs because their DXT5 textures carry a low alpha (the pagoda's 0x2d: mean 50) that is not an
+  opacity. The stream says which draws alpha-test: op `0c` render state **0x150 = 1** (alpha test on), 0x154 = 0x97
+  (its reference); fences, flags and trees set it, the bridge and the pagoda's body do not. `fm2_rmb` records it per
+  draw (`atest`), and `fm2_track` makes a draw without it opaque (`OPAQUE` flag in the group key; `--alpha-any` restores
+  the old behaviour). The start view is `out/world/lagunaseca_fm2_check_lmfix_start.png`; FM3's from the same camera is
+  `..._check_lmfix_fm3ref_start.png`. Bridge and pagoda are solid now. The bridge's banner shows a blurry texture (0xc5),
+  not FM3's signs: its base texture choice is unchecked, as with the mainbarriers' concrete above.

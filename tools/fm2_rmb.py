@@ -79,7 +79,9 @@ def load(path):
     """{'draws': [{'stride', 'P' (n,3), 'N' (n,3) or None, 'uv0', 'uv1' (n,2) or None, 'T' (m,3), 'tex' [(index,
     sampler, k)], 'place' {VS register: (scale u, offset u, scale v, offset v) on uv0}}], 'names': material names} or None
     (an empty model). k = the texture coordinate the sampler reads (the pixel shader's interpolator: 0 = UV1 on
-    lightmapped shaders, 1 = c_place2d_1 x UV0, 2 = c_place2d_2 x UV0 on the terrain)."""
+    lightmapped shaders, 1 = c_place2d_1 x UV0, 2 = c_place2d_2 x UV0 on the terrain). 'atest': the alpha test is on
+    for the draw (stream op 0c, render state 0x150 = 1, 0x154 = 0x97 its reference; 2026-12-16: the fences and flags set
+    it, the start bridge and the pagoda's body do not, though their DXT5 textures carry a low alpha: not an opacity)."""
     d = open(path, 'rb').read()
     S = {n: (p, s) for n, p, s in sections(d)}
     if '.stream' not in S or '.gpu' not in S or '.data' not in S:
@@ -115,7 +117,7 @@ def load(path):
     if len(mats) != len(ops05):
         mats = []
     place, k05 = {}, 0
-    draws, vb, tex = [], None, []
+    draws, vb, tex, atest = [], None, [], False
     for o, op, p in stream_ops(st):
         if op == 0x05 and len(p) >= 8:
             reg = struct.unpack_from('>I', p, 4)[0] >> 16
@@ -125,6 +127,8 @@ def load(path):
             k05 += 1
             continue
         w = struct.unpack('>%dI' % (len(p) // 4), p)
+        if op == 0x0c and len(w) >= 2 and w[0] == 0x150:
+            atest = bool(w[1])  # (render state 0x150 = alpha test on; 0x154 its reference, 0x97; see load's doc)
         if op == 0x2e and len(w) > 2 and w[2] == 0x10000:
             vb = w[1]
         elif op == 0x2d:
@@ -160,8 +164,11 @@ def load(path):
                 N = (N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)).astype(np.float32)
             uv0 = V[:, uo:uo + 4].copy().view('>i2').reshape(-1, 2) * UV_SCALE if uo is not None else None
             uv1 = V[:, lo:lo + 4].copy().view('>i2').reshape(-1, 2) * UV_SCALE if lo is not None else None
-            draws.append({'stride': stride, 'P': P, 'N': N, 'uv0': uv0, 'uv1': uv1, 'T': I.reshape(-1, 3), 'tex': tex,
-                          'place': place})
+            # (2026-12-16) the word at 12 as an s16 pair: on the terrain shaders (stride 24) it is the lightmap coordinate,
+            # not a normal (fm2_track.lightmap_source; checked against FM3's Laguna Seca lightmaps)
+            w12 = V[:, 12:16].copy().view('>i2').reshape(-1, 2) * UV_SCALE if stride >= 16 else None
+            draws.append({'stride': stride, 'P': P, 'N': N, 'uv0': uv0, 'uv1': uv1, 'w12': w12, 'T': I.reshape(-1, 3),
+                          'tex': tex, 'place': place, 'atest': atest})
             tex, place = [], {}
     import re
     names = [m.decode() for m in re.findall(rb'shader_[ -~]+', D)]

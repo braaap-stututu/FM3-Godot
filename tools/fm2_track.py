@@ -127,6 +127,7 @@ def terrain_blend(binds, tl, pvs, work):
     return by[1][0], by[2][0], by[3][0]
 
 
+OPAQUE = 1 << 60  # (a group key's texture id flag: a draw without the alpha test, fm2_rmb 'atest')
 ROAD_PLANAR = 0.3  # (the road shaders' world-planar place2d matrix: u = 0.3 x + 0.5, v = -0.3 z + 0.5, a 3.3 m repeat)
 
 
@@ -224,6 +225,24 @@ def lightmap_of(binds, tl, pvs, work, where):
         if e[0] in where:
             return ('atlas', where[e[0]]), e
     return None, None
+
+
+def lightmap_source(dr, key):
+    """Which vertex word holds a draw's lightmap coordinate (2026-12-16): 'w12' or 'uv1' (the word at 20 on stride 24).
+    Laguna Seca's terrain (the OuterTerrain shaders, 138 of their 174 stride-24 draws; 121 others) keep it in the word at
+    12 (fm2_rmb read it as a 10:10:10 normal): as an s16 pair it spans 0..1 in both axes. Checked against FM3's own
+    lightmaps of the same world (out/world/lagunaseca.gltf sampled at the same points, 2 m cells): the correlation of
+    the lightmap value per draw, median over the draws with their own lightmap whose word 12 spans 0..1, is 0.72 at word
+    12 against 0.00 at word 20 (atlas-tile draws at word 20: 0.56; the u-mirror / v-flip / swap / abs variants of word 20
+    all stayed under 0.1). Rule: an own lightmap on stride 24 whose word 12 lies in 0..1 and spans more than 0.3 in u
+    and v. The dark / smeared rectangles on the terrain were these draws sampling their lightmap at word 20."""
+    w = dr.get('w12')
+    if key is None or key[0] != 'own' or dr['stride'] != 24 or w is None:
+        return 'uv1'
+    q = w[np.unique(dr['T'])]
+    if q.min() >= -0.01 and q.max() <= 1.01 and np.ptp(q, 0).min() > 0.3:
+        return 'w12'
+    return 'uv1'
 
 
 def lightmap_uv(key, entry, uv1):
@@ -486,6 +505,8 @@ def main():
     ap.add_argument('--no-lightmaps', action='store_true', help='as before 2026-12-16: base textures only')
     ap.add_argument('--no-blend', action='store_true', help='terrain: layer A only (no second layer in the lightmap)')
     ap.add_argument('--no-place', action='store_true', help='terrain: UV0 as is (no c_place2d tiling)')
+    ap.add_argument('--alpha-any', action='store_true', help='cut-outs by the texture alpha alone (before 2026-12-16)')
+    ap.add_argument('--lm-word20', action='store_true', help='lightmaps always at the word at 20 (before 2026-12-16)')
     ap.add_argument('--no-road', action='store_true', help='roads: their flat colour texture only (no grain)')
     ap.add_argument('--no-sky', action='store_true', help='no sky dome')
     ap.add_argument('--uv-scale', type=float, help='override fm2_rmb.UV_SCALE (tests)')
@@ -508,7 +529,7 @@ def main():
     groups = {}  # (tile x, tile z, texture id or -1, lightmap key or None) -> [(P, N, UV, T, lightmap UV or None)]
     uses = {}  # lightmap key -> its UVs stay in 0..1 (packable)
     stats = {'models': 0, 'draws': 0, 'tris': 0, 'skipped': 0, 'notex': 0, 'lit': 0, 'black lm': 0, 'blended': 0,
-             'placed': 0, 'placed by texture': 0, 'road': 0}
+             'placed': 0, 'placed by texture': 0, 'road': 0, 'lm at word 12': 0}
     seen_place = {}
     lm_cache = {}
     track_light(tdir)
@@ -550,6 +571,9 @@ def main():
             pend = (tid, tc) if (uv is not None and pl is None and tc in (1, 2) and not a.no_place) else None
             lk, le = lightmap_of(dr['tex'], tl, pvs, work, where) if stx else (None, None)
             src = dr['uv1'] if dr['uv1'] is not None else dr['uv0']
+            if lk is not None and lightmap_source(dr, lk) == 'w12' and not a.lm_word20:
+                src = dr['w12']
+                stats['lm at word 12'] += 1
             luv = None
             if lk is not None and src is not None:
                 luv = lightmap_uv(lk, le, src)
@@ -573,6 +597,8 @@ def main():
                 used = luv[np.unique(T)]
                 uses[lk] = uses.get(lk, True) and float(used.min()) >= -0.05 and float(used.max()) <= 1.05
                 stats['lit'] += 1
+            if not dr.get('atest') and tid >= 0 and not a.alpha_any:
+                tid |= OPAQUE  # (no alpha test: the texture's alpha is not an opacity; drawn opaque)
             c = P[T].reshape(-1, 3).mean(0)
             key = (int(np.floor(c[0] / TILE)), int(np.floor(c[2] / TILE)), tid, lk)
             groups.setdefault(key, []).append([P, N, uv, T, luv, pend])
@@ -609,9 +635,16 @@ def main():
                 luv = luv if own_tiled else (np.clip(luv, 0.0, 1.0) * lm[1] + lm[2]).astype(np.float32)
             merged.setdefault((tx, tz, tid, lm[0] if lm else None), []).append((P, N, UV, T, luv if lm else None))
     base = {}
+    saved = {}
     for tid in sorted({k[2] for k in merged}):
-        base[tid] = None if tid < 0 else save_road_texture(work, tid & 0xFFFFFFFF, tid >> 32, tex_dir, a.max_tex) \
-            if tid >> 32 else save_texture(work, tid, tex_dir, a.max_tex)
+        t_, g_ = tid & 0xFFFFFFFF, (tid >> 32) & 0xFFFFFF
+        if tid < 0:
+            base[tid] = None
+        elif (t_, g_) in saved:
+            base[tid] = saved[(t_, g_)]
+        else:
+            base[tid] = saved[(t_, g_)] = save_road_texture(work, t_, g_, tex_dir, a.max_tex) if g_ \
+                else save_texture(work, t_, tex_dir, a.max_tex)
     mats = {}
     for tid, lmn in sorted({(k[2], k[3]) for k in merged}, key=lambda q: (q[0], q[1] or '')):
         lt = G.image(('lm', lmn), rel + '/' + lmn) if lmn else None
@@ -620,8 +653,9 @@ def main():
             mats[(tid, lmn)] = G.material('fm2_%x_flat' % (tid & 0xFFFFFFFF), (0.5, 0.5, 0.5, 1), lightmap=lt)
             continue
         name, alpha, mean = r
-        mats[(tid, lmn)] = G.material(('fm2_%08x' % (tid & 0xFFFFFFFF)) + ('_road' if tid >> 32 else '') + ('_' + os.path.splitext(lmn)[0] if lmn else ''),
-                                      texture=G.image(tid, rel + '/' + name), alpha='MASK' if alpha else None,
+        alpha = alpha and not tid & OPAQUE
+        mats[(tid, lmn)] = G.material(('fm2_%08x' % (tid & 0xFFFFFFFF)) + ('_road' if (tid >> 32) & 0xFFFFFF else '') + ('_' + os.path.splitext(lmn)[0] if lmn else ''),
+                                      texture=G.image(tid & ~OPAQUE, rel + '/' + name), alpha='MASK' if alpha else None,
                                       double=alpha, lightmap=lt)
     root = G.node({'name': a.track.lower() + '_fm2'})
     for key in sorted(merged, key=lambda k: (k[0], k[1], k[2], k[3] or '')):
@@ -635,7 +669,7 @@ def main():
             Ls.append(luv if luv is not None else np.zeros((len(P), 2), np.float32))
             Ts.append(T + n)
             n += len(P)
-        G.mesh('tile_%d_%d_%x%s%s' % (key[0], key[1], key[2] & 0xFFFFFFFF, '_road' if key[2] >> 32 else '',
+        G.mesh('tile_%d_%d_%x%s%s' % (key[0], key[1], key[2] & 0xFFFFFFFF, '_road' if (key[2] >> 32) & 0xFFFFFF else '',
                                       ('_' + os.path.splitext(key[3])[0]) if lit else ''),
                [(np.concatenate(Ps), np.concatenate(Ns), np.concatenate(UVs), np.concatenate(Ts), mats[(key[2], key[3])],
                  np.concatenate(Ls) if lit else None)], parent=root)
