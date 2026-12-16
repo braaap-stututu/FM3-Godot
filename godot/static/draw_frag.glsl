@@ -134,7 +134,13 @@ void cut_out(Material M, vec2 uv, float a, vec3 VIEW) {
 	float kind = M.tint2.w > 0.5 ? M.tint2.w : ((M.tex_b.z & MF_TREEFADE) != 0u ? 1.0 : 0.0);
 	if (kind > 0.5) {
 		float d = distance(v_wpos, V.cam.xyz);
+#ifdef FACE_NV
 		float nv = abs(dot(normalize(cross(dFdx(v_wpos), dFdy(v_wpos))), VIEW));
+#else
+		// (2026-12-16) the vertex's own normal, as the game's vertex shader takes it: tree cards carry normals bent outwards, so a card
+		// seen edge-on stays as solid as in the game (by the flat face's normal Maple Valley's big maples showed the sky through)
+		float nv = abs(dot(normalize(v_nrm), VIEW));
+#endif
 		a *= fade_factor(kind, nv, d);
 	} else if ((M.tex_b.z & (MF_COV50 | MF_COV75)) == 0u) {  // (2026-12-13: not where the game's own coverage is known: far chain fences were a tan haze)
 		a *= 1.0 + max(textureQueryLod(sampler2D(TX(M.tex.x), samp), uv).x, 0.0) * V.bias.w;

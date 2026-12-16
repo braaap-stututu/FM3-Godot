@@ -573,3 +573,15 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   the car's own shadow map, our cars cast none on themselves. In New York the player's rear window reflects a bright white sky where
   the game's shows the dark buildings (the interior is not it: `FM3_INTERIOR_SOLID=1`, the cabin through the car-solid shader with the
   track's shade, changed nothing). Both need the game's car shadow / cube probed.
+
+## The night's last checks (2026-12-16, ~01:00-02:30)
+
+- **All seventeen tracks in-car again** (`t33_`, frozen 33 s in, the HUD in; green): Le Mans 5.7, Road Atlanta 5.8, Suzuka 5.9, Tsukuba
+  6.3, Silverstone 6.4, New York 6.4, Catalunya 6.8, CrownJewel 6.8, Amalfi 7.0, Mugello 7.9, Sebring 8.2, Nurburgring GP 8.6, Motegi 8.7,
+  Sunset 8.7, Maple Valley 9.1, Laguna Seca 9.2, Road America 10.5 (its exposure still settling in the game's picture). None worse than
+  the 12-14 tour.
+- **The trees' fade by the vertex's normal** (`draw_frag.glsl` cut_out; the game's vertex shader takes |n.view| from the vertex normal,
+  we took the flat face's from derivatives; `FM3_STATIC_DEFS=FACE_NV` as before): 1,058 pixels of Maple Valley's frame change. Its big
+  maples are still thinner than the game's: not this.
+- **The game's levels of detail, six race cameras on Suzuka** (`work/lodbench.ps1`, the fixed-camera triple bench, crowd in): the track's
+  draw -1 to -3 %, the frame +0.5 %; the pictures the same but for moving water. Not worth rebuilding every track; the path stays ready.
