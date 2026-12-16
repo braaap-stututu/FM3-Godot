@@ -3885,3 +3885,5 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
 - **Chase view** (same race, Suzuka, the view the race starts in; `ch_tick` / `ch_drawn` with `FM3_LIVE_TICK=0`): camera step jitter
   p95 2.3-2.9 % against 6.8-8.6 % on the drawn frames, medians 0.8-1.0 % against 0.9-1.2 %; cars 0.02-0.05 cm median both ways. After the
   finish both show ~9.5 cm car shake (the post-race camera; not from this change).
+- **Cost:** the viewer's rate in the racing minute (15 s windows, in-car triple, hidden) 358 / 316 / 334 / 369 fps on the drawn frames,
+  357 / 315 / 337 / 376 and 340 / 305 / 328 / 369 on the tick stream (two boots): the same within the boots' spread.
