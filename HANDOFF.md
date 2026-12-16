@@ -1,6 +1,16 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
-**2026-12-16 day (where we stopped; LIVE.md's last section, STATIC-WORLD.md from "Flat cards for the far crowd" on, FM2-IMPORT.md):**
+**2026-12-16 evening: a track and a car from each other game (FM2-, FM4-, PGR3-, PGR4-, GT4-, SGTO-IMPORT.md; contact sheet
+`out/imports_sheet.png`):** all to glTF in `out/world` / `out/cars`, intermediates in `frame-ir/work/` (now git-ignored), tools
+`tools/<game>_*.py`. **FM2** Chrysler ME Four-Twelve (fm2_car: headers paired in file order). **FM4** Top Gear Test Track (lightmaps,
+props, 7 layouts) and Ferrari 599 GTO (wheels, cockpit, paints; `_body.gltf` for FM3_CAR_SWAP), through the FM3 exporters with
+version-gated FM4 paths (FM3 outputs byte-identical; FM4's R8 = FM3's R8, IoU 1.000). **PGR3** London (10.4 M triangles, props placed;
+textures on 135 of 4,298 world meshes) and Joss Supercar (untextured). **PGR4** Macau (4.9 M triangles, untextured; stream2 = LZX) and
+Mazda MX-5 (textured). Open for both PGRs: SCNE's mesh-to-material link. **GT4** Grand Canyon and Suzuki Escudo Pikes Peak from RAM
+dumps of a hidden race (the disc's course / race-car blocks are unreadable); no wheels, course texture sets guessed. **Sega GT
+Online** course04 and Jiotto Caspita (complete; props unplaced). None booted in FM3's live race yet; none compared with its own game.
+
+**2026-12-16 day ( LIVE.md's last section, STATIC-WORLD.md from "Flat cards for the far crowd" on, FM2-IMPORT.md):**
 the user: improve the syncing from the game's 360 Hz physics, graphics parity, and import a circuit and a car from another game.
 **Syncing:** the physics object's position (+2544) changes on all 360 logic steps; the drawn body (car +0x10) is a copy of the physics
 state 2 steps earlier, rewritten ~125 times a second; there is no orientation at 360 Hz. FM3 now (default) streams the camera and
