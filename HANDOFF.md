@@ -1,5 +1,17 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-16 day (where we stopped; LIVE.md's last section, STATIC-WORLD.md from "Flat cards for the far crowd" on, FM2-IMPORT.md):**
+the user: improve the syncing from the game's 360 Hz physics, graphics parity, and import a circuit and a car from another game.
+**Syncing:** the physics object's position (+2544) changes on all 360 logic steps; the drawn body (car +0x10) is a copy of the physics
+state 2 steps earlier, rewritten ~125 times a second; there is no orientation at 360 Hz. FM3 now (default) streams the camera and
+every car from the logic thread while the player's physics clock runs (`FM3_LIVE_TICK=0` the drawn frames), each car with the physics
+position of the step and its rows as timed keyframes (FM3K v2), which the viewer blends; it shows the game ~14.5 ms behind (35 before).
+Camera step jitter p95 in-car 9-10 % -> 2.5-3.5 %, chase 6.8-8.6 % -> 2.3-2.9 %, cars as steady. **Parity:** CrownJewel's dark kerb
+blocks (the kerb highlight's half vector, from the race variant of its shader: blocks 35 -> 83, game 99); large areas measured within a
+few levels everywhere. **FM2:** Laguna Seca and the Acura NSX from Forza Motorsport 2's files to glTF (`tools/fm2_*.py`, FM2-IMPORT.md;
+geometry and base textures). Measured and left off: far-crowd cards (+2 % / +8 % at most), back-facing chunk cones, the cut-outs' own
+depth pass (slower); the track's 19 classes costed (`FM3_STATIC_SKIPCLASS=a+b`, `FM3_AB_CYCLE`). **Needed after pulling:** FM3 rebuilt,
+the engine DLL rebuilt.
 **2026-12-15 evening to 2026-12-16 morning (where we stopped; STATIC-WORLD.md from "Where the triple frame's GPU time goes" on):** the
 user: "keep optimizing and improving the visuals for the next 9 hours". **The GPU frame taken apart** (`FM3_GPU_PROFILE=1`: Godot's own
 per-pass timestamps through `FM3Live.profile`; the track's draws timed apart in our engine patch; `FM3_AB_TOGGLE=<var>` flips an engine
