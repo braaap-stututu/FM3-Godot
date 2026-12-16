@@ -593,3 +593,6 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   rebuild, 10 until then). That frame 16.1 -> 14.1 with the game's HUD. Only CrownJewel uses the shader. The fallback path
   (`fm3_blend.gdshaderinc`) does not have it.
 - `FM3_STATIC_SKIP=<name>+<name>`: meshes left out of the static world by name (tests).
+- In-car on the same layout, another moment (`cj3_`): the game's dark kerb blocks light grey, ours near black with or without the
+  highlight (8.0 either way). The base (`tex.r x lerp(P[0], 1, value.a)`, P[0] 0, the lightmap as every lit surface) matches the code;
+  what else lifts the game's is open.
