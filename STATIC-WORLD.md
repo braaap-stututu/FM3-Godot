@@ -617,3 +617,4 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   **Resolved, a test artefact:** frozen at 60 s our own metering matches (8.5; forced k 0 now 74.4): at 33 / 45 s the game's exposure was
   still on its way after the camera switch (the race starts in-car, its cockpit limits; the tests set ours at once, FM3_EXPO_INSTANT).
   Chase-view comparisons need a later freeze, or a camera switch before the race.
+  Frozen at 60 s (`ch6_`): Laguna Seca's chase view 12.6 -> 8.6, Maple Valley's 12.1 -> 11.1 (its maples).
