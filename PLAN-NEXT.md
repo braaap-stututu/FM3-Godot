@@ -21,8 +21,8 @@ compositor"): the triple is bound by the GPU's span plus a wait between frames**
    class-by-class drawing took 0.05 off; next: one counted draw a class instead of eight bins (STATIC-WORLD.md's last section).
 5. (2026-12-16 day) The 360 Hz stream is the default (LIVE.md's last section). Left: the post-race camera's ~9.5 cm car shake (both
    streams), the far-crowd / maple / exhaust items below; FM2's lightmaps and shaders (FM2-IMPORT.md) if imports go on.
-4. Pictures, what is left after 2026-12-16 (small; chase-view tests: freeze late, the game's exposure is still adapting at 33-45 s): the exhaust tips and New York's rear
-   window (the game's car shadow map / cube); damaged paint more mottled; Sunset's cabin 13-19 % too bright at one spot, CrownJewel's ~10 %; Maple Valley's big maples a little thinner than the game's; a car's chrome in a tunnel; brake
+4. Pictures, what is left after 2026-12-16 (small; chase-view tests: freeze late, the game's exposure is still adapting at 33-45 s; the chrome and the kerbs were fixed on the 16th): New York's rear
+   window (the game's car shadow map / cube); the brake lamps' white-hot centres (a test needs the game braking: the debug pad's brake did not take with the AI driving); damaged paint more mottled; Sunset's cabin 13-19 % too bright at one spot, CrownJewel's ~10 %; Maple Valley's big maples a little thinner than the game's; a car's chrome in a tunnel; brake
    lights of the others in frozen pictures come from their slowing down; what the game leaves out of its mirrors (crowd, fences, parked cars) is
    in ours on purpose; CrownJewel's rock in the mirrors brighter than the game's (its mirror pass has simpler shaders).
 

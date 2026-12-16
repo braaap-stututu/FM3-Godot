@@ -9,7 +9,10 @@ position of the step and its rows as timed keyframes (FM3K v2), which the viewer
 Camera step jitter p95 in-car 9-10 % -> 2.5-3.5 %, chase 6.8-8.6 % -> 2.3-2.9 %, cars as steady. **Parity:** CrownJewel's dark kerb
 blocks (the kerb highlight's half vector, from the race variant of its shader: blocks 35 -> 83, game 99); large areas measured within a
 few levels everywhere. **FM2:** Laguna Seca and the Acura NSX from Forza Motorsport 2's files to glTF (`tools/fm2_*.py`, FM2-IMPORT.md;
-geometry and base textures). Measured and left off: far-crowd cards (+2 % / +8 % at most), back-facing chunk cones, the cut-outs' own
+geometry and base textures; later its lightmaps, asphalt and sky, the axes fixed: FM2 and FM3 share Laguna Seca's world). **Live
+imports:** `FM3_CAR_SWAP=<car>=<model>` (a library car's body from another model, e.g. the FM2 NSX for the RSX) and
+`FM3_TRACK_SWAP=<track>=<scene>` (FM2's Laguna Seca under FM3's race). **Chrome** was 2-4 x too bright on every car (now
+ChromeDiffuseScale 0 and a measured 0.5: Le Mans' chrome tiles 36.7 -> 8.7 from the game). Measured and left off: far-crowd cards (+2 % / +8 % at most), back-facing chunk cones, the cut-outs' own
 depth pass (slower); the track's 19 classes costed (`FM3_STATIC_SKIPCLASS=a+b`, `FM3_AB_CYCLE`). **Needed after pulling:** FM3 rebuilt,
 the engine DLL rebuilt.
 **2026-12-15 evening to 2026-12-16 morning (where we stopped; STATIC-WORLD.md from "Where the triple frame's GPU time goes" on):** the
