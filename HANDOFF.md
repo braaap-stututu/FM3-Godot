@@ -1,5 +1,16 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-16 late night: imports in FM3's look (`out/imports/imports_look_sheet.png`):** `tools/import_env.py <import.gltf> --from
+<fm3 scene>` gives an import an FM3 track's sky dome, sun and `_track.json` (London <- silverstone, Macau <- amalfi; rerun after every
+re-export) and marks its green cut-outs as foliage; with `env_from` in its `_track.json` the viewer lights the import's opaque surfaces
+by FM3's lightmap formula made up per pixel (`fm3_import.gdshader`: LightAmbient x sky occlusion + n.l x the sun's shadow, its own
+buildings casting; foliage as FM3's tree cards: the ground's light, the card-angle fade with a floor 0.5), background = the donor's
+haze. `tools/import_ao.py` bakes the sky occlusion per vertex on the GPU (AO-BAKE.md; London 26.6 M vertices in 91 s), used at 0.6.
+PGR: meshes split at 256 surfaces (816 / 2,171 dropped surfaces a render before), water by shader 0x139 (the viewer's sea, Macau in
+its own colour); lightmaps still undecoded. FM4 Top Gear (FM4-IMPORT.md "FM3 look"): runway / edge / lawn recipes from FM4's own
+shaders, FM4's linear light values square-rooted, FM3 tone from Silverstone. Switches: FM3_IMPORT_LOOK=0, FM3_IMPORT_FOLIAGE=0,
+FM3_IMPORT_AO=0 / _AO_K, FM3_IMPORT_FADE_MIN. Open: Macau's white buildings clip in full sun, Top Gear's sky saturated, not tried live.
+
 **2026-12-16 night: imports kept apart, then textured (`out/imports/imports_sheet_textured.png`):** every import writes to
 `out/imports/{world,cars}` (FM3's car passes list `out/cars`); the live swaps look there first; FM4 code in FM3's exporters runs only
 for FM4 files / `fm3_tex.FM4` (Tsukuba byte-identical to the pre-import tools after every change). Textures: PGR3 London 0.4 % -> 99.96 %
