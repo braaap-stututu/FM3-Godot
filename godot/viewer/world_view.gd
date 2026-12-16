@@ -1505,6 +1505,10 @@ func _car_chrome_material(m: BaseMaterial3D, nm: String, mesh: Mesh, s: int) -> 
 				var o_ = _chrome_sets[c_].get("chrome_2" if nm.contains("chrome_2") else "chrome_3" if nm.contains("chrome_3") else "chrome", {})
 				for k_ in o_:
 					sm.set_shader_parameter(k_, float(o_[k_]))
+		if _ev("FM3_CHROME_GAIN") != "":
+			sm.set_shader_parameter("gain", float(_ev("FM3_CHROME_GAIN")))
+		for kv_ in _ev("FM3_CHROME_SET").split("/", false):  # (tests: chrome uniforms, name=value/...)
+			sm.set_shader_parameter(kv_.get_slice("=", 0), float(kv_.get_slice("=", 1)))
 	elif nm.begins_with("wheel_") and _ev("FM3_CHROME") != "1":
 		for r_ in RIM_SETS:
 			if nm.contains(r_):

@@ -13,6 +13,12 @@ uniform float sh_lerp = 1.0;
 uniform float refl_shadow = 0.5;
 uniform float min_diffuse = 2.0;
 uniform float use_diffuse = 0.5;
+// (2026-12-16) ChromeDiffuseScale (0 in the game's settings, as this file's header says) on the diffuse term D, and a measured gain:
+// frozen chase pictures, Sebring and Silverstone, chrome tiles (12 px, alignment-tolerant) against the game's: ours 63 / 72 vs 50 / 52
+// before, 51 / 55 now; |tile - game| 20 / 21 -> 10 / 7. (The shader's branches defeat our translator: the true cause is not read.)
+// world_view.gd FM3_CHROME_GAIN / FM3_CHROME_SET=diffuse_scale=1 for the old look.
+uniform float diffuse_scale = 0.0;
+uniform float gain = 0.5;
 uniform vec3 env_fallback = vec3(0.45, 0.52, 0.56);
 uniform samplerCube env_cube : filter_linear_mipmap;
 uniform bool has_env = false;
@@ -45,7 +51,7 @@ void fragment() {
 		float up = (INV_VIEW_MATRIX * vec4(n, 0.0)).y;
 		v_ab = vec2(0.5 + 0.5 * up, 0.5 - 0.5 * up);
 	}
-	v_env = (has_live ? live_cube(r) : (has_env ? texture(env_cube, r * env_flip).rgb * static_cube_gain : env_fallback)) * cube_scale;
+	v_env = (has_live ? live_cube(r) : (has_env ? texture(env_cube, r * env_flip).rgb * static_cube_gain : env_fallback)) * cube_scale * gain;
 	ALBEDO = vec3(1.0);
 }
 
@@ -55,6 +61,6 @@ void light() {
 		float o2w = max(sun_sh.x + sun_sh.y * dot(NORMAL, LIGHT), 0.0);
 		float hl = 0.5 + 0.5 * dot(NORMAL, LIGHT);
 		float sh = min(track_shade, ATTENUATION);
-		DIFFUSE_LIGHT += to_linear(min(v_env * max(sh, refl_shadow) * mix(1.0, 0.65 * hl * hl, sh_lerp) * mix(vec3(1.0), amb + mix(o2w * sh_dir, vec3(max(hl * hl, min_diffuse)), use_diffuse), sh_lerp), vec3(1.0)));
+		DIFFUSE_LIGHT += to_linear(min(v_env * max(sh, refl_shadow) * mix(1.0, 0.65 * hl * hl, sh_lerp) * mix(vec3(1.0), amb + diffuse_scale * mix(o2w * sh_dir, vec3(max(hl * hl, min_diffuse)), use_diffuse), sh_lerp), vec3(1.0)));
 	}
 }

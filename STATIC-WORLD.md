@@ -699,3 +699,10 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   by the 360 Hz stream (a frozen game sends drawn frames again: the stream follows the physics clock): Road Atlanta on the 60 Hz stream
   in another boot 7.1 with the cabin in shade (bottom row 5-14), in `t34_` the cabin in the sun (bottom row 15-24: our dash top lit where
   the game's lies in the roof's shade). The sunlit cabin is the weak case.
+- **The cars' chrome was ~2-4 x too bright** (trim, exhaust tips, mirror housings, chrome rims; every car). Frozen chase pictures, chrome
+  found as the pixels a `cube_scale=0` variant changes, compared in 12 px tiles (alignment-tolerant), the game's tile means beside:
+  Sebring 63 / 50, Silverstone 72 / 52, Le Mans 72 / 35. The exhaust tip lay in our shadow and lived on the 0.5 floor alone. The game's
+  chrome shader (shaders_v11 container 63) has branches our translator cannot follow, but its constants have no MinDiffuse /
+  UseDiffuseInsteadOfSH, only ChromeDiffuseScale (0): now `diffuse_scale` 0 and a measured `gain` 0.5 on the reflection
+  (`fm3_chrome.gdshader`; `FM3_CHROME_GAIN`, `FM3_CHROME_SET=name=value/...` for tests). Fitted on Sebring / Silverstone
+  (|tile - game| 20 / 21 -> 10 / 7), checked on Suzuka 10.0 -> 8.2 and **Le Mans 36.7 -> 8.7** (tile 39 / game 35).
