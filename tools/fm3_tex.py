@@ -23,12 +23,17 @@ FORMATS = {18: (4, 8, 'dxt1'), 19: (4, 16, 'dxt3'), 20: (4, 16, 'dxt5'), 49: (4,
 FM4_FORMATS = {54: (1, 4, 'a2b10g10r10'), 51: (4, 8, 'dxt1'), 52: (4, 16, 'dxt3'), 53: (4, 16, 'dxt5')}
 
 
+FM4 = False  # (2026-12-16) True only in FM4 runs: every FM4-only reading below checks it, so FM3 exports never take those paths
+
+
 def enable_fm4():
+    global FM4
+    FM4 = True
     FORMATS.update(FM4_FORMATS)
 
 
 def bix_header(data):
-    if data[:4] not in (b'BIX0', b'BIX1'):  # (BIX1: FM4, 2026-12-16; same header, a 0x7f byte more in the format word)
+    if data[:4] not in ((b'BIX0', b'BIX1') if FM4 else (b'BIX0',)):  # (BIX1: FM4, 2026-12-16; same header, a 0x7f byte more in the format word)
         return None
     w, h, mips, word, chain, base = struct.unpack_from('>6I', data, 4)
     return {'w': w, 'h': h, 'mips': mips, 'format': word & 63, 'endian': (word >> 6) & 3, 'chain': chain, 'base': base,
@@ -341,7 +346,7 @@ def load_stx(path):
                'offset': ((w5 & 0xFFFF) << 16) | (w6 >> 16)}
         out['atlases' if n.endswith('_a') else 'stream'][int(n[:8], 16)] = ent
     regular = sum(d[table + 28 * i + 12:table + 28 * i + 16] == b'\x00\x00\x00\x74' for i in range(len(recs)))
-    if recs and regular < 0.9 * len(recs):
+    if FM4 and recs and regular < 0.9 * len(recs):
         # (FM4, 2026-12-16) the table is not 28-byte records there (TopGear: 276 of 565 records in step, FM3's .stx 99 %+):
         # its entries vary in length (14-byte 0x0070 entries between). It is a fix-up stream; the textures with GPU data have u16 0x74, u16 0x105, u32 object (texture
         # i + 1), u32 GPU offset, u32 size, then a 0x020c entry. Their offsets from that; the rest (small stream copies,

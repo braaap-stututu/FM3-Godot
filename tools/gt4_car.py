@@ -1,4 +1,4 @@
-"""GT4 car (car/packN/pkNNNN in GT4.VOL) -> glTF (out/cars/gt4_<name>.gltf).
+"""GT4 car (car/packN/pkNNNN in GT4.VOL) -> glTF (out/imports/cars/gt4_<name>.gltf).
 
 The pack's CAR4 block (PDI deflate, in the clear) holds MDLS model sets: the first is the body with
 its LODs. The body's draw program (after the shape table) selects LODs with opcode 2B n and draws a
@@ -72,7 +72,7 @@ def main():
     sh = gt4_mdls.shapes(car, mdls, base)
     keep = None if a.all else lod0(car, mdls, len(sh), base)
     print('shapes', len(sh), 'LOD 0:', keep)
-    out = os.path.join(HERE, '..', 'out', 'cars')
+    out = os.path.join(HERE, '..', 'out', 'imports', 'cars')
     texdir = os.path.join(out, 'gt4_%s_tex' % a.name)
     info = gt4_tex.export_set(car, mdls, base, texdir)
     g = fm2_gltf.Gltf()

@@ -10,8 +10,8 @@ This is written for reuse: PGR4 uses the same `.pak` / `.pak_hrd` / `.stream2` f
 | `tools/pgr3_pak.py` | container walker (`.pak`, `.pak_hrd`, `.gm3`): `chunks(path)` -> {tag: inflated body} |
 | `tools/pgr3_stream2.py` | `.stream2` / car SCNE items: mesh items (`read_mesh`, `meshes`, `positions`), texture sets (`read_texset`, `texture_sets`), the STRM index (`read_strm`) |
 | `tools/pgr3_scne.py` | the few SCNE (scene graph) structures used: material table, template instances, draw-leaf materials |
-| `tools/pgr3_london.py` | city -> `out/world/pgr3_london.gltf` (+ `.bin`, `pgr3_london_tex/`) |
-| `tools/pgr3_car.py` | car -> `out/cars/pgr3_<car>.gltf` (+ `.bin`, `_tex/`) |
+| `tools/pgr3_london.py` | city -> `out/imports/world/pgr3_london.gltf` (+ `.bin`, `pgr3_london_tex/`) |
+| `tools/pgr3_car.py` | car -> `out/imports/cars/pgr3_<car>.gltf` (+ `.bin`, `_tex/`) |
 | `tools/pgr3_routecheck.py` | the check: London_game.pak's route points against the exported surface |
 
 Reuses `fm3_tex.decode` (Xenos untiling and DXT decoding, unchanged) and `fm2_gltf` (writer).
@@ -26,12 +26,12 @@ Reuses `fm3_tex.decode` (Xenos untiling and DXT decoding, unchanged) and `fm2_gl
 Intermediate dumps are in `work\pgr3\` (chunk bodies by `python tools/pgr3_pak.py <file> <dir>`); the exporters read
 the disc files directly. Check pictures (bg_run.ps1, `world_view.gd --lit`, glTF coordinates):
 
-- `out/world/pgr3_london_check_high.png`: overview from (700, 350, -500) at (200, 0, 0). The Thames, Westminster Bridge,
+- `out/imports/world/pgr3_london_check_high.png`: overview from (700, 350, -500) at (200, 0, 0). The Thames, Westminster Bridge,
   the clock tower, the embankment with its tree row (placed templates), Whitehall's blocks.
-- `out/world/pgr3_london_check_street.png`: from route point RT01[0] + 1.8 m, (534.4, 8.6, -63.6) at (532.3, 8, -40).
-- `out/world/pgr3_london_check_street2.png`: from RT07[0], (-286.6, 6.8, 249.3) at (-297.4, 6, 222). The race track:
+- `out/imports/world/pgr3_london_check_street.png`: from route point RT01[0] + 1.8 m, (534.4, 8.6, -63.6) at (532.3, 8, -40).
+- `out/imports/world/pgr3_london_check_street2.png`: from RT07[0], (-286.6, 6.8, 249.3) at (-297.4, 6, 222). The race track:
   crowd barriers on both sides, the start-light gantry overhead.
-- `out/cars/pgr3_joss_supercar_check.png`: from (3.6, 1.8, -4.2) at (0, 0.3, 0), the same camera as the FM2 NSX check.
+- `out/imports/cars/pgr3_joss_supercar_check.png`: from (3.6, 1.8, -4.2) at (0, 0.3, 0), the same camera as the FM2 NSX check.
 
 ## Results
 

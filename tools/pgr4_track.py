@@ -1,4 +1,4 @@
-"""pgr4_track.py: a PGR4 city (Xbox 360) -> glTF for our Godot viewer: out/world/pgr4_<city>.gltf (+ .bin, _tex/).
+"""pgr4_track.py: a PGR4 city (Xbox 360) -> glTF for our Godot viewer: out/imports/world/pgr4_<city>.gltf (+ .bin, _tex/).
 
     python tools/pgr4_track.py [--city Macau] [--weather sunny] [--areas <disc>\\Game\\Areas] [--no-instances]
                                [--no-textures] [--out out/world]
@@ -171,7 +171,7 @@ def main():
     ap.add_argument('--areas', default=DISC)
     ap.add_argument('--city', default='Macau')
     ap.add_argument('--weather', default='sunny')
-    ap.add_argument('--out', default=os.path.join(FRAME, 'out', 'world'))
+    ap.add_argument('--out', default=os.path.join(FRAME, 'out', 'imports', 'world'))
     ap.add_argument('--no-instances', action='store_true')
     ap.add_argument('--no-textures', action='store_true')
     a = ap.parse_args()

@@ -11,7 +11,7 @@ python gt4_vol.py list crs                       # the GT4.VOL tree (ISO path: g
 python gt4_unpack.py car/pack1/pk0100 ..\work\gt4\pk0100   # a file's PDI deflate blocks
 python gt4_car.py ..\work\gt4\run\ram_45.bin escudo_pikespeak_98 --addr 0x1AEA980   # the race's car, from RAM
 python gt4_car.py car/pack1/pk0100 pk0100        # a disc car pack (pk0100 = Audi RS6, in FM3)
-python gt4_track.py ..\work\gt4\run\ram_80.bin grandcanyon   # -> out\world\gt4_grandcanyon.gltf (+ _tex)
+python gt4_track.py ..\work\gt4\run\ram_80.bin grandcanyon   # -> out\imports\world\gt4_grandcanyon.gltf (+ _tex)
 ```
 
 The course needs an EE RAM dump of a race (below). To make one (hidden, through bg_run, from our own
@@ -56,13 +56,13 @@ escudo_pikespeak_98, 2000gt_67-style names; the table sits in RAM after the byte
 
 ## Results
 
-- Course `out\world\gt4_grandcanyon.gltf`: course MDLS at EE 0x00C34B00 (8.1 MB, 642 shapes, 5026
+- Course `out\imports\world\gt4_grandcanyon.gltf`: course MDLS at EE 0x00C34B00 (8.1 MB, 642 shapes, 5026
   units). 508 world shapes -> 716 meshes (per texture per 128 m tile), 190849 vertices, 122547
   triangles, bounds x -880..315, y -150..99, z -669..889 m (float world positions: metres). 134
   shapes near the origin skipped (props: trees, tents, people placed by matrices not yet decoded;
   the course's own tree cards and tents placed in world space are in). Top view `work\gt4\top.png`,
   aerial `work\gt4\track_aerial.png`: whole circuit, pits, canyon walls, in place.
-- Car `out\cars\gt4_escudo_pikespeak_98.gltf`: **Suzuki Escudo Pikes Peak (1998)**, not in FM3
+- Car `out\imports\cars\gt4_escudo_pikespeak_98.gltf`: **Suzuki Escudo Pikes Peak (1998)**, not in FM3
   (no Suzuki at all there). From the race's RAM: the cars a race loads are not byte-equal to any clear
   CAR4 on the disc (sizes, geometry and texel bytes searched in every car/ and crs/ block): the race
   models must come from the opaque blocks. Body LOD 0 (shapes 16..23 of 54), 4503 vertices, 3239

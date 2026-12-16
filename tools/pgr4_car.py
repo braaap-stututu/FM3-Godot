@@ -1,4 +1,4 @@
-"""pgr4_car.py: a PGR4 car (.pak_hrd) -> glTF for our Godot viewer: out/cars/pgr4_<car>.gltf (+ .bin, _tex/).
+"""pgr4_car.py: a PGR4 car (.pak_hrd) -> glTF for our Godot viewer: out/imports/cars/pgr4_<car>.gltf (+ .bin, _tex/).
 
     python tools/pgr4_car.py [--car Mazda_MX5] [--cars <disc>\\Game\\Cars] [--out out/cars] [--lod 0|1]
 
@@ -95,7 +95,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--cars', default=DISC)
     ap.add_argument('--car', default='Mazda_MX5')
-    ap.add_argument('--out', default=os.path.join(FRAME, 'out', 'cars'))
+    ap.add_argument('--out', default=os.path.join(FRAME, 'out', 'imports', 'cars'))
     ap.add_argument('--lod', type=int, default=0)
     a = ap.parse_args()
     ch, _, _ = pgr3_pak.chunks(os.path.join(a.cars, a.car + '.pak_hrd'))

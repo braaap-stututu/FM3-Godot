@@ -7056,11 +7056,14 @@ func _live_track(track: String, ribbon: String) -> void:
 	if track == "" or _gltf_path == "" or _ev("FM3_FOLLOW_TRACK") == "0":
 		return
 	var want := _gltf_path.get_base_dir().path_join(track.to_lower() + ".gltf")
-	# (2026-12-16, imported tracks in the live race) FM3_TRACK_SWAP=<the game's track>=<a scene in out/world>[,...] (lowercase, e.g.
+	# (2026-12-16, imported tracks in the live race) FM3_TRACK_SWAP=<the game's track>=<a scene in out/imports/world or out/world>[,...] (lowercase, e.g.
 	# lagunaseca=lagunaseca_fm2, FM2-IMPORT.md): that scene shown for the game's track, which it must share the world with
 	for pair_ in _ev("FM3_TRACK_SWAP").split(",", false):
 		if pair_.get_slice("=", 0).strip_edges().to_lower() == track.to_lower():
-			want = _gltf_path.get_base_dir().path_join(pair_.get_slice("=", 1).strip_edges() + ".gltf")
+			# (2026-12-16) other games' scenes live apart from FM3's, in out/imports/world (the imports stay optional)
+			want = _gltf_path.get_base_dir().path_join("../imports/world/%s.gltf" % pair_.get_slice("=", 1).strip_edges()).simplify_path()
+			if not FileAccess.file_exists(want):
+				want = _gltf_path.get_base_dir().path_join(pair_.get_slice("=", 1).strip_edges() + ".gltf")
 			if want.get_file() == _gltf_path.get_file():
 				return
 	# (2026-12-05, the user's Ladera race: ribbon 14) the reversed layouts Ribbon_10..19 have no .pvs of their own: the
@@ -7585,7 +7588,7 @@ func _library_step() -> void:
 		_lib_tasks[car] = WorkerThreadPool.add_task(_lib_load.bind(car, path, info.duplicate()), false, "library car")
 
 
-# (2026-12-16, a test of imported models in the live race) FM3_CAR_SWAP=<the game's car name>=<a model in out/cars>[,...] (lowercase,
+# (2026-12-16, a test of imported models in the live race) FM3_CAR_SWAP=<the game's car name>=<a model in out/imports/cars or out/cars>[,...] (lowercase,
 # e.g. acu_rsxtypes_02=fm2_acu_42_nsx_02, the FM2 import, FM2-IMPORT.md): the library car's body (its carbin_ parts) replaced by that
 # model's meshes, in the same car space (metres, x right, y up, the FM3 axes); the library car's wheels, brakes and cockpit stay, as do
 # the stream's matrices. The model's own materials are used as they come (none of the game's car shaders by name).
@@ -7598,7 +7601,10 @@ func _swap_body(scene_: Node, lname: String) -> void:
 			to_ = pair_.get_slice("=", 1).strip_edges()
 	if to_ == "":
 		return
-	var p_ := _gltf_path.get_base_dir().path_join("../cars/%s.gltf" % to_).simplify_path()
+	# (2026-12-16) other games' cars live apart from FM3's library, in out/imports/cars (the imports stay optional)
+	var p_ := _gltf_path.get_base_dir().path_join("../imports/cars/%s.gltf" % to_).simplify_path()
+	if not FileAccess.file_exists(p_):
+		p_ = _gltf_path.get_base_dir().path_join("../cars/%s.gltf" % to_).simplify_path()
 	var doc_ := GLTFDocument.new()
 	var st_ := GLTFState.new()
 	if not FileAccess.file_exists(p_) or doc_.append_from_file(p_, st_) != OK:

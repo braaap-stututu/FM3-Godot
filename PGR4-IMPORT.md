@@ -11,8 +11,8 @@ for what is shared; this file lists what is the same and what differs.
 | `tools/pgr4_lzx.py` | XMem LZX decompression (PGR4's `.stream2` blobs): the FM3 recomp's `src/lzx.cpp`, built once into `work/pgr4/lzx/pgr4_lzx.dll` (MSVC via the FM3 repo's `tools/vcenv.cmd`), called with ctypes |
 | `tools/pgr4_scne.py` | geometry items (car SCNE and `.stream2`): `read_item`, `items`, `decode` (vertex elements), `strip_to_list` |
 | `tools/pgr4_tex.py` | texture-set items: `read_texset`, `texsets`, `image` (via `fm3_tex.decode`), `save_png` |
-| `tools/pgr4_track.py` | city -> `out/world/pgr4_<city>.gltf` (+ `.bin`); `load_city()` is reused by the check |
-| `tools/pgr4_car.py` | car -> `out/cars/pgr4_<car>.gltf` (+ `.bin`, `pgr4_<car>_tex/`) |
+| `tools/pgr4_track.py` | city -> `out/imports/world/pgr4_<city>.gltf` (+ `.bin`); `load_city()` is reused by the check |
+| `tools/pgr4_car.py` | car -> `out/imports/cars/pgr4_<car>.gltf` (+ `.bin`, `pgr4_<car>_tex/`) |
 | `tools/pgr4_routecheck.py` | the check: `<City>_game.pak`'s route points against the exported surface |
 
 Imports from the PGR3 modules (unchanged): `pgr3_pak` (container), `pgr3_stream2` (`blob`, `read_strm`, `TEX_FMT`).
@@ -29,13 +29,13 @@ Reuses `fm3_tex.decode` (Xenos untiling, DXT) and `fm2_gltf` (writer).
 Intermediates (chunk dumps, item caches, scratch renders) are in `work\pgr4\`; the exporters read the disc directly.
 Check pictures (bg_run.ps1, `world_view.gd --lit`, 1600x900, glTF coordinates):
 
-- `out/world/pgr4_macau_check_high.png`: from (1200, 500, 300) at (1800, 0, -700): the peninsula with the Guia hill,
+- `out/imports/world/pgr4_macau_check_high.png`: from (1200, 500, 300) at (1800, 0, -700): the peninsula with the Guia hill,
   the reservoir, the high-rise blocks, the Macau-Taipa bridge over the water.
-- `out/world/pgr4_macau_check_street_rt09.png`: from RT09's start point (2305.9, 2.8, -1721.9) at (2365, 1.5, -1729.5):
+- `out/imports/world/pgr4_macau_check_street_rt09.png`: from RT09's start point (2305.9, 2.8, -1721.9) at (2365, 1.5, -1729.5):
   the track between barriers, lamp posts and gantries (placed templates), an overhead walkway.
-- `out/world/pgr4_macau_check_street_rt03.png`: from RT03's start (1518.9, 3, -1330.2) at (1570, 1.5, -1354).
-- `out/cars/pgr4_mazda_mx5_check.png`: from (-3.6, 1.8, -4.2) at (0, 0.3, 0) (front three-quarter).
-- `out/cars/pgr4_mazda_mx5_check_rear.png`: from (0, 0.42, 3) at (0, 0.38, 1.9): the rear badges read correctly
+- `out/imports/world/pgr4_macau_check_street_rt03.png`: from RT03's start (1518.9, 3, -1330.2) at (1570, 1.5, -1354).
+- `out/imports/cars/pgr4_mazda_mx5_check.png`: from (-3.6, 1.8, -4.2) at (0, 0.3, 0) (front three-quarter).
+- `out/imports/cars/pgr4_mazda_mx5_check_rear.png`: from (0, 0.42, 3) at (0, 0.38, 1.9): the rear badges read correctly
   (the "mazda" lettering left, the Mazda emblem, the "MX-5" badge right), so the car is not mirrored.
 
 ## Results (numbers)

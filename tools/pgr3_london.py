@@ -1,4 +1,4 @@
-"""pgr3_london.py: PGR3 London (or any city) from the game's files -> out/world/pgr3_<city>.gltf (+ .bin, _tex/*.png).
+"""pgr3_london.py: PGR3 London (or any city) from the game's files -> out/imports/world/pgr3_<city>.gltf (+ .bin, _tex/*.png).
 
     python tools/pgr3_london.py [--areas <disc>\\Game\\Areas] [--city London] [--weather sunny] [--out <gltf>]
 
@@ -112,7 +112,7 @@ def main():
     ap.add_argument('--no-templates', action='store_true')
     a = ap.parse_args()
     name = 'pgr3_' + a.city.lower()
-    out = a.out or os.path.join(REPO, 'out', 'world', name + '.gltf')
+    out = a.out or os.path.join(REPO, 'out', 'imports', 'world', name + '.gltf')
     texdir = os.path.splitext(out)[0] + '_tex'
     os.makedirs(texdir, exist_ok=True)
     base = os.path.join(a.areas, '%s_%s' % (a.city, a.weather))

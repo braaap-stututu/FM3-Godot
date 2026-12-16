@@ -14,7 +14,7 @@ another layout (the FM4 / FH1 serializer), read by a new `tools/fm4_carbin.py` a
     cd frame-ir
     # track (~5 min; unpack once, 3 s)
     tools\fm3unzip\fm3unzip.exe <FM4 Media>\Tracks\TopGear\bin.zip work\fm4\tracks\topgear
-    python tools\fm3_track_export.py work\fm4\tracks\topgear out\world\fm4_topgear.gltf --pvs <FM4 Media>\Tracks\TopGear\Ribbon_00\topgear_00.pvs
+    python tools\fm3_track_export.py work\fm4\tracks\topgear out\imports\world\fm4_topgear.gltf --pvs <FM4 Media>\Tracks\TopGear\Ribbon_00\topgear_00.pvs
     # cars (~1 min each; unpacks the car and wheel zips itself)
     python tools\fm4_car.py --car fer_599gto_11      # [--media <FM4 Media>]; default car aud_r8v10_10
 
@@ -24,10 +24,10 @@ Run them through `tools\bg_run.ps1` (as for everything here). `build_track.ps1 -
 Check pictures (bg_run.ps1 + world_view.gd `--lit`, the GUI exe `Godot_v4.7.2-stable_win64.exe`; the `_console` exe fails
 under bg_run with error 193):
 
-- `out/world/fm4_topgear_check.png`: the exporter's default camera (114.6, 277.8, 333.5 looking at 114.6, 0.4, -165.8)
-- `out/world/fm4_topgear_check_low.png`: on the runway, `--look-from -300,2.5,-40 --look-at -60,1,-60`
-- `out/cars/fm4check_fm4_fer_599gto_11.png`, `out/cars/fm4_aud_r8v10_10_check.png` and FM3's own R8
-  `out/cars/fm4check_AUD_R8V10_10.png`, all from `--look-from 3.6,1.8,-4.2 --look-at 0,0.5,0`
+- `out/imports/world/fm4_topgear_check.png`: the exporter's default camera (114.6, 277.8, 333.5 looking at 114.6, 0.4, -165.8)
+- `out/imports/world/fm4_topgear_check_low.png`: on the runway, `--look-from -300,2.5,-40 --look-at -60,1,-60`
+- `out/imports/cars/fm4check_fm4_fer_599gto_11.png`, `out/imports/cars/fm4_aud_r8v10_10_check.png` and FM3's own R8
+  `out/imports/cars/fm4check_AUD_R8V10_10.png`, all from `--look-from 3.6,1.8,-4.2 --look-at 0,0.5,0`
 
 ## Results
 
@@ -72,7 +72,7 @@ All behind version checks; FM3's files never reach the new code (checked on ever
 `FM3_CAR_SWAP=<fm3 car>=fm4_fer_599gto_11_body` (or `..._aud_r8v10_10_body`). The body nodes are `carbin_fm4_<car>_<material>_<n>` in raw car
 space, as `_swap_body` expects. But `_swap_body` moves **every** mesh of the model it loads into the body's place, and the
 library glTF also holds the wheels (wheel space), brakes and cockpit. So `fm4_car.py` also writes
-`out/cars/fm4_<car>_body.gltf`: the same `.bin`, only the 118 (599 GTO) / 112 (R8) `carbin_` nodes. Use that one for the
+`out/imports/cars/fm4_<car>_body.gltf`: the same `.bin`, only the 118 (599 GTO) / 112 (R8) `carbin_` nodes. Use that one for the
 swap. Not tested live.
 
 ## Tools

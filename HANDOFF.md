@@ -1,7 +1,7 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
 **2026-12-16 evening: a track and a car from each other game (FM2-, FM4-, PGR3-, PGR4-, GT4-, SGTO-IMPORT.md; contact sheet
-`out/imports_sheet.png`):** all to glTF in `out/world` / `out/cars`, intermediates in `frame-ir/work/` (now git-ignored), tools
+`out/imports/imports_sheet.png`):** all to glTF in `out/world` / `out/cars`, intermediates in `frame-ir/work/` (now git-ignored), tools
 `tools/<game>_*.py`. **FM2** Chrysler ME Four-Twelve (fm2_car: headers paired in file order). **FM4** Top Gear Test Track (lightmaps,
 props, 7 layouts) and Ferrari 599 GTO (wheels, cockpit, paints; `_body.gltf` for FM3_CAR_SWAP), through the FM3 exporters with
 version-gated FM4 paths (FM3 outputs byte-identical; FM4's R8 = FM3's R8, IoU 1.000). **PGR3** London (10.4 M triangles, props placed;

@@ -1,7 +1,7 @@
 """fm2_track.py: a Forza Motorsport 2 track (Media\\tracks\\<Track>) as one glTF scene for our Godot viewer (2026-12-16).
 
     python tools/fm2_track.py [--media "G:\\racing games\\FM2\\game\\Media"] [--track LagunaSeca] [--ribbon 0]
-                              [--work <work\\fm2\\<track>>] [--out <out\\world\\<track>_fm2.gltf>] [--max-tex 1024]
+                              [--work <work\\fm2\\<track>>] [--out <out\\imports\\world\\<track>_fm2.gltf>] [--max-tex 1024]
 
 Reads the track's bin.zip (extracted once into the work folder: plain Deflate), its Ribbon_NN\\<track>_NN.pvs (FPVS
 version 11: texture table and per-model texture lists) and every <track>out.NNNNN.rmb.bin (fm2_rmb.py). Writes
@@ -515,7 +515,7 @@ def main():
         fm2_rmb.UV_SCALE = a.uv_scale
     tdir = os.path.join(a.media, 'tracks', a.track)
     work = a.work or os.path.join(ROOT, 'work', 'fm2', a.track.lower())
-    out = a.out or os.path.join(ROOT, 'frame-ir', 'out', 'world', a.track.lower() + '_fm2.gltf')
+    out = a.out or os.path.join(ROOT, 'frame-ir', 'out', 'imports', 'world', a.track.lower() + '_fm2.gltf')
     extract(os.path.join(tdir, 'bin.zip'), work)
     rib = os.path.join(tdir, 'Ribbon_%02d' % a.ribbon)
     pvs = read_pvs(next(os.path.join(rib, f) for f in os.listdir(rib) if f.lower().endswith('.pvs')))

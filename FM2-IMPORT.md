@@ -7,7 +7,7 @@ A test of loading **Forza Motorsport 2** (Xbox 360) files into our Godot viewer:
 |---|---|
 | `tools/fm2_rmb.py` | track model reader (`<track>out.NNNNN.rmb.bin`) |
 | `tools/fm2_track.py` | track -> `out/world/<track>_fm2.gltf` (+ `.bin`, `_tex/*.png`) |
-| `tools/fm2_car.py` | car -> `out/cars/fm2_<car>.gltf` (+ `.bin`, `_tex/*.png`) |
+| `tools/fm2_car.py` | car -> `out/imports/cars/fm2_<car>.gltf` (+ `.bin`, `_tex/*.png`) |
 | `tools/fm2_gltf.py` | the small glTF writer both use |
 
 Reuses `fm3_tex.py` (BIX0 / CAFF / `.xds` decoding, unchanged) and `fir_xenos` only for research.
@@ -19,8 +19,8 @@ Reuses `fm3_tex.py` (BIX0 / CAFF / `.xds` decoding, unchanged) and `fir_xenos` o
     python tools/fm2_car.py        # --car acu_42_nsx_02 --lod 1 (defaults); ~5 s
 
 Each extracts its zip once into `work\fm2\<name>\` (plain Deflate, `zipfile`). Check pictures (bg_run.ps1 + world_view.gd
-`--lit`): `out/world/lagunaseca_fm2_check.png` (look-from -250,80,60 at -386,-3,-50), `..._check_low.png`
-(-330,8,-70 at -400,0,-40); `out/cars/fm2_acu_42_nsx_02_check.png` (3.6,1.8,-4.2 at 0,0.5,0) and the FM3 export of
+`--lit`): `out/imports/world/lagunaseca_fm2_check.png` (look-from -250,80,60 at -386,-3,-50), `..._check_low.png`
+(-330,8,-70 at -400,0,-40); `out/imports/cars/fm2_acu_42_nsx_02_check.png` (3.6,1.8,-4.2 at 0,0.5,0) and the FM3 export of
 the same car from the same camera, `..._check_fm3ref.png`: same size, place and orientation.
 
 Results: Laguna Seca 3,159 of 3,243 models (the rest are empty 1.5 KB files), 5,776 draws, 1.19 M triangles, 312
@@ -90,7 +90,7 @@ Written as PNG (RGB, RGBA when > 1 % of texels have alpha < 128; those materials
 ## Lightmaps, shaders, terrain (2026-12-16)
 
 `fm2_track.py` now lights the track by its own lightmaps (`--no-lightmaps`: as before). Check pictures (same cameras,
-the old ones kept): `out/world/lagunaseca_fm2_check_lm.png`, `..._check_low_lm.png` (rows 200-900: luminance std 37.7 ->
+the old ones kept): `out/imports/world/lagunaseca_fm2_check_lm.png`, `..._check_low_lm.png` (rows 200-900: luminance std 37.7 ->
 55.1 and 45.1 -> 57.8, Laplacian sharpness 21.3 -> 24.2 and 16.1 -> 36.2 in the low view).
 
 - **Pixel shaders disassembled**: the microcode sits at the end of `.gpu`; `fir_disasm.disasm` decodes it (words read
@@ -158,7 +158,7 @@ nowhere into them:
   trim colours taken from FM3, not from FM2's shaders.
 - Not loaded: shader microcode (VS fetch layouts would settle the vertex formats), `.stream` render states.
 
-**State, 2026-12-16 (checked by eye, `out/world/lagunaseca_fm2_check_lm.png` against `_check.png`):** the lightmaps bring the tree
+**State, 2026-12-16 (checked by eye, `out/imports/world/lagunaseca_fm2_check_lm.png` against `_check.png`):** the lightmaps bring the tree
 shadows and the slopes' light, but several terrain pieces show as dark or smeared rectangles (unmatched tiling matrices or other
 shaders) and some walls are too dark: not yet better everywhere than the unlit export. `--no-lightmaps` / `--no-blend` / `--no-place`
 give the earlier looks.
@@ -183,7 +183,7 @@ exported. The model's own materials are used; the names it shares with FM3's (gl
 
 ## Roads and sky (2026-12-16)
 
-Check pictures (`--lit`): `out/world/lagunaseca_fm2_check_road_b.png` is the start straight in the live picture's direction
+Check pictures (`--lit`): `out/imports/world/lagunaseca_fm2_check_road_b.png` is the start straight in the live picture's direction
 (look-from -364.7,4.5,-254.4 at -324.8,1.5,-323.4, about 1.5 m above FM3's AI line). `..._check_road.png` looks the other
 way (from the AI line's start -354.7,3.1,-271.7 at -384.6,4.6,-220.0). `..._check_road_hi.png` uses the old high camera
 (-250,80,60 at -386,-3,-50). `..._check_road_hi_noblend.png` is the same view from a `--no-blend` export: the dark
@@ -244,7 +244,7 @@ correlated per draw.
   0..1 and spans more than 0.3 in u and v takes word 12. That is 277 draws, 138 of them the OuterTerrain shader's 174
   stride-24 draws. `--lm-word20` restores the old behaviour.
 - Pictures from the high camera: block luminance (80 x 32 blocks, rows 250-900) against FM3's render correlates **0.185 ->
-  0.499**, and blocks more than 60 darker than FM3 drop 160 -> 95. Files: `out/world/lagunaseca_fm2_check_lmfix_hi.png`
+  0.499**, and blocks more than 60 darker than FM3 drop 160 -> 95. Files: `out/imports/world/lagunaseca_fm2_check_lmfix_hi.png`
   (FM2 now), `..._check_lmfix_fm3ref_hi.png` (FM3's scene, same camera), `..._check_road_hi.png` (FM2 before).
 - Still open: the other 1,241 own-lightmap draws on stride 24 (objects) match at neither word (best: word 16, 0.14).
   Their layout is unknown, and some may simply differ from FM3's models. A few terrain pieces stay dark (the 35
@@ -255,14 +255,14 @@ correlated per draw.
   opacity. The stream says which draws alpha-test: op `0c` render state **0x150 = 1** (alpha test on), 0x154 = 0x97
   (its reference); fences, flags and trees set it, the bridge and the pagoda's body do not. `fm2_rmb` records it per
   draw (`atest`), and `fm2_track` makes a draw without it opaque (`OPAQUE` flag in the group key; `--alpha-any` restores
-  the old behaviour). The start view is `out/world/lagunaseca_fm2_check_lmfix_start.png`; FM3's from the same camera is
+  the old behaviour). The start view is `out/imports/world/lagunaseca_fm2_check_lmfix_start.png`; FM3's from the same camera is
   `..._check_lmfix_fm3ref_start.png`. Bridge and pagoda are solid now. The bridge's banner shows a blurry texture (0xc5),
   not FM3's signs: its base texture choice is unchecked, as with the mainbarriers' concrete above.
 
 ## A car FM3 does not have: Chrysler ME Four-Twelve (2026-12-16)
 
-`python tools/fm2_car.py --car chr_me412_05` -> `out/cars/fm2_chr_me412_05.gltf`: 25 parts, 66 meshes, 19,857 triangles, bounds
-+-1.00 x -0.05..1.05 x -2.39..2.30 m (the real car about 4.6 x 2.0 m). Check pictures `out/cars/fm2_chr_me412_05_check.png` (front)
+`python tools/fm2_car.py --car chr_me412_05` -> `out/imports/cars/fm2_chr_me412_05.gltf`: 25 parts, 66 meshes, 19,857 triangles, bounds
++-1.00 x -0.05..1.05 x -2.39..2.30 m (the real car about 4.6 x 2.0 m). Check pictures `out/imports/cars/fm2_chr_me412_05_check.png` (front)
 and `..._check_rear.png`: body, glass, cockpit, both wings (the race kit's and the stock one are both drawn), no wheels, no paint.
 
 - **Part headers are not always before their names.** On this car the eight glass pieces' headers (713, origin, bounds) sit inside
@@ -270,3 +270,12 @@ and `..._check_rear.png`: body, glass, cockpit, both wings (the race kit's and t
   offset) and the k-th part takes the k-th one (25 headers, 25 parts; the NSX exports unchanged).
 - The pool fitting (`assign_ranges`) remembers failed (start, parts left) states and tries one of each pair of identical parts
   (left / right): the ME412's search did not finish in 10 minutes before, 0.2 s now.
+
+## Kept apart from FM3's content (2026-12-16)
+
+Every import (FM2, FM4, PGR3, PGR4, GT4, Sega GT Online) writes to `out/imports/world` and `out/imports/cars`, never to FM3's
+`out/world` / `out/cars`: FM3's car passes (`fm3_cabin`, `fm3_car_lamps`, `fm3_car_damage_tex`, `fm3_car_anchors`, ...) list every
+glTF in `out/cars` and would otherwise take the imports in. The live viewer uses an import only through `FM3_CAR_SWAP` /
+`FM3_TRACK_SWAP`, which look in `out/imports/...` first. FM4's additions to the FM3 exporters run only for FM4 files (FM4's own
+file versions, and `fm3_tex.FM4`, set by `enable_fm4()`, for the texture reader); Tsukuba re-exported byte-identical to the export
+made with the tools from before the imports. Intermediates: `frame-ir/work/<game>/` (git-ignored).

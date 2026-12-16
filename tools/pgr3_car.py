@@ -1,4 +1,4 @@
-"""pgr3_car.py: a PGR3 car (Game/Cars/<car>.pak_hrd) -> out/cars/pgr3_<car>.gltf (+ .bin, _tex/*.png).
+"""pgr3_car.py: a PGR3 car (Game/Cars/<car>.pak_hrd) -> out/imports/cars/pgr3_<car>.gltf (+ .bin, _tex/*.png).
 
     python tools/pgr3_car.py [--car Joss_Supercar] [--cars <disc>\\Game\\Cars]
 
@@ -33,7 +33,7 @@ def main():
     ap.add_argument('--out', default=None)
     a = ap.parse_args()
     name = 'pgr3_' + a.car.lower()
-    out = a.out or os.path.join(REPO, 'out', 'cars', name + '.gltf')
+    out = a.out or os.path.join(REPO, 'out', 'imports', 'cars', name + '.gltf')
     texdir = os.path.splitext(out)[0] + '_tex'
     os.makedirs(texdir, exist_ok=True)
     ch, _, _ = pgr3_pak.chunks(os.path.join(a.cars, a.car + '.pak_hrd'))

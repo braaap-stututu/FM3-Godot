@@ -6,7 +6,7 @@ Unpacks Media\\cars\\<car>.zip and Media\\wheels\\<car>.zip (tools\\fm3unzip: FM
 work\\fm4\\cars\\fm4_<car>\\ and work\\fm4\\wheelzips\\fm4_<car>\\ under FM3's file names (the brakes' _lod0 suffix dropped,
 everything prefixed fm4_), then runs fm3_car_library.build on them with tools/fm4_carbin.py in place of fm3_carbin
 (FM4's .carbin is another layout; the textures (.xds), carattribs.xml and shadersettings.xml are the same formats).
-Writes out\\cars\\fm4_<car>.gltf (+ .bin, _tex, the side files) with nodes carbin_fm4_<car>_<material>_<n> (body),
+Writes out\\imports\\cars\\fm4_<car>.gltf (+ .bin, _tex, the side files) with nodes carbin_fm4_<car>_<material>_<n> (body),
 cockpit_..., wheel_..., brake_... as FM3 library cars; the paint colours from FM4's own database (Data_Car /
 Combo_Colors, same tables).
 """
@@ -81,7 +81,7 @@ def main():
     stage(raw_c, os.path.join(cdir, name), car, name)
     if os.path.isdir(raw_w):
         stage(raw_w, os.path.join(wdir, name), car, name)
-    out = os.path.join(REPO, 'out', 'cars')
+    out = os.path.join(REPO, 'out', 'imports', 'cars')
     os.makedirs(out, exist_ok=True)
     lib.fm3_carbin = _Carbin()
     lib.fm3_tex.enable_fm4()  # (the cars' .xds formats 51-53)

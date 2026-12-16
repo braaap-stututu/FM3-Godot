@@ -1,4 +1,4 @@
-"""GT4 course -> glTF (out/world/gt4_<name>.gltf), from an EE RAM dump of a race (GT4_SHOT_RAM).
+"""GT4 course -> glTF (out/imports/world/gt4_<name>.gltf), from an EE RAM dump of a race (GT4_SHOT_RAM).
 
 GT4's course files on the disc (crs/cNNNN in GT4.VOL) start with a block that is neither PDI deflate
 nor plain (encrypted or another packer, see GT4-IMPORT.md), so the course comes from RAM: the game has
@@ -97,7 +97,7 @@ def main():
     mdls = a.mdls - RAM_BASE if a.mdls else find_course(d)
     print('course MDLS at %08X' % (mdls + RAM_BASE))
     groups, skipped = collect(d, mdls)
-    out = os.path.join(HERE, '..', 'out', 'world')
+    out = os.path.join(HERE, '..', 'out', 'imports', 'world')
     os.makedirs(out, exist_ok=True)
     path = os.path.join(out, 'gt4_%s.gltf' % a.name)
     texinfo = {}

@@ -9,8 +9,8 @@ All static decoding of the game's files (no runtime capture). Python + numpy, PI
 | file | what |
 |---|---|
 | `tools/sgto_xmx.py` | AFS / xiso readers, the `.xmx` model reader, the Xbox DDS decoder, texture keys |
-| `tools/sgto_track.py` | course -> `out/world/sgto_<course>.gltf` (+ `.bin`, `_tex/*.png`) |
-| `tools/sgto_car.py` | car -> `out/cars/sgto_<car>.gltf` (+ `.bin`, `_tex/*.png`) |
+| `tools/sgto_track.py` | course -> `out/imports/world/sgto_<course>.gltf` (+ `.bin`, `_tex/*.png`) |
+| `tools/sgto_car.py` | car -> `out/imports/cars/sgto_<car>.gltf` (+ `.bin`, `_tex/*.png`) |
 
 Reuses `fm2_gltf.py` (subclassed for COLOR_0).
 
@@ -26,12 +26,12 @@ recomp's `tools\export_all_textures.py` walks it). Each afs's zips are extracted
 Any other course / car: `--course course10`, `--car s600` (not checked).
 
 Check pictures (bg_run.ps1 + world_view.gd, 1600x900):
-- `out/world/sgto_course04_check.png` (`--textured`, look-from -500,180,-350 at -150,0,-50): the whole circuit, towers,
+- `out/imports/world/sgto_course04_check.png` (`--textured`, look-from -500,180,-350 at -150,0,-50): the whole circuit, towers,
   grandstands, sky dome, sea
-- `out/world/sgto_course04_low.png` (`--textured`, 100,12,-120 at -300,4,-90): the pit lane; the sign text reads the
+- `out/imports/world/sgto_course04_low.png` (`--textured`, 100,12,-120 at -300,4,-90): the pit lane; the sign text reads the
   right way round (this is how the axes were settled, below)
-- `out/world/sgto_course04_top.png` (`--textured`, -100,1100,-99 at -100,0,-100): from above
-- `out/cars/sgto_jiotto_caspita_check.png` (`--lit`, 3.6,1.8,-4.2 at 0,0.5,0, FM2-IMPORT's car camera), `..._check_rear.png`
+- `out/imports/world/sgto_course04_top.png` (`--textured`, -100,1100,-99 at -100,0,-100): from above
+- `out/imports/cars/sgto_jiotto_caspita_check.png` (`--lit`, 3.6,1.8,-4.2 at 0,0.5,0, FM2-IMPORT's car camera), `..._check_rear.png`
   (-3,1.4,4.6), and the FM3 export of `ACU_15_ARX01b_08` from the same camera, `..._check_fm3ref.png`: same place,
   orientation and size.
 

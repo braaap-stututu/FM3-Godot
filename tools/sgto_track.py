@@ -1,6 +1,6 @@
 """sgto_track.py: a Sega GT Online course (afs\\courseNN.afs) as glTF for our Godot viewer (2026-12-16).
 
-    python tools/sgto_track.py [--course course04] [--tile 200] [--out <out\\world\\sgto_<course>.gltf>]
+    python tools/sgto_track.py [--course course04] [--tile 200] [--out <out\\imports\\world\\sgto_<course>.gltf>]
 
 Reads the course's afs (the recomp's extracted copy, else the disc image), extracts its zips once into
 work\\sgto\\<course>\\, and writes <out>.gltf / .bin and the textures as PNG in <out>_tex. Every model of
@@ -55,7 +55,7 @@ def main():
     ap.add_argument('--max-tex', type=int, default=1024)
     ap.add_argument('--out', default=None)
     a = ap.parse_args()
-    out = a.out or os.path.join(X.ROOT, 'out', 'world', 'sgto_%s.gltf' % a.course)
+    out = a.out or os.path.join(X.ROOT, 'out', 'imports', 'world', 'sgto_%s.gltf' % a.course)
     work = X.extract_afs(a.course)
     xdir = os.path.join(work, 'xmx_' + a.course)
     pdir = os.path.join(work, 'pic_' + a.course)

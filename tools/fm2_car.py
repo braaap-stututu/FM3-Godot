@@ -1,7 +1,7 @@
 """fm2_car.py: a Forza Motorsport 2 car (Media\\cars\\<car>.zip) as glTF for our Godot viewer (2026-12-16).
 
     python tools/fm2_car.py [--media "G:\\racing games\\FM2\\game\\Media"] [--car acu_42_nsx_02] [--lod 1]
-                            [--work <work\\fm2\\<car>>] [--out <out\\cars\\fm2_<car>.gltf>]
+                            [--work <work\\fm2\\<car>>] [--out <out\\imports\\cars\\fm2_<car>.gltf>]
 
 The zip (plain Deflate) is extracted once into the work folder. Writes <out>.gltf / .bin and the textures as PNG in
 <out>_tex. Car space as our FM3 cars (out\\cars\\<CAR>.gltf: metres, x right, y up, the nose towards -z, the origin on
@@ -206,7 +206,7 @@ def main():
     ap.add_argument('--out')
     a = ap.parse_args()
     work = a.work or os.path.join(ROOT, 'work', 'fm2', a.car.lower())
-    out = a.out or os.path.join(ROOT, 'frame-ir', 'out', 'cars', 'fm2_' + a.car.lower() + '.gltf')
+    out = a.out or os.path.join(ROOT, 'frame-ir', 'out', 'imports', 'cars', 'fm2_' + a.car.lower() + '.gltf')
     extract(os.path.join(a.media, 'cars', a.car + '.zip'), work)
     cb = next(f for f in os.listdir(work) if f.lower().endswith('.carbin'))
     car = read_carbin(os.path.join(work, cb))

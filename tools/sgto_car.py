@@ -1,7 +1,7 @@
 """sgto_car.py: a Sega GT Online car (afs\\<car>.afs) as glTF for our Godot viewer (2026-12-16).
 
     python tools/sgto_car.py [--car jiotto_caspita] [--model 01a_all] [--paint 0.55,0.03,0.03]
-                             [--out <out\\cars\\sgto_<car>.gltf>]
+                             [--out <out\\imports\\cars\\sgto_<car>.gltf>]
 
 Reads the car's afs (the recomp's extracted copy, else the disc image), extracts its zips once into
 work\\sgto\\<car>\\ and writes <out>.gltf / .bin and the textures as PNG in <out>_tex. --model picks the xmx
@@ -37,7 +37,7 @@ def main():
     ap.add_argument('--out', default=None)
     a = ap.parse_args()
     paint = tuple(float(v) for v in a.paint.split(',')) + (1.0,)
-    out = a.out or os.path.join(X.ROOT, 'out', 'cars', 'sgto_%s.gltf' % a.car)
+    out = a.out or os.path.join(X.ROOT, 'out', 'imports', 'cars', 'sgto_%s.gltf' % a.car)
     work = X.extract_afs(a.car)
     xdir = os.path.join(work, 'xmx_' + a.car)
     pdir = os.path.join(work, 'pic_' + a.car)
