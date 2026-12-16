@@ -8,3 +8,4 @@ godot/.godot/
 out/
 tools/fm3unzip/*.exe
 tools/fm3unzip/*.obj
+work/
