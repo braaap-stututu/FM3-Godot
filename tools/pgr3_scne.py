@@ -219,6 +219,84 @@ def fields(scene, table, rec):
     return out
 
 
+WATER_SHADER = 0x139  # (313: London's table 7, Macau's table 12; see shader_of / PGR3-IMPORT.md "Water")
+
+
+def shader_of(scene, mref):
+    """The u16 shader id that starts a material record (table, record), or None when the ref is out of range."""
+    table, rec = mref
+    if table >= len(scene['tables']) or scene['tables'][table] is None or rec >= len(scene['tables'][table]['recs']):
+        return None
+    f = fields(scene, table, rec)
+    return f[0][3] if f and f[0][0] == 0 else None
+
+
+def colour_of(scene, mref):
+    """A material's own RGBA (the 16-byte type-10 field of the 0x139 records: f32 x4, Macau's sea 0.196 0.204 0.169
+    0.96), or None when it has none or it is all zero (London's)."""
+    table, rec = mref
+    if shader_of(scene, mref) is None:
+        return None
+    for typ, use, idx, v in fields(scene, table, rec):
+        if typ == 10 and len(v) == 16:
+            c = struct.unpack('>4f', v)
+            if any(c) and all(0 <= x <= 4 for x in c):
+                return c
+    return None
+
+
+def water_materials(parts, water, below=0.2, above=0.5):
+    """The glTF materials to draw as water: every material of the 0x139 water shader (`water`: material ids), plus
+    materials lying flat on a water surface: all their triangles horizontal (|n.y| > 0.99) and either at least 90 % of
+    their triangles' centres over a water triangle within -below..+above m, or every vertex within 0.15 m of the
+    height of a level water material whose xz box holds their centre (London's two textured patches under the Thames
+    bridges, 0.1 m above the river, where the river mesh has holes; not the lawns beside a pond, 0.6 m apart).
+    parts: {material: [(P game coords, T)]}."""
+    def tris(lst):
+        return np.concatenate([p[t] for p, t in lst if len(t)]) if any(len(t) for p, t in lst) else np.zeros((0, 3, 3))
+    W = [tris(parts[m]) for m in water if m in parts]
+    W = np.concatenate(W) if W else np.zeros((0, 3, 3))
+    out = set(water)
+    if not len(W):
+        return out
+    a, b, c = W[:, 0, [0, 2]], W[:, 1, [0, 2]], W[:, 2, [0, 2]]
+    den = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+    den = np.where(np.abs(den) < 1e-12, 1e-12, den)
+    wy = W[:, :, 1].mean(1)
+    levels = []  # (height, xz min, xz max) of the level water materials
+    for m in water:
+        if m in parts:
+            X = tris(parts[m])
+            if len(X) and np.ptp(X[:, :, 1]) < 0.1:
+                levels.append((X[:, :, 1].mean(), X[:, :, [0, 2]].reshape(-1, 2).min(0), X[:, :, [0, 2]].reshape(-1, 2).max(0)))
+    for m, lst in parts.items():
+        if m in out:
+            continue
+        X = tris(lst)
+        if not len(X) or len(X) > 20000:
+            continue
+        n = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0])
+        ar = np.linalg.norm(n, axis=1)
+        ok = ar > 1e-9
+        if not ok.any() or not (np.abs(n[ok, 1]) > 0.99 * ar[ok]).all():
+            continue
+        q = X[:, :, [0, 2]].mean(1)
+        y = X[:, :, 1].mean(1)
+        cm = q.mean(0)
+        if any(np.abs(X[:, :, 1] - h).max() <= 0.15 and (lo <= cm).all() and (cm <= hi).all() for h, lo, hi in levels):
+            out.add(m)
+            continue
+        l1 = ((b[None, :, 1] - c[None, :, 1]) * (q[:, None, 0] - c[None, :, 0]) +
+              (c[None, :, 0] - b[None, :, 0]) * (q[:, None, 1] - c[None, :, 1])) / den[None]
+        l2 = ((c[None, :, 1] - a[None, :, 1]) * (q[:, None, 0] - c[None, :, 0]) +
+              (a[None, :, 0] - c[None, :, 0]) * (q[:, None, 1] - c[None, :, 1])) / den[None]
+        inside = (l1 >= 0) & (l2 >= 0) & (l1 + l2 <= 1)
+        dy = y[:, None] - wy[None]
+        on = (inside & (dy >= -below) & (dy <= above)).any(1)
+        if on.mean() >= 0.9:
+            out.add(m)
+    return out
+
 def texrefs(scene, mref, depth=0):
     """The texture refs [(slot, set)] of a material (table, record); a material with no texture of its own (layered
     tables of references, London's 0x140 / 0x141 shaders) gives its first referenced layer's."""

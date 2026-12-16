@@ -200,6 +200,9 @@ func _sun_layers() -> void:
 # 2026-11-24: offline grid 19.5/18.6/17.6 -> 18.7/18.4/18.2, live 19.9/18.4/18.1 -> 19.1/18.2/18.7 (sunlit walls right,
 # blue up), but the viewer 29 -> 23 fps (the static track in the second shadow map); the shader alone without the second
 # sun scored the same average as Godot's lighting.
+var _import_look = null  # (an import's _track.json when it carries an FM3 track's light: fm3_import.gdshader)
+const IMPORT_SHADER := preload("res://viewer/fm3_import.gdshader")
+const IMPORT_CUT_SHADER := preload("res://viewer/fm3_import_cut.gdshader")
 var DYNLIT := _ev("FM3_DYNLIT") != ""
 var DYNLIT_SHADOWS := _ev("FM3_DYNLIT") == "1"  # (2 = the shader on the main sun, no static shadows)
 # The exterior model's own cabin seen through the windows (library cars): 1.0 -> 0.5 on 2026-11-25 (the game's rear
@@ -449,6 +452,16 @@ func _init() -> void:
 	# loading. The glTF is read with its textures left out, then each is decoded, given mipmaps, compressed to BC1 / BC3
 	# (as the game keeps them, DXT) and bound to its materials (_bind_textures): nothing uncompressed reaches the GPU.
 	# --no-texture-compression = Godot's own loading.
+	# (2026-12-16) An import (another game's track) given an FM3 track's sky and light by tools/import_env.py ("env_from" in
+	# its _track.json): its opaque surfaces get FM3's lightmap formula with the sun's shadows of its own buildings
+	# (fm3_import.gdshader, on the sun-lit surfaces' own sun: DYNLIT_SHADOWS). FM3_IMPORT_LOOK=0: Godot's lighting as before.
+	if lit and _ev("FM3_IMPORT_LOOK") != "0" and FileAccess.file_exists(gltf_path.get_basename() + "_track.json"):
+		var tj_ = JSON.parse_string(FileAccess.get_file_as_string(gltf_path.get_basename() + "_track.json"))
+		if tj_ is Dictionary and tj_.has("env_from"):
+			_import_look = tj_
+			DYNLIT = true
+			DYNLIT_SHADOWS = true
+			print("world_view: an import with %s's sky and light: FM3's lightmap formula, its own shadows" % tj_["env_from"])
 	var compress_tex := not OS.get_cmdline_user_args().has("--no-texture-compression")
 	if compress_tex:
 		state.handle_binary_image = 0  # (discard: _bind_textures loads them)
@@ -592,6 +605,9 @@ func _init() -> void:
 					sw.shader = WATER_SHADER
 					sw.set_shader_parameter("normal_tex", m.normal_texture)
 					sw.set_shader_parameter("sun_dir", _sun_to)
+					if _import_look is Dictionary and not m.albedo_color.is_equal_approx(Color(1, 1, 1, m.albedo_color.a)):
+						# (an import's water with its game's own colour, e.g. PGR4 Macau's record colour: the base, not FM3's sea)
+						sw.set_shader_parameter("base_col", Vector3(m.albedo_color.r, m.albedo_color.g, m.albedo_color.b))
 					for kv in [["FM3_SEA_BASE", "base_col"], ["FM3_SEA_REFL", "refl_col"]]:
 						if _ev(kv[0]) != "":
 							var cv := _ev(kv[0]).split_floats(",")
@@ -799,6 +815,29 @@ func _init() -> void:
 				gm.set_shader_parameter("gain", GAUGE_GAIN)
 				mi.set_surface_override_material(s, gm)
 				continue
+			if _import_look is Dictionary and m.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL \
+					and not _blended(m) and not _is_car_mesh(mi) and not String(mi.name).begins_with("skydome_"):
+				# an import's opaque surface: FM3's lightmap formula (fm3_import.gdshader, see _import_look above)
+				var im_ := ShaderMaterial.new()
+				var icut_ := m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				im_.shader = IMPORT_CUT_SHADER if icut_ else IMPORT_SHADER
+				if icut_:
+					im_.set_shader_parameter("alpha_cut", m.alpha_scissor_threshold)
+					_cutout_tests(im_)
+				im_.set_shader_parameter("albedo_tex", m.albedo_texture)
+				im_.set_shader_parameter("albedo_color", _vec4(m.albedo_color))
+				var ex2_ = m.get_meta("extras") if m.has_meta("extras") and m.get_meta("extras") is Dictionary else {}
+				im_.set_shader_parameter("use_ao", bool(ex2_.get("fm3_ao", false)))
+				im_.set_shader_parameter("use_vcol", m.vertex_color_use_as_albedo and not bool(ex2_.get("fm3_ao", false)))
+				_apply_track_light(im_, gltf_path)
+				var la_ = _import_look.get("LightAmbient", _import_look.get("ShadowColor", [0.3, 0.3, 0.3]))
+				var sk_ := float(_ev("FM3_IMPORT_SKY")) if _ev("FM3_IMPORT_SKY") != "" else 1.0  # (tests: x the sky's share)
+				im_.set_shader_parameter("sky", Vector3(la_[0], la_[1], la_[2]) * sk_)
+				mi.set_surface_override_material(s, im_)
+				mi.set_meta("fm3_dyn", true)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				dynlit_set += 1
+				continue
 			if lit and DYNLIT and m.albedo_texture != null and m.shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL and not _blended(m) \
 					and not _is_car_mesh(mi) and not String(mi.name).begins_with("draw") and not String(mi.name).begins_with("skydome_") \
 					and m.resource_name != "fm3_shadow_blob":
@@ -904,6 +943,15 @@ func _init() -> void:
 		# (what the sky showed through the holes where a layout's pieces are hidden, seen from above: its ground colour)
 		if _ev("FM3_BG_COLOR") == "":
 			env.environment.background_color = psky.ground_bottom_color
+			if _import_look is Dictionary and _import_look.get("Fog") is Dictionary and not (_import_look["Fog"].get("settings", []) as Array).is_empty():
+				# (an import ends where its game's world ended: below the horizon and through the holes no one saw in
+				# its game (roofs, courtyards) the donor track's haze colour (its fog's darkest setting), not dark ground)
+				var fc_ := Color(1, 1, 1)
+				for fs_ in _import_look["Fog"]["settings"]:
+					var c_: Array = fs_["color"]
+					if c_[0] + c_[1] + c_[2] < fc_.r + fc_.g + fc_.b:
+						fc_ = Color(c_[0], c_[1], c_[2])
+				env.environment.background_color = fc_
 		env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.environment.ambient_light_color = Color(0.72, 0.73, 0.75)
 		env.environment.ambient_light_energy = 0.85 if filmic else 0.12

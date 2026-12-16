@@ -131,10 +131,33 @@ Check pictures (bg_run.ps1, `world_view.gd --lit`, 1600x900, glTF coordinates):
 ## Missing / approximated
 
 - **City materials**: decoded (above). Alpha-tested when the texture has cut-out alpha (> 1 % of texels under 128):
-  a texture heuristic; the material's own blend flags are not decoded. Layered materials show their first layer;
-  normal maps are not exported. Water is drawn as an opaque textured surface (bright in the viewer).
-- No lightmaps (UV1 is read, not exported), no vertex colours (the colour-only items), no SH lighting (SHL), no
-  alpha-tested foliage.
+  a texture heuristic (the table-0 flags are not the alpha test, PGR3-IMPORT.md). Layered materials show their first
+  layer; normal maps are not exported.
+- **Look pass (2026-12-16 night, `pgr4_track.py`, `pgr3_scne.py`, `pgr4_tex.py`)**:
+  - **Dropped geometry**: 23 tile meshes had more than 256 primitives (up to 566): **2,171** primitives were lost in
+    Godot (`MAX_MESH_SURFACES` errors, one a lost surface). Tiles are split into meshes of at most 256 primitives
+    (266 meshes): **0 errors**.
+  - **Untextured materials** keep their own glTF material (`pgr4_t<table>_m<rec>`, colour from the record,
+    `pgr_shader` in extras) instead of one grey: table 9 (shader 0x15d, 5 records, f32 100 / 50 / 150 / 80, 521 k strip
+    indices) and the water.
+  - **Water**: shader **0x139** (table 12, 3 records: two table refs = -1, 8 floats (wave-like: 30, 0.04, 3, 7, 30,
+    80, 30, 500), RGBA): record 0 = the sea (352 triangles, 10.5 M m2 at y -1.9, colour 0.196 0.204 0.169 a 0.96),
+    2 = Nam Van lake (388,000 m2, 0.24 grey a 0.95), 1 = a pond (80 triangles, a 0.65). They get extras
+    `fm3_water` and the generated wave normal map (`pgr4_macau_tex/water_normal.png`, `pgr4_tex.wave_normal`: the
+    water names no texture). The large beige surface of the old pictures (t1 m0365, 2.8 M m2 at y 0.6, concrete
+    r13964_46 + its DXN 47) is land (the reclaimed area west of the peninsula), not water: left as it is.
+  - **Grey look, checked against the data**: every diffuse ref of the city is fmt 4 or 7 (5,340 / 973; 115 missing):
+    the guessed formats of `pgr4_tex.FMT` are never used and no DXN map is used as colour. The foliage textures are
+    coloured (the 15 largest masked materials: saturation 0.29..0.55, e.g. r16180_18 rgb 0.32 0.38 0.25). 11 % of the
+    triangles have a texture of saturation < 0.05 (barriers, road, concrete, bus / van atlases: genuinely grey).
+- **Lightmaps** (not exported): table 4's 160 records (u16 0xcb, texture ref x2 = the same (0, set), u16 0x00ff) are
+  the draws' second ref. Each names a set with one 512 x 512 fmt-4 record (mips 2: 163,840 bytes = the base + one
+  mip as DXT1 sizes). Decoded tiled the pages show the right large-scale shapes (a coastline edge, constant areas), but
+  every 4 x 4 block is noise against its neighbours: mean neighbour difference 12.6 (a DXT1 diffuse of the same
+  city: 3.7). Tried DXT1 / DXT5A / DXN / CTX1, endian 0..3, tiled / linear, widths 128..2048, tiling as 4 / 8 /
+  16-byte blocks: none smooth. UV1 (stream 2, raw x f1[0] + f1[5:7]) of the 17 draws on page 0 spans u 0..1,
+  v 0..0.13 (an atlas strip). Not exported: they would not be plausible lightmaps.
+- No vertex colours (the colour-only items are unmapped to meshes), no SH lighting (SHL).
 - The per-route placements (SR##) and the matrix records of SCNE's second typed tables are not placed; the graph's
   instances are (all routes' dressing that is in the main graph). Per-route sets (SR / PR / BD / AC) are not used: the export is the whole city, all routes' dressing
   included only as far as it is in the world meshes and the main instance list.
@@ -144,6 +167,5 @@ Check pictures (bg_run.ps1, `world_view.gd --lit`, 1600x900, glTF coordinates):
   `cartextures.pak` (not read). Two items have no draw node (drawn with material 0). No car paint colour / livery
   (the body uses its material colour), no glass shader, no wheel rotation, damage (the second, damaged lamp
   textures are written but not used) or cockpit separation.
-- Some city textures in the sample are normal maps (fmt 10, DXN: shown as red/green); fmt values other than 4 / 7 / 10
-  are mapped by guess in `pgr4_tex.FMT` and unchecked.
+- fmt values other than 4 / 7 / 10 are mapped by guess in `pgr4_tex.FMT` and unchecked (no city diffuse uses them).
 - Not compared with a frame from the game (PGR4 not booted, by the rules of this test).

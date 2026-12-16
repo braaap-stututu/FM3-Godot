@@ -21,10 +21,12 @@ import fm3_tex  # noqa: E402
 import pgr3_pak  # noqa: E402
 import pgr3_scne  # noqa: E402
 import pgr3_stream2 as s2  # noqa: E402
+import pgr4_tex  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE_MAX = 2600  # resources below this are templates (London: 2,596 meshes, 2,227 of them at y -50 by the origin)
 TILE = 200.0
+MAX_SURF = 256  # (RenderingServer MAX_MESH_SURFACES: a glTF mesh is split into nodes of at most this many primitives)
 
 
 def strip_tris(ib):
@@ -169,16 +171,27 @@ def main():
                     tex_cache[key] = (g.image(fn, os.path.basename(texdir) + '/' + fn), alpha)
         return tex_cache[key]
 
+    textured = set()
+
     def material_of(mref):
         mref = tuple(mref)
         if mref not in mat_ids:
+            sh = pgr3_scne.shader_of(scene, mref)
             refs = pgr3_scne.texrefs(scene, mref)
             tc = texture(*refs[0]) if refs else None
-            if tc is None:
+            ex = {'pgr_shader': sh}
+            if tc is not None:
+                mat_ids[mref] = g.material('pgr3_t%d_m%04d' % mref, texture=tc[0], alpha='MASK' if tc[1] else None,
+                                           double=True, extras=ex)
+                textured.add(mat_ids[mref])
+            elif sh is None:
                 mat_ids[mref] = grey
             else:
-                mat_ids[mref] = g.material('pgr3_t%d_m%04d' % mref, texture=tc[0], alpha='MASK' if tc[1] else None,
-                                           double=True)
+                # (no texture of its own: its own material, so the draws keep their identity; colour from the record
+                # when it has one, else the old grey)
+                col = pgr3_scne.colour_of(scene, mref)
+                mat_ids[mref] = g.material('pgr3_t%d_m%04d' % mref, (0.62, 0.62, 0.6, 1) if col is None else
+                                           (col[0], col[1], col[2], 1), double=True, extras=ex)
         return mat_ids[mref]
 
     groups = collections.defaultdict(list)
@@ -196,8 +209,8 @@ def main():
         if len(T) == 0 or T.max() >= len(P) or np.abs(P).max() > 5000:
             return
         T = orient(P, T, N)
-        UV = uv0(m) if mat != grey else None
-        if mat != grey and UV is None:
+        UV = uv0(m) if mat in textured else None
+        if mat in textured and UV is None:
             mat, UV = grey, None
         used = np.unique(T)  # (keep only this draw's vertices)
         remap = np.zeros(len(P), np.int64)
@@ -209,7 +222,7 @@ def main():
         groups[(int(c[0] // TILE), int(c[2] // TILE))].append((P, N, UV, T, mat))
         stats[what + ' draws'] += 1
         stats[what + ' tris'] += len(T)
-        if mat != grey:
+        if mat in textured:
             stats[what + ' draws textured'] += 1
             stats[what + ' tris textured'] += len(T)
 
@@ -233,6 +246,23 @@ def main():
             add(meshes[mesh], meshes[mesh]['ib'][s:s + cnt], M, material_of(mref), 'template')
     print('%d template instances placed, %d outside their box' % (len(inst) - bad - stats['instances without a model']
                                                                   - stats['instances without a mesh'], bad))
+    # water: the 0x139 shader's materials and what lies flat on them (pgr3_scne.water_materials); the viewer draws
+    # materials with extras fm3_water and a normal map with its sea shader (the wave map is generated: the cities'
+    # water names no texture)
+    flat_parts = collections.defaultdict(list)
+    for lst in groups.values():
+        for P, N, UV, T, mat in lst:
+            flat_parts[mat].append((P, T))
+    water = pgr3_scne.water_materials(flat_parts, {mm for mm in set(mat_ids.values()) if mm != grey and
+                                                   g.j['materials'][mm].get('extras', {}).get('pgr_shader') ==
+                                                   pgr3_scne.WATER_SHADER})
+    if water:
+        pgr4_tex.wave_normal(os.path.join(texdir, 'water_normal.png'))
+        wn = g.image('water_normal.png', os.path.basename(texdir) + '/water_normal.png')
+        for mm in sorted(water):
+            g.j['materials'][mm]['normalTexture'] = {'index': wn}
+            g.j['materials'][mm]['extras'] = dict(g.j['materials'][mm].get('extras', {}), fm3_water=True)
+        print('water: %d materials (%s)' % (len(water), ', '.join(g.j['materials'][mm]['name'] for mm in sorted(water))))
     nmesh = 0
     for (tx, tz), lst in sorted(groups.items()):
         bymat = collections.defaultdict(list)
@@ -242,7 +272,7 @@ def main():
         for mat, parts in sorted(bymat.items()):
             Ps, Ns, UVs, Ts, o = [], [], [], [], 0
             hasN = all(x[1] is not None for x in parts)
-            hasUV = mat != grey and all(x[2] is not None for x in parts)
+            hasUV = mat in textured and all(x[2] is not None for x in parts)
             for P, N, UV, T in parts:
                 Ps.append(P)
                 Ns.append(N)
@@ -257,8 +287,9 @@ def main():
             T = T[:, [0, 2, 1]]  # (z negated: keep the fronts)
             UV = np.concatenate(UVs).astype(np.float32) if hasUV else None
             prims.append((P, N, UV, T, mat))
-        g.mesh('tile_%d_%d' % (tx, tz), prims)
-        nmesh += 1
+        for k in range(0, len(prims), MAX_SURF):  # (Godot meshes hold at most 256 surfaces: the rest were dropped)
+            g.mesh('tile_%d_%d' % (tx, tz) + ('_%d' % (k // MAX_SURF) if k else ''), prims[k:k + MAX_SURF])
+            nmesh += 1
     g.save(out)
     for w in ('world', 'template'):
         if stats[w + ' draws']:
@@ -271,7 +302,7 @@ def main():
     ntx = stats['world tris textured'] + stats['template tris textured']
     print('wrote %s: %d draws, %d tile meshes, %d triangles (%.1f %% textured), %d materials (%d textured), '
           '%d textures' % (out, nd, nmesh, nt, 100.0 * ntx / max(nt, 1), len(mat_ids),
-                           sum(1 for v in mat_ids.values() if v != grey), sum(1 for v in tex_cache.values() if v)))
+                           sum(1 for v in mat_ids.values() if v in textured), sum(1 for v in tex_cache.values() if v)))
 
 
 if __name__ == '__main__':

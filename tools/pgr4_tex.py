@@ -120,3 +120,25 @@ def save_png(img, path, maxsize=1024):
         f = maxsize / max(im.size)
         im = im.resize((max(1, int(im.size[0] * f)), max(1, int(im.size[1] * f))), Image.LANCZOS)
     im.save(path)
+
+
+def wave_normal(path, n=256, seed=3):
+    """A tileable wave normal map (PNG, tangent space, 0.5 + 0.5 n): the cities' water (shader 0x139) names no texture
+    of its own (both its texture-table refs are -1; the game's water normals are not in the city files), and the
+    viewer's water shader needs one. Generated: a height field of random low-frequency waves (whole periods across the
+    tile, so it repeats seamlessly), its gradient as the normal."""
+    from PIL import Image
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:n, 0:n] / n * 2 * np.pi
+    h = np.zeros((n, n))
+    for _ in range(80):
+        kx, ky = rng.integers(-12, 13, 2)
+        if kx == 0 and ky == 0:
+            continue
+        amp = 1.0 / np.hypot(kx, ky) ** 2.0
+        h += amp * np.sin(kx * x + ky * y + rng.uniform(0, 2 * np.pi))
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * n / (4 * np.pi)
+    gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * n / (4 * np.pi)
+    v = np.stack([-gx, -gy, np.ones_like(h) * 3.0], 2)
+    v /= np.linalg.norm(v, axis=2, keepdims=True)
+    Image.fromarray(np.clip((v * 0.5 + 0.5) * 255 + 0.5, 0, 255).astype(np.uint8), 'RGB').save(path)

@@ -40,6 +40,7 @@ FRAME = os.path.dirname(HERE)
 ITEM_RE = re.compile(rb'\x00\x08\x00[\x05\x06]\x00\x00\x00[\x01-\x08]....\x00\x00\x00[\x01-\x10]\x00[\x07\x09]\x00\x01\x00\x00',
                      re.S)
 TILE = 200.0
+MAX_SURF = 256  # (RenderingServer MAX_MESH_SURFACES: a glTF mesh is split into nodes of at most this many primitives)
 
 
 def scan_items(path, zones):
@@ -238,26 +239,57 @@ def main():
                 tex_cache[(slot, tset)] = (g.image(fn, os.path.basename(texdir) + '/' + fn), alpha)
         return tex_cache[(slot, tset)]
 
+    textured = set()
+
     def material_of(mref):
         if a.no_textures or mref is None:
             return grey
         if mref not in mat_ids:
+            sh = pgr3_scne.shader_of(scene, mref)
             refs = pgr3_scne.texrefs(scene, mref)
             tc = texture(*refs[0]) if refs else None
-            mat_ids[mref] = grey if tc is None else g.material(
-                'pgr4_t%d_m%04d' % mref, texture=tc[0], alpha='MASK' if tc[1] else None, double=True)
+            ex = {'pgr_shader': sh}
+            if tc is not None:
+                mat_ids[mref] = g.material('pgr4_t%d_m%04d' % mref, texture=tc[0], alpha='MASK' if tc[1] else None,
+                                           double=True, extras=ex)
+                textured.add(mat_ids[mref])
+            elif sh is None:
+                mat_ids[mref] = grey
+            else:
+                # (no texture of its own: its own material, so the draws keep their identity; colour from the record
+                # when it has one, else the old grey)
+                col = pgr3_scne.colour_of(scene, mref)
+                mat_ids[mref] = g.material('pgr4_t%d_m%04d' % mref, (0.6, 0.6, 0.58, 1) if col is None else
+                                           (col[0], col[1], col[2], 1), double=True, extras=ex)
         return mat_ids[mref]
 
     tiles = collections.defaultdict(lambda: collections.defaultdict(list))
     ntex = ntri = 0
     for P, N, uv, T, mref in draws:
         mat = material_of(mref)
-        if mat != grey and uv is None:
+        if mat in textured and uv is None:
             mat = grey
         c = P.mean(0)
         tiles[(int(c[0] // TILE), int(c[2] // TILE))][mat].append((P, N, uv, T))
         ntri += len(T)
-        ntex += len(T) if mat != grey else 0
+        ntex += len(T) if mat in textured else 0
+    # water: the 0x139 shader's materials and what lies flat on them (pgr3_scne.water_materials); the viewer draws
+    # materials with extras fm3_water and a normal map with its sea shader (the wave map is generated: the cities'
+    # water names no texture)
+    flat_parts = collections.defaultdict(list)
+    for bymat in tiles.values():
+        for mat, parts in bymat.items():
+            flat_parts[mat] += [(q[0], q[3]) for q in parts]
+    water = pgr3_scne.water_materials(flat_parts, {mm for mm in set(mat_ids.values()) if mm != grey and
+                                                   g.j['materials'][mm].get('extras', {}).get('pgr_shader') ==
+                                                   pgr3_scne.WATER_SHADER})
+    if water:
+        pgr4_tex.wave_normal(os.path.join(texdir, 'water_normal.png'))
+        wn = g.image('water_normal.png', os.path.basename(texdir) + '/water_normal.png')
+        for mm in sorted(water):
+            g.j['materials'][mm]['normalTexture'] = {'index': wn}
+            g.j['materials'][mm]['extras'] = dict(g.j['materials'][mm].get('extras', {}), fm3_water=True)
+        print('water: %d materials (%s)' % (len(water), ', '.join(g.j['materials'][mm]['name'] for mm in sorted(water))))
     lo = np.full(3, 1e9)
     hi = -lo
     for (tx, tz), bymat in sorted(tiles.items()):
@@ -277,9 +309,10 @@ def main():
             P = np.concatenate(Ps)
             lo = np.minimum(lo, P.min(0))
             hi = np.maximum(hi, P.max(0))
-            UV = np.concatenate(UVs).astype(np.float32) if mat != grey else None
+            UV = np.concatenate(UVs).astype(np.float32) if mat in textured else None
             prims.append((P.astype(np.float32), np.concatenate(Ns).astype(np.float32), UV, np.concatenate(Ts), mat))
-        g.mesh('tile_%d_%d' % (tx, tz), prims)
+        for k in range(0, len(prims), MAX_SURF):  # (Godot meshes hold at most 256 surfaces: the rest were dropped)
+            g.mesh('tile_%d_%d' % (tx, tz) + ('_%d' % (k // MAX_SURF) if k else ''), prims[k:k + MAX_SURF])
     m.close()
     f.close()
     out = os.path.join(a.out, name + '.gltf')
@@ -287,7 +320,7 @@ def main():
     print('wrote %s: %d draws, %d tile meshes, %d triangles (%d textured, %.1f %%), %d materials (%d textured), '
           '%d textures; bounds %s .. %s (%.1f s)' % (
               out, len(draws), len(tiles), ntri, ntex, 100.0 * ntex / max(ntri, 1), len(mat_ids),
-              sum(1 for v in mat_ids.values() if v != grey), sum(1 for v in tex_cache.values() if v), lo.round(1),
+              sum(1 for v in mat_ids.values() if v in textured), sum(1 for v in tex_cache.values() if v), lo.round(1),
               hi.round(1), time.time() - t0))
 
 

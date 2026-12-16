@@ -211,10 +211,31 @@ bytes to the **exact end** (and Macau's, see PGR4-IMPORT.md). Function names are
 
 ## Missing / approximated
 
-- No lightmaps (the pages did not decode, see above; the draw's second ref names their table-3 record), no vertex
-  colours, no SH lighting (SHL). The material's own alpha / blend flags are not decoded (alpha from the texture).
-  Layered materials (table 5: 4 layers) show their first layer only; normal maps are not exported.
-- Water (the Thames) shows its material's texture lit as an opaque surface (bright, no water shader).
+- **Look pass (2026-12-16 night, `pgr3_london.py`, `pgr3_scne.py`, `pgr4_tex.py`)**:
+  - **Dropped geometry**: 12 tile meshes had up to 437 primitives; Godot keeps 256 surfaces a mesh, so 816
+    primitives were lost (816 `MAX_MESH_SURFACES` errors a render). Tiles are now split into meshes of at most 256
+    primitives (`MAX_SURF`; 116 meshes): **0 errors**. The restored ones are mostly template parts (embankment trees).
+  - **Untextured materials** keep their own glTF material (`pgr3_t<table>_m<rec>`, colour from the record when it
+    has one, `pgr_shader` in extras) instead of one shared grey.
+  - **Water**: shader **0x139** (313; table 7, 3 records: two table refs = -1, 8 floats, an RGBA that is 0 in London)
+    is the water: record 0 = the Thames (27 triangles, 1.05 M m2 flat at y -3.8), 1 = St James's Park lake (74,700 m2,
+    y 1.0), 2 = Trafalgar Square's fountains (941 m2). Plus the materials lying level on it (`pgr3_scne.water_materials`):
+    t1 m3624, the two textured patches at the bridges (0.1 m above the river, where its mesh has holes). These 4
+    materials get extras `fm3_water` and a normal map, so the viewer's sea shader draws them. The water names no
+    texture of its own and the city files hold no wave normal map (the shared sets' DXN maps are facades / kerbs), so
+    `pgr4_tex.wave_normal` writes a generated tileable one (`pgr3_london_tex/water_normal.png`).
+  - **Grey look, checked against the data** (nothing to fix in the exporter): the foliage textures are coloured (the
+    15 largest masked foliage materials: mean saturation 0.23..0.61, olive-green, e.g. r19001_9 rgb 0.21 0.23 0.15);
+    channel order is right (red buses, red phone boxes). The trees' vertex colour (type 1 usage 4, the 36-byte
+    layout) is pure grey (10,608 vertices of 300 meshes: saturation 0, mean 104 / 255): AO-like shading, not a tint.
+    The layered materials' (table 5) first layer is the one with colour (the others: the shared grey 19156 slot 3
+    detail / blend layers). 21 % of triangles have a texture of saturation < 0.05; they are genuinely grey (barriers,
+    asphalt, chain fence, paving). The material's table-0 ref (u16 0x138 record: flags 0 / 2 / 4 / 6 / 8 / 0x10, f32)
+    is **not** the alpha test: tree cards with flag 0 have cut-out alpha, flagged materials (4, 0x21 in Macau) are
+    opaque DXT1; alpha stays from the texture.
+- **Lightmaps**: not decoded (see PGR4-IMPORT.md "Lightmaps": the same 512 px fmt-4 pages; DXT1 / DXT5A / CTX1 /
+  DXN, 4 endian modes, tiled / linear all give block noise). No vertex colours, no SH lighting (SHL). Normal maps are
+  not exported (except the generated water one).
 - Graph nodes of case 3 (u32 value + children: probably LOD distances) are all exported: no LOD switching. No
   doubles were seen in the check pictures (the draws of one mesh tile its index buffer).
 - The 66-byte matrix records (table 2 of the second typed tables) are not placed (their meaning is unknown).
