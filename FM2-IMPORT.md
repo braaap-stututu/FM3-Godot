@@ -171,3 +171,13 @@ give the earlier looks.
 the stream's matrices. `FM3_CAR_SWAP=acu_rsxtypes_02=fm2_acu_42_nsx_02` puts this NSX in place of the player's RSX: checked frozen in the
 chase view on Suzuka (`out/live/tracks/sw_pair.png`: the game, ours, ours swapped), 94 parts replaced by 27, livery and lights as
 exported. The model's own materials are used; the names it shares with FM3's (glass, chrome, ...) take our car shaders.
+
+## The track in the live race, and its axes (2026-12-16)
+
+- **Axes fixed:** FM2's model files hold z already as glTF has it (-game z). FM2's and FM3's AI lines
+  (`Media/AI/Tracks/lagunaseca_00.geo`) are the same points to the millimetre (same world), and unflipped the track's surface lies on
+  FM3's line at its height (median 0.01 m). The export flipped z, so the scene was a mirror image; now neither flipped nor rewound.
+- **`FM3_TRACK_SWAP=<the game's track>=<scene>`** (world_view.gd `_live_track`): another scene for the game's track, e.g.
+  `lagunaseca=lagunaseca_fm2`; the viewer also makes a camera now for a scene without one when live (it quit before). Checked frozen
+  in the chase view (`out/live/tracks/ts3_pair.png`): FM3's race on FM2's Laguna Seca, the cars on the road at the start straight.
+- Left: the roads' own textures (a flat sand colour now), the sky dome, the lightmaps' dark rectangles (above).

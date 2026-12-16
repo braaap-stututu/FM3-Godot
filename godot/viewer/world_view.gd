@@ -851,8 +851,9 @@ func _init() -> void:
 	_visibility_ranges(scene)
 	_cube_skip_small(scene)
 	var cams := scene.find_children("*", "Camera3D", true, false)
-	if cams.is_empty() and look_from != "" and look_at != "":
-		# (a glTF without a camera, e.g. a car library model: one is made for --look-from / --look-at)
+	if cams.is_empty() and ((look_from != "" and look_at != "") or _live_port > 0):
+		# (a glTF without a camera, e.g. a car library model: one is made for --look-from / --look-at; and live, where the game's
+		# camera drives it: an imported scene, FM2-IMPORT.md, has none of its own)
 		var nc := Camera3D.new()
 		nc.fov = 50.0
 		scene.add_child(nc)
@@ -7051,6 +7052,13 @@ func _live_track(track: String, ribbon: String) -> void:
 	if track == "" or _gltf_path == "" or _ev("FM3_FOLLOW_TRACK") == "0":
 		return
 	var want := _gltf_path.get_base_dir().path_join(track.to_lower() + ".gltf")
+	# (2026-12-16, imported tracks in the live race) FM3_TRACK_SWAP=<the game's track>=<a scene in out/world>[,...] (lowercase, e.g.
+	# lagunaseca=lagunaseca_fm2, FM2-IMPORT.md): that scene shown for the game's track, which it must share the world with
+	for pair_ in _ev("FM3_TRACK_SWAP").split(",", false):
+		if pair_.get_slice("=", 0).strip_edges().to_lower() == track.to_lower():
+			want = _gltf_path.get_base_dir().path_join(pair_.get_slice("=", 1).strip_edges() + ".gltf")
+			if want.get_file() == _gltf_path.get_file():
+				return
 	# (2026-12-05, the user's Ladera race: ribbon 14) the reversed layouts Ribbon_10..19 have no .pvs of their own: the
 	# track of Ribbon_0N (their own CollObjs / cameras are not in the scenes yet). The scene's layout is N - 10 then
 	if ribbon.is_valid_int() and int(ribbon) >= 10 and int(ribbon) < 20:

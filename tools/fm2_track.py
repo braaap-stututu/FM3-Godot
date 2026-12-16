@@ -6,7 +6,7 @@
 Reads the track's bin.zip (extracted once into the work folder: plain Deflate), its Ribbon_NN\\<track>_NN.pvs (FPVS
 version 11: texture table and per-model texture lists) and every <track>out.NNNNN.rmb.bin (fm2_rmb.py). Writes
 <out>.gltf / .bin and the base textures as PNG in <out>_tex. Geometry is grouped per base texture and lightmap page in
-200 m tiles. Coordinates as our FM3 scenes: metres, glTF z = -game z. Lightmaps (2026-12-16): each draw's .pvs lightmap
+200 m tiles. Coordinates as our FM3 scenes: metres, glTF z = -game z (FM2 files: already so). Lightmaps (2026-12-16): each draw's .pvs lightmap
 entry (own picture or a tile of the <Track>.stx.bin atlases), packed into lmpage_NN.png and written as occlusionTexture on
 TEXCOORD_1, with <out>_track.json (DarkColor / LightColor): the viewer's --lit lights them as FM3's static world. No
 shaders otherwise (one base texture per draw). Formats: FM2-IMPORT.md.
@@ -408,8 +408,12 @@ def main():
             tid, tc = base_bind(dr['tex'], tl, pvs, work)
             if tid < 0:
                 stats['notex'] += 1
-            P = dr['P'].astype(np.float64) * np.array([1, 1, -1])
-            T = dr['T'][:, ::-1]  # (z mirrored: the game's clockwise fronts become glTF's counter-clockwise ones)
+            # (2026-12-16) FM2's model files hold z already as glTF has it (= -game z, FM3's convention): FM2's and FM3's AI lines
+            # (Media/AI/Tracks/lagunaseca_00.geo) are the same points to the millimetre, and unflipped the track's surface lies on
+            # FM3's line at its height (median 0.01 m); flipped (as before) the scene was mirrored and a live race ran in the
+            # paddock. Neither flipped nor rewound: the faces keep their sense.
+            P = dr['P'].astype(np.float64)
+            T = dr['T']
             T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]
             if len(T) == 0:
                 continue
