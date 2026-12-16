@@ -3887,3 +3887,5 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   finish both show ~9.5 cm car shake (the post-race camera; not from this change).
 - **Cost:** the viewer's rate in the racing minute (15 s windows, in-car triple, hidden) 358 / 316 / 334 / 369 fps on the drawn frames,
   357 / 315 / 337 / 376 and 340 / 305 / 328 / 369 on the tick stream (two boots): the same within the boots' spread.
+- **Speed with all of the day's changes** (`work/spd1.ps1`, Suzuka triple race, hidden, `sp_fin`): 356 fps in-car / 408 outside (median),
+  within the 12-15/16 runs' 329-359 / 406-411.
