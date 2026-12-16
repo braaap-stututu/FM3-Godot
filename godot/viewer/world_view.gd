@@ -828,6 +828,12 @@ func _init() -> void:
 				im_.set_shader_parameter("albedo_color", _vec4(m.albedo_color))
 				var ex2_ = m.get_meta("extras") if m.has_meta("extras") and m.get_meta("extras") is Dictionary else {}
 				im_.set_shader_parameter("use_ao", bool(ex2_.get("fm3_ao", false)))
+				if icut_ and bool(ex2_.get("fm3_foliage", false)) and _ev("FM3_IMPORT_FOLIAGE") != "0":
+					im_.set_shader_parameter("foliage", true)  # (FM3's tree-card light and fade; FM3_IMPORT_FOLIAGE=0: off)
+					if _ev("FM3_IMPORT_FOLIAGE_OWN") != "":
+						im_.set_shader_parameter("foliage_own", float(_ev("FM3_IMPORT_FOLIAGE_OWN")))
+					if _ev("FM3_IMPORT_FADE_MIN") != "":
+						im_.set_shader_parameter("foliage_fade_min", float(_ev("FM3_IMPORT_FADE_MIN")))
 				im_.set_shader_parameter("use_vcol", m.vertex_color_use_as_albedo and not bool(ex2_.get("fm3_ao", false)))
 				_apply_track_light(im_, gltf_path)
 				var la_ = _import_look.get("LightAmbient", _import_look.get("ShadowColor", [0.3, 0.3, 0.3]))

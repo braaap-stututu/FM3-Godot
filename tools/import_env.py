@@ -10,6 +10,7 @@ Tone = the exposure and tone curve, Fog, Sun = the glare). This copies all three
 .bin (the .bin grows by the dome's few hundred kB; a second run first removes what the first added), the sun node is
 replaced, and <import>_track.json is written (--keep-track-json: only the keys the import's own file lacks).
 --sun elev,azim (degrees) turns the sun (the glare's position too) away from the donor's.
+Also marks the alpha-tested green materials as foliage (extras fm3_foliage: lit as FM3's tree cards, mark_foliage).
 """
 import argparse
 import json
@@ -47,6 +48,34 @@ def _strip_previous(g):
             del g['extensions']['KHR_lights_punctual']
     if g.get('extras', {}).get(TAG):
         g['buffers'][0]['byteLength'] = g['extras'][TAG]['bin_len']
+
+
+def mark_foliage(g, base_dir):
+    """Mark the foliage among the alpha-tested materials (extras fm3_foliage: the viewer lights them as FM3's tree cards,
+    fm3_import.gdshaderinc): the opaque texels' mean colour green-dominant (G above R and B by 4 %) and not grey
+    (saturation > 0.12). Leafless or autumn trees are missed; green fences / signs would be taken (none seen)."""
+    from PIL import Image
+    n = 0
+    for m in g['materials']:
+        t = m.get('pbrMetallicRoughness', {}).get('baseColorTexture')
+        ex = m.setdefault('extras', {})
+        ex.pop('fm3_foliage', None)
+        if not t or m.get('alphaMode') != 'MASK':
+            continue
+        try:
+            im = Image.open(os.path.join(base_dir, g['images'][g['textures'][t['index']]['source']]['uri']))
+            a = np.asarray(im.convert('RGBA').resize((32, 32)), np.float32) / 255
+        except (OSError, KeyError, IndexError):
+            continue
+        op = a[..., 3] > 0.5
+        if op.sum() < 20:
+            continue
+        r, gg, b = a[..., :3][op].mean(0)
+        sat = (max(r, gg, b) - min(r, gg, b)) / max(max(r, gg, b), 1e-3)
+        if gg > 1.04 * r and gg > 1.04 * b and sat > 0.12:
+            ex['fm3_foliage'] = True
+            n += 1
+    return n
 
 
 def main():
@@ -186,6 +215,7 @@ def main():
         f.seek(bin_len)
         f.write(out)
     g['buffers'][0]['byteLength'] = bin_len + len(out)
+    nfol = mark_foliage(g, os.path.dirname(ip))
     json.dump(g, open(ip, 'w', encoding='utf-8', newline='\n'))
 
     # track.json: the donor's TrackSettings (the glare's texture copied beside the import)
@@ -207,8 +237,8 @@ def main():
         tj = mine
     tj['env_from'] = a.donor
     json.dump(tj, open(own, 'w', encoding='utf-8', newline='\n'), indent=1)
-    print('%s: sky dome %s, sun %s, track.json from %s (+%d bytes in the .bin)' % (
-        os.path.basename(ip), 'kept' if a.no_sky else '%d meshes' % nsky, a.sun or 'the donor\'s', a.donor, len(out)))
+    print('%s: sky dome %s, sun %s, track.json from %s (+%d bytes in the .bin), %d foliage materials' % (
+        os.path.basename(ip), 'kept' if a.no_sky else '%d meshes' % nsky, a.sun or 'the donor\'s', a.donor, len(out), nfol))
 
 
 if __name__ == '__main__':

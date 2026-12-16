@@ -14,7 +14,15 @@ uniform vec4 albedo_color = vec4(1.0);
 uniform vec3 sky = vec3(0.3);  // TrackSettings LightAmbient: the lightmap level of the shade
 uniform bool use_ao = false;  // COLOR_0.r = the sky's visibility (a bake)
 uniform bool use_vcol = false;  // COLOR_0.rgb tints the albedo (the glTF material's vertex colours)
+// Foliage (extras fm3_foliage, tools/import_env.py: green cut-outs): lit as FM3's tree cards, whose lightmap holds the
+// light of the ground they stand in, not the card's own facing (per-card n.l turned cards facing away dark and those
+// facing the sun into bright streaks): the ground's n.l with a little of the card's, and the game's alpha by the card's
+// angle to the view (fm3_tree_factor, the tree_* cards' fade: edge-on cards thin out instead of showing as lines).
+uniform bool foliage = false;
+uniform float foliage_own = 0.3;  // (the card's own |n.l| share)
+uniform float foliage_fade_min = 0.5;  // (the fade's floor: PGR's trees are many cards, not FM3's crossed pairs; at 0 they thinned out)
 varying vec3 alb;
+varying vec3 up_v;
 varying float ao;
 varying float fog_f;
 
@@ -24,13 +32,18 @@ void fragment() {
 	alb = t.rgb * (use_vcol ? COLOR.rgb : vec3(1.0));
 	ao = use_ao ? COLOR.r : 1.0;
 	fog_f = clamp(length(VERTEX) * fm3_fog_k.x + fm3_fog_k.y, 0.0, fm3_fog_k.z) * fm3_fog_k.w;
+	up_v = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	ALBEDO = vec3(1.0);
 #ifdef FM3_CUT
 	float lod = max(textureQueryLod(albedo_tex, UV).x, 0.0);
 	ALPHA = t.a * (1.0 + lod * alpha_mip_k);
 	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
+	if (foliage) {
+		ALPHA = t.a * max(fm3_tree_factor(VERTEX, VIEW, NORMAL), foliage_fade_min);
+		ALPHA_SCISSOR_THRESHOLD = tree_cut;
+	}
 #ifdef FM3_A2C
-	ALPHA_ANTIALIASING_EDGE = alpha_cut;
+	ALPHA_ANTIALIASING_EDGE = foliage ? tree_cut : alpha_cut;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));
 #endif
 #endif
@@ -38,7 +51,8 @@ void fragment() {
 
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		float ndl = max(dot(NORMAL, LIGHT), 0.0);
+		float ndl = foliage ? mix(max(dot(normalize(up_v), LIGHT), 0.0), abs(dot(NORMAL, LIGHT)), foliage_own)
+			: max(dot(NORMAL, LIGHT), 0.0);
 		vec3 lm = sky * ao + vec3(ndl * fm3_car_shadow(ATTENUATION));
 		vec3 c = alb * mix(ambient, sun, lm) * gain;
 		DIFFUSE_LIGHT += to_linear(mix(c, fm3_fog_color, fog_f));
