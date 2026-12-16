@@ -1,8 +1,8 @@
 """GT4 car (car/packN/pkNNNN in GT4.VOL) -> glTF (out/imports/cars/gt4_<name>.gltf).
 
 The pack's CAR4 block (PDI deflate, in the clear) holds MDLS model sets: the first is the body with
-its LODs. The body's draw program (after the shape table) selects LODs with opcode 2B n and draws a
-shape with 04 s; LOD 0 = the shapes drawn between 2B 00 and 2B 01. Positions are int16 x the shape's
+its LODs. The body is what the first model's draw program draws on its nearest LOD branch (gt4_mdls.draws;
+opcode 2B n selects texture set n, not a LOD), less the lamps and the environment-map layers. Positions are int16 x the shape's
 scale (metres). Exported in car space: y up, front towards -z, as GT4's own (no mirror: logos read right).
 Usage: python gt4_car.py <vol path car/pack1/pk0100> <name> [--tex N]
 """
@@ -48,14 +48,52 @@ def lod0(c, mdls, n, base=None):
     return sorted(set(out))
 
 
+def body(c, mdls, base=None):
+    """Shape indices of the body as the first model's draw program draws it nearest the camera (gt4_mdls.draws:
+    LOD branch 0), without the lamps (drawn under a pushed matrix the game's own code sets) and without the
+    shapes drawn with an external texture set (opcode 80: the environment-map layers over the paint)."""
+    ds = [d for d in gt4_mdls.draws(c, mdls, base, variables=False) if d.model == 0]
+    if not ds:
+        return lod0(c, mdls, len(gt4_mdls.shapes(c, mdls, base)), base)
+    return sorted({d.shape for d in ds if d.depth == 0 and d.external is None})
+
+
+def add_wheels(car, wm, base, wheels, groups, info, a, out):
+    """The wheel model set's shapes (as its first draw program draws them, without the external-set layers) at the
+    four corners: left wheels as measured, right ones turned 180 degrees about y (the game's own matrices)."""
+    texdir = os.path.join(out, 'gt4_%s_tex' % a.name)
+    winfo = gt4_tex.export_set(car, wm, base, texdir, prefix='w')
+    for k, v in winfo.items():
+        info['w%d' % k] = v
+    sh = {s.index: s for s in gt4_mdls.shapes(car, wm, base)}
+    keep = sorted({d.shape for d in gt4_mdls.draws(car, wm, base, variables=False) if d.model == 0 and d.external is None})
+    for x, y, z, k in wheels:
+        for side in (-1, 1):
+            R = np.diag([k, k, k]) if side < 0 else np.diag([-k, k, -k])
+            for i in keep:
+                for u, tex in sh[i].units:
+                    p = gt4_mdls.unit_positions(u, sh[i].scale if sh[i].scale else 1.0) @ R + (side * x, y, z)
+                    gr = groups.setdefault('w%d' % ((tex & 0xFF) - 1), [[], [], [], [], 0])
+                    gr[0].append(p * ROT - (0, a.lift, 0))
+                    gr[1].append(u.uv if u.uv is not None else np.zeros((u.n, 2)))
+                    gr[2].append((u.col[:, :4] / 128.0).clip(0, 1) if u.col is not None and not u.col_signed
+                                 else np.ones((u.n, 4)))
+                    gr[3].append(gt4_vif.triangles(u, gr[4]))
+                    gr[4] += u.n
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('pack', help='VOL path car/packN/pkNNNN, or a RAM dump (ram_<t>.bin) with --addr')
     ap.add_argument('name')
     ap.add_argument('--addr', type=lambda x: int(x, 0), help='EE address of the CAR4 in the RAM dump')
     ap.add_argument('--all', action='store_true', help='every shape, not LOD 0 only')
-    ap.add_argument('--lift', type=float, default=0.33,
-                    help='metres the origin goes up from the ground (FM3 cars: median 0.33, wheel centre)')
+    ap.add_argument('--lift', type=float, default=None,
+                    help='metres the origin goes up from the ground (FM3 cars: median 0.33, wheel centre); default 0.33 '
+                         'above the body\'s lowest point, or with --wheels 0.327 above the tyres\' bottom')
+    ap.add_argument('--wheels', default='',
+                    help='front;rear wheels as x,y,z,scale (car space, left side x<0 mirrored to the right): measured '
+                         'with gt4_wheels.py; the CAR4\'s wheel model set (word 11, radius 1.70) is placed there')
     a = ap.parse_args()
     if a.addr:
         car = open(a.pack, 'rb').read()
@@ -70,7 +108,10 @@ def main():
         w = struct.unpack_from('<16I', car, 0)
         mdls = w[6]
     sh = gt4_mdls.shapes(car, mdls, base)
-    keep = None if a.all else lod0(car, mdls, len(sh), base)
+    wheels = [tuple(float(v) for v in x.split(',')) for x in a.wheels.split(';') if x]
+    if a.lift is None:
+        a.lift = (np.mean([y - 1.699 * k for x, y, z, k in wheels]) + 0.327) if wheels else 0.33
+    keep = None if a.all else body(car, mdls, base)
     print('shapes', len(sh), 'LOD 0:', keep)
     out = os.path.join(HERE, '..', 'out', 'imports', 'cars')
     texdir = os.path.join(out, 'gt4_%s_tex' % a.name)
@@ -89,15 +130,18 @@ def main():
                          else np.ones((u.n, 4)))
             gr[3].append(gt4_vif.triangles(u, gr[4]))
             gr[4] += u.n
+    if wheels:
+        add_wheels(car, w[11] - (base or 0) if base is not None else w[11], base, wheels, groups, info, a, out)
     prims = []
     allP = []
-    for tex, (Ps, UVs, Cs, Ts, n) in sorted(groups.items()):
-        ti = info.get(tex - 1)  # unit texture n = Tex1 entry n - 1 (0: none)
+    for tex, (Ps, UVs, Cs, Ts, n) in sorted(groups.items(), key=lambda kv: str(kv[0]).zfill(4)):
+        ti = info.get(tex - 1) if not isinstance(tex, str) else info.get(tex)  # unit texture n = entry n - 1
+        mn = 't%02d' % tex if not isinstance(tex, str) else 'wheel_%s' % tex
         if ti:
-            m = g.material('t%02d' % tex, texture=g.image(tex, 'gt4_%s_tex/%s' % (a.name, ti['file'])),
+            m = g.material(mn, texture=g.image(tex, 'gt4_%s_tex/%s' % (a.name, ti['file'])),
                            alpha='MASK' if ti['alpha'] else None, double=True)
         else:
-            m = g.material('t%02d' % tex, colour=(0.6, 0.6, 0.6, 1), double=True)
+            m = g.material(mn, colour=(0.6, 0.6, 0.6, 1), double=True)
         P = np.concatenate(Ps)
         T = np.concatenate(Ts)
         prims.append((P, fm2_gltf.vertex_normals(P, T), np.concatenate(UVs), T, m))

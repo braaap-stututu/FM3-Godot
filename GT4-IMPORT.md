@@ -9,9 +9,12 @@ Gran Turismo 4 (PS2, USA v1.01, the user's GT4ReGPU recomp) into glTF for our vi
 cd frame-ir\tools
 python gt4_vol.py list crs                       # the GT4.VOL tree (ISO path: gt4_vol.ISO_DEFAULT)
 python gt4_unpack.py car/pack1/pk0100 ..\work\gt4\pk0100   # a file's PDI deflate blocks
-python gt4_car.py ..\work\gt4\run\ram_45.bin escudo_pikespeak_98 --addr 0x1AEA980   # the race's car, from RAM
+python gt4_car.py ..\work\gt4\run\ram_45.bin escudo_pikespeak_98 --addr 0x1AEA980 --wheels "0.861,0.185,-1.270,0.190;0.879,0.184,1.270,0.190"   # the race's car, from RAM
 python gt4_car.py car/pack1/pk0100 pk0100        # a disc car pack (pk0100 = Audi RS6, in FM3)
 python gt4_track.py ..\work\gt4\run\ram_80.bin grandcanyon   # -> out\imports\world\gt4_grandcanyon.gltf (+ _tex)
+python gt4_setcheck.py <vu1rec.bin> <ram.bin> [--sequential]  # texture-set rule against a VU1 recording
+python gt4_texcheck.py <primlog folder> <ram.bin>             # our texture decoding against the game's
+python gt4_wheels.py <vu1rec.bin> <ram.bin> <CAR4 address>    # wheel placements from a VU1 recording
 ```
 
 The course needs an EE RAM dump of a race (below). To make one (hidden, through bg_run, from our own
@@ -41,10 +44,12 @@ escudo_pikespeak_98, 2000gt_67-style names; the table sits in RAM after the byte
   Note: `crs/` is not "courses" only: c0012 is fonts / IME dictionaries, c0032.. hold 20 CAR4 each.
 - **CAR4** (car pack, in the clear): offsets at 0x10..; MDLS model sets (body + LODs at w[6], others:
   wheels and smaller parts, not exported), `Pat0` blocks.
-- **MDLS**: 0x0C base (0 in files, own address in RAM: pointers absolute), 0x18 low u16 shape count,
-  0x3C -> shape pointer table, 0x44 -> texture set, then the draw programs (bytecode: `2B n` LOD n,
-  `04 s` draw shape s). Shape: u32 self, f32 position scale (0 = floats), u16 flags, u16 units, u16
-  verts, u16; then per unit u32 pointer (files: relative to the shape), u16 quadwords, u16 texture
+- **MDLS**: 0x0C base (0 in files, own address in RAM: pointers absolute), 0x16 u16 model count,
+  0x18 low u16 shape count, 0x1E u16 texture LODs, 0x38 -> models (40 bytes: byte 1 bounding points,
+  +4 -> points, +0x18 -> draw program), 0x3C -> shape pointer table, 0x44 -> per texture LOD a list of
+  Tex1. Draw programs: the bytecode of `ModelSet2___render` (GT4ReGPU `src/game/runtime/model_render.c`),
+  interpreted by `gt4_mdls.draws` (see "Course texture sets" below).
+  Shape: u32 self, f32 position scale (0 = floats), u16 flags, u16 units, u16 verts, u16; then per unit u32 pointer (files: relative to the shape), u16 quadwords, u16 texture
   (low byte; unit texture n = Tex1 entry n-1, 0 none). `gt4_mdls.py`.
 - **Units** are VIF code for VU1 as in the native renderer's notes (positions at 00: V3-32 floats or
   V3-16 ints x scale; UV at 40: V2-32 or V2-16 4.12; colours at 80: V4-8, or V3-8 normals; then
@@ -57,10 +62,9 @@ escudo_pikespeak_98, 2000gt_67-style names; the table sits in RAM after the byte
 ## Results
 
 - Course `out\imports\world\gt4_grandcanyon.gltf`: course MDLS at EE 0x00C34B00 (8.1 MB, 642 shapes, 5026
-  units). 508 world shapes -> 716 meshes (per texture per 128 m tile), 190849 vertices, 122547
-  triangles, bounds x -880..315, y -150..99, z -669..889 m (float world positions: metres). 134
-  shapes near the origin skipped (props: trees, tents, people placed by matrices not yet decoded;
-  the course's own tree cards and tents placed in world space are in). Top view `work\gt4\top.png`,
+  units). Every draw of the course's programs (below): 508 world shapes plus 831 placed props, 1122
+  meshes (per set and texture per 128 m tile), 909887 vertices, 610449 triangles, bounds x -315..880,
+  y -150..99, z -669..889 m (float world positions: metres; the old note had x mirrored). Top view `work\gt4\top.png`,
   aerial `work\gt4\track_aerial.png`: whole circuit, pits, canyon walls, in place.
 - Car `out\imports\cars\gt4_escudo_pikespeak_98.gltf`: **Suzuki Escudo Pikes Peak (1998)**, not in FM3
   (no Suzuki at all there). From the race's RAM: the cars a race loads are not byte-equal to any clear
@@ -89,22 +93,82 @@ The GS modulates texture x vertex colour / 128 (0x80 = 1.0): texels are written 
 at 255), alpha doubled (0x80 opaque), vertex colours /128 clamped to 1 (COLOR_0). The ground views
 (`work\gt4\ga2.png`, pits at 300, 42, 60) are now of normal brightness.
 
-## Course texture sets
+## Course texture sets and props (decoded 2026-12-16)
 
-The course's MDLS points at 12 Tex1: 38/49/22/38/1/22 entries, twice. Which one a shape uses is the
-draw program's choice (bytecode after the bounds table at MDLS 0x38: per entry 8 corner points,
-then `2B 00 04 nn` ...; not decoded). Heuristic in gt4_track.py: shape flags 0x25 -> set 2 (all of
-those are props near the origin, skipped); a shape whose texture numbers pass 38 -> set 1; else set 0.
-Result: 696 meshes on set 0 (terrain, dirt road: right), 22 on set 1 (the pit building: plausible
-truss and garages, `ga2.png`). With every flag-0 shape on set 1 (`ga1.png`) the dirt became dark
-asphalt with white marks: wrong, so sets are not per flag; some set-0 shapes may still be wrong.
+**Rule.** The draw program picks the set: opcode `2B s` (44: u16) selects Tex1 number s of the list for the
+current texture LOD (`(*(self+0x44))[lod][s]`, then `func_00499728` / `func_0049CE88` make it current); the
+following `04 n` / `05 n16` draw shape n, whose unit texture numbers index that Tex1 (entry n-1). `2B` is not
+a LOD (the old note was wrong; that also misled gt4_car's LOD guess). LOD is opcode 7 (16 bytes, n, n
+branch offsets by distance; branch 0 nearest). Other opcodes on the way: 12 / 13 push / pop matrix, 15 load,
+16 M = N * M (inline 4x4, row vectors v' = v M), 17 translate in the matrix's frame, 18 scale, 20 / 21 / 22
+rotate X / Y / Z in degrees (`gfx_matrix.c`), 68-76 the same from the model's variables (`*(*(self+0x7C)+4)`),
+10 bounds test, 6 / 77 switches on a callback / a variable (77: the crowd's and flags' animation frames),
+80 / 81 an external texture set (registerExternalTexSet: environment map, wheel blur). `gt4_mdls.draws`
+walks every model's program along the nearest path (LOD 0, visible, callback 0, variables from RAM) and
+returns (model, shape, set, matrix, external, stack depth) per draw.
+
+Result for Grand Canyon (1205 models, 642 shapes): 1339 draws of 556 shapes; every shape has exactly one
+set. Shapes per set (all 642): before (heuristic) 502 / 10 / 130 / 0 / 0 / 0, after 101 / 78 / 113 / 102 /
+43 / 205 for sets 0..5; only 198 shapes kept the same set. Texture LOD 0 only (the game used it in every
+recorded call).
+
+**Proof at run time** (`gt4_setcheck.py`): a hidden race with `GT4_NATIVE=0;GT4_VU1_RECORD=<file>,<from>,
+<every>,<count>`: each record is a VU1 call with its data memory; TOP is VU state word 232; at TOP+D9 an A+D
+block holds the GS registers the program sends, TEX0_1 among them. The unit is found by its first three
+positions; the predicted entry's TEX0 must equal the recorded one (all fields but CLD, TBP and CBP
+included: the Tex1 in RAM carry absolute GS addresses). Programs entered 0x28 bytes later do not send the
+block (stale; measured in a sequential recording: 0 of 7400 calls changed it), so the sparse check counts
+only the sending entries (`SEND`), the sequential one tracks the TEX0 in force.
+- Sequential (every call, 15000 at 75 s, `run\vu1rec_all.bin` + `ram_76.bin`): 4068 agree, 36 disagree
+  (the shapes not on our path), 24 shapes; old heuristic 2412.
+- Sparse (every 7th from 70 s, 20000, `run\vu1rec.bin` + `ram_78.bin`): 3620 agree, 0 against the rule;
+  5 calls of 3 shapes our path does not draw (607, 614, 615: other variable branches, recorded set 4);
+  50 shapes; old heuristic 1751 of 3625.
+- Set 4 (one 64x64 glow) is drawn with ALPHA 0x8000000048 = Cs x As + Cd: additive light flares;
+  gt4_track writes them as a cut-out of the bright core (`--additive 4,2:5`; 2:5 is the same glow in set 2,
+  shapes 297 / 301, not in any recording: inferred). Without it they showed as dark squares
+  (`cmp\dirt_final.png` vs `dirt_final3.png`).
+
+**Props.** The 134 shapes near the origin are placed by the programs themselves (push, translate,
+rotate Y or a full matrix, draw, pop): 831 placed draws (69 shapes: tents, vans, trucks, trees, crowd,
+flags, trusses, the start arch); exported in place. The scene grew to 1122 meshes, 909887 vertices,
+610449 triangles (the crowd: shapes 282 / 284, 1678 vertices, 330 instances, half of it).
+
+**Texture decoding bug (fixed).** PSMT4 / PSMT8 column tables: odd columns are the even one with its halves
+exchanged (v ^ 64 / v ^ 32, PCSX2's columnTable4/8); gt4_tex had rows r +- 2, one nibble off: rows 4-7 and
+12-15 of every block wrong (letters on banners chopped, 'dotted' pit building, car decals). Proof
+(`gt4_texcheck.py`): a hidden race with `GT4_PRIMLOG=80;GT4_PRIMLOG_GAME=1;GT4_PRIMLOG_FRAMES=1;
+GT4_PRIMLOG_TEX=1` dumps the textures the game's GS emulation made (`run\prim\`); 43 course textures of
+that frame compared: before mean |diff| 5.8 (max 13.1, 6 of 43 exact), after 0.0 for all 43.
+
+**Pictures** (`work\gt4\cmp\`, `*_before` = `work\gt4\before\` scene, `*_final` now): pit building
+(`pit2_*`), start / grandstands (`start_*`), dirt road and paddock (`dirt_*`, `dirt_final2`), high view
+(`high_*`), the game's own camera at 80 s (`game80_*_fov36.png` vs `run\frame_80.png`; camera from the VU1
+recording `run\vu1rec_cam.bin`: eye 502.34, 36.85, 24.77, forward 0.999, -0.03, 0.027; the game's
+projection is 60 deg wide, `FM3_FOV=36` vertical in 16:9 lines up) and `banner_zoom_final.png` (game /
+now / before: the RED LINE boards in the same places, reading the same way). Region mean |diff| against
+the game frame (lighting and sky differ, so only a weak measure): hill 58.6 -> 53.2, ground 28.6 -> 28.3,
+left banner 48.1 -> 45.3.
+
+## Car (2026-12-16)
+
+- Body from the first model's draw program (LOD branch 0): shapes 16, 17, 20, 21, 22, 23. Left out: the lamps
+  0..15 (under a pushed matrix the game's code fills) and 18 / 19, drawn with external set 0 (environment
+  map layers; before they were exported with entry 0 of the car's set on top of the paint).
+- The car's three Tex1 (33 / 28 / 26) are all set 0 in its program, so its set choice was right; the
+  texture fix above made its decals read (`cmp\rear34_carafter.png`, `side_carafter.png` vs `_carbefore`).
+- Wheels (`gt4_wheels.py`): measured in a VU1 recording of the Escudo's race (`run\escudo_rec\`,
+  CAR4 at 0x01AEAC00 there): wheel call matrix x inverse of the body's (shape 16), scales unfolded. The
+  wheel model set is CAR4 word 11 (radius 1.70 normalised); front centres (+-0.861, 0.185, -1.270), rear
+  (+-0.879, 0.184, 1.270), scale 0.190 (radius 0.323 m), 33 calls agreeing to 1 mm. Right wheels are the
+  left ones turned 180 deg about y (the game's matrices). With wheels the ground is the tyres' bottom: lift
+  0.189 (ground at -0.327 as FM3's median). Hubs look black: the rim may take the external (blur) set.
 
 ## Open
 
-1. Course texture-set choice: decode the draw program (heuristic above).
-2. Car wheels: not added. The CAR4 has the wheel MDLS (two of 4 shapes, x 0..1.08, y/z +-1.70: a
-   normalised wheel, scaled at run time) and a tyre/rim MDLS (9 shapes), but no wheel positions or
-   sizes were found in it (its first section is cameras; the second the hull outline points); they
-   are in the spec database (specdb, not decoded). Lamp shapes 0..15 (placed by matrices) also left out.
-3. Props near the origin (134 shapes) and their placement matrices.
+1. Wheels come from a recording, not from the spec database (specdb not decoded): another car needs its own
+   recorded race (`gt4_wheels.py`). Lamps 0..15 still left out (their matrices come from game code).
+2. Shapes on other branches are not exported: 86 shapes (other LODs, other animation frames of crowd and
+   flags; 3 of them were drawn in the recording with set 4).
+3. Additive flares approximated as cut-outs; the viewer has no additive mode.
 4. A purely static path for courses and race cars: the opaque (encrypted?) blocks.

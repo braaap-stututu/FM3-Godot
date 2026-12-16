@@ -29,8 +29,9 @@ _C8 = [[0, 4, 16, 20, 32, 36, 48, 52, 2, 6, 18, 22, 34, 38, 50, 54],
 CT8 = []
 for blk in range(4):
     for r in range(4):
-        row = _C8[r] if blk % 2 == 0 else (_C8[r + 2] if r < 2 else _C8[r - 2])
-        CT8.append([v + 64 * blk for v in row])
+        # odd columns: the even column's bytes with the two 32-byte halves exchanged (PCSX2 columnTable8;
+        # checked 2026-12-16 against the game's own decoding, gt4_texcheck.py)
+        CT8.append([(v ^ (32 if blk % 2 else 0)) + 64 * blk for v in _C8[r]])
 _C4 = [[0, 8, 32, 40, 64, 72, 96, 104, 2, 10, 34, 42, 66, 74, 98, 106, 4, 12, 36, 44, 68, 76, 100, 108, 6, 14, 38, 46, 70, 78, 102, 110],
        [16, 24, 48, 56, 80, 88, 112, 120, 18, 26, 50, 58, 82, 90, 114, 122, 20, 28, 52, 60, 84, 92, 116, 124, 22, 30, 54, 62, 86, 94, 118, 126],
        [65, 73, 97, 105, 1, 9, 33, 41, 67, 75, 99, 107, 3, 11, 35, 43, 69, 77, 101, 109, 5, 13, 37, 45, 71, 79, 103, 111, 7, 15, 39, 47],
@@ -38,8 +39,9 @@ _C4 = [[0, 8, 32, 40, 64, 72, 96, 104, 2, 10, 34, 42, 66, 74, 98, 106, 4, 12, 36
 CT4 = []
 for blk in range(4):
     for r in range(4):
-        row = _C4[r] if blk % 2 == 0 else (_C4[r + 2] if r < 2 else _C4[r - 2])
-        CT4.append([v + 128 * blk for v in row])
+        # odd columns: the halves exchanged (v ^ 64; was rows r +- 2, off by one nibble: rows 4-7 and 12-15
+        # of every block wrong, gt4_texcheck.py)
+        CT4.append([(v ^ (64 if blk % 2 else 0)) + 128 * blk for v in _C4[r]])
 CT16 = []
 for r in range(8):
     base = (r // 2) * 32
