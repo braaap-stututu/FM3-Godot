@@ -1,6 +1,7 @@
 """import_views.py: check cameras along an import's road, for tools/import_finish.ps1 -Views (2026-12-17).
 
     python tools/import_views.py <scene.gltf> [--n 8] [--road road] [--height 2.2]
+    python tools/import_views.py <scene.gltf> --ai <Media/AI/Tracks/<track>_NN.geo> [--n 8]   (Forza tracks)
 
 Finds the road surfaces (materials whose base texture's file name matches --road, a regex, default ROAD), samples
 them, keeps points with road 15-60 m ahead and behind along the road's own direction (not the dead ends of side
@@ -13,7 +14,11 @@ import json
 import os
 import re
 
+import sys
+
 import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 ROAD = r'road|romen|asphalt|tarmac'  # (romen: Japanese "road surface", Sega GT Online's ame_romen_*)
 
@@ -99,11 +104,25 @@ def views(path, n=8, pattern=ROAD, height=2.2, seed=1):
     return ';'.join(out)
 
 
+def views_ai(geo, n=8, height=2.2):
+    """Cameras on a Forza AI line (FM2 / FM3 / FM4 share the file, FORZA-AILINES.md): n points spread along it, the eye
+    --height above the line, looking 50 m (25 waypoints) ahead. glTF = (X, height Z, -Y)."""
+    from fm3_ailines import read_mlp
+    f = read_mlp(geo)
+    P = np.c_[f['fWaypointX'], f['fWaypointZ'], -f['fWaypointY']].astype(float)
+    out = []
+    for j, i in enumerate(np.linspace(0, len(P) - 1, n, endpoint=False).astype(int)):
+        e, t = P[i], P[(i + 25) % len(P)]
+        out.append('v%02d:%.1f,%.1f,%.1f:%.1f,%.1f,%.1f' % (j, e[0], e[1] + height, e[2], t[0], t[1] + 1.0, t[2]))
+    return ';'.join(out)
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('gltf')
     ap.add_argument('--n', type=int, default=8)
     ap.add_argument('--road', default=ROAD)
     ap.add_argument('--height', type=float, default=2.2)
+    ap.add_argument('--ai', default=None, help='a Forza AI line (.geo): cameras along it instead of the road textures')
     a = ap.parse_args()
-    print(views(a.gltf, a.n, a.road, a.height))
+    print(views_ai(a.ai, a.n, a.height) if a.ai else views(a.gltf, a.n, a.road, a.height))

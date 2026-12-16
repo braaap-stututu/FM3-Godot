@@ -85,6 +85,8 @@ def main():
     ap.add_argument('--keep-track-json', action='store_true')
     ap.add_argument('--sun', default=None, help='elev,azim degrees (default: the donor\'s sun)')
     ap.add_argument('--no-sky', action='store_true', help='keep the import\'s own sky (only the light and track.json)')
+    ap.add_argument('--keep-sun', action='store_true',
+                    help='keep the import\'s own sun node (its baked light agrees with it; the donor\'s glare is left out)')
     ap.add_argument('--gain', type=float, default=None, help='ImportAlbedoGain (default: computed, see below)')
     a = ap.parse_args()
 
@@ -184,28 +186,30 @@ def main():
             g['nodes'].append(nn)
             root_nodes.append(len(g['nodes']) - 1)
             nsky += 1
-    # the sun: the donor's directional light node (its matrix), or --sun
-    sun_d = next((n for n in d['nodes'] if 'KHR_lights_punctual' in n.get('extensions', {})), None)
-    light = dict(d['extensions']['KHR_lights_punctual']['lights'][sun_d['extensions']['KHR_lights_punctual']['light']])
-    for n in g['nodes']:  # the import's own suns go
-        if 'KHR_lights_punctual' in n.get('extensions', {}):
-            del n['extensions']['KHR_lights_punctual']
-    g.setdefault('extensions', {}).setdefault('KHR_lights_punctual', {'lights': []})
-    g['extensions']['KHR_lights_punctual']['lights'].append(tag(light))
-    li = len(g['extensions']['KHR_lights_punctual']['lights']) - 1
-    M = np.array(sun_d['matrix'], dtype=float).reshape(4, 4).T  # column-major
-    if a.sun:
-        el, az = (math.radians(float(x)) for x in a.sun.split(','))
-        fwd = -np.array([math.cos(el) * math.sin(az), math.sin(el), math.cos(el) * math.cos(az)])  # light travels
-        z = -fwd
-        x = np.cross([0, 1, 0], z)
-        x /= np.linalg.norm(x)
-        y = np.cross(z, x)
-        M = np.eye(4)
-        M[:3, 0], M[:3, 1], M[:3, 2] = x, y, z
-    g['nodes'].append(tag({'name': 'sun', 'matrix': M.T.reshape(-1).tolist(),
-                           'extensions': {'KHR_lights_punctual': {'light': li}}}))
-    root_nodes.append(len(g['nodes']) - 1)
+    own_sun = a.keep_sun and any('KHR_lights_punctual' in n.get('extensions', {}) for n in g['nodes'] if TAG not in n.get('extras', {}))
+    if not own_sun:
+        # the sun: the donor's directional light node (its matrix), or --sun
+        sun_d = next((n for n in d['nodes'] if 'KHR_lights_punctual' in n.get('extensions', {})), None)
+        light = dict(d['extensions']['KHR_lights_punctual']['lights'][sun_d['extensions']['KHR_lights_punctual']['light']])
+        for n in g['nodes']:  # the import's own suns go
+            if 'KHR_lights_punctual' in n.get('extensions', {}):
+                del n['extensions']['KHR_lights_punctual']
+        g.setdefault('extensions', {}).setdefault('KHR_lights_punctual', {'lights': []})
+        g['extensions']['KHR_lights_punctual']['lights'].append(tag(light))
+        li = len(g['extensions']['KHR_lights_punctual']['lights']) - 1
+        M = np.array(sun_d['matrix'], dtype=float).reshape(4, 4).T  # column-major
+        if a.sun:
+            el, az = (math.radians(float(x)) for x in a.sun.split(','))
+            fwd = -np.array([math.cos(el) * math.sin(az), math.sin(el), math.cos(el) * math.cos(az)])  # light travels
+            z = -fwd
+            x = np.cross([0, 1, 0], z)
+            x /= np.linalg.norm(x)
+            y = np.cross(z, x)
+            M = np.eye(4)
+            M[:3, 0], M[:3, 1], M[:3, 2] = x, y, z
+        g['nodes'].append(tag({'name': 'sun', 'matrix': M.T.reshape(-1).tolist(),
+                               'extensions': {'KHR_lights_punctual': {'light': li}}}))
+        root_nodes.append(len(g['nodes']) - 1)
     for k in ('KHR_lights_punctual', 'KHR_materials_unlit'):
         if k not in g.setdefault('extensionsUsed', []):
             g['extensionsUsed'].append(k)
@@ -226,7 +230,7 @@ def main():
         name = 'env_' + a.donor + '_' + os.path.basename(src)
         shutil.copyfile(src, os.path.join(os.path.dirname(ip), tex_dir, name))
         tj['Sun']['texture'] = tex_dir + '/' + name
-        if a.sun:
+        if a.sun or own_sun:
             tj.pop('Sun')  # (the glare's billboard sits where the donor's sun was)
     if 'RoadTex' in tj:
         tj.pop('RoadTex')  # (the donor's road texture: FM3 road shaders only)

@@ -76,5 +76,17 @@ Example (Sega GT: its sun billboard `cs04_amb_sun` at 9.4,
 - **Measure against the game** (its screenshots, a capture) and against FM3 tracks rendered by the same viewer:
   region means, histograms, dark / clipped shares. Imports differ in authoring conventions (linear vs gamma light
   values in FM4, x1 vs x2 vertex light, axis handedness): find the convention before tuning.
+- **Linear-light games (FM4)**: FM4's shaders compute in linear light and take `sqrt` at the end (every track shader,
+  the sky's too). Its textures come out as stored, but every plain number in the light (TrackSettings light values,
+  material tints, value / blend maps, the sky's scale) counts as its square root under FM3's gamma formulas: Top Gear's
+  light values, its sky (saturation 0.39 -> 0.21), Hockenheim's asphalt blend value (0.44 -> 0.66; it drew black).
+  Read the game's own shaders (`tools/fm3_trackshader.py <shader.fxobj> --all` disassembles any Xbox 360 `.fxobj`)
+  before tuning anything by eye.
+- **Name patterns differ per track, even in one game**: FM4's sky domes are `SKY_TOPG_Skydome_001` at Top Gear and
+  `SKY_HOCK_001` at Hockenheim; Sega GT's sky is `cs04_amb_sky` / `c13_sky` with texture names that say nothing
+  (`amsora_*`). Match on the most stable part (here the model file names) and check a second track before trusting it.
+- **Cameras for checks**: `tools/import_views.py <scene.gltf>` (road textures) or `--ai <track>_NN.geo` (any Forza
+  track: FM2 / FM3 / FM4 share the AI line format, FORZA-AILINES.md).
+- **An import's own sun**: `import_env.py --keep-sun` keeps it (its baked light agrees with it); without, the donor's.
 - **Keep imports apart** (`out/imports`), FM3's paths gated, and check FM3 stays byte-identical.
 - **Disk**: a PGR city is ~1 GB of `.bin`; G: is the place for scratch (`work/`), C: is nearly full.
