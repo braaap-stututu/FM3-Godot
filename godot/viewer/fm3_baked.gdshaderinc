@@ -29,7 +29,7 @@ void fragment() {
 		float lod = max(textureQueryLod(albedo_tex, uv).x, 0.0);
 		ALPHA = a.a * (1.0 + lod * alpha_mip_k);
 		if (tree_fade) {
-			float tf_ = fm3_tree_factor(VERTEX, VIEW);
+			float tf_ = fm3_tree_factor(VERTEX, VIEW, NORMAL);
 			ALPHA = a.a * tf_;
 			if (show_alpha == 2) {  // (debug, FM3_SHOW_ALPHA=2: red = the factor / 4, green = the texture's alpha, blue = the result)
 				ALBEDO = vec3(0.0);

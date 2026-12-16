@@ -45,8 +45,9 @@ vec3 fm3_baked_lit(vec3 rgb, vec3 lm, vec3 vertex) {
 // The factor on the alpha of trees (fade_kind 1, 2: by the distance alone) and chain fences (3), as godot/static/draw_frag.glsl
 // fade_factor (2026-12-13: exact; the trees' angle term was not limited and their distance counted from 0 before).
 uniform int fade_kind = 1;
-float fm3_tree_factor(vec3 vertex, vec3 view) {
-	float nv = abs(dot(normalize(cross(dFdx(vertex), dFdy(vertex))), normalize(view)));
+float fm3_tree_factor(vec3 vertex, vec3 view, vec3 normal) {
+	// (2026-12-16: by the vertex's normal, as the game's vertex shader and draw_frag.glsl; the flat face's before)
+	float nv = abs(dot(normalize(normal), normalize(view)));
 	float d = length(vertex);
 	if (fade_kind == 3) {
 		return (2.3 - 1.3 * clamp((nv - 0.173648) * 1.874558, 0.0, 1.0)) * (1.0 + 3.0 * clamp((d - 100.0) * 0.0025, 0.0, 1.0));

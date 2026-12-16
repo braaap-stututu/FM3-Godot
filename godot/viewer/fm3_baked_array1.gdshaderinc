@@ -29,7 +29,7 @@ void fragment() {
 		float lod = max(textureQueryLod(albedo_arr, uv).x, 0.0);
 		ALPHA = a.a * (1.0 + lod * alpha_mip_k);
 		if (tree_fade) {
-			float tf_ = fm3_tree_factor(VERTEX, VIEW);
+			float tf_ = fm3_tree_factor(VERTEX, VIEW, NORMAL);
 			ALPHA = a.a * tf_;
 		}
 		ALPHA_SCISSOR_THRESHOLD = alpha_cut;
