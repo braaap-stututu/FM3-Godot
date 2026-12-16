@@ -87,6 +87,36 @@ one-channel format (DXT5A 59 / DXN 49 / L8 2: masks); else a flat grey material 
 Written as PNG (RGB, RGBA when > 1 % of texels have alpha < 128; those materials MASK + double-sided), at most
 1024 px.
 
+## Lightmaps, shaders, terrain (2026-12-16)
+
+`fm2_track.py` now lights the track by its own lightmaps (`--no-lightmaps`: as before). Check pictures (same cameras,
+the old ones kept): `out/world/lagunaseca_fm2_check_lm.png`, `..._check_low_lm.png` (rows 200-900: luminance std 37.7 ->
+55.1 and 45.1 -> 57.8, Laplacian sharpness 21.3 -> 24.2 and 16.1 -> 36.2 in the low view).
+
+- **Pixel shaders disassembled**: the microcode sits at the end of `.gpu`; `fir_disasm.disasm` decodes it (words read
+  little-endian, found by scanning for a program of the size in the `.data` header after `ps_3_0`; CTAB just before
+  gives the registers). The lightmapped prop shader (2 samplers): `lmUV = UV1 x |c_uvAtlas.xy| + |c_uvAtlas.zw|` (c168 /
+  c169; abs: the .pvs rectangles' negative x scale is only a sign), colour = **2** x albedo x lerp(c_lightMapDarkColour
+  c184, c_lightMapLightColour c185, lightmap), then fog (c114). Terrain (`OuterTerrain*`, 4 samplers): s0 lightmap and
+  s1 a one-channel mask, both at UV1; s2 layer A at `c_place2d_1_Mtx` x UV0, s3 layer B at `c_place2d_2_Mtx` x UV0;
+  colour = 2 x lit x lerp(B, A, mask). The `2d` pairs' low half is the texture coordinate (interpolator) index.
+- **Lightmap entries** (.pvs flags): 12 = own `_0x<id>.bix` (128..512 px), 8 = own CAFF `.bin` (64 px), 9 = only a
+  tile in the `.stx.bin` atlases (19 x 512 x 512 DXT5A; 32 x 32 / 32 x 16 tiles on a 48-texel grid, rectangle =
+  (|sx|, sy, ox, oy) x 512, not mirrored: the 1,394 own pictures box-filtered match their tiles, mean |diff| 2.9).
+  Several atlases fill at once: `assign_atlases` (as fm3_tex.stx_assign; 1,217 of 1,219 checkable entries right).
+  Own lightmaps take UV1 as is with a repeating sampler (UV1 goes negative, continuous across 0: the game wraps); tiles
+  clamp into their padding. One- / two-texel tiles (27 decals) at their centre. Each draw binds one lightmap.
+- **Export**: lightmaps packed into `lmpage_NN.png` (4096 wide, grey as RGB), 494 tiled ones as `lm_*.png`; materials
+  per (base texture, lightmap page), `occlusionTexture` on TEXCOORD_1 as our FM3 scenes; `lagunaseca_fm2_track.json`
+  = TrackSettings.xml DarkColor / LightColor **x 2** (the shader's factor), so the viewer's `--lit` fm3_baked gives the
+  game's formula. 5,446 of 5,776 draws lit; 50 with a black lightmap (the river: its shader does not light by it) unlit.
+- **Terrain tiling**: op `05` loads VS constants from `.data` (c36 / c72 = the place2d matrices, rows (s, 0, 0, o),
+  (0, s, 0, o), on the raw s16 UV0: OuterTerrain 1/256 - 0.5, 3/1024 - 1, i.e. ~15 m repeats instead of ~1 km);
+  matched in stream order when the counts agree (`fm2_rmb.place_matrices`): 172 draws, 5 more by the same texture.
+- **Second layer**: the 175 terrain draws with own lightmaps get B folded into an RGB lightmap (`blend_lightmap`: x =
+  (lit x r - dark) / (light - dark), r = lerp(mean B, mean A, mask) / mean A; the viewer's baked shader has one albedo).
+  `--no-blend`, `--no-place` turn these off.
+
 ## Car: `.carbin` (ModelSettings 713 / 714)
 
 Unlike FM3 (per-part vertex buffers), **all vertices are in two pools after the last part** and the parts point
@@ -117,12 +147,19 @@ nowhere into them:
 
 ## Missing / approximated
 
-- **Track**: no lightmaps (UV1 and the `.pvs` atlas rectangles are read; the atlas pages are presumably in
-  `LagunaSeca.stx.bin` as FM3's `_a` entries: not tried); no shaders: one base texture per draw, so blended
-  terrain shows its first colour layer, and the roads show their grey base only (their grain comes from the global
-  textures 12 / 13, not resolved); the decoded vertex word at 12 / 16 is ignored (normals rebuilt); no sky dome
+- **Track**: lightmaps and the terrain's two layers (above), but layer B only as its mean colour, through the
+  lightmap; other shaders still one base texture per draw (roads show their grey base only: their grain comes from the
+  global textures 12 / 13, not resolved; c1 = 1.5 / 1.65 on the 4-texture road shaders not applied); terrain draws
+  whose place2d matrices were not matched keep UV0 as is (blurry patches); some concrete walls / tyre walls come out
+  dark (lightmap ~0.2: maybe a mirrored or shared lightmap, unchecked); atlas tiles used past their padding are
+  clamped (the game reads the neighbour); no reference picture from the game to compare against; the decoded vertex word at 12 / 16 is ignored (normals rebuilt); no sky dome
   (`lagunasecaout.sky.rmb.bin`: textures not linked), no other ribbons, no crowd / `CollObjs.xml` / `.col`.
 - **Car**: LOD 1 only (FM2's best); no wheels, brakes, driver or cockpit (not in the car zip: FM2 keeps wheels
   elsewhere); no paint colour / livery system, no damage; part-to-pool assignment by fitting (above); glass and
   trim colours taken from FM3, not from FM2's shaders.
 - Not loaded: shader microcode (VS fetch layouts would settle the vertex formats), `.stream` render states.
+
+**State, 2026-12-16 (checked by eye, `out/world/lagunaseca_fm2_check_lm.png` against `_check.png`):** the lightmaps bring the tree
+shadows and the slopes' light, but several terrain pieces show as dark or smeared rectangles (unmatched tiling matrices or other
+shaders) and some walls are too dark: not yet better everywhere than the unlit export. `--no-lightmaps` / `--no-blend` / `--no-place`
+give the earlier looks.

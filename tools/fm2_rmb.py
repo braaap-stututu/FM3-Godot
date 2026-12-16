@@ -59,9 +59,27 @@ def stream_ops(s):
         o += size
 
 
+def place_matrices(D):
+    """The texture placement matrices in a model's .data, in file order (see load)."""
+    f = np.frombuffer(D[:len(D) // 4 * 4], '>f4')
+    u = np.frombuffer(D[:len(D) // 4 * 4], '>u4')
+    out, i = [], 0
+    while i + 16 <= len(f):
+        m = f[i:i + 16].reshape(4, 4).astype(np.float64)
+        z = m[[0, 0, 1, 1, 2, 2, 3, 3, 3], [1, 2, 0, 2, 0, 1, 0, 1, 2]]
+        if u[i] != 0 and not z.any() and m[3, 3] == 1 and m[1, 1] != 0 and abs(m[0, 0]) < 1 and abs(m[1, 1]) < 1:
+            out.append(m)
+            i += 16
+        else:
+            i += 1
+    return out
+
+
 def load(path):
     """{'draws': [{'stride', 'P' (n,3), 'N' (n,3) or None, 'uv0', 'uv1' (n,2) or None, 'T' (m,3), 'tex' [(index,
-    sampler, kind)]}], 'names': material names} or None (an empty model)."""
+    sampler, k)], 'place' {VS register: (scale u, offset u, scale v, offset v) on uv0}}], 'names': material names} or None
+    (an empty model). k = the texture coordinate the sampler reads (the pixel shader's interpolator: 0 = UV1 on
+    lightmapped shaders, 1 = c_place2d_1 x UV0, 2 = c_place2d_2 x UV0 on the terrain)."""
     d = open(path, 'rb').read()
     S = {n: (p, s) for n, p, s in sections(d)}
     if '.stream' not in S or '.gpu' not in S or '.data' not in S:
@@ -87,8 +105,25 @@ def load(path):
                     return off, size, fmt
         return None
 
+    # Texture placement (2026-12-16): op 05 loads VS constants from .data (u32 patch, u32 register << 16 | count): the
+    # terrain shaders' c_place2d_1_Mtx (c36) / c_place2d_2_Mtx (c72), 4 x 4 rows (scale u, 0, 0, offset u), (0, scale v, 0,
+    # offset v), (0, 0, s, 0), (0, 0, 0, 1) applied to the raw s16 UV0 (OuterTerrain: 1/256 - 0.5 and 3/1024 - 1: the
+    # ground textures repeat every ~15 m). The patch's target is not decoded: the matrices of that shape in .data are
+    # taken in stream order, only when their count equals the number of 05 ops (most models; else none are used).
+    ops05 = [struct.unpack_from('>2I', p) for _, op, p in stream_ops(st) if op == 0x05 and len(p) >= 8]
+    mats = place_matrices(D) if ops05 else []
+    if len(mats) != len(ops05):
+        mats = []
+    place, k05 = {}, 0
     draws, vb, tex = [], None, []
     for o, op, p in stream_ops(st):
+        if op == 0x05 and len(p) >= 8:
+            reg = struct.unpack_from('>I', p, 4)[0] >> 16
+            if k05 < len(mats):
+                m_ = mats[k05]
+                place[reg] = (float(m_[0, 0]) / UV_SCALE, float(m_[0, 3]), float(m_[1, 1]) / UV_SCALE, float(m_[1, 3]))
+            k05 += 1
+            continue
         w = struct.unpack('>%dI' % (len(p) // 4), p)
         if op == 0x2e and len(w) > 2 and w[2] == 0x10000:
             vb = w[1]
@@ -100,7 +135,7 @@ def load(path):
             if len(t) > len(tex):
                 tex = t
         elif op == 0x01 and vb is None:
-            tex = []
+            tex, place = [], {}
         elif op == 0x01 and vb is not None:
             stride = int(W[vb // 4])
             off, size = int(W[vb // 4 + 2]), int(W[vb // 4 + 3])  # (the object's own .gpu offset and size)
@@ -125,8 +160,9 @@ def load(path):
                 N = (N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)).astype(np.float32)
             uv0 = V[:, uo:uo + 4].copy().view('>i2').reshape(-1, 2) * UV_SCALE if uo is not None else None
             uv1 = V[:, lo:lo + 4].copy().view('>i2').reshape(-1, 2) * UV_SCALE if lo is not None else None
-            draws.append({'stride': stride, 'P': P, 'N': N, 'uv0': uv0, 'uv1': uv1, 'T': I.reshape(-1, 3), 'tex': tex})
-            tex = []
+            draws.append({'stride': stride, 'P': P, 'N': N, 'uv0': uv0, 'uv1': uv1, 'T': I.reshape(-1, 3), 'tex': tex,
+                          'place': place})
+            tex, place = [], {}
     import re
     names = [m.decode() for m in re.findall(rb'shader_[ -~]+', D)]
     return {'draws': draws, 'names': names}

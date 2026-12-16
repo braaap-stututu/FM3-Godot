@@ -49,7 +49,10 @@ class Gltf:
             self.images[key] = len(self.j['textures']) - 1
         return self.images[key]
 
-    def material(self, name, colour=(1, 1, 1, 1), texture=None, alpha=None, double=False, metallic=0.0, rough=0.8):
+    def material(self, name, colour=(1, 1, 1, 1), texture=None, alpha=None, double=False, metallic=0.0, rough=0.8,
+                 lightmap=None, extras=None):
+        """lightmap: a texture index, written as occlusionTexture on TEXCOORD_1 (our FM3 scenes' convention: the viewer's
+        --lit draws it with fm3_baked, albedo x lerp(DarkColor, LightColor, lightmap) from <scene>_track.json)."""
         m = {'name': name, 'pbrMetallicRoughness': {'baseColorFactor': [float(c) for c in colour],
                                                     'metallicFactor': metallic, 'roughnessFactor': rough}}
         if texture is not None:
@@ -61,18 +64,27 @@ class Gltf:
             m['alphaMode'] = 'BLEND'
         if double:
             m['doubleSided'] = True
+        if lightmap is not None:
+            m['occlusionTexture'] = {'index': lightmap, 'texCoord': 1}
+        if extras:
+            m['extras'] = extras
         self.j['materials'].append(m)
         return len(self.j['materials']) - 1
 
     def mesh(self, name, prims, matrix=None, parent=None):
-        """prims: [(P, N or None, UV or None, T, material)]. Adds a node (under parent, or the scene); its index."""
+        """prims: [(P, N or None, UV or None, T, material[, UV1 or None])]. Adds a node (under parent, or the scene); its
+        index."""
         out = []
-        for P, N, UV, T, mat in prims:
+        for pr in prims:
+            P, N, UV, T, mat = pr[:5]
+            UV1 = pr[5] if len(pr) > 5 else None
             attr = {'POSITION': self.accessor(P, 'position')}
             if N is not None:
                 attr['NORMAL'] = self.accessor(N, 'normal')
             if UV is not None:
                 attr['TEXCOORD_0'] = self.accessor(UV, 'uv')
+            if UV1 is not None:
+                attr['TEXCOORD_1'] = self.accessor(UV1, 'uv')
             out.append({'attributes': attr, 'indices': self.accessor(T, 'index'), 'material': mat, 'mode': 4})
         self.j['meshes'].append({'name': name, 'primitives': out})
         node = {'name': name, 'mesh': len(self.j['meshes']) - 1}
