@@ -129,3 +129,23 @@ copy of the tools with these changes taken out (`work\fm4\orig_tools`, run from 
   `ShaderSettings\Normal.xml` next to the staged cars). The wheels are only placed in a live race (as for every library car).
 - Only Ribbon_00's `.pvs` names the default layout (layouts 0-6 are in the scene as overlays; 8-10 have no `.pvs`).
 - No other FM4 track or car was tried (all FM4 tracks have the same file types; the reader handles every `.carbin` kind of the R8 and 599).
+
+## FM3 look (2026-12-16 night)
+
+Measured against Silverstone / Sebring / Tsukuba in the same viewer; all changes behind `fm3_tex.FM4` (Tsukuba
+re-exported: 2,834 of 2,834 files byte-identical to the reference). Scratch and measuring scripts in `work/fm4_look/`.
+- **Runway**: FM4's `road_blnd_diff_spec_trilin_3` is FM3's road3x with the parameter vectors reordered (from the
+  track zip's own `.fxobj`, `fm3_trackshader.py --all`): s0 road, s1 BumpBlend, s2 skids (0x16d); c0 skid tint, c1
+  asphalt add, c2 scales (0.55, 1, 0.3). The asphalt was read 9x too coarse (grain 4-7 px -> 1 px). The edges
+  `rdedg_blnd_diff_spec_bump_4`: s0 shoulder, s1 road, s2 skids, s4 bump; c1 tint, c2 add, c0.z scale.
+- **Lawn**: `shldr_blnd_spec_deposit_5` recipe (lerp of A at UV x 6 and dry grass B at UV x 8 by the part's blend map on
+  the lightmap UV): luminance mean 61 / std 5.3 -> 116 / 17.9 (Silverstone's verge 103 / 15.9). The deposit layer is
+  not drawn.
+- **Light**: FM4's TrackSettings light values are linear (its shaders end in sqrt); `fm4_light()` in
+  fm3_track_export.py takes square roots of DarkColor, LightAmbient and SH, sets LightColor sqrt(0.9) x 1.75 (the
+  median of 27 FM3 scenes), and takes the tone curves, lum limits, bloom and RoadSpec / RoadGloss from Silverstone
+  (FM4 has filmicTone, no FM3 Tone); `clr_0` colours square-rooted. RoadTex written by the export.
+- Kept FM4's own sky (Silverstone's dome via import_env put its sun glow where Top Gear's sun is not). Open: the sky
+  is more saturated (0.40 vs FM3's 0.07-0.13) and darker against the ground; roof specks; 4 black parts.
+- Pictures: `out/imports/world/fm4_topgear_look_{low,high,sun,def}.png`, `_before` beside them, references
+  `_ref_silverstone_high.png`, `_ref_sebring_low.png`.

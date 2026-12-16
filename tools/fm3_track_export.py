@@ -749,6 +749,47 @@ def track_bloom(ts_text):
     return [float(x[-1]) for x in v] if all(v) else None
 
 
+FM3_LIGHT_MEDIAN = 1.75  # FM3's tracks' LightColor, the median of 27 scenes (1.2 .. 2.3; LagunaSeca, LeMans, Mugello 1.75)
+# Silverstone's exposure (FM3 Media\Tracks\Silverstone\TrackSettings.xml: ToneMappingLevels, TrackLumLimits, bloom*): a flat UK circuit
+FM3_DONOR_TONE = {'dark': [0.0, 1.2, 178.600082, 0.0], 'light': [0.0, 1.0, 289.699371, 0.0], 'lum': [80.0, 140.0],
+                  'bloom': [1.6, 1.999999, 0.0078]}
+FM3_DONOR_ROAD = {'RoadSpec': [-0.102, 0.508, 0.198997, 1.464001], 'RoadGloss': [3.0, 23.0, 0.229, 0.674]}  # (Silverstone's)
+
+
+def fm4_light(light_, ts_text):
+    """(FM4 only, 2026-12-16) An FM4 TrackSettings' light in FM3's terms, in place. FM4's track shaders work in linear light and
+    write sqrt(colour) (ROAD_BLND_DIFF_SPEC_TRILIN_3.fxobj and the others end in sqrt; textures fetched as gamma), then a filmic tone
+    map (filmicTone, ToneMapAdaptiveExposure): no ToneMappingLevels / TrackLumLimits, so the viewer drew TopGear without FM3's
+    exposure pass, and its colours are linear where FM3's are gamma. The values with an FM3 counterpart in the same units come out
+    in FM3's range by a square root: SHTop 0.09-0.11 -> 0.30-0.33 (FM3 0.29-0.36), SHDir 0.64-0.70 -> 0.80-0.84 (FM3 0.8-0.93),
+    LightAmbient 0.06-0.08 -> 0.24-0.28 (Silverstone 0.23-0.26), DarkColor 0.01-0.03 -> 0.10-0.17 (CrownJewel 0.14-0.18). LightColor
+    (0.9; FM3 1.2 .. 2.3, applied before the exposure) has no such match: sqrt(0.9) x FM3's median 1.75 = 1.66, which puts TopGear's
+    sun-lit ground (its lightmaps peak at 248-255) at 1.63, as FM3's (Silverstone 2.15 x 180 / 255 = 1.52, Sebring 1.77, Tsukuba 1.61).
+    The exposure curves come from Silverstone (FM3_DONOR_TONE), the desaturation and delay from FM4's own file. The road's sun
+    specular: FM4's RoadSpecular2 3.68 clipped 49 % of the runway white facing the sun (FM3's roads 1-11 %): Silverstone's."""
+    import math
+    sq = lambda v: [round(math.sqrt(max(float(x), 0.0)), 4) for x in v]
+    for k in ('DarkColor', 'LightAmbient'):
+        if k in light_:
+            light_[k] = sq(light_[k])
+    if 'LightColor' in light_:
+        light_['LightColor'] = [round(math.sqrt(max(float(x), 0.0)) * FM3_LIGHT_MEDIAN, 4) for x in light_['LightColor']]
+    if 'SH' in light_:
+        light_['SH'] = {k: sq(v) for k, v in light_['SH'].items()}
+    light_.update(json.loads(json.dumps(FM3_DONOR_ROAD)))
+    def rgb(tag, dflt):
+        m_ = re.search(r'<%s r="([-0-9.e]+)" g="([-0-9.e]+)" b="([-0-9.e]+)"' % tag, ts_text)
+        return [float(v) for v in m_.groups()] if m_ else dflt
+    ds = re.search(r'<DesaturateAmount value="([-0-9.e]+)"', ts_text)
+    dl = re.search(r'<ToneMapeDelay val="([-0-9.e]+)"', ts_text)
+    tone = json.loads(json.dumps(FM3_DONOR_TONE))
+    tone.update({'desat': float(ds.group(1)) if ds else 0.9, 'delay': float(dl.group(1)) if dl else 0.03,
+                 'tint': rgb('DesatPostMod', [1.0, 1.0, 1.0]), 'luma': rgb('DesatLuminosity', [0.2126, 0.7152, 0.0722]),
+                 'cockpit_lum': [40.0, 140.0]})
+    light_['Tone'] = tone
+    light_['fm4_light'] = 'converted (fm3_track_export.fm4_light)'
+
+
 def track_tone(ts_text):
     """TrackSettings' exposure values for the viewer (the game's final pass): {dark: [black, gamma, white, boost], light:
     [...], lum: [min, max], desat: DesaturateAmount, delay: ToneMapeDelay, tint: DesatPostMod, luma: DesatLuminosity},
@@ -1574,6 +1615,8 @@ def main():
                 print('no road texture:', repr(e_))
             if road_:
                 light_['RoadTex'] = road_
+            if fm3_tex.FM4 and light_ and 'Tone' not in light_:
+                fm4_light(light_, ts_text)
             if light_:
                 with open(os.path.splitext(out)[0] + '_track.json', 'w', newline='') as f_:
                     json.dump(light_, f_)
@@ -2054,7 +2097,10 @@ def main():
                 if shader_.startswith('clr_0') and uv is None and fam is None:
                     pm_ = mesh_mat.get(me['index_offset'])
                     if pm_ and pm_[1]['params']:
-                        c0_ = [int(round(min(1.0, max(0.0, float(v_))) * 255)) for v_ in pm_[1]['params'][0][:3]]
+                        # (FM4 only, 2026-12-16: FM4's shaders work in linear light and write sqrt(colour) (fm4_light): its plain colours
+                        # are linear. TopGear's road patches and car park, clr_0 P[0] = 0.107 / 0.102 / 0.093, drew black (27 of 255) on
+                        # the runway beside asphalt of ~70; as gamma 0.33 (84 of 255))
+                        c0_ = [int(round(min(1.0, max(0.0, float(v_)) ** (0.5 if fm3_tex.FM4 else 1.0)) * 255)) for v_ in pm_[1]['params'][0][:3]]
                         clr0 = 'clr_%02x%02x%02x.png' % tuple(c0_)
                         if ('clr0', clr0) not in bix_cache:
                             os.makedirs(tex_out, exist_ok=True)
@@ -2852,6 +2898,21 @@ def main():
         json.dump(NEEDLES, f, indent=1)
     with open(os.path.splitext(out)[0] + '_carmaterials.json', 'w', newline='\n') as f:
         json.dump(CARMATS, f, indent=1)
+    tj_ = os.path.splitext(out)[0] + '_track.json'
+    if fm3_tex.FM4 and pv is not None and os.path.exists(tj_):
+        # (FM4 only, 2026-12-16) the asphalt as FM3 draws it (fm3_road.gd: the game's grey, speed-streaked copy, "RoadTex"): FM3's
+        # scenes get it from fm3_road.py's pass over the finished scenes; here at the end, when the grain's picture is written
+        tjd_ = json.load(open(tj_))
+        if 'RoadTex' not in tjd_:
+            try:
+                road_ = fm3_road.road(os.path.dirname(ts), os.path.splitext(out)[0] + '_tex')
+            except Exception as e_:
+                road_ = None
+                print('no road texture:', repr(e_))
+            if road_:
+                tjd_['RoadTex'] = road_
+                with open(tj_, 'w', newline='\n') as f:
+                    json.dump(tjd_, f)
     print(f'{nfiles} model files -> {len(meshes)} meshes, {nv} vertices, {nt} triangles, {len(blob) / 1e6:.0f} MB: {out}')
     return 0
 

@@ -395,6 +395,38 @@ def recipe(shader, params, stride, slots):
                 # (tint1.x: the highlight's power P[1].z, draw_frag.glsl MODE 6, 2026-12-16)
                 'tint1': [params[1][2] if len(params) >= 2 else 1.0, 1.0, 1.0],
                 'slots': slots[:2]}
+    if __import__('fm3_tex').FM4 and shader == 'shldr_blnd_spec_deposit_5' and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 2:
+        # (FM4 only, 2026-12-16) TopGear's grass (SHLDR_BLND_SPEC_DEPOSIT_5.fxobj disassembled): lerp(Blend_A at UV x c0.yz, Blend_B at
+        # UV x c1.xy, the part's own blend map (slot 2) at the lightmap's UV), then lerp to a deposit texture by a height map and the
+        # vertex alpha (not drawn here), x the vertex colour x c0.x, x light. No recipe before: Blend_A alone at UV x 1, one grass
+        # texel stretched over metres (the lawn flat: luminance std 5.3 where Silverstone's verges have 15.9)
+        return {'mode': 'blend', 'src0': 16, 'src1': 16, 'mask': 'uv1', 'lm': 'uv1', 'vclr': False,
+                'scale0': [float(v) for v in params[0][1:3]], 'scale1': [float(v) for v in params[1][:2]],
+                'tint0': [float(params[0][0])] * 3, 'tint1': [1.0, 1.0, 1.0], 'slots': slots[:3]}
+    if __import__('fm3_tex').FM4 and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 3 and (
+            (shader == 'road_blnd_diff_spec_trilin_3' and stride == 24) or (shader == 'rdedg_blnd_diff_spec_bump_4' and stride == 36)):
+        # (FM4 only, 2026-12-16) FM4's road shaders carry FM3's road_blnd_diff_spec_3 values in other places. Disassembled (the track
+        # zip's shaders\track\ROAD_BLND_DIFF_SPEC_TRILIN_3.fxobj, fm3_trackshader.py --all): samplers s0 Road, s1 BumpBlend, s2 Skids;
+        # colour = (Road + c1) x BumpBlend terms x lerp(c0, 1, Skids) x lerp(c247, c248, lightmap), the road at UV x c2.x x c2.y, the
+        # bump also at c2.z: FM3's road3x with P[0] the skids' tint (TopGear 0), P[1] the asphalt's add (0.06), P[2] the scales
+        # (0.55, 1, 0.3) (CrownJewel's FM3 road: P[0] scales (0.65, 5, 0.3), P[1] add 0.294, P[2] tint 0.204). Slot 1 (BumpBlend) is a
+        # white 4 x 4, slot 2 the per-part skid picture (1024 x 1024 grey tyre streaks, mean 0.82; CrownJewel's 0x278 0.81). The edges
+        # (rdedg_..._bump_4) by the same values: P[0] = (1, 1, 0.55, 0.3), P[1] = 0 the tint, P[2] = 0.06 the add, the skids in slot 2.
+        # Before: the generic road recipe at P[1].x = 0.0595 (the asphalt 9x too coarse: stones 4-7 px at 10-30 m), and FM3's edge
+        # mapping (the asphalt at 1 / m, the asphalt as its skids). Drawn as the FM3 road (blend mode 31).
+        trilin = shader == 'road_blnd_diff_spec_trilin_3'
+        if trilin:
+            return {'mode': 'road3x', 'src0': 16, 'src1': 20, 'mask': 20, 'lm': 20, 'vclr': False, 'scale0': [1.0, 1.0], 'scale1': [1.0, 1.0],
+                    'tint0': list(params[1][:3]), 'tint1': list(params[0][:3]),
+                    'rot': [float(params[2][0]) * float(params[2][1]), float(params[2][1]), float(params[2][2]), 0.0],
+                    'slots': [slots[0], slots[2], slots[1]]}
+        # the edges (RDEDG_BLND_DIFF_SPEC_BUMP_4.fxobj): s0 Shoulder at UV x c0.xy, s1 Road at c0.z, s2 Skids, s4 BumpBlend at v x c3.z;
+        # c1 the skids' tint, c2 the road's add. The shine (FM3: P[0].w, P[3].x) not traced: c3.x and CrownJewel's power 10
+        if len(slots) < 5 or slots[4] < 0 or len(params) < 4:
+            return None
+        return {'mode': 'road3x', 'src0': 16, 'src1': 24, 'mask': 20, 'lm': 24, 'vclr': False, 'scale0': list(params[0][:2]),
+                'scale1': [1.0, 1.0], 'tint0': list(params[2][:3]), 'tint1': list(params[1][:3]), 'add0': [float(params[3][0]), 10.0, 0.0],
+                'rot': [float(params[0][2]), float(params[3][2]), float(params[0][3]), 1.0], 'slots': [slots[1], slots[2], slots[4], slots[0]]}
     if shader in ('road_blnd_diff_spec_3', 'road_blnd_diff_spec_unlit_3') and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 3 and stride == 32:
         # (2026-12-13, disassembled: CrownJewel's and Fujimi's road; blend mode 31) R the asphalt at world x / z x P[0].x, S the skids at
         # the lightmap's UV (20), B the bump picture at UV 16 x (1, P[0].y) (.a) and at world x / z x P[0].z (.g):
