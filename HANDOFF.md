@@ -9,7 +9,8 @@ Kept: the track drawn class by class (-0.05 ms). Tried and left off: merged bins
 cockpit for the first time against the game** (`work/tourc.ps1 -Cameras n`): the rear-view mirror at the top of the screen in the hood
 and bumper views (`_update_hud_mirror`, fitted on Sebring), brake lights that light the bulbs rather than flood the lens, at the game's
 BrakeColor 7; CrownJewel's kerbs with the game's own highlight on their scratches (Free Play index 6 is CrownJewel ribbon 05: the tours
-called it "motegi"). All 17 tracks in-car again: 5.7-10.5, none worse; speed unchanged (Suzuka triple 329-337 / 406-409 fps hidden).
+called it "motegi"; Motegi is 24: STATIC-WORLD.md has the whole index list). All 17 tracks in-car again: 5.7-10.5, none worse; five more
+never compared before (Fujimi 4.7, Nordschleife 6.8, Benchmark 7.2, Motegi 8.1, Autopark 8.8, Sidewinder 9.0); the bumper view on 11 tracks; speed unchanged (Suzuka triple 329-337 / 406-409 fps hidden).
 Open: the exhaust tips and New York's rear window (the game's car shadow map / cube), damaged paint more mottled than the game's,
 CrownJewel's dark kerb blocks in-car, Maple Valley's maples (not the fade, the LODs or the culling).
 **Needed after pulling:** the engine DLL rebuilt (FM3Live.profile, FM3Static set_ranges / compact, the opaque-pass split under the
