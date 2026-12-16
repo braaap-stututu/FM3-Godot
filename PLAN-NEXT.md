@@ -19,7 +19,8 @@ compositor"): the triple is bound by the GPU's span plus a wait between frames**
 3. (Done 2026-12-15: pushed, test scenes deleted.) The GPU's split per pass: `FM3_GPU_PROFILE=1` (STATIC-WORLD.md's last section);
    the opaque pass (1.06 of 1.77 ms) is what is left to cut: the track 0.83-0.99 of it, bound by triangles and commands, not pixels;
    class-by-class drawing took 0.05 off; next: one counted draw a class instead of eight bins (STATIC-WORLD.md's last section).
-4. Pictures, what is left after 2026-12-16 (small): CrownJewel's dark kerb blocks darker than the game's in-car; the exhaust tips and New York's rear
+4. Pictures, what is left after 2026-12-16: **Motegi's chase view far darker than the game's (our exposure at its ceiling; STATIC-WORLD.md,
+   its last section)**; CrownJewel's dark kerb blocks darker than the game's in-car; the exhaust tips and New York's rear
    window (the game's car shadow map / cube); damaged paint more mottled; Sunset's cabin 13-19 % too bright at one spot, CrownJewel's ~10 %; Maple Valley's big maples a little thinner than the game's; a car's chrome in a tunnel; brake
    lights of the others in frozen pictures come from their slowing down; what the game leaves out of its mirrors (crowd, fences, parked cars) is
    in ours on purpose; CrownJewel's rock in the mirrors brighter than the game's (its mirror pass has simpler shaders).

@@ -605,3 +605,8 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   Atlanta, 17 Sebring, 18 Autopark, 19 Sidewinder (TestTrackinfield), 20 Silverstone, 21 Sunset, 22 Suzuka, 23 Tsukuba. **24 Motegi** (never
   compared in a tour before: in-car 8.1, mostly the mirrors; a few far trees at the left edge the game does not draw). The ones not in the tours before, in-car: Fujimi 4.7, Nordschleife 6.8, Benchmark 7.2, Autopark 8.8,
   Sidewinder 9.0.
+- **Chase views of the tracks compared for the first time** (`ch2_`): Sidewinder 9.0, Autopark 12.7 (the same picture, the sky's purple
+  a little paler). **Motegi's chase view is far darker than the game's** (65 / 73 at 33 / 45 s; in-car it matched, 8.1): our exposure
+  sits at its ceiling (`k 1.000`: L 0.40 = 102 / 255 against Motegi's Tone lum limits 50-100, so the light curve, white 229.6), the game
+  plainly on a darker k (white sky, pale road). Our metered luminance is higher than the game's in that view; why (what the game's
+  luminance pass sees from the chase camera) is open: `tools/research/wtrack.ps1` reads the game's W on a Free Play track.
