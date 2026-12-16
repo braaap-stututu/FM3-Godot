@@ -9274,6 +9274,8 @@ func _prof_tick() -> void:
 	if _ev("FM3_SCALE_TOGGLE") == "1":
 		tag += " scale %d" % _scale_mode
 	var ab_ := "FM3_STATIC_ORDER" if _ev("FM3_ORDER_TOGGLE") == "1" else _ev("FM3_AB_TOGGLE")
+	if _ev("FM3_AB_CYCLE") != "":
+		ab_ = _ev("FM3_AB_CYCLE").get_slice(":", 0)
 	if ab_ != "":
 		tag += " %s=%s" % [ab_, OS.get_environment(ab_)]
 	var fr := {}
@@ -9293,7 +9295,13 @@ func _prof_tick() -> void:
 		# (FM3_AB_TOGGLE=<variable>: a variable the engine reads every 64 frames flipped between 0 and 1 every 5 s, same-race A/B, the
 		# profile tagged by it; FM3_ORDER_TOGGLE=1 = FM3_AB_TOGGLE=FM3_STATIC_ORDER)
 		var abv_ := "FM3_STATIC_ORDER" if _ev("FM3_ORDER_TOGGLE") == "1" else _ev("FM3_AB_TOGGLE")
-		if abv_ != "":
+		if _ev("FM3_AB_CYCLE") != "":
+			# (FM3_AB_CYCLE=<variable>:<n>: the variable stepped through -1 .. n-1, one value every 5 s, the profile tagged by it)
+			var cv_ := _ev("FM3_AB_CYCLE").get_slice(":", 0)
+			var cn_ := int(_ev("FM3_AB_CYCLE").get_slice(":", 1))
+			var cur_ := int(OS.get_environment(cv_)) if OS.get_environment(cv_) != "" else -1
+			OS.set_environment(cv_, str(cur_ + 1 if cur_ + 1 < cn_ else -1))
+		elif abv_ != "":
 			OS.set_environment(abv_, "0" if OS.get_environment(abv_) == "1" else "1")
 		for t in _prof_sum:
 			var n := float(_prof_n[t])
@@ -9992,6 +10000,7 @@ func _process_frame(_delta: float) -> bool:
 		var ss_: Dictionary = _sw.call("stats")
 		print("world_view: static at the end: ", ss_.get("visible_chunks"), " occluded ", ss_.get("occluded_chunks"))
 		print("world_view: people per level ", ss_.get("people_levels"), " triangles ", ss_.get("people_triangles"))
+		print("world_view: classes (mode, cut, two-sided, chunks, triangles, visible per view) ", ss_.get("class_info"))
 		print("world_view: cone culled ", ss_.get("cone_culled"), " of chunks with cones ", ss_.get("cone_chunks"), " winding agrees ", ss_.get("cone_agree"))
 	if _bench > 0 and _frames == 8 + 60 + _bench:
 		var secs := (Time.get_ticks_usec() - _bench_t0) / 1e6

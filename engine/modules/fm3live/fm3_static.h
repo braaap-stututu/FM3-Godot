@@ -94,6 +94,7 @@ class FM3Static : public RefCounted {
 	int cone_cull = -1; // (FM3_STATIC_CONE, 2026-12-16: chunks whose every triangle faces away from the camera dropped in the cull)
 	uint32_t cone_chunks = 0;
 	double cone_agree = 0.0; // (the share of one-sided triangles whose winding agrees with their vertex normals; < 0.5: flipped)
+	int skip_class = -1; // (FM3_STATIC_SKIPCLASS=<n>, tests: one class left out, read every 64 frames: what each costs)
 	int draw_order = -1; // (FM3_STATIC_ORDER, 2026-12-15: 1, the default: class by class, its bins near to far after one pipeline bind (the track's draw
 	// 1.02 -> 0.97 ms, same race, pictures equal); 0: bin by bin over all classes, as before)
 	RD::VertexFormatID vformat = 0;

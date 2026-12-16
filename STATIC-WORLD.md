@@ -642,3 +642,19 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   mixes faces: both sides of barriers, walls and roofs together); the test drops 60 of ~6,850 visible chunks; the track's draw 1.493 vs
   1.494 ms, 396.7 vs 396.4 fps. Off by default. (Back faces are thrown away before rasterising anyway: only their vertices were
   to save.)
+
+## What each class of the track costs (2026-12-16, ~09:30-10:30)
+
+- **Tools:** `FM3_STATIC_SKIPCLASS=<n>` leaves one class out (read every 64 frames); the viewer's `FM3_AB_CYCLE=<variable>:<n>` steps a
+  variable through -1 .. n-1, one value every 5 s, and tags the GPU profile with it; `stats()` `class_info` = each class's mode, cut,
+  two-sided, chunks, triangles and visible chunks per view (printed at a bench's end). One bench run measures every class
+  (`fb1.ps1 -Frames 85000 -Extra "FM3_AB_CYCLE=FM3_STATIC_SKIPCLASS:19"`; scratchpad `clsprof.py` averages per value). Leaving a class
+  out also shows what it hid, so a ground class can come out negative.
+- **Suzuka, the bench camera (outside, stands; the track's draw 1.531 ms):** cut-outs, two-sided, alpha to coverage (class 5, trees and
+  foliage: 198 k triangles) **0.179**; the other two-sided cut-out class (9, 127 k) **0.142**; the blend recipe on solid ground (1, only
+  22 k triangles) 0.103; road1, the asphalt (12, 11 k) 0.088; palette (13, 826 k triangles) 0.063; plain baked (2, 364 k) 0.054; the sky
+  dome 0.041; everything else under 0.03 each.
+- **Second camera (358.8, 601.9, 91.6, low by the track; 0.763 ms):** the sky 0.097, class 5 0.086, plain baked 0.038, the rest small.
+- So: **the two-sided cut-outs are a fifth of the track's draw** (their shader writes its own sample mask; nothing early-rejects the
+  layers behind a leaf), then the ground's and the road's per-pixel recipes, then the sky's fill. Triangle count matters little: the
+  palette class has 44 % of the triangles and costs 0.01-0.06.

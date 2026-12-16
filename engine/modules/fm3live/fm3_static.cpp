@@ -1024,6 +1024,8 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 	cur_slot = -1;
 	if (draw_order < 0 || (Engine::get_singleton()->get_frames_drawn() & 63) == 0) {
 		draw_order = OS::get_singleton()->get_environment("FM3_STATIC_ORDER") == "0" ? 0 : 1; // (read again every 64 frames: same-boot A/B)
+		const String sk = OS::get_singleton()->get_environment("FM3_STATIC_SKIPCLASS");
+		skip_class = sk.is_empty() ? -1 : sk.to_int();
 	}
 	RD *rd = RD::get_singleton();
 	const RD::FramebufferFormatID fmt = rd->framebuffer_get_format(p_fb);
@@ -1042,7 +1044,7 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 				// (draw_order 1: class by class, its bins near to far after one pipeline bind; 0: bin by bin over all classes)
 				const uint32_t bin = draw_order == 1 ? k % nb : k / nc;
 				const uint32_t c = draw_order == 1 ? k / nb : k % nc;
-				if ((classes[c].cut == 0 ? 0 : (classes[c].cut == 4 ? 2 : (classes[c].cut == 3 ? 3 : 1))) != group) {
+				if (int(c) == skip_class || (classes[c].cut == 0 ? 0 : (classes[c].cut == 4 ? 2 : (classes[c].cut == 3 ? 3 : 1))) != group) {
 					continue;
 				}
 				{
@@ -1505,6 +1507,29 @@ Dictionary FM3Static::stats() {
 		conec.push_back(((const uint32_t *)b.ptr())[classes.size() * BINS + 1]);
 	}
 	d["cone_culled"] = conec;
+	Array ci; // (tests: each class's mode, cut, two-sided, chunks, triangles, and its visible chunks per view)
+	for (uint32_t c = 0; c < classes.size(); c++) {
+		uint64_t tris = 0;
+		for (uint32_t k = 0; k < classes[c].chunk_count; k++) {
+			tris += chunks[classes[c].first_chunk + k].index_count / 3;
+		}
+		Array e;
+		e.push_back(classes[c].mode);
+		e.push_back(classes[c].cut);
+		e.push_back(classes[c].two_sided);
+		e.push_back(classes[c].chunk_count);
+		e.push_back(tris);
+		for (const Slot &s : slots) {
+			const Vector<uint8_t> b = RD::get_singleton()->buffer_get_data(s.counts);
+			uint32_t n = 0;
+			for (uint32_t i = 0; i < BINS; i++) {
+				n += ((const uint32_t *)b.ptr())[c * BINS + i];
+			}
+			e.push_back(n);
+		}
+		ci.push_back(e);
+	}
+	d["class_info"] = ci;
 	d["cone_chunks"] = cone_chunks;
 	d["cone_agree"] = cone_agree;
 	if (people_ready) { // (tests: the people each view drew per level of detail, and their triangles)
