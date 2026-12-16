@@ -154,3 +154,23 @@ re-exported: 2,834 of 2,834 files byte-identical to the reference). Scratch and 
   texture as its square root (`*_fm4sky.png`) and the scale as sqrt(SkyScale). Sky saturation 0.394 -> 0.214 (low view),
   0.387 -> 0.211 (high); luminance 121 -> 174, 143 -> 188 (FM3: Silverstone 0.128 / 229, Sebring 0.190 / 192).
 
+## A second FM4 track: Hockenheim (2026-12-17)
+
+    tools\fm3unzip\fm3unzip.exe "<FM4 Media>\Tracks\Hockenheim\bin.zip" work\fm4\tracks\hockenheim
+    python tools\fm3_track_export.py work\fm4\tracks\hockenheim out\imports\world\fm4_hockenheim.gltf --pvs "<FM4 Media>\Tracks\Hockenheim\Ribbon_00\hockenheim_00.pvs"
+    python tools\import_views.py x --ai "<FM4 Media>\AI\Tracks\Hockenheim_00.geo" --n 4     # check cameras on its AI line
+
+~10 min (1,983 model files -> 2,420 meshes, 1.69 M triangles, 195 MB; 4 layouts). Fixed on the way (FM4 only):
+- **Sky**: Hockenheim's domes are `SKY_HOCK_001 / 002` (Top Gear `SKY_TOPG_Skydome_001`); the pattern is now
+  `SKY_(?!Sun)...NNN` (the sun sphere / flare models are not domes). Before, both domes (114 pieces) drew striped.
+- **Road (`road_blnd_2`, FM3's road1)**: the blend value map and the tints in FM4's linear light (IMPORTING.md):
+  the value map written as its square root (`*_fm4v.png`), P0 as sqrt(P0), P2 as sqrt(g^2 + P2) - g at the grain's mean.
+  The start / finish straight now shows the asphalt with its tyre marks.
+- **Open: black asphalt on other layouts' road meshes** (material `asphalt`, 3.5 / 255 on screen): its lightmap's `.pvs`
+  entry is an atlas rect (0x2df: scale 0.0625, offset 0.766, 0.859, flags 12), but the export binds the 128 px stream
+  copy `bix_002df.png` with the mesh's raw lightmap UV (-5.05..-4.77, -5.88..-5.07): neither the copy nor the atlas
+  rect maps those coordinates into range. FM4's shader applies `Light_Map_uvOS` (c116) per material in the pixel shader
+  and `uvOffsetScale` (c0) per mesh in the vertex shader (both pairs); where FM4 keeps those per-mesh values for this
+  stride-36 mesh is not found yet. Also open: blue blotches on the grass (a mask channel drawn as colour).
+- Pictures `out/imports/world/fm4_hockenheim_look_v00..03.png` (sheet `_look_sheet.png`).
+

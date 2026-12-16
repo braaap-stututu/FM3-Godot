@@ -1639,7 +1639,8 @@ def main():
         # entries), the others are left out.
         fm4_sky = None
         if not is_sky and data[:4] == b'\0\0\0\x06' and model['meshes']:
-            mo_sky = re.match(r'^SKY_.*_Skydome_(\d+)$', model['meshes'][0]['name'] or '')
+            # (2026-12-17: Hockenheim names them SKY_HOCK_001 / 002; SKY_SunSphere_001 / SKY_SunFlare_001 are not domes)
+            mo_sky = re.match(r'^SKY_(?!Sun)(?:.*_)?(\d+)$', model['meshes'][0]['name'] or '')
             if mo_sky:
                 if int(mo_sky.group(1)) != fm4_sky_index:
                     fm4_sky_left += 1
@@ -2758,6 +2759,23 @@ def main():
                 accessors.append({'bufferView': add_view(C.tobytes(), 34962), 'componentType': 5126, 'count': len(C),
                                   'type': 'VEC4'})
                 prim['attributes']['COLOR_0'] = len(accessors) - 1
+            if fm3_tex.FM4 and fam.get('mode') == 'road1' and len(fam['tex']) > 1:
+                # (2026-12-17) FM4's road_blnd_2 is FM3's (g x P0 + v x (g + P2 - g x P0)) in linear light, its result square-
+                # rooted at the end: the colour texture comes out as stored, but the blend value v (a plain number map) counts
+                # as sqrt(v). Hockenheim's asphalt (v 0.44) drew near black. The value map written as its square root.
+                vpng = os.path.splitext(fam['tex'][1])[0] + '_fm4v.png'
+                if not os.path.exists(os.path.join(tex_out, vpng)):
+                    from PIL import Image
+                    im_ = np.asarray(Image.open(os.path.join(tex_out, fam['tex'][1])).convert('RGBA'), np.float32) / 255.0
+                    im_[..., :3] = np.sqrt(im_[..., :3])
+                    Image.fromarray((im_ * 255.0 + 0.5).astype(np.uint8)).save(os.path.join(tex_out, vpng))
+                fam['tex'][1] = vpng
+                # and the tints: P0 multiplies the grain (sqrt(P0)); P2 is added to it in linear light: sqrt(g^2 + P2) - g at the
+                # grain's mean g (Hockenheim's asphalt P0 0.038 drew black where the value map is 0)
+                from PIL import Image
+                gm_ = float(np.asarray(Image.open(os.path.join(tex_out, fam['tex'][0])).convert('RGB'), np.float32).mean() / 255.0)
+                fam['tint0'] = [round(max(c, 0.0) ** 0.5, 5) for c in fam['tint0']]
+                fam['tint1'] = [round((gm_ * gm_ + max(c, 0.0)) ** 0.5 - gm_, 5) for c in fam['tint1']]
             for png in fam['tex']:
                 image(png)
             fam['tex'] = [os.path.basename(tex_out) + '/' + png for png in fam['tex']]
