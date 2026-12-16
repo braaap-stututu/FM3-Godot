@@ -4,6 +4,7 @@ layout(constant_id = 0) const int MODE = 0;
 layout(constant_id = 1) const bool TWO_SIDED = false;
 layout(constant_id = 2) const bool CAR_SHADOW = false;
 layout(constant_id = 3) const int CUT = 0;   // 1 cut out below alpha_cut, 2 with alpha to coverage (fm3_baked_cut), 3 blended
+layout(constant_id = 4) const bool DEPTH_CUT = false; // (2026-12-16) the cut-outs' own depth pass: the coverage alone, no colour
 
 layout(location = 0) in vec3 v_wpos;
 layout(location = 1) in vec3 v_nrm;
@@ -621,12 +622,47 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 	return c;
 }
 
+#ifdef SAMPLE_MASK
+void write_mask() {
+	// the covered samples set here: the card's own alpha to coverage dithers from pixel to pixel (dots of bright sky in dark trees)
+	// (2026-12-14, the recomp's own steps: the alpha is stored in two bits (RB_COLOR_INFO format 3: 0, 1/3, 2/3, 1) before the GPU makes
+	// coverage of it, dithered over four pixels: leaves from 0.5 up are nearly solid, and Sunset's footbridge, 0.58, covers 3 of 4 pixels.
+	// Until then the alpha itself: thin trees on Maple Valley. COV_PLAIN: that)
+	const int MASK[5] = int[](0, 8, 9, 11, 15);
+#ifdef COV_PLAIN
+	int m = MASK[int(g_alpha * 4.0 + 0.5)];
+#else
+	ivec2 q = ivec2(gl_FragCoord.xy) & 1;
+	float lv = g_alpha < 1.0 / 6.0 ? 0.0 : (g_alpha < 0.5 ? 1.0 / 3.0 : (g_alpha < 5.0 / 6.0 ? 2.0 / 3.0 : 1.0));
+	float di = q.x == 0 ? (q.y == 0 ? 0.875 : 0.375) : (q.y == 0 ? 0.125 : 0.625);
+	int cnt = min(int(lv * 4.0 + di), 4);
+	int m = lv <= 0.0 ? 0 : MASK[cnt];
+#endif
+	gl_SampleMask[0] = m | (m << 4);
+	g_alpha = 1.0;
+}
+#endif
+
 void main() {
 #ifdef FLAT_COLOR
 	o_color = vec4(0.2, 0.2, 0.2, 1.0);     // (test: what everything but the shading costs)
 	return;
 #endif
 	Material M = materials[v_mat];
+#ifdef SAMPLE_MASK
+	if (DEPTH_CUT && MODE == 0) {   // (fm3_baked's alpha alone, as recipe() takes it, then the same samples)
+		vec2 uv = v_uv.xy;
+		if ((M.tex_b.z & MF_CLAMPV) != 0u) {
+			float hv = 0.5 / float(textureSize(sampler2D(TX(M.tex.x), samp), 0).y);
+			uv.y = clamp(uv.y, hv, 1.0 - hv);
+		}
+		vec4 t = TB(M.tex.x, uv, fm3_bi(M.bias.x, 0)) * M.color;
+		cut_out(M, uv, t.a, normalize(V.cam.xyz - v_wpos));
+		write_mask();
+		o_color = vec4(0.0);
+		return;
+	}
+#endif
 	if (MODE == MODE_SKY) {     // fm3_sky.gdshader
 		// (the panels' UVs are 0..1 to the edge: kept half a texel inside, or the repeating filter mixes in the other edge: a hairline
 		// down the sky at every seam; half a texel of the mip it reads, 2026-12-12: between mips 0 and 1 the line was back)
@@ -650,22 +686,7 @@ void main() {
 	}
 #ifdef SAMPLE_MASK
 	if (CUT == 2) {
-		// the covered samples set here: the card's own alpha to coverage dithers from pixel to pixel (dots of bright sky in dark trees)
-		// (2026-12-14, the recomp's own steps: the alpha is stored in two bits (RB_COLOR_INFO format 3: 0, 1/3, 2/3, 1) before the GPU makes
-		// coverage of it, dithered over four pixels: leaves from 0.5 up are nearly solid, and Sunset's footbridge, 0.58, covers 3 of 4 pixels.
-		// Until then the alpha itself: thin trees on Maple Valley. COV_PLAIN: that)
-		const int MASK[5] = int[](0, 8, 9, 11, 15);
-#ifdef COV_PLAIN
-		int m = MASK[int(g_alpha * 4.0 + 0.5)];
-#else
-		ivec2 q = ivec2(gl_FragCoord.xy) & 1;
-		float lv = g_alpha < 1.0 / 6.0 ? 0.0 : (g_alpha < 0.5 ? 1.0 / 3.0 : (g_alpha < 5.0 / 6.0 ? 2.0 / 3.0 : 1.0));
-		float di = q.x == 0 ? (q.y == 0 ? 0.875 : 0.375) : (q.y == 0 ? 0.125 : 0.625);
-		int cnt = min(int(lv * 4.0 + di), 4);
-		int m = lv <= 0.0 ? 0 : MASK[cnt];
-#endif
-		gl_SampleMask[0] = m | (m << 4);
-		g_alpha = 1.0;
+		write_mask();
 	}
 #endif
 	o_color = vec4(c * V.cam.w, g_alpha);

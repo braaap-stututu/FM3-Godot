@@ -619,7 +619,7 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   Chase-view comparisons need a later freeze, or a camera switch before the race.
   Frozen at 60 s (`ch6_`): Laguna Seca's chase view 12.6 -> 8.6, Maple Valley's 12.1 -> 11.1 (its maples).
 
-## Flat cards for the far crowd: measured, not built (2026-12-16, ~07:45-08:30)
+## Flat cards for the far crowd: measured, not built (2026-12-16, ~07:30-07:55)
 
 - **The people per level of detail** (`stats()` now has `people_levels` / `people_triangles` per view; the bench prints them at its end):
   Suzuka, the fixed-camera triple bench (`work/fb1.ps1`), **1.23 M crowd triangles a frame**: the 440-triangle level 681 people (308 k),
@@ -631,7 +631,7 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   animations (~150 frames each) x angles come to hundreds of MB of video memory even at 8 frames and 8 angles, with stepping arms.
   The far levels at twice the height (12-15, rejected) are the same trade with the cheering lost.
 
-## Back-facing chunks: built, measured, off (2026-12-16, ~08:45-09:30)
+## Back-facing chunks: built, measured, off (2026-12-16, morning)
 
 - **The track is already culled in groups of 128 triangles** (chunks along a space-filling curve per mesh; frustum, layout, PVS and this
   frame's occluders per chunk on the GPU); 32 / 64 were slower (2026-12-12). New: **a normal cone per chunk** (the winding normals' mean
@@ -643,7 +643,7 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   1.494 ms, 396.7 vs 396.4 fps. Off by default. (Back faces are thrown away before rasterising anyway: only their vertices were
   to save.)
 
-## What each class of the track costs (2026-12-16, ~09:30-10:30)
+## What each class of the track costs (2026-12-16, morning)
 
 - **Tools:** `FM3_STATIC_SKIPCLASS=<n>` leaves one class out (read every 64 frames); the viewer's `FM3_AB_CYCLE=<variable>:<n>` steps a
   variable through -1 .. n-1, one value every 5 s, and tags the GPU profile with it; `stats()` `class_info` = each class's mode, cut,
@@ -658,3 +658,12 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
 - So: **the two-sided cut-outs are a fifth of the track's draw** (their shader writes its own sample mask; nothing early-rejects the
   layers behind a leaf), then the ground's and the road's per-pixel recipes, then the sky's fill. Triangle count matters little: the
   palette class has 44 % of the triangles and costs 0.01-0.06.
+
+## The cut-outs' own depth first: built, slower, off (2026-12-16, ~08:00-08:25)
+
+- `FM3_STATIC_CUTPRE=1` (read every 64 frames): the fm3_baked cut-outs with alpha to coverage (Suzuka's classes 5 and 9, the trees and
+  foliage) drawn twice: first their depth alone (the mask shader with the specialisation constant `DEPTH_CUT`: the base texture's
+  alpha, `cut_out`'s factor, the same sample mask; no colour), then shaded at equal depth (pipeline passes 3 and 4). Picture equal
+  (old vs new: mean 1.2 / 0.8, two renders of the old path 2.0: the crowd and flags move).
+- **Slower, same run** (`FM3_AB_TOGGLE=FM3_STATIC_CUTPRE`): the bench camera 1.527 -> 1.558 ms, the low camera 0.763 -> 0.781. So the
+  cut-outs cost their triangles and coverage, not layers of leaves shaded over each other. Off.

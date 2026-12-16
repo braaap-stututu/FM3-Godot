@@ -674,7 +674,8 @@ static RD::PipelineSpecializationConstant spec(int p_id, bool p_bool, int p_valu
 
 // p_pass: 0 colour and depth, 1 depth alone (the prepass), 2 colour where the depth is equal (after it).
 RID FM3Static::_pipeline(uint32_t p_cls, RD::FramebufferFormatID p_fmt, bool p_reverse_cull, int p_pass) {
-	const uint64_t key = (uint64_t(p_fmt) << 16) | (uint64_t(p_cls) << 3) | (p_pass << 1) | (p_reverse_cull ? 1 : 0);
+	// (p_pass: 0 the colour, 1 the solid's depth prepass, 2 the solid at equal depth after it, 3 the cut-outs' own depth, 4 them at equal depth)
+	const uint64_t key = (uint64_t(p_fmt) << 24) | (uint64_t(p_cls) << 4) | (uint64_t(p_pass) << 1) | (p_reverse_cull ? 1 : 0);
 	const RID *f = pipelines.getptr(key);
 	if (f) {
 		return *f;
@@ -691,7 +692,7 @@ RID FM3Static::_pipeline(uint32_t p_cls, RD::FramebufferFormatID p_fmt, bool p_r
 	dss.depth_compare_operator = RD::COMPARE_OP_GREATER_OR_EQUAL; // (reversed depth)
 	if (c.cut == 3) {
 		dss.enable_depth_write = false;
-	} else if (p_pass == 2 && c.cut == 0) {
+	} else if ((p_pass == 2 && c.cut == 0) || p_pass == 4) {
 		dss.enable_depth_write = false;
 		dss.depth_compare_operator = RD::COMPARE_OP_EQUAL;
 	}
@@ -705,7 +706,7 @@ RID FM3Static::_pipeline(uint32_t p_cls, RD::FramebufferFormatID p_fmt, bool p_r
 		at.dst_alpha_blend_factor = RD::BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
 		bs.attachments.write[0] = at;
 	}
-	if (p_pass == 1) {
+	if (p_pass == 1 || p_pass == 3) {
 		for (int i = 0; i < 3; i++) {
 			RD::PipelineColorBlendState::Attachment at = bs.attachments[i];
 			at.write_r = at.write_g = at.write_b = at.write_a = false;
@@ -717,6 +718,7 @@ RID FM3Static::_pipeline(uint32_t p_cls, RD::FramebufferFormatID p_fmt, bool p_r
 	sc.push_back(spec(1, true, c.two_sided));
 	sc.push_back(spec(2, true, c.car_shadow));
 	sc.push_back(spec(3, false, c.cut));
+	sc.push_back(spec(4, true, p_pass == 3));
 	const RID p = rd->render_pipeline_create(p_pass == 1 ? depth_shader : (c.cut == 2 ? mask_shader : draw_shader), p_fmt, vformat, RD::RENDER_PRIMITIVE_TRIANGLES, rs, ms, dss, bs, 0, 0,
 			p_pass == 1 ? Vector<RD::PipelineSpecializationConstant>() : sc);
 	pipelines[key] = p;
@@ -1024,6 +1026,7 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 	cur_slot = -1;
 	if (draw_order < 0 || (Engine::get_singleton()->get_frames_drawn() & 63) == 0) {
 		draw_order = OS::get_singleton()->get_environment("FM3_STATIC_ORDER") == "0" ? 0 : 1; // (read again every 64 frames: same-boot A/B)
+		cut_pre = OS::get_singleton()->get_environment("FM3_STATIC_CUTPRE") == "1" ? 1 : 0;
 		const String sk = OS::get_singleton()->get_environment("FM3_STATIC_SKIPCLASS");
 		skip_class = sk.is_empty() ? -1 : sk.to_int();
 	}
@@ -1039,6 +1042,9 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 			const bool merged = merge_bins == 1 && max_room > 0 && group != 3;
 			const uint32_t nb = (group == 3 || merged) ? 1 : BINS;
 			const uint32_t nc = classes.size();
+			// (the cut-outs with their own depth first: sub 0 their depth, sub 1 everything of the group, them at equal depth)
+			const bool cpre = group == 1 && pass == 0 && cut_pre == 1;
+			for (int sub = cpre ? 0 : 1; sub <= 1; sub++) {
 			RID bound;
 			for (uint32_t k = 0; k < nb * nc; k++) {
 				// (draw_order 1: class by class, its bins near to far after one pipeline bind; 0: bin by bin over all classes)
@@ -1047,8 +1053,12 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 				if (int(c) == skip_class || (classes[c].cut == 0 ? 0 : (classes[c].cut == 4 ? 2 : (classes[c].cut == 3 ? 3 : 1))) != group) {
 					continue;
 				}
+				const bool own_depth = cpre && classes[c].cut == 2 && classes[c].mode == 0;
+				if (sub == 0 && !own_depth) {
+					continue;
+				}
 				{
-					const RID p = _pipeline(c, fmt, p_reverse_cull, pass);
+					const RID p = _pipeline(c, fmt, p_reverse_cull, own_depth ? (sub == 0 ? 3 : 4) : pass);
 					if (p.is_null()) {
 						continue;
 					}
@@ -1073,6 +1083,7 @@ void FM3Static::_draw(int64_t p_list, RID p_fb, bool p_reverse_cull) {
 					rd->draw_list_draw_indexed_indirect_count(p_list, s.commands, (classes[c].first_chunk * BINS + bin * classes[c].chunk_count) * COMMAND_SIZE,
 							s.counts, (c * BINS + bin) * 4, classes[c].chunk_count, COMMAND_SIZE);
 				}
+			}
 			}
 		}
 	}
