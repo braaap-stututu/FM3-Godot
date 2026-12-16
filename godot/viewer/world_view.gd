@@ -146,7 +146,12 @@ var _light_mats := {}  # car -> [[material, "brake" | "reverse"], ...]
 var _car_shader_mats := {}  # car -> its paint / glass ShaderMaterials
 var _live_player := -2
 const BRAKE_DECEL := 2.5
-const BRAKE_ENERGY := 2.0  # emission at full brake (gamma-space look fitted by eye; the game's BrakeColor is HDR 7)
+# Emission at full brake: the game's BrakeColor 7 (HDR), since 2026-12-16; it was 2, fitted by eye while the lens glowed as well. With
+# the lens no longer glowing the bulbs shine through it as the game's: New York, brakes held on, R 189 at 2, 238 at 4, 246 at 7 (the
+# game's 249). FM3_BRAKE_ENERGY=<k>
+const BRAKE_ENERGY := 7.0
+static func _brake_energy() -> float:
+	return float(_ev("FM3_BRAKE_ENERGY")) if _ev("FM3_BRAKE_ENERGY") != "" else BRAKE_ENERGY
 var _gltf_path := ""
 var _car_names := {}  # car -> {name, color, metallic} ("FM3N")
 var _lib_queued_n := 0
@@ -3712,11 +3717,11 @@ func _update_lights(player) -> void:
 					((e[0] as ShaderMaterial).next_pass as ShaderMaterial).set_shader_parameter("glow", lg_)
 				continue
 			if String(e[1]).ends_with("_lamp"):
-				(e[0] as ShaderMaterial).set_shader_parameter("glow", shown * BRAKE_ENERGY if e[1] == "brake_lamp" else (1.5 if back else 0.0))
+				(e[0] as ShaderMaterial).set_shader_parameter("glow", shown * _brake_energy() if e[1] == "brake_lamp" else (1.5 if back else 0.0))
 				continue
 			var lm := e[0] as BaseMaterial3D
 			if e[1] == "brake":
-				lm.emission_energy_multiplier = shown * BRAKE_ENERGY
+				lm.emission_energy_multiplier = shown * _brake_energy()
 				# (the lamp's whitish texture tinted red while lit: the game's lit lamp is saturated red, not pink)
 				lm.albedo_color = Color(1.0, 1.0 - 0.85 * shown, 1.0 - 0.85 * shown)
 			else:

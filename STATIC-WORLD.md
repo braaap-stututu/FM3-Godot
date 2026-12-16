@@ -596,3 +596,5 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
 - In-car on the same layout, another moment (`cj3_`): the game's dark kerb blocks light grey, ours near black with or without the
   highlight (8.0 either way). The base (`tex.r x lerp(P[0], 1, value.a)`, P[0] 0, the lightmap as every lit surface) matches the code;
   what else lifts the game's is open.
+- **The brake bulbs at the game's BrakeColor 7** (was 2, fitted by eye while the lens glowed too): New York with the brakes held on, the
+  lit bulbs' red R 189 -> 246 (game 249). `FM3_BRAKE_ENERGY=<k>`.
