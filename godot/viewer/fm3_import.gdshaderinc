@@ -56,7 +56,8 @@ void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		float ndl = foliage ? mix(max(dot(normalize(up_v), LIGHT), 0.0), abs(dot(NORMAL, LIGHT)), foliage_own)
 			: max(dot(NORMAL, LIGHT), 0.0);
-		vec3 lm = sky * ao + vec3(ndl * fm3_car_shadow(ATTENUATION));
+		// (FM3's lightmaps are 8-bit: the made-up one stops at 1, as theirs do: Amalfi's and Suzuka's p90-p99 sit at 1.00)
+		vec3 lm = min(sky * ao + vec3(ndl * fm3_car_shadow(ATTENUATION)), vec3(1.0));
 		vec3 c = alb * mix(ambient, sun, lm) * gain;
 		DIFFUSE_LIGHT += to_linear(mix(c, fm3_fog_color, fog_f));
 	}

@@ -673,6 +673,12 @@ func _init() -> void:
 				sv.set_shader_parameter("albedo_color", m.albedo_color)
 				sv.set_shader_parameter("gain", baked_gain)
 				sv.set_shader_parameter("use_vlight", true)
+				var vmod_ = m.get_meta("extras").get("fm3_vlit_mod")
+				if vmod_ != null and _import_look is Dictionary and _import_look.has("LightColor"):
+					# (an import's baked vertex light, drawn by its game as texture x k x colour, k = fm3_vlit_mod: scaled by k /
+					# LightColor so FM3's formula gives that brightness; Sega GT Online's walls clipped white at 1 / k = 2 x too bright)
+					var lc_: Array = _import_look["LightColor"]
+					sv.set_shader_parameter("vlight_scale", float(vmod_) * (float(_ev("FM3_VLIT_K")) if _ev("FM3_VLIT_K") != "" else 1.0) / maxf((lc_[0] + lc_[1] + lc_[2]) / 3.0, 0.1))
 				_highlight(sv, m.get_meta("extras").get("fm3_spec") if m.has_meta("extras") and m.get_meta("extras") is Dictionary else null)
 				_highlight2(sv, m, gltf_path)
 				_apply_track_light(sv, gltf_path)
@@ -841,6 +847,11 @@ func _init() -> void:
 				var la_ = _import_look.get("LightAmbient", _import_look.get("ShadowColor", [0.3, 0.3, 0.3]))
 				var sk_ := float(_ev("FM3_IMPORT_SKY")) if _ev("FM3_IMPORT_SKY") != "" else 1.0  # (tests: x the sky's share)
 				im_.set_shader_parameter("sky", Vector3(la_[0], la_[1], la_[2]) * sk_)
+				# (the import's textures are authored for its own game's light (sunlit ground ~ texture x 1), FM3's for ~2 x:
+				# ImportAlbedoGain (import_env.py) brings its sunlit ground to its game's brightness; FM3's exposure does the rest.
+				# FM3_IMPORT_GAIN=<g> overrides, for tests)
+				var ig_ := float(_ev("FM3_IMPORT_GAIN")) if _ev("FM3_IMPORT_GAIN") != "" else float(_import_look.get("ImportAlbedoGain", 1.0))
+				im_.set_shader_parameter("gain", ig_)
 				mi.set_surface_override_material(s, im_)
 				mi.set_meta("fm3_dyn", true)
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON

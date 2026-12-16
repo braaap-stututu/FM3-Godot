@@ -11,6 +11,9 @@ uniform vec4 albedo_color = vec4(1.0);
 uniform int show_alpha = 0;  // (debug, FM3_SHOW_ALPHA=1: the sampled alpha as grey, red = the UV's u, opaque)
 // The light baked per vertex instead of a lightmap (*_nolm track shaders: the vertex colour; world_view.gd fm3_vlit)
 uniform bool use_vlight = false;
+// (an import's vertex light, 2026-12-17: the game drew texture x k x vertex colour; the viewer sets k / LightColor here so
+// FM3's lerp(DarkColor, LightColor, light) gives the game's brightness (world_view.gd fm3_vlit_mod); FM3's own: 1)
+uniform float vlight_scale = 1.0;
 uniform bool use_vtint = false;  // (*_vert_1: the texture x a colour per vertex, 2026-12-12)
 
 void fragment() {
@@ -18,7 +21,7 @@ void fragment() {
 	vec2 uv = fm3_baked_uv(UV, textureSize(albedo_tex, 0).y);
 	vec4 a = texture(albedo_tex, uv, tex_bias) * albedo_color;
 	a.rgb *= use_vtint ? COLOR.rgb : vec3(1.0);
-	vec3 lm = use_vlight ? COLOR.rgb : texture(light_tex, UV2, lm_bias).rgb;
+	vec3 lm = use_vlight ? COLOR.rgb * vlight_scale : texture(light_tex, UV2, lm_bias).rgb;
 	ALBEDO = fm3_baked_lit(a.rgb, lm, VERTEX);
 	if (alpha_cut >= 0.0) {
 		// (2026-11-30) Thin cut-outs (CrownJewel's pit canopy net and fences, alpha mean 35 / 255) vanished at a distance:

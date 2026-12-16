@@ -85,6 +85,7 @@ def main():
     ap.add_argument('--keep-track-json', action='store_true')
     ap.add_argument('--sun', default=None, help='elev,azim degrees (default: the donor\'s sun)')
     ap.add_argument('--no-sky', action='store_true', help='keep the import\'s own sky (only the light and track.json)')
+    ap.add_argument('--gain', type=float, default=None, help='ImportAlbedoGain (default: computed, see below)')
     a = ap.parse_args()
 
     ip = os.path.abspath(a.gltf)
@@ -236,6 +237,12 @@ def main():
             mine.setdefault(k, v)
         tj = mine
     tj['env_from'] = a.donor
+    # ImportAlbedoGain (--gain, optional): a factor on the import's albedo in FM3's light. Not computed: a gain that put
+    # the sunlit ground at the import's own game's brightness (1 / (LightColor x min(1, LightAmbient + sin(sun elev))))
+    # left London at mean 55 and Macau at 88 on screen where FM3's own tracks show 94-158 with 5-19 % of pixels clipped
+    # (Sebring, Silverstone, Laguna Seca: clipping is part of FM3's look); without it 73 / 136 (2026-12-17).
+    if a.gain is not None:
+        tj['ImportAlbedoGain'] = a.gain
     json.dump(tj, open(own, 'w', encoding='utf-8', newline='\n'), indent=1)
     print('%s: sky dome %s, sun %s, track.json from %s (+%d bytes in the .bin), %d foliage materials' % (
         os.path.basename(ip), 'kept' if a.no_sky else '%d meshes' % nsky, a.sun or 'the donor\'s', a.donor, len(out), nfol))
