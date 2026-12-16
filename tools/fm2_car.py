@@ -77,10 +77,24 @@ def strip_triangles(I, restart=0xFFFF):
     return np.array(out, np.int64).reshape(-1, 3)
 
 
+def find_headers(d):
+    """Every part header: u32 713 / 714, then f32 origin[3], min[3], max[3] with min = -max, at any byte offset."""
+    out = []
+    for m in re.finditer(rb'\x00\x00\x02[\xc9\xca]', d):
+        b = m.start()
+        if b + 40 > len(d):
+            continue
+        f = np.array(struct.unpack_from('>9f', d, b + 4))
+        if np.all(np.isfinite(f)) and np.abs(f).max() < 20 and np.all(f[6:9] > 0) and \
+                np.allclose(f[3:6], -f[6:9], atol=1e-4):
+            out.append(f)
+    return out
+
+
 def read_carbin(path):
     """{'parts': [{'name', 'origin', 'half', 'meshes': [(material, lod, prim, indices)], 'nv'}], 'pool': (n, 60) u8}."""
     d = open(path, 'rb').read()
-    parts, last = [], 0
+    parts, last, heads = [], 0, None
     for m in re.finditer(rb'[A-Za-z][A-Za-z0-9_]{2,40}', d):
         s = m.start()
         if s < 4 or struct.unpack_from('>I', d, s - 4)[0] != len(m.group()):
@@ -89,15 +103,13 @@ def read_carbin(path):
         if p + 24 > len(d) or struct.unpack_from('>4I', d, p) != (2, 1, 0, 60):
             continue
         name = m.group().decode()
-        head = None
-        for b in range(s - 8, max(last - 1, s - 0x800), -1):
-            if struct.unpack_from('>I', d, b)[0] in (713, 714):
-                f = np.array(struct.unpack_from('>9f', d, b + 4))
-                if np.all(np.isfinite(f)) and np.abs(f).max() < 20 and np.allclose(f[3:6], -f[6:9], atol=1e-4):
-                    head = f
-                    break
-        if head is None:
-            raise ValueError('part %s: no header before its name' % name)
+        # the part headers in file order (any alignment): the k-th part takes the k-th header. A part's header is not
+        # always just before its name (chr_me412_05: the glass pieces' headers sit inside the previous parts' data)
+        if heads is None:
+            heads = find_headers(d)
+        if len(parts) >= len(heads):
+            raise ValueError('part %s: no header left' % name)
+        head = heads[len(parts)]
         n_mesh = struct.unpack_from('>I', d, p + 20)[0]
         p += 24
         meshes = []
@@ -142,14 +154,25 @@ def assign_ranges(parts, pool):
         x = X[s:s + p['nv']]
         return len(x) == p['nv'] and bool(np.all(np.abs(x) <= p['half'] * 1.02 + 2e-3))
 
+    failed = set()
+
     def solve(s, left, order):
         if not left:
             return order if s == total else None
+        if (s, left) in failed:
+            return None
+        tried = set()
         for i in sorted(left):
+            # parts alike (same size and bounds: left / right pairs) are interchangeable here: try one of them
+            sig = (parts[i]['nv'], tuple(np.round(parts[i]['half'], 4)), np.isnan(parts[i]['origin'][0]))
+            if sig in tried:
+                continue
             if fits(parts[i], s):
+                tried.add(sig)
                 r = solve(s + parts[i]['nv'], left - {i}, order + [i])
                 if r:
                     return r
+        failed.add((s, left))
         return None
     order = solve(0, frozenset(range(len(parts))), [])
     if order is None:

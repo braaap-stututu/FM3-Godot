@@ -258,3 +258,15 @@ correlated per draw.
   the old behaviour). The start view is `out/world/lagunaseca_fm2_check_lmfix_start.png`; FM3's from the same camera is
   `..._check_lmfix_fm3ref_start.png`. Bridge and pagoda are solid now. The bridge's banner shows a blurry texture (0xc5),
   not FM3's signs: its base texture choice is unchecked, as with the mainbarriers' concrete above.
+
+## A car FM3 does not have: Chrysler ME Four-Twelve (2026-12-16)
+
+`python tools/fm2_car.py --car chr_me412_05` -> `out/cars/fm2_chr_me412_05.gltf`: 25 parts, 66 meshes, 19,857 triangles, bounds
++-1.00 x -0.05..1.05 x -2.39..2.30 m (the real car about 4.6 x 2.0 m). Check pictures `out/cars/fm2_chr_me412_05_check.png` (front)
+and `..._check_rear.png`: body, glass, cockpit, both wings (the race kit's and the stock one are both drawn), no wheels, no paint.
+
+- **Part headers are not always before their names.** On this car the eight glass pieces' headers (713, origin, bounds) sit inside
+  the previous parts' data, more than 0x800 bytes before the name. `find_headers` now collects every header in the file (any byte
+  offset) and the k-th part takes the k-th one (25 headers, 25 parts; the NSX exports unchanged).
+- The pool fitting (`assign_ranges`) remembers failed (start, parts left) states and tries one of each pair of identical parts
+  (left / right): the ME412's search did not finish in 10 minutes before, 0.2 s now.
