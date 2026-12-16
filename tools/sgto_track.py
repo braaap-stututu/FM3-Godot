@@ -22,8 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fm2_gltf  # noqa: E402
 import sgto_xmx as X  # noqa: E402
 
-SKIP = re.compile(r'(_shadows_|_amb_sun|_parts_|_heli_)', re.I)
-SKY = re.compile(r'(^|_)amb_sky', re.I)  # the sky dome's texture / material (sgto_amb_sky01)
+SKIP = re.compile(r'(_shadows_|_sun([._]|$)|_parts_|_heli_)', re.I)  # (the sun: cs04_amb_sun*, c13_ovl_sun: billboards)
+SKY = re.compile(r'_sky([._]|$)', re.I)  # the sky dome's model file (cs04_amb_sky, c13_sky; its texture names vary: amsora_*)
 
 
 class Gltf(fm2_gltf.Gltf):
@@ -72,12 +72,13 @@ def main():
     G = Gltf()
     G.j['asset']['generator'] = 'frame-ir sgto import'
     mats, tex_alpha = {}, {}
+    sky_mats = set()
     archives = collections.Counter()
     groups = collections.defaultdict(list)  # (tile x, tile z, material) -> [(P, N, C, UV, T)]
     stats = collections.Counter()
     agree_w = []
 
-    def material(m, prelit=False):
+    def material(m, prelit=False, sky=False):
         """prelit: the draw carries the game's baked vertex light (FVF 0x1c2): its own material, marked fm3_vlit so the
         viewer draws it as FM3's vertex-lit track shaders (texture x lerp(DarkColor, LightColor, vertex light));
         the lit draws (FVF 0x112, normals) are lit by the viewer (2026-12-17)"""
@@ -89,7 +90,7 @@ def main():
             name = table.get(bs[0] & 0xFFFFF)
             if name:
                 tex = name
-        key = (tex, diff if tex is None else diff[3], bool(m['flags'] & X.ALPHA_FLAGS), prelit)
+        key = (tex, diff if tex is None else diff[3], bool(m['flags'] & X.ALPHA_FLAGS), prelit, sky)
         if key in mats:
             return mats[key]
         alpha = None
@@ -106,11 +107,11 @@ def main():
         col = (1.0, 1.0, 1.0, diff[3]) if tex else diff
         if col[3] < 0.99 and alpha is None:
             alpha = 'BLEND'
-        sky = bool(tex) and SKY.search(tex)
         mats[key] = G.material('sgto_' + (os.path.splitext(tex)[0] if tex else 'flat_%02x%02x%02x' % tuple(
             int(c * 255) for c in diff[:3])) + ('_vl' if prelit and not sky else ''), col, texture=t, alpha=alpha,
             double=alpha is not None, extras={'fm3_vlit': True, 'fm3_vlit_mod': 1.0} if prelit and not sky else None)
         if sky:  # the course's own sky dome: unlit (the viewer keeps nodes named skydome_* on the camera)
+            sky_mats.add(mats[key])
             G.j['materials'][mats[key]]['extensions'] = {'KHR_materials_unlit': {}}
             if 'KHR_materials_unlit' not in G.j.setdefault('extensionsUsed', []):
                 G.j['extensionsUsed'].append('KHR_materials_unlit')
@@ -125,7 +126,7 @@ def main():
                 agree_w.append((agree, len(T)))
             P = X.to_gltf(dr['P'])
             N = X.to_gltf(dr['N']) if dr['N'] is not None else None
-            mi = material(dr['mat'], dr['C'] is not None)
+            mi = material(dr['mat'], dr['C'] is not None, bool(SKY.search(f)))
             c = P[T].reshape(-1, 3).mean(0)
             key = (int(np.floor(c[0] / a.tile)), int(np.floor(c[2] / a.tile)), mi)
             groups[key].append((P, N, dr['C'], dr['UV'], T))
@@ -156,7 +157,7 @@ def main():
             prims.append((P, np.concatenate(Ns) if hn else None, np.concatenate(Cs) if hc else None,
                           np.concatenate(UVs) if hu else None, np.concatenate(Ts), mi))
         mname = G.j['materials'][mi]['name']
-        G.mesh_c(('skydome_%s' % mname) if SKY.search(mname) else 'tile_%d_%d_%s' % (tx, tz, mname), prims)
+        G.mesh_c(('skydome_%s' % mname) if mi in sky_mats else 'tile_%d_%d_%s' % (tx, tz, mname), prims)
     G.save(out)
     tot = sum(w for _, w in agree_w)
     print('draws %d, triangles %d, vertices %d, %s' % (stats['draws'], stats['tris'], stats['verts'],

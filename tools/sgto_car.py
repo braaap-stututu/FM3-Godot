@@ -33,7 +33,9 @@ TURN = np.array([-1.0, 1.0, -1.0], np.float32)  # half a turn about y: the game'
 XBE = os.path.join(X.SGTO, 'sega_gt_online_recompilation', 'original', 'default.xbe')
 # the game's model id of a car (the index into its car tables; from the recomp's factory_paints_data.inc comments and
 # its car descriptions: 41 = CASPITA). Others: --model-id.
-MODEL_ID = {'jiotto_caspita': 41}
+# (the game's model numbers: the recomp's src/qol/factory_paints_data.inc names each paint slot "pid N (m=<model> c=<colour>)"
+# with the maker's colour name, e.g. "Dome Silver Metallic ... m=18": search it for the car's maker)
+MODEL_ID = {'jiotto_caspita': 41, 'dom_zero': 18}
 
 
 def game_paint(model_id, colour=0, xbe=XBE):
@@ -87,6 +89,10 @@ def main():
     xdir = os.path.join(work, 'xmx_' + a.car)
     pdir = os.path.join(work, 'pic_' + a.car)
     cand = glob.glob(os.path.join(xdir, '*_%s.xmx' % a.model))
+    if len(cand) > 1:
+        # (dom_zero's archive holds dom_zero_01a_all and a near copy, dom_zoro_01a_all: the one named after the archive)
+        own = [c for c in cand if os.path.basename(c).lower().startswith(a.car.lower() + '_')]
+        cand = own if len(own) == 1 else cand
     if len(cand) != 1:
         sys.exit('model %s: %s' % (a.model, cand or sorted(os.listdir(xdir))))
     src = cand[0]

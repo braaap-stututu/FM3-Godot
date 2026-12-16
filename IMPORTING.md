@@ -18,7 +18,12 @@ the common recipe and the lessons that make the next game faster.
 4. **Check pictures** through `bg_run.ps1` (`world_view.gd --lit --look-from ... --look-at ...`), from the game's own
    cameras or route points, and against the game's own screenshots where there are any.
 
-`tools/import_finish.ps1` runs steps 2-4 (below, once written).
+`tools/import_finish.ps1` runs steps 2-4 in one go (hidden, low priority):
+
+    & .\tools\import_finish.ps1 -Gltf out\imports\world\<scene>.gltf -From <FM3 scene> [-EnvArgs '--no-sky --sun 9.4,-136.5']
+        [-NoAo] [-Views 'name:x,y,z:x,y,z;name2:...']
+
+The pictures go to `out/imports/world/<scene>_look_<name>.png`; logs to `work/finish/`.
 
 ## How the viewer draws an import (FM3's techniques)
 
@@ -56,7 +61,9 @@ Pick by climate and time of day; check DarkColor / LightColor / LightAmbient / F
 | sebring | 0.15 | 2.0 | 0.52 | 51.9 | flat, high sun |
 | sunsetinfield | -0.11 | 1.3 | 0.37 | | **dusk / dark: not for daylight imports** (it blacked out Sega GT) |
 
-`--sun elev,azim` puts the sun where the import's own sky has it (Sega GT: its sun billboard `cs04_amb_sun` at 9.4,
+`--sun elev,azim` puts the sun where the import's own sky has it. From a sun model's vertices P (world space):
+`c = P.mean(0); elev = degrees(asin(c[1] / |c|)); azim = degrees(atan2(c[0], c[2]))`.
+Example (Sega GT: its sun billboard `cs04_amb_sun` at 9.4,
 -136.5; azimuth = atan2(x, z) of the direction to the sun). `--no-sky` keeps the import's own dome.
 
 ## Lessons that save time on the next game

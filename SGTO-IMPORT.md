@@ -35,6 +35,29 @@ Check pictures (bg_run.ps1 + world_view.gd, 1600x900):
   (-3,1.4,4.6), and the FM3 export of `ACU_15_ARX01b_08` from the same camera, `..._check_fm3ref.png`: same place,
   orientation and size.
 
+## Import another course / car (2026-12-17)
+
+    python tools/sgto_track.py --course course13                     # ~3 s (any courseNN in the recomp's afs cache)
+    python tools/import_views.py out/imports/world/sgto_course13.gltf --n 4      # check cameras along the road
+    & .\tools\import_finish.ps1 -Gltf out\imports\world\sgto_course13.gltf -From sebring -EnvArgs '--no-sky --sun 80,54' -Views '<from import_views>'
+    python tools/sgto_car.py --car dom_zero                          # ~1 s (any <car>.afs)
+
+- **The course's sky and sun** are found by the model file names: `*_sky.xmx` (course04 `cs04_amb_sky`, course13 `c13_sky`;
+  texture names vary: `amsora_day01a`, *sora* = sky) becomes the `skydome_*` node; `*_sun*.xmx` (billboards) are left out.
+  For `--sun`, the sun model's centre gives the direction: course04 9.4 / -136.5, course13 80.0 / 54.0 (elevation /
+  azimuth = asin(y / r), atan2(x, z)); print it with the snippet in IMPORTING.md.
+- **Donor by look**: course04 (a Japanese harbour, low evening sun) suzuka; course13 (an American speedway with an infield,
+  noon) sebring.
+- **Roads** for `import_views.py`: texture names `road_*` (course04) or `ame_romen_*` (course13; *romen* = road surface).
+- **A car's factory paint**: `sgto_car.MODEL_ID` needs the game's model number: search the recomp's
+  `src/qol/factory_paints_data.inc` for the maker's colour names, each line ends `pid N (m=<model> c=<colour>)`
+  (Dome: "Dome Silver Metallic", m=18). Without it the paint is a dark-red placeholder (`--paint r,g,b` overrides).
+- **Several models for one name**: dom_zero's archive holds `dom_zero_01a_all` and a near copy `dom_zoro_01a_all`; the tool
+  takes the one named after the archive.
+- Results: course13 266 models, 2,137 draws (2,097 prelit), 33,662 triangles, sky + sun found, pictures
+  `out/imports/world/sgto_course13_look_v00..03.png`. Dome Zero: 10,179 triangles, 17 materials, 7 textures, silver
+  (0.698, 0.718, 0.678), `out/imports/cars/sgto_dom_zero_check.png`.
+
 ## Results
 
 - **course04**: 497 models in `xmx_course04.zip`, 439 used, 2,219 draws, 57,357 triangles, 79,733 vertices
