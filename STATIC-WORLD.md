@@ -614,3 +614,6 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   **0 -> 10.2**: the game used the dark curve, so it metered that view at Motegi's lower limit (50 / 255) or below, where our picture
   measures 102. In-car on Motegi and in the other tracks' chase views our metering agrees with the game's; what the game's luminance
   pass sees from Motegi's chase camera is the lead.
+  **Resolved, a test artefact:** frozen at 60 s our own metering matches (8.5; forced k 0 now 74.4): at 33 / 45 s the game's exposure was
+  still on its way after the camera switch (the race starts in-car, its cockpit limits; the tests set ours at once, FM3_EXPO_INSTANT).
+  Chase-view comparisons need a later freeze, or a camera switch before the race.
