@@ -693,3 +693,9 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   shadow: **the half vector**, where our MODE 6 term (12-16 night) took the reflected one, a ~4 x narrower lobe. Now the half vector
   (`CURB_PHONG`: as before). Same frozen in-car picture (CrownJewel, Free Play 6): on the kerb's pixels ours 120 / game 124 (was 71),
   its dark blocks 83 / 99 (was 35), |diff| 64 -> 26; the frame 7.5 -> 7.2.
+- **The in-car tour again after the day's changes** (`t34_`, frozen 33 s, HUD in): Amalfi 7.6, Catalunya 7.2, CrownJewel 6.1 (6.8), Laguna
+  Seca 8.8 (9.2), Le Mans 6.7, Maple Valley 8.8, Mugello 7.8, New York 8.0, Nurburgring GP 8.0 (8.6), Road America 11.4, Road Atlanta 9.8,
+  Sebring 9.2, Silverstone 6.1, Sunset 9.8, Suzuka 5.9, Tsukuba 6.7. The ones up from the 12-16 night's tour differ by their moment, not
+  by the 360 Hz stream (a frozen game sends drawn frames again: the stream follows the physics clock): Road Atlanta on the 60 Hz stream
+  in another boot 7.1 with the cabin in shade (bottom row 5-14), in `t34_` the cabin in the sun (bottom row 15-24: our dash top lit where
+  the game's lies in the roof's shade). The sunlit cabin is the weak case.
