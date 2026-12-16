@@ -1,5 +1,13 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-16 night: imports kept apart, then textured (`out/imports/imports_sheet_textured.png`):** every import writes to
+`out/imports/{world,cars}` (FM3's car passes list `out/cars`); the live swaps look there first; FM4 code in FM3's exporters runs only
+for FM4 files / `fm3_tex.FM4` (Tsukuba byte-identical to the pre-import tools after every change). Textures: PGR3 London 0.4 % -> 99.96 %
+and PGR4 Macau 0 % -> 97.5 % textured (SCNE read as the game does), Joss materials; GT4 texture sets from the draw programs (4,068 of
+4,104 recorded calls agree), PSMT4/8 decode fix, props, Escudo wheels; FM2 per-shader texture coordinates (banners, pit building),
+paint from gamedb; Sega GT Caspita's paint from the game's table; FM4 Top Gear's stream-copy lightmaps (black parts 154 -> 4), runway
+scale. Open: PGR lightmaps / water, GT4 sky, FM4 road brightness unfitted, FM2 tree cards on the water.
+
 **2026-12-16 evening: a track and a car from each other game (FM2-, FM4-, PGR3-, PGR4-, GT4-, SGTO-IMPORT.md; contact sheet
 `out/imports/imports_sheet.png`):** all to glTF in `out/world` / `out/cars`, intermediates in `frame-ir/work/` (now git-ignored), tools
 `tools/<game>_*.py`. **FM2** Chrysler ME Four-Twelve (fm2_car: headers paired in file order). **FM4** Top Gear Test Track (lightmaps,
