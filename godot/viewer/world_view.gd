@@ -2195,9 +2195,16 @@ func _static_build() -> void:
 	var refs: Array = []  # (a fm3_blend and a fm3_baked material: what all share is read from them)
 	var ref_of := {}
 	var take_: Array = []
+	var skip_ := _ev("FM3_STATIC_SKIP").split("+", false)  # (tests: meshes whose name contains one of these left out, e.g. Paddock+Pit_lines)
 	for n in _scene.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		if mi.mesh == null or mi.mesh.get_surface_count() != 1:
+			continue
+		var skipped_ := false
+		for k_ in skip_:
+			skipped_ = skipped_ or String(mi.name).contains(k_) or String(mi.get_parent().name).contains(k_)
+		if skipped_:
+			mi.visible = false
 			continue
 		var sm := mi.get_active_material(0) as ShaderMaterial
 		if sm != null and sm.shader == SKY_SHADER and _ev("FM3_STATIC_SKY") != "0":

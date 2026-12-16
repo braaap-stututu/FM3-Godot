@@ -251,6 +251,7 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		return c0;
 	}
 	float alpha_v = 1.0;
+	vec2 curb_spec = vec2(-1.0);  // (MODE 6: the kerb's scratches (its texture's alpha) and the value texture's red)
 	float spec_mask = -1.0;  // >= 0: this MODE has the road specular (the base texture's alpha)
 	float spec_skid = 0.0;
 	vec4 f0_ = vec4(0.0), f1_ = vec4(0.0);  // (two layers kept for the highlight; mode 1: f0_.x the mask)
@@ -358,6 +359,9 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		// road_blnd_2 (disassembled): g * M.tint0.rgb + v * (g + M.tint1.rgb - g * M.tint0.rgb)
 		vec4 g = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + fm3_bi(M.bias.x, 0));
 		vec3 v = TK(1, M.tex.y, uv23.xy * M.scale01.zw).rgb;
+#ifdef ROAD1_V1
+		v = vec3(1.0);  // (test)
+#endif
 		// (2026-11-25: the 1.11-1.22x was the console's display table, now in fm3_exposure.gdshader; V.misc.y is 1)
 		// x V.misc.y: FITTED, not from the code: with the formula alone the road came out 1.11-1.22x the game's on both
 		// CrownJewel's grid and Motegi (cause open: the grain's sampling?)
@@ -484,7 +488,10 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 	} else if (MODE == 7) {
 		a = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + fm3_bi(M.bias.x, 0)).rgb;
 	} else if (MODE == 6) {
-		a = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + fm3_bi(M.bias.x, 0)).rgb * mix(M.tint0.rgb, vec3(1.0), TK(1, M.tex.y, uv23.xy * M.scale01.zw).g);
+		vec4 k0_ = TB(M.tex.x, UV * M.scale01.xy, M.bias.z + fm3_bi(M.bias.x, 0));
+		vec4 k1_ = TK(1, M.tex.y, uv23.xy * M.scale01.zw);
+		a = k0_.rgb * mix(M.tint0.rgb, vec3(1.0), k1_.g);
+		curb_spec = vec2(k0_.a, k1_.r);
 	} else if (MODE == 5) {
 		vec4 la = mix(TB(M.tex.x, UV * M.scale01.xy, M.bias.z + fm3_bi(M.bias.x, 0)), TK(1, M.tex.y, uv23.xy * M.scale01.zw), TK(2, M.tex.z, uv23.zw).r);
 		a = la.rgb;
@@ -585,6 +592,17 @@ vec3 recipe(Material M, vec2 UV, vec2 UV2, vec4 uv23, vec4 COLOR, vec3 NORMAL, v
 		float nh = max(dot(normalize(NORMAL), h), 0.0);
 		c += g_sh * vec3(max(m, 0.0) * gate * pow(nh, max(mix(V.road_gloss.x, V.road_gloss.y, m), 1.0)));
 	}
+#ifndef NO_CURB_SPEC
+	if (MODE == 6 && curb_spec.x >= 0.0 && V.sun_dir.w > 0.5 && (M.tex_b.z & MF_LIGHTMAP) != 0u) {
+		// (2026-12-16, SHLDR_ROAD_BLND_SPEC_3.fxobj disassembled: CrownJewel's kerbs) the sun's highlight R.L ^ P[1].z (10 on every kerb;
+		// tint1.x when the export carries it) x (the scratches + saturate(lerp(RoadSkid2, RoadSkid, value.r))) x the road's lightmap gate:
+		// the game's dark kerb blocks look scratched grey, ours were black. NO_CURB_SPEC: none, as before
+		float m = curb_spec.x + clamp(mix(V.road_spec.w, V.road_spec.z, curb_spec.y), 0.0, 1.0);
+		float gate = clamp((TB(M.tex_b.y, UV2, M.bias.y).r - V.road_gloss.z) / max(V.road_gloss.w - V.road_gloss.z, 1e-4), 0.0, 1.0);
+		float rl = max(dot(reflect(-VIEW, normalize(NORMAL)), normalize(V.sun_dir.xyz)), 0.0);
+		c += g_sh * vec3(m * gate * pow(rl, M.tint1.x > 1.5 ? M.tint1.x : 10.0));
+	}
+#endif
 	if (MODE == 7) {
 		vec3 r = reflect(-VIEW, NORMAL);
 		vec3 env = r.y > 0.0 ? mix(V.env_horizon.rgb, V.env_zenith.rgb, sqrt(r.y)) : mix(V.env_horizon.rgb, V.env_ground.rgb, sqrt(-r.y));

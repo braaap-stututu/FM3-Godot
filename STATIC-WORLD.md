@@ -585,3 +585,11 @@ and LeMans) were black boards: a shader of their own now (`fm3_anim.gd` FLASH).
   maples are still thinner than the game's: not this.
 - **The game's levels of detail, six race cameras on Suzuka** (`work/lodbench.ps1`, the fixed-camera triple bench, crowd in): the track's
   draw -1 to -3 %, the frame +0.5 %; the pictures the same but for moving water. Not worth rebuilding every track; the path stays ready.
+- **CrownJewel's kerbs** (seen from the bumper camera on its ribbon 05 = Free Play index 6, which the tours called "motegi": the viewer
+  loads the track the game reports, so those pictures were always CrownJewel's): the game's dark kerb blocks are scratched grey, ours
+  were black. `SHLDR_ROAD_BLND_SPEC_3.fxobj` disassembled: a sun highlight R.L ^ P[1].z (10 on every kerb) x (the kerb texture's alpha,
+  its scratches, + saturate(lerp(RoadSkid2, RoadSkid, value.r))) x the road's lightmap gate x the shadow; our recipe (fitted from a capture)
+  had no highlight. Now in `draw_frag.glsl` MODE 6 (`NO_CURB_SPEC`: as before; the exporter writes P[1].z as tint1.x from the next
+  rebuild, 10 until then). That frame 16.1 -> 14.1 with the game's HUD. Only CrownJewel uses the shader. The fallback path
+  (`fm3_blend.gdshaderinc`) does not have it.
+- `FM3_STATIC_SKIP=<name>+<name>`: meshes left out of the static world by name (tests).

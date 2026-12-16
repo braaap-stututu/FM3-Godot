@@ -391,7 +391,9 @@ def recipe(shader, params, stride, slots):
         # shldr_road_blnd_spec_3 (curbs, painted run-off; captured, ps aa004de7): t0 at UV0 * lerp(P[0].rgb, 1, t1.g at
         # UV1); the lightmap on UV1
         return {'mode': 'curb', 'src0': pairs[0], 'src1': pairs[1], 'mask': None, 'lm': pairs[1], 'vclr': False,
-                'scale0': [1.0, 1.0], 'scale1': [1.0, 1.0], 'tint0': list(params[0][:3]), 'tint1': [1.0, 1.0, 1.0],
+                'scale0': [1.0, 1.0], 'scale1': [1.0, 1.0], 'tint0': list(params[0][:3]),
+                # (tint1.x: the highlight's power P[1].z, draw_frag.glsl MODE 6, 2026-12-16)
+                'tint1': [params[1][2] if len(params) >= 2 else 1.0, 1.0, 1.0],
                 'slots': slots[:2]}
     if shader in ('road_blnd_diff_spec_3', 'road_blnd_diff_spec_unlit_3') and len(slots) >= 3 and min(slots[:3]) >= 0 and len(params) >= 3 and stride == 32:
         # (2026-12-13, disassembled: CrownJewel's and Fujimi's road; blend mode 31) R the asphalt at world x / z x P[0].x, S the skids at
