@@ -2665,10 +2665,22 @@ def main():
             mat['alphaMode'] = 'BLEND'
         if sky:
             mat['extensions'] = {'KHR_materials_unlit': {}}
-            if abs(sky_gain - 1.0) > 1e-3:
-                mat['extras'] = {'fm3_sky_gain': round(sky_gain, 4)}
+            sg_ = sky_gain
+            if fm3_tex.FM4 and base is not None:
+                # (2026-12-17) FM4's sky shader (SKY_DIFF_1.fxobj) works in linear light and ends in sqrt per channel:
+                # colour = sqrt(texture x SkyScale (+ the sun's gain)). Drawn as FM3's (gamma, texture x scale) the dome
+                # came out dark and saturated (0.40 against FM3's 0.07-0.13): the texture written as its square root,
+                # the scale as sqrt(SkyScale)
+                from PIL import Image
+                im_ = np.asarray(Image.open(os.path.join(tex_out, base)).convert('RGBA'), np.float32) / 255.0
+                im_[..., :3] = np.sqrt(im_[..., :3])
+                base = os.path.splitext(base)[0] + '_fm4sky.png'
+                Image.fromarray((im_ * 255.0 + 0.5).astype(np.uint8)).save(os.path.join(tex_out, base))
+                sg_ = sky_gain ** 0.5
+            if abs(sg_ - 1.0) > 1e-3:
+                mat['extras'] = {'fm3_sky_gain': round(sg_, 4)}
             # the game's sky formula (fm3_sky.gdshader): skyScale and skyGain, both always written
-            mat['extras'] = dict(mat.get('extras', {}), fm3_sky_scale=round(sky_gain, 4),
+            mat['extras'] = dict(mat.get('extras', {}), fm3_sky_scale=round(sg_, 4),
                                  fm3_sky_alpha=round(sky_alpha_gain, 4))
             lm = None
         prim = {'attributes': {}}

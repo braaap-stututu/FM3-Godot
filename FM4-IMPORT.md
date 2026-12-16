@@ -149,3 +149,8 @@ re-exported: 2,834 of 2,834 files byte-identical to the reference). Scratch and 
   is more saturated (0.40 vs FM3's 0.07-0.13) and darker against the ground; roof specks; 4 black parts.
 - Pictures: `out/imports/world/fm4_topgear_look_{low,high,sun,def}.png`, `_before` beside them, references
   `_ref_silverstone_high.png`, `_ref_sebring_low.png`.
+- **Sky (2026-12-17)**: FM4's sky shader `SKY_DIFF_1.fxobj` works in linear light and ends in `sqrt` per channel
+  (colour = sqrt(texture x SkyScale + the sun's gain); `fm3_trackshader.py` on it). The export (FM4 only) writes the dome
+  texture as its square root (`*_fm4sky.png`) and the scale as sqrt(SkyScale). Sky saturation 0.394 -> 0.214 (low view),
+  0.387 -> 0.211 (high); luminance 121 -> 174, 143 -> 188 (FM3: Silverstone 0.128 / 229, Sebring 0.190 / 192).
+
