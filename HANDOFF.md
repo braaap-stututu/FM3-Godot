@@ -4,8 +4,12 @@
 ahead.** PGR3's city paks carry each route's own line (`AI<nn>`: position, edges, heights; IMPORT-INGAME.md "PGR3"):
 London route 1 (3.3 km) races in FM3 on PGR3's route collision, patched by 2 m cell at the street's level, with walls
 round cells that have no surface (`pgr4_col.py --line --fill-gltf --fill-geo`, `fm3_geo_gen.py --no-centre`): no car
-falls (it took six races: cracks of down-only faces, overpass / roof "cover", buildings without walls). Open there:
-the AI stops on open asphalt somewhere on the lap in some runs. The stream forgot cars the game stopped drawing (beyond
+falls (it took six races: cracks of down-only faces, overpass / roof "cover", buildings without walls); Tokyo route 1
+the same way, first try. **AI cars died mid-race on every generated line** (their physics NaN, the race AI's throttle
+first, then each car reaching the dead one): the game used the replaced layout's per-segment AI data
+(`AI\Tracks\Level1..3\<layout>.bin`, `SegmentProfiles\<layout>\Default.bin`, 13 segments) for longer lines;
+`import_ingame.py` now writes them: **London and Tokyo, all 8 cars race 200 s at 86-118 km/h** (found with FM3's new
+`FM3_NAN_REC`). The stream forgot cars the game stopped drawing (beyond
 the camera's visibility cell) although they raced on: now sent from their physics objects (FM3 `PhysOnly`). The viewer
 shows the moment the frame is seen: a 6 ms lead carried by the extrapolation (motion over 8 steps, cap 30 ms), **4 ms
 ahead of the newest step instead of 2 behind**, as steady (chase 7.1 % camera jitter p95, in-car 5.1 %; LIVE.md end).

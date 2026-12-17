@@ -101,8 +101,8 @@ The game keeps the replaced track's models, crowd and regions; the import must f
 | FM3 CrownJewel 14_R, generated AI | rebuilt | generated from the collision | from the line | the AI races on the road (chi <= 1.3), ~80 % of FM3's pace |
 | **Sega GT Online course 13** (oval) | SGTO's own (`sgto_col.py`) | generated (`--rough auto --turn left`) | from the line | moved (243, -485): all 8 cars start on the oval and finish the 2.4 km lap, 2.7-3.4 km in 120 s at 81-102 km/h, on the collision (0.04-0.25 m), chi <= 1.1 |
 | **FM4 Hockenheim** (4.6 km) | FM4's, converted | FM4's | from FM4's rows (250) | with the visibility cells extended (108): 8 cars start on its grid, 7 finish the lap in 117-137 s at 94-101 km/h, 0.08-0.25 m above the collision |
-| **PGR3 London, route 1** (3.3 km) | PGR3's route collision + scene patches + walls (`pgr4_col.py`) | **PGR3's own route line** (`--line`, `fm3_geo_gen --no-centre`) | from the line | no car falls (lowest point 0.00 m above the line); the cars race at 82-109 km/h; most "stop" after ~2.85 km at one spot (waypoint 1424): open, see below |
-| **PGR3 Tokyo, route 1** (2.7 km) | the same tools, first try | PGR3's own route line | from the line | no car falls (0.00-0.48 m above the line); the player laps (4.7 km at 84 km/h in 200 s); five AI cars leave the stream together at waypoints 809-812 (see "AI stops" below) |
+| **PGR3 London, route 1** (3.3 km) | PGR3's route collision + scene patches + walls (`pgr4_col.py`) | **PGR3's own route line** (`--line`, `fm3_geo_gen --no-centre`) | from the line | **all 8 cars race the whole 200 s, 6.1-6.5 km at 109-118 km/h, 0.0-0.4 m above the line, chi <= 0.96 (one 1.50); no falls** (with the per-segment AI data, below) |
+| **PGR3 Tokyo, route 1** (2.7 km) | the same tools, first try | PGR3's own route line | from the line | **all 8 cars race the whole 200 s, 2-3 laps (4.8-6.4 km) at 86-116 km/h, no falls** |
 
 ## Watching it in Godot (2026-12-17)
 
