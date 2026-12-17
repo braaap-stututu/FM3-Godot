@@ -3916,3 +3916,8 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
 
   The body's frame-to-frame turning is 5-8 times steadier at the same delay; the delay stays 4 steps (shorter costs the
   camera's steadiness: the steps do not arrive evenly enough, below).
+- **Why not shorter** (`FM3_LIVE_MARGIN=1`, 2 steps = 8.9 ms behind, 12 windows of 5 s): the newest step lies a median
+  9.5 ms past the moment the viewer needs, yet 6-11 % of the viewer's frames find nothing newer (p1 -2 to -15 ms,
+  p0.1 down to -17 ms): the logic steps reach the stream in bursts (a few steps per rendered game frame), not evenly
+  at 2.8 ms. The delay has to cover a burst's gap; 4 steps does with margin. Lower needs the game to step evenly (its
+  logic thread paced by its own clock), not a viewer change.
