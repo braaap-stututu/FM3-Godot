@@ -101,6 +101,7 @@ The game keeps the replaced track's models, crowd and regions; the import must f
 | FM3 CrownJewel 14_R, generated AI | rebuilt | generated from the collision | from the line | the AI races on the road (chi <= 1.3), ~80 % of FM3's pace |
 | **Sega GT Online course 13** (oval) | SGTO's own (`sgto_col.py`) | generated (`--rough auto --turn left`) | from the line | moved (243, -485): all 8 cars start on the oval and finish the 2.4 km lap, 2.7-3.4 km in 120 s at 81-102 km/h, on the collision (0.04-0.25 m), chi <= 1.1 |
 | **FM4 Hockenheim** (4.6 km) | FM4's, converted | FM4's | from FM4's rows (250) | with the visibility cells extended (108): 8 cars start on its grid, 7 finish the lap in 117-137 s at 94-101 km/h, 0.08-0.25 m above the collision |
+| **PGR3 London, route 1** (3.3 km) | PGR3's route collision + scene patches + walls (`pgr4_col.py`) | **PGR3's own route line** (`--line`, `fm3_geo_gen --no-centre`) | from the line | no car falls (lowest point 0.00 m above the line); the cars race at 82-109 km/h; most "stop" after ~2.85 km at one spot (waypoint 1424): open, see below |
 
 ## Watching it in Godot (2026-12-17)
 
@@ -144,6 +145,35 @@ cell they race there (2.2 km in 100 s at 80-82 km/h); the game seems to judge a 
   heights (32 height jumps over 0.5 m even with two-level spots excluded): the AI cars race at 70-77 km/h for about
   1 km, then fall where the line leaves its road. Next: a lap searched on the surface itself (height continuity along
   the path), or PGR's own route path (`<City>_mad.bpr`).
+- **PGR3** (`<City>_game.pak` in PGR3's `Game\Areas`, the same chunk container): per route also **`AI<nn>`, the
+  route's own line**: u32 2, 1, ..., then 244-byte records (61 floats) from byte 32: position (game frame, like the
+  CL chunk + origin), forward (3..5), lateral (6..8), distance along the route (9; a record every ~6 m), seven
+  alternative lines of 6 floats (lateral offset, ?, speed in m/s, height, a flag, ?), and at **54 / 55 the street's two
+  edges as lateral offsets** (London route 1: median -11.9 / +5.1 m); the records stop where the distance stops
+  rising (a second block follows). London: routes 1-8 close into laps (2.1-4.1 km, ends 3-8 m apart), 9-12 are
+  point-to-point. `pgr4_col.py --line <json>` writes the street's middle (between the edges), its height and half
+  width; `fm3_geo_gen.py --rough <json> --no-centre` keeps it as the centre, its heights (a city's collision has
+  several levels: the line's own heights have no step over 0.1 m) and its half width (measured, pavements and squares
+  count as road: 18 m instead of 9.6). The collision (2026-12-17, each found by a car falling):
+  - PGR keeps most faces twice (one up, one down: the surface codes pair up, 2 / 9, 3 / 12, 0 / 8, 5 / 13): the down
+    twins are dropped, but 432 of London's faces exist only facing down: turned up (dropping every down face left
+    1 m cracks across the streets);
+  - holes patched from the scene by 2 m cell (`FILL_R` = 26 m round the line; by face centres, large road faces
+    left 28 % of the line over holes), counted as covered only at the street's level (an overpass above is not
+    cover), the patch the scene face nearest the street's height and **within 3 m** (a roof 27 m up was patched);
+  - cells with no surface at the street's level get **4 m walls** (two-sided) on their sides that border road: many
+    of London's buildings have no wall in the route collision (a car drove into one at 80 km/h);
+  - surfaces 0 / 8 (flat) count as road too (London's streets); 26,118 cells, 59,610 faces, 7.4 MB.
+  Results by step: route line + collision with holes: cars fell within 71 m; + patches (12 m): 6 of 8 lap, 2 fall
+  where they spun 15-25 m off; + 26 m: 7 of 8 lap; + kept down-only faces + walls + street level: no falls.
+  The cars that seemed to "stop dead" at waypoint 1424 (125 km/h to 0, five within 0.4 m) were the stream's doing:
+  the game stopped drawing them there (a visibility cell boundary: 1425 = 57 x 25), their drawn matrix stopped being
+  one and the stream forgot them while they raced on (the game's HUD: lap 2 of 3, last lap 2:00.4, all eight cars).
+  Since 2026-12-17 the stream sends such a car from its physics object (LIVE.md); with it all eight cars stay in the
+  recording to the end, every step, no jump over 1 m. **Open:** in that run one AI car braked from 70 to 49 km/h and
+  stopped on open asphalt at 105 s (waypoint 1283), the player stuck behind it, the others stopped ~100 m on by
+  157 s; in an earlier run the player stopped at 62 s and the rest raced on to 200 s: the AI stops somewhere on
+  London's lap, not at one place.
 - **GT4**: the course comes from a RAM dump (GT4-IMPORT.md; the dumps are no longer in work\gt4\run: a new one needs a
   hidden GT4 boot); its collision (the "runway") is not decoded; `import_col.py` from the
   scene needs the road's materials named, which GT4's textures are not.

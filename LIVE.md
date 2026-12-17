@@ -3954,3 +3954,14 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   | **now** | **2.0 ms** | 6.4 % | 0.15 / 0.52 cm | **0.009 / 0.022 deg** |
 
   (Both runs show ~1 % frozen frames, around the camera switches at the start: not from today's changes.)
+
+### Cars the game does not draw (2026-12-17)
+
+The stream sent each known car from its drawn body (car +0x10), every step since the tick stream; a car the game stops
+drawing (culled: beyond the camera's visibility cell) gets a drawn matrix that is no longer one, and the stream
+**forgot** it (`live: car X forgotten`, rate-limited in the log). On PGR3's London (imported, IMPORT-INGAME.md) six of
+eight AI cars dropped out at one spot of the lap while they raced on. Now such a car is sent from its physics object
+alone (`PhysOnly` in `src/hooks/live_camera.cpp`): the rotation at +5728 (third row negated, as drawn) and the position
++2544 plus the offset learnt while it was drawn (the median of the last 32). London race, 200 s: every car in the
+stream on every step to the end (72,047 samples each), no forgotten car, largest step between samples 0.21 m (one 0.94 m
+in a collision). Godot therefore keeps drawing the cars the game culls (behind the player, round a corner), moving.

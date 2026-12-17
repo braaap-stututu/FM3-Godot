@@ -531,7 +531,7 @@ def continuous_heights(P, S, C, H0):
     return H
 
 
-def generate(P, S, rough, crc=None, iters=8, start=None, reverse=False, turn=None):
+def generate(P, S, rough, crc=None, iters=8, start=None, reverse=False, turn=None, centre=True):
     surf = Surface(P, S)
     if isinstance(rough, str) and rough == 'outer':
         rough = outer_lap(surf)
@@ -545,8 +545,16 @@ def generate(P, S, rough, crc=None, iters=8, start=None, reverse=False, turn=Non
             total = float(curvature(resample(rough, 4.0)).sum())
             if (turn == 'left') != (total > 0):
                 rough = np.roll(rough[::-1], 1, 0)
-    C = resample(np.asarray(rough, float))
-    for it in range(iters):
+    rough = np.asarray(rough, float)
+    own_h = None
+    if not centre and rough.shape[1] >= 3:
+        # (a game's own line with its heights (PGR3's routes): those are the line's heights, the collision has
+        # surfaces at several levels along a city route)
+        closed = np.vstack([rough, rough[:1]])
+        d_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(closed[:, :2], axis=0), axis=1))]
+        own_h = (d_, closed[:, 2], closed[:, 3] if rough.shape[1] >= 4 else None)
+    C = resample(rough[:, :2])
+    for it in range(iters if centre else 0):  # (centre=False: a game's own line kept as the centre, PGR3's routes)
         N = lateral(C)
         L, R, *_ = profile(surf, C, N)
         L, R = fill(L), fill(R)
@@ -558,9 +566,16 @@ def generate(P, S, rough, crc=None, iters=8, start=None, reverse=False, turn=Non
     N = lateral(C)
     L, R, KL, KR, WL, WR = profile(surf, C, N)
     hw = smooth(fill((L + R) / 2)[:, None], 5)[:, 0]
+    if own_h is not None and own_h[2] is not None:
+        # (the game's own half width: a city's pavements and squares measure as road, London's 18 m, 2026-12-17)
+        dc_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]
+        hw = np.interp(dc_ * own_h[0][-1] / max(dc_[-1] + np.linalg.norm(C[-1] - C[0]), 1e-9), own_h[0], own_h[2])
     hw = np.maximum(hw, 2.0)
     KL, KR, WL, WR = (fill(x) for x in (KL, KR, WL, WR))
     H = continuous_heights(P, S, C, fill(surf.sample(surf.H, C)))
+    if own_h is not None:
+        dc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]
+        H = np.interp(dc * own_h[0][-1] / max(dc[-1] + np.linalg.norm(C[-1] - C[0]), 1e-9), own_h[0], own_h[1])
     chi = racing_line(C, N * hw[:, None], hw)
     k = curvature(smooth(C, 9))  # (the centre line's turn: FM3's peaks are those of a smoothed line, not the racing line's)
     n = len(C)
@@ -607,13 +622,15 @@ def main():
                     'this way (an oval run anticlockwise: left)')
     ap.add_argument('--out', required=True, help='<dir>/<base>: writes <base>.geo / .seg / .irt')
     ap.add_argument('--crc-from')
+    ap.add_argument('--no-centre', action='store_true', help='keep --rough as the centre (a game\'s own route line): '
+                    'only widths, walls, kerbs and heights measured')
     ap.add_argument('--check')
     a = ap.parse_args()
     P, S = fm3_col.triangles(fm3_col.read(a.col))
     rough = None if a.rough == 'auto' else 'outer' if a.rough == 'outer' else json.load(open(a.rough))
     crc = fm3_mlp.as_dict(fm3_mlp.read(a.crc_from))['iCRC'] if a.crc_from else None
     start = [float(x) for x in a.start.split(',')] if a.start else None
-    geo, seg, info = generate(P, S, rough, crc, start=start, reverse=a.reverse, turn=a.turn)
+    geo, seg, info = generate(P, S, rough, crc, start=start, reverse=a.reverse, turn=a.turn, centre=not a.no_centre)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     json.dump(np.round(info['C'], 2).tolist(), open(a.out + '_lap.json', 'w', newline='\n'))
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)

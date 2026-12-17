@@ -58,6 +58,35 @@ def decode(b):
     return V, np.concatenate(T), np.concatenate(TS), np.concatenate(E), np.concatenate(ES)
 
 
+# the patched band's half width (m): London's cars that spun off left the route by up to 25 m (2026-12-17)
+FILL_R = 26
+
+
+def fl_flat(P):
+    FN = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+    return np.abs(FN[:, 1]) / np.maximum(np.linalg.norm(FN, axis=1), 1e-12) > 0.5
+
+
+def lap_heights(path):
+    """The lap's heights, if the file has them (a .geo's fWaypointZ, pgr4_col --line's third column), else None."""
+    if path.lower().endswith('.json'):
+        import json
+        a_ = np.asarray(json.load(open(path)), np.float64)
+        return a_[:, 2] if a_.shape[1] >= 3 else None
+    import fm3_mlp
+    return np.asarray(fm3_mlp.as_dict(fm3_mlp.read(path))['fWaypointZ'], np.float64)
+
+
+def lap_points(path):
+    """A lap's (x, z) points in the game's frame: an FM3 .geo, or a JSON list (pgr4_col --line, fm3_geo_gen *_lap.json)."""
+    if path.lower().endswith('.json'):
+        import json
+        return np.asarray(json.load(open(path)), np.float64)[:, :2]
+    import fm3_mlp
+    g = fm3_mlp.as_dict(fm3_mlp.read(path))
+    return np.c_[g['fWaypointX'], g['fWaypointY']].astype(np.float64)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--areas', default=DISC)
@@ -65,11 +94,14 @@ def main():
     ap.add_argument('--route', type=int, default=0)
     ap.add_argument('--png')
     ap.add_argument('--fm3')
-    ap.add_argument('--fill-gltf', help='with --fm3: the city\'s exported scene; its flat faces within 12 m of the lap, where '
+    ap.add_argument('--line', help='PGR3: the route\'s own line (chunk AI<route>: 244-byte records, a position every 6 m, '
+                    'the distance along the route at float 9, the street\'s edges at 54 / 55) to this JSON as the game\'s [x, z, height, half width] '
+                    'of the street\'s middle, for fm3_geo_gen --rough --no-centre')
+    ap.add_argument('--fill-gltf', help='with --fm3: the city\'s exported scene; its flat faces within FILL_R (26) m of the lap, where '
                     'the collision has no flat face, '
                     '(--fill-geo) are added as asphalt: the decoded route collision has holes (each block\'s tail is not '
                     'decoded; Macau\'s AI cars fell through two)')
-    ap.add_argument('--fill-geo', help='the lap (.geo, game coordinates) for --fill-gltf / --corridor')
+    ap.add_argument('--fill-geo', help='the lap (.geo or a JSON [x, z] list, game coordinates) for --fill-gltf / --corridor')
     ap.add_argument('--corridor', type=float, default=0.0, help='with --fill-geo: only faces within this many metres of '
                     'the lap (a city\'s whole collision with the fill made 24 MB, and FM3 failed loading it; its own '
                     'largest .col is 17 MB)')
@@ -78,13 +110,36 @@ def main():
     V, T, TS, E, ES = decode(ch['CL%02d' % a.route])
     print('%s CL%02d: %d vertices, %d triangles (%d distinct), %d edges' % (
         a.city, a.route, len(V), len(T), len(np.unique(np.sort(T, 1), axis=0)), len(E)))
+    if a.line:
+        import json
+        b_ = ch['AI%02d' % a.route]
+        f_ = np.frombuffer(b_[:len(b_) // 4 * 4], '<f4').astype(np.float64)
+        pts, i_, last = [], 8, -1.0
+        while i_ + 61 <= len(f_):
+            dist = f_[i_ + 9]
+            if pts and not (last < dist < last + 20):
+                break
+            # (the record: position, forward (3..5), lateral (6..8), distance (9), seven alternative lines of 6 floats
+            # (lateral offset, ?, speed m/s, height, flag, ?), at 54 / 55 the street's two edges as lateral offsets:
+            # the line's point moved to the middle between them, and the half width kept)
+            e0, e1 = f_[i_ + 54], f_[i_ + 55]
+            mid = f_[i_:i_ + 3] + f_[i_ + 6:i_ + 9] * (e0 + e1) / 2
+            pts.append(np.r_[mid, abs(e1 - e0) / 2])
+            last = dist
+            i_ += 61
+        Lp = np.array(pts)
+        json.dump(np.round(Lp[:, [0, 2, 1, 3]], 3).tolist(), open(a.line, 'w', newline='\n'))  # (x, z, height, half width)
+        print('%s: %d points, %.0f m, the ends %.1f m apart, half width median %.1f m' % (
+            a.line, len(Lp), np.linalg.norm(np.diff(Lp[:, :3], axis=0), axis=1).sum(), np.linalg.norm(Lp[0, :3] - Lp[-1, :3]),
+            np.median(Lp[:, 3])))
     if a.fm3:
         import fm3_col
         P = V[T]
         FN = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
         flat = np.abs(FN[:, 1]) / np.maximum(np.linalg.norm(FN, axis=1), 1e-12) > 0.5
         # (3 / 12: large flat triangles; on Macau's outer circuit they are the road itself, its gaps in 2 / 9: asphalt too)
-        S = np.where(np.isin(TS, [2, 9, 3, 12]), 0, np.where(flat, 10, 4))
+        # (road: 2 / 9, 3 / 12, 5 / 13 and, flat, 0 / 8: London's largest surface, the streets; walls by slope)
+        S = np.where(np.isin(TS, [2, 9, 3, 12, 5, 13, 0, 8]) & flat, 0, np.where(flat, 10, 4))
         S = np.where(flat, S, 4)
         # (2026-12-17: the edges are not barriers: all four kinds lie across the road along any lap, ~2,900 times on
         # Macau's; raised into walls they stopped every AI car. Left out: the walls are the steep faces.)
@@ -101,61 +156,145 @@ def main():
         FN = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
         ny = FN[:, 1] / np.maximum(np.linalg.norm(FN, axis=1), 1e-12)
         flat_ = np.abs(ny) > 0.5
+        # (PGR keeps every face twice, once per side: the surface codes come in pairs of equal counts, 2 / 9, 3 / 12,
+        # 0 / 8, 5 / 13, 11 / 4, 10 / 1 on London's route 1, one facing up, one down; FM3 holds from the front only)
+        # the flat faces facing down are the second copies: dropped; the steep ones, both kept, are two-sided walls
+        # ... but not every down face has an up twin (dropping them all left 1 m cracks across London's streets, where
+        # cars fell, 2026-12-17): turned up, then exact duplicates (same three corners) dropped
         P = np.where((flat_ & (ny < 0))[:, None, None], P[:, [0, 2, 1]], P)
-        P = np.concatenate([P, P[~flat_][:, [0, 2, 1]]])
-        S = np.concatenate([S, S[~flat_]])
+        Rr = np.round(P, 3)
+        o_ = np.argsort(Rr[:, :, 0] * 1e6 + Rr[:, :, 2] * 1e1 + Rr[:, :, 1] * 1e-4, axis=1)
+        key = np.take_along_axis(Rr, o_[:, :, None], axis=1).reshape(len(P), 9)
+        _, first = np.unique(key, axis=0, return_index=True)
+        keep_ = np.zeros(len(P), bool)
+        keep_[first] = True
+        print('faces: %d, %d after dropping the two-sided twins' % (len(P), int(keep_.sum())))
+        P, S = P[keep_], S[keep_]
         if a.fill_gltf and a.fill_geo:
             import import_col
-            import fm3_mlp
-            g = fm3_mlp.as_dict(fm3_mlp.read(a.fill_geo))
-            L = np.c_[g['fWaypointX'], g['fWaypointY']].astype(np.float64)
+            L = lap_points(a.fill_geo)
             Q, QS = import_col.scene_triangles(a.fill_gltf, r'^$')  # (game coordinates; no names: flat = 2, steep = 4)
             Q = Q[QS == 2]
-            c = Q[:, :, [0, 2]].mean(1)
-            near = np.zeros(len(Q), bool)
-            for i in range(0, len(L), 4):
-                near |= np.hypot(c[:, 0] - L[i, 0], c[:, 1] - L[i, 1]) < 12
-            # only where the route collision has no flat face (a 1 m coverage grid of its flat faces, grown by a cell):
-            # the scene's road is dense (1.77 M faces within 25 m of Macau's lap; a collision cell holds 65,535)
-            FN_ = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
-            fl_ = np.abs(FN_[:, 1]) / np.maximum(np.linalg.norm(FN_, axis=1), 1e-12) > 0.5
-            x0_, z0_ = min(P[:, :, 0].min(), c[:, 0].min()) - 2, min(P[:, :, 2].min(), c[:, 1].min()) - 2
-            nx_ = int(max(P[:, :, 0].max(), c[:, 0].max()) - x0_) + 3
-            nz_ = int(max(P[:, :, 2].max(), c[:, 1].max()) - z0_) + 3
-            cov = np.zeros((nz_, nx_), bool)
-            for t in P[fl_]:
-                ix0, ix1 = int(t[:, 0].min() - x0_), int(t[:, 0].max() - x0_) + 1
-                iz0, iz1 = int(t[:, 2].min() - z0_), int(t[:, 2].max() - z0_) + 1
-                if (ix1 - ix0) * (iz1 - iz0) <= 400:
-                    cov[iz0:iz1, ix0:ix1] = True
-                else:  # (a large face: its corners and centre)
-                    for q in np.vstack([t, t.mean(0)[None]]):
-                        cov[int(q[2] - z0_), int(q[0] - x0_)] = True
-            ci = ((c[:, 1] - z0_).astype(int), (c[:, 0] - x0_).astype(int))
-            near &= ~cov[ci]
-            # (as 2 m squares at the scene's mean height there, not the scene's own faces: those are fine-grained
-            # (124,680 on Macau's lap) and made the collision too large for FM3)
-            F = Q[near]
-            fc = F.mean(1)
-            key = np.floor(fc[:, [0, 2]] / 2.0).astype(np.int64)
-            uk, inv = np.unique(key, axis=0, return_inverse=True)
-            hh = np.bincount(inv.ravel(), fc[:, 1]) / np.bincount(inv.ravel())
-            x0q, z0q = uk[:, 0] * 2.0, uk[:, 1] * 2.0
-            A = np.c_[x0q, hh, z0q]
-            Bq = np.c_[x0q + 2, hh, z0q]
-            Cq = np.c_[x0q + 2, hh, z0q + 2]
-            Dq = np.c_[x0q, hh, z0q + 2]
+            # every 2 m cell within FILL_R of the lap that the route collision does not cover (its flat faces rasterized,
+            # fm3_geo_gen.Surface): the lowest of the scene's flat faces at the cell's centre, as a 2 m square (by cell, not
+            # by the faces' centres: a city's road faces are large, their centres often over 12 m from the lap: London's
+            # route 1 kept 28 % of its points over holes, 2026-12-17; the lowest: rooftops lie within 12 m too)
+            import fm3_geo_gen
+            sf_ = fm3_geo_gen.Surface(P, np.where(fl_flat(P), 0, 4))
+            cells_ = set()
+            for i in range(len(L)):
+                for dx in range(-FILL_R // 2, FILL_R // 2 + 1):
+                    for dz in range(-FILL_R // 2, FILL_R // 2 + 1):
+                        cx, cz = L[i, 0] + 2 * dx, L[i, 1] + 2 * dz
+                        if (2 * dx) ** 2 + (2 * dz) ** 2 <= FILL_R ** 2:
+                            cells_.add((int(np.floor(cx / 2)), int(np.floor(cz / 2))))
+            cells_ = np.array(sorted(cells_), np.int64)
+            cen = cells_ * 2.0 + 1.0
+            gx_ = ((cen[:, 0] - sf_.x0) / fm3_geo_gen.RES).astype(int)
+            gz_ = ((cen[:, 1] - sf_.z0) / fm3_geo_gen.RES).astype(int)
+            ok_ = (gx_ >= 0) & (gx_ < sf_.nx) & (gz_ >= 0) & (gz_ < sf_.nz)
+            covered = np.zeros(len(cen), bool)
+            covered[ok_] = sf_.ground[gz_[ok_], gx_[ok_]]
+            # (covered only at the route's level: an overpass or roof above the street counted as cover and left London's
+            # holes 9 m from the line, where two cars fell, 2026-12-17)
+            LH = lap_heights(a.fill_geo)
+            rh = None
+            if LH is not None:
+                rh = np.empty(len(cen))
+                for c0 in range(0, len(cen), 4096):
+                    dd = ((cen[c0:c0 + 4096, None, :] - L[None, :, :]) ** 2).sum(2)
+                    rh[c0:c0 + 4096] = LH[dd.argmin(1)]
+                hi_c = np.full(len(cen), np.nan)
+                lo_c = np.full(len(cen), np.nan)
+                hi_c[ok_] = sf_.H[gz_[ok_], gx_[ok_]]
+                lo_c[ok_] = sf_.Hmin[gz_[ok_], gx_[ok_]]
+                at_level = (np.abs(hi_c - rh) < 2.0) | (np.abs(lo_c - rh) < 2.0)
+                covered &= at_level
+            all_cells = {tuple(c_) for c_ in cells_.tolist()}
+            cen, cells_ = cen[~covered], cells_[~covered]
+            if rh is not None:
+                rh = rh[~covered]
+            # the scene's flat faces in 20 m buckets, then the faces over each open cell's centre
+            lo_, hi_ = Q[:, :, [0, 2]].min(1), Q[:, :, [0, 2]].max(1)
+            bk = {}
+            for t_ in np.nonzero((hi_[:, 0] >= cen[:, 0].min() - 2) & (lo_[:, 0] <= cen[:, 0].max() + 2) &
+                                 (hi_[:, 1] >= cen[:, 1].min() - 2) & (lo_[:, 1] <= cen[:, 1].max() + 2))[0]:
+                for bx in range(int(lo_[t_, 0] // 20), int(hi_[t_, 0] // 20) + 1):
+                    for bz in range(int(lo_[t_, 1] // 20), int(hi_[t_, 1] // 20) + 1):
+                        bk.setdefault((bx, bz), []).append(t_)
+            hh = np.full(len(cen), np.inf)
+            bc = np.floor(cen / 20).astype(np.int64)
+            order = np.lexsort((bc[:, 1], bc[:, 0]))
+            keys_, starts = np.unique(bc[order], axis=0, return_index=True)
+            ends = np.r_[starts[1:], len(order)]
+            for (bx, bz), s0, s1 in zip(keys_, starts, ends):
+                tl = bk.get((int(bx), int(bz)))
+                if not tl:
+                    continue
+                ci_ = order[s0:s1]
+                tq = Q[tl]                                  # (t, 3, 3)
+                a_, b_, c_ = tq[:, 0, [0, 2]], tq[:, 1, [0, 2]], tq[:, 2, [0, 2]]
+                v0, v1 = c_ - a_, b_ - a_
+                v2 = cen[ci_][:, None, :] - a_[None]         # (c, t, 2)
+                d00, d01, d11 = (v0 * v0).sum(1), (v0 * v1).sum(1), (v1 * v1).sum(1)
+                d20, d21 = (v2 * v0).sum(2), (v2 * v1).sum(2)
+                den = d00 * d11 - d01 * d01
+                okd = np.abs(den) > 1e-12
+                den = np.where(okd, den, 1)
+                u_ = (d11 * d20 - d01 * d21) / den
+                w_ = (d00 * d21 - d01 * d20) / den
+                hit = okd & (u_ >= 0) & (w_ >= 0) & (u_ + w_ <= 1)
+                h_ = tq[:, 0, 1] + u_ * (tq[:, 2, 1] - tq[:, 0, 1]) + w_ * (tq[:, 1, 1] - tq[:, 0, 1])
+                if rh is None:
+                    hh[ci_] = np.where(hit, h_, np.inf).min(1)     # the lowest (rooftops lie near the lap too)
+                else:                                             # the face nearest the route's height
+                    dh = np.where(hit, np.abs(h_ - rh[ci_][:, None]), np.inf)
+                    pick = dh.argmin(1)
+                    # (only within 3 m of the street: a roof 27 m above it was patched as a square, with no wall, and
+                    # two of London's cars fell beside it, 2026-12-17)
+                    hh[ci_] = np.where(dh.min(1) < 3.0, h_[np.arange(len(ci_)), pick], np.inf)
+            hh[np.isinf(hh)] = np.nan
+            have = ~np.isnan(hh)
+            x0q, z0q, hq = cells_[have, 0] * 2.0, cells_[have, 1] * 2.0, hh[have]
+            A = np.c_[x0q, hq, z0q]
+            Bq = np.c_[x0q + 2, hq, z0q]
+            Cq = np.c_[x0q + 2, hq, z0q + 2]
+            Dq = np.c_[x0q, hq, z0q + 2]
             sq = np.concatenate([np.stack([A, Cq, Bq], 1), np.stack([A, Dq, Cq], 1)])
             Fn = np.cross(sq[:, 1] - sq[:, 0], sq[:, 2] - sq[:, 0])
             sq = np.where((Fn[:, 1] < 0)[:, None, None], sq[:, [0, 2, 1]], sq)
             P = np.concatenate([P, sq])
             S = np.concatenate([S, np.zeros(len(sq), S.dtype)])
-            print('  as %d squares of 2 m' % len(uk))
-            print('filled from %s: %d flat faces within 12 m of the lap where the route collision has none' % (a.fill_gltf, int(near.sum())))
+            # walls where the band has no surface at all (a building's footprint: PGR3's route collision has no walls
+            # for many of London's buildings, a car drove into one at 80 km/h and fell, 2026-12-17): 4 m, both sides,
+            # on each side of such a cell that borders a cell with a surface
+            if rh is not None:
+                holes = {tuple(c_): rh[k_] for k_, c_ in enumerate(cells_.tolist()) if not have[k_]}
+                W_ = []
+                for (ix, iz), h0 in holes.items():
+                    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nb = (ix + dx, iz + dz)
+                        if nb in holes or nb not in all_cells:
+                            continue
+                        if dx:
+                            xe = (ix + (dx > 0)) * 2.0
+                            e0, e1 = np.array([xe, iz * 2.0]), np.array([xe, iz * 2.0 + 2])
+                        else:
+                            ze = (iz + (dz > 0)) * 2.0
+                            e0, e1 = np.array([ix * 2.0, ze]), np.array([ix * 2.0 + 2, ze])
+                        lo, hi = h0 - 1.0, h0 + 3.0
+                        q0, q1 = [e0[0], lo, e0[1]], [e1[0], lo, e1[1]]
+                        q2, q3 = [e1[0], hi, e1[1]], [e0[0], hi, e0[1]]
+                        W_ += [[q0, q1, q2], [q0, q2, q3], [q0, q2, q1], [q0, q3, q2]]
+                if W_:
+                    W_ = np.array(W_, np.float64)
+                    P = np.concatenate([P, W_])
+                    S = np.concatenate([S, np.full(len(W_), 4, S.dtype)])
+                print('walls: %d cells without any surface in the band, %d wall faces' % (len(holes), len(W_)))
+            print('filled from %s: %d open 2 m cells within %d m of the lap, %d with a scene surface (squares)' % (
+                a.fill_gltf, len(cen), FILL_R, int(have.sum())))
         if a.corridor > 0 and a.fill_geo:
-            import fm3_mlp
-            g = fm3_mlp.as_dict(fm3_mlp.read(a.fill_geo))
-            L = np.c_[g['fWaypointX'], g['fWaypointY']].astype(np.float64)
+            L = lap_points(a.fill_geo)
             c = P[:, :, [0, 2]].mean(1)
             near = np.zeros(len(P), bool)
             for i in range(0, len(L), 4):
