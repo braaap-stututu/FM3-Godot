@@ -102,6 +102,18 @@ The game keeps the replaced track's models, crowd and regions; the import must f
 | **Sega GT Online course 13** (oval) | SGTO's own (`sgto_col.py`) | generated (`--rough auto --turn left`) | from the line | moved (243, -485): all 8 cars start on the oval and finish the 2.4 km lap, 2.7-3.4 km in 120 s at 81-102 km/h, on the collision (0.04-0.25 m), chi <= 1.1 |
 | **FM4 Hockenheim** (4.6 km) | FM4's, converted | FM4's | from FM4's rows (250) | with the visibility cells extended (108): 8 cars start on its grid, 7 finish the lap in 117-137 s at 94-101 km/h, 0.08-0.25 m above the collision |
 
+## Watching it in Godot (2026-12-17)
+
+`tools/live/ingame_live.ps1 -Gltf <abs>\out\imports\world\<scene>.gltf -Name <x>` (through bg_run, with the mod's
+`FM3_MOD_IMPTRACK` and, for an import moved by `--offset`, `FM3_SCENE_OFFSET=<dx>,<dz>`): boots the test grid race, the
+live viewer on the import's scene (`FM3_FOLLOW_TRACK=0`), saves Godot's picture and the game's a few times. FM4
+Hockenheim (centred: `--offset auto`, -90.8 / -256.5): Godot shows Hockenheim round the game's race (the bumper
+camera, the HUD's place and speed, the other cars' names ahead; `out/live/ingame/hockenheim-*-godot.png`); the game's
+own picture is grey ground and CrownJewel's distant scenery (its models are the replaced track's).
+**Open:** Hockenheim at its own place (no offset) loads but the AI cars stay on the grid (the race clock runs, 0 km/h
+at 33 s); centred they race. Course 13 races at its own place. Something else of the old track is looked up by
+position (not the cells, the crowd, CollObjs, the pit lane); `--offset auto` is the workaround.
+
 ## Per game
 
 - **FM4** (and FM2: FM3 already has FM2's only track): everything from the game's own files. `--grid-fm4 <id>` reads
