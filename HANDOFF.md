@@ -1,5 +1,20 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-17: imports generalised and documented (IMPORTING.md = the general recipe; per game `<GAME>-IMPORT.md`
+"Import another ..." sections):** one finish command `tools/import_finish.ps1` (import_env + import_ao + pictures),
+check cameras `tools/import_views.py` (road textures, or `--ai <geo>` on any Forza AI line). FM3-look fixes: Sega GT
+Online (its own sky unlit, prelit draws as FM3's vertex-lit shader at the game's x1, the sun at its billboard; Suzuka's
+light), GT4 (Amalfi's sky, PS2 vertex light x1.5: hill 52.0 -> 43.1 mean |diff| against the game's frame), FM2 Laguna
+(FM3 Laguna's TrackSettings, its water as FM3's sea in its own colour: 32.0 -> 29.3 against FM3's Laguna), FM4 sky in
+linear light (saturation 0.39 -> 0.21); the made-up lightmap stops at 1 as FM3's. Second imports: Sega GT course13 +
+Dome Zero, FM4 Hockenheim (open: one atlas lightmap's UVs, blue grass blotches), PGR3 Tokyo (open: ground missing
+around the routes), PGR4 St Petersburg (texture sets over 256 slots: 21 -> 98.6 % textured; its river is not in the files: stand-in
+`import_env.py --water-plane <y>`; PGR4-IMPORT.md "Import another city"). **AI lines: FM2 / FM3 / FM4 share one format**
+(FORZA-AILINES.md: 304 of 336 FM3/FM4 files byte-identical, FM4-only tracks' 112 files already FM3's; Top Gear's line
+on our export 100 % within 1 m). **FM4 in the actual FM3**: feasibility study FM4-IN-FM3.md (the recomp's mod overlay
+replaces loose files and zip members; per-file FM3 vs FM4 differences; a 3-step plan; nothing booted yet). Tsukuba
+re-export byte-identical after every `fm3_*` change.
+
 **2026-12-16 late night: imports in FM3's look (`out/imports/imports_look_sheet.png`):** `tools/import_env.py <import.gltf> --from
 <fm3 scene>` gives an import an FM3 track's sky dome, sun and `_track.json` (London <- silverstone, Macau <- amalfi; rerun after every
 re-export) and marks its green cut-outs as foliage; with `env_from` in its `_track.json` the viewer lights the import's opaque surfaces

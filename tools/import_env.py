@@ -88,6 +88,11 @@ def main():
     ap.add_argument('--keep-sun', action='store_true',
                     help='keep the import\'s own sun node (its baked light agrees with it; the donor\'s glare is left out)')
     ap.add_argument('--gain', type=float, default=None, help='ImportAlbedoGain (default: computed, see below)')
+    ap.add_argument('--water-plane', type=float, default=None,
+                    help='height (glTF y): add a stand-in water quad under the whole import (its water is not in the files)')
+    ap.add_argument('--water-col', default='0.20,0.24,0.25', help='the stand-in water\'s colour, gamma r,g,b')
+    ap.add_argument('--water-refl', default='0.46,0.53,0.56',
+                    help='its reflection colour at grazing angles, gamma r,g,b (FM3\'s open sea: 0.62,0.80,0.82)')
     a = ap.parse_args()
 
     ip = os.path.abspath(a.gltf)
@@ -186,6 +191,57 @@ def main():
             g['nodes'].append(nn)
             root_nodes.append(len(g['nodes']) - 1)
             nsky += 1
+    nwater = 0
+    if a.water_plane is not None:
+        # a stand-in water surface (--water-plane height): one quad under the whole import, drawn by the viewer's sea
+        # shader (extras fm3_water, waves in world space, so no UVs). For imports whose water is not in the files we
+        # read (PGR4 St Petersburg: no 0x139 material, nothing under the Neva and the canals, banks down to y 98);
+        # where the import has ground, the ground hides the plane.
+        lo, hi = np.full(3, 1e9), np.full(3, -1e9)
+        for n in g['nodes']:
+            if 'mesh' not in n or TAG in n.get('extras', {}) or n.get('name', '').startswith(('skydome_', 'ownskydome_')):
+                continue
+            t = np.array(n.get('translation', [0.0, 0.0, 0.0]))
+            for p in g['meshes'][n['mesh']]['primitives']:
+                acc = g['accessors'][p['attributes']['POSITION']]
+                if 'min' in acc:
+                    lo = np.minimum(lo, np.array(acc['min']) + t)
+                    hi = np.maximum(hi, np.array(acc['max']) + t)
+        y = a.water_plane
+        P = np.array([[lo[0], y, lo[2]], [hi[0], y, lo[2]], [hi[0], y, hi[2]], [lo[0], y, hi[2]]], dtype=np.float32)
+        N = np.tile(np.array([0, 1, 0], dtype=np.float32), (4, 1))
+        idx = np.array([0, 2, 1, 0, 3, 2], dtype=np.uint32)  # counter-clockwise seen from above (+y)
+
+        def put(raw, target):
+            while (bin_len + len(out)) % 4:
+                out.append(0)
+            g['bufferViews'].append(tag({'buffer': 0, 'byteOffset': bin_len + len(out), 'byteLength': len(raw),
+                                         'target': target}))
+            out.extend(raw)
+            return len(g['bufferViews']) - 1
+        g['accessors'].append(tag({'bufferView': put(P.tobytes(), 34962), 'componentType': 5126, 'count': 4,
+                                   'type': 'VEC3', 'min': P.min(0).tolist(), 'max': P.max(0).tolist()}))
+        pa = len(g['accessors']) - 1
+        g['accessors'].append(tag({'bufferView': put(N.tobytes(), 34962), 'componentType': 5126, 'count': 4, 'type': 'VEC3'}))
+        na = len(g['accessors']) - 1
+        g['accessors'].append(tag({'bufferView': put(idx.tobytes(), 34963), 'componentType': 5125, 'count': 6, 'type': 'SCALAR'}))
+        ia = len(g['accessors']) - 1
+        import pgr4_tex  # (the generated tileable wave normal map, as the PGR cities' water)
+        wpath = os.path.join(os.path.dirname(ip), tex_dir, 'env_water_normal.png')
+        pgr4_tex.wave_normal(wpath)
+        g.setdefault('images', []).append(tag({'uri': tex_dir + '/env_water_normal.png'}))
+        g.setdefault('textures', []).append(tag({'source': len(g['images']) - 1}))
+        col = [float(c) for c in a.water_col.split(',')]
+        g['materials'].append(tag({'name': 'env_water_plane', 'normalTexture': {'index': len(g['textures']) - 1},
+                                   'pbrMetallicRoughness': {'baseColorFactor': col + [1.0], 'metallicFactor': 0.0},
+                                   'extras': {'fm3_water': True, 'fm3_water_col': col,
+                                              'fm3_water_refl': [float(c) for c in a.water_refl.split(',')]}}))
+        g['materials'][-1]['extras'][TAG] = True
+        g['meshes'].append(tag({'name': 'env_water_plane', 'primitives': [
+            {'attributes': {'POSITION': pa, 'NORMAL': na}, 'indices': ia, 'material': len(g['materials']) - 1}]}))
+        g['nodes'].append(tag({'name': 'env_water_plane', 'mesh': len(g['meshes']) - 1}))
+        root_nodes.append(len(g['nodes']) - 1)
+        nwater = 1
     own_sun = a.keep_sun and any('KHR_lights_punctual' in n.get('extensions', {}) for n in g['nodes'] if TAG not in n.get('extras', {}))
     if not own_sun:
         # the sun: the donor's directional light node (its matrix), or --sun
@@ -248,8 +304,9 @@ def main():
     if a.gain is not None:
         tj['ImportAlbedoGain'] = a.gain
     json.dump(tj, open(own, 'w', encoding='utf-8', newline='\n'), indent=1)
-    print('%s: sky dome %s, sun %s, track.json from %s (+%d bytes in the .bin), %d foliage materials' % (
-        os.path.basename(ip), 'kept' if a.no_sky else '%d meshes' % nsky, a.sun or 'the donor\'s', a.donor, len(out), nfol))
+    print('%s: sky dome %s, sun %s, track.json from %s (+%d bytes in the .bin), %d foliage materials%s' % (
+        os.path.basename(ip), 'kept' if a.no_sky else '%d meshes' % nsky, a.sun or 'the donor\'s', a.donor, len(out), nfol,
+        ', water plane at y %g' % a.water_plane if nwater else ''))
 
 
 if __name__ == '__main__':

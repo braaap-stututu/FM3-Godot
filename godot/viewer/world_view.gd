@@ -612,6 +612,11 @@ func _init() -> void:
 					elif _import_look is Dictionary and not m.albedo_color.is_equal_approx(Color(1, 1, 1, m.albedo_color.a)):
 						# (an import's water with its game's own colour, e.g. PGR4 Macau's record colour: the base, not FM3's sea)
 						sw.set_shader_parameter("base_col", Vector3(m.albedo_color.r, m.albedo_color.g, m.albedo_color.b))
+					var wrefl_ = m.get_meta("extras").get("fm3_water_refl")
+					if _import_look is Dictionary and wrefl_ is Array:
+						# (an import's own reflection colour: a city river under grey-blue walls, not the open sea's pale cyan;
+						# import_env.py --water-refl)
+						sw.set_shader_parameter("refl_col", Vector3(wrefl_[0], wrefl_[1], wrefl_[2]))
 					for kv in [["FM3_SEA_BASE", "base_col"], ["FM3_SEA_REFL", "refl_col"]]:
 						if _ev(kv[0]) != "":
 							var cv := _ev(kv[0]).split_floats(",")

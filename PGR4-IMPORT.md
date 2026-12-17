@@ -169,3 +169,29 @@ Check pictures (bg_run.ps1, `world_view.gd --lit`, 1600x900, glTF coordinates):
   textures are written but not used) or cockpit separation.
 - fmt values other than 4 / 7 / 10 are mapped by guess in `pgr4_tex.FMT` and unchecked (no city diffuse uses them).
 - Not compared with a frame from the game (PGR4 not booted, by the rules of this test).
+
+## Import another city (St Petersburg, 2026-12-17)
+
+The exporter takes any city of `Game\Areas` (`<City>_<weather>.pak` + `.stream2`):
+
+    python tools/pgr4_track.py --city St_Petersburg          # ~3 min, 23.7 M triangles, 187,891 draws
+    python tools/pgr4_routecheck.py --city St_Petersburg     # route points against the surface (views)
+    & .\tools\import_finish.ps1 -Gltf out\imports\world\pgr4_st_petersburg.gltf -From silverstone `
+        -EnvArgs '--water-plane 97.8' -Views (Get-Content work\look\spb_views.txt)   # look, AO, pictures (IMPORTING.md)
+
+What a second city needed:
+
+- **Texture sets of more than 256 slots**: `pgr4_tex.read_texset` rejected any set over 256 records as corrupt.
+  St Petersburg's main set (18051) has 397: only **21.0 %** of the triangles were textured. Limit 1024: **98.6 %**
+  (10,016 textures). The exporter now prints the untextured triangles by reason and the six largest untextured
+  materials with their shader and texture refs: the first thing to read when a city comes out grey.
+- **No water in the files we read**: no material of the water shader 0x139 (Macau's sea and lake), and no mesh at all
+  under the Neva and the canals (the embankments end at y 98, the streets at ~100). The water is probably in what is
+  not placed (the 341 draws without a model, per-route sets). Stand-in: `import_env.py --water-plane <y>` adds one quad
+  under the whole city with FM3's water shader (`--water-col`, default 0.20 0.24 0.25; `--water-refl`, default
+  0.46 0.53 0.56: FM3's open-sea cyan 0.62 0.80 0.82 made the river glow at street level); the ground hides it elsewhere.
+  Find the height from the lowest meshes beside the river (their accessor min y).
+- **Shader 0x15d** (table 9, 10 untextured materials, 230 k triangles at street level, in pairs over the same area):
+  still unknown. Hiding it changes no pixel of the checked views (so it is not what covers the street).
+- Donor **silverstone** (daylight, as London); the views from `pgr4_routecheck.route_points` spread over the city
+  (`work/look/spb_views.txt`); one of four stood facing a wall: pick views by eye after the first pictures.
