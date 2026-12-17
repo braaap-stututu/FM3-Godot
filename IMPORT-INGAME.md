@@ -102,6 +102,7 @@ The game keeps the replaced track's models, crowd and regions; the import must f
 | **Sega GT Online course 13** (oval) | SGTO's own (`sgto_col.py`) | generated (`--rough auto --turn left`) | from the line | moved (243, -485): all 8 cars start on the oval and finish the 2.4 km lap, 2.7-3.4 km in 120 s at 81-102 km/h, on the collision (0.04-0.25 m), chi <= 1.1 |
 | **FM4 Hockenheim** (4.6 km) | FM4's, converted | FM4's | from FM4's rows (250) | with the visibility cells extended (108): 8 cars start on its grid, 7 finish the lap in 117-137 s at 94-101 km/h, 0.08-0.25 m above the collision |
 | **PGR3 London, route 1** (3.3 km) | PGR3's route collision + scene patches + walls (`pgr4_col.py`) | **PGR3's own route line** (`--line`, `fm3_geo_gen --no-centre`) | from the line | no car falls (lowest point 0.00 m above the line); the cars race at 82-109 km/h; most "stop" after ~2.85 km at one spot (waypoint 1424): open, see below |
+| **PGR3 Tokyo, route 1** (2.7 km) | the same tools, first try | PGR3's own route line | from the line | no car falls (0.00-0.48 m above the line); the player laps (4.7 km at 84 km/h in 200 s); five AI cars leave the stream together at waypoints 809-812 (see "AI stops" below) |
 
 ## Watching it in Godot (2026-12-17)
 
@@ -174,6 +175,14 @@ cell they race there (2.2 km in 100 s at 80-82 km/h); the game seems to judge a 
   stopped on open asphalt at 105 s (waypoint 1283), the player stuck behind it, the others stopped ~100 m on by
   157 s; in an earlier run the player stopped at 62 s and the rest raced on to 200 s: the AI stops somewhere on
   London's lap, not at one place.
+  **Tokyo route 1** (2026-12-17, the same commands with `--city Tokyo`, first try): 35,279 faces after the twins, 9,863
+  patch squares, 10,508 wall faces (none inside the street), 5.0 MB; no car falls. **AI stops (open):** five of seven
+  AI cars slow to 50-60 km/h and leave the stream together at waypoints 809-812 (63-96 s), their drawn matrix *and*
+  their physics rotation no longer valid (so the physics fallback cannot send them: the game seems to take them out of
+  the race there, not merely to stop drawing them); the player car drives on. On London the stops were at 1424 and
+  1271-1341 in different runs; Tokyo's 809-812 lies just before a segment start (813), London's 1424 before 1427, but
+  FM3's own lines have 13 % of segments under 25 waypoints, so the length is not it. Next: what the game writes into a
+  car when it does this (the car object and its race participant, FM3_PHYS_REC around the moment).
 - **GT4**: the course comes from a RAM dump (GT4-IMPORT.md; the dumps are no longer in work\gt4\run: a new one needs a
   hidden GT4 boot); its collision (the "runway") is not decoded; `import_col.py` from the
   scene needs the road's materials named, which GT4's textures are not.
