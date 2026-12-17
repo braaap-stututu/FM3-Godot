@@ -1,5 +1,12 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-17 (evening/night): imports as FM3 DLC.** `tools/import_dlc.py --host Mugello --media ImpLond --name "PGR3
+London" --country-from Silverstone ...` builds a DLC package (`<user>\dlc\4D53084DFFFF0001`): PGR3 London is a venue of
+its own in Free Play (named, UK flag), races (8 AI cars, 116-122 km/h), nothing of the game replaced. Its own
+environment from a renamed copy of Mugello's models (68 MB); files loose beside the patch zip (the game's zip reader
+crashed on ours); names through all three LSB2 sections and the recomp's zip overlay (FM3 commit: packages' overlay
+folders). IMPORT-INGAME.md "As DLC".
+
 **2026-12-17 (afternoon): PGR3 London in FM3 with PGR3's own route line; culled cars kept in the stream; the mirror 4 ms
 ahead.** PGR3's city paks carry each route's own line (`AI<nn>`: position, edges, heights; IMPORT-INGAME.md "PGR3"):
 London route 1 (3.3 km) races in FM3 on PGR3's route collision, patched by 2 m cell at the street's level, with walls

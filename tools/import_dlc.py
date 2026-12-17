@@ -142,10 +142,13 @@ ENV_TABLE, TRACK_TABLE = 0x09FA, 0xC992  # (the string tables' ids: a name colum
 
 
 def lsb2_add(data, new):
-    """An LSB2 string table (FM3-FORMATS.md) with entries added: new = {key: text}. Section A (read by the game) is
-    rebuilt: length, count, 6-byte entries (u16 key, u32 offset in UTF-16 units, sorted), FFFF + the text's length in
-    units, the zero-terminated UTF-16BE texts, two zero bytes; sections B..D follow as they were (their offsets in
-    the header shifted)."""
+    """An LSB2 string table (FM3-FORMATS.md) with entries added: new = {key: text}. All three sections rebuilt:
+    A (u32 length, u32 count, per key sorted: u16 key, u32 offset in UTF-16 units; FFFF + the texts' length; the
+    zero-terminated UTF-16BE texts; two zero bytes), B (u32 length, u32 count, per key sorted: u16 key, u16 1-based
+    index of its identifier name, u32 the name's offset; the zero-terminated ASCII names in index order) and D (u32
+    length, u32 count, the keys in name order). A new key's name is IDS_Imp_<key>, after the disc's. (With A alone
+    extended, as at first, the names did not resolve and the venue was hidden, 2026-12-17.) Every disc table
+    round-trips byte for byte with nothing added."""
     import struct as st
     n = st.unpack_from('>I', data, 0x28)[0]
     ents = [st.unpack_from('>HI', data, 0x2C + 6 * i) for i in range(n)]
@@ -157,10 +160,20 @@ def lsb2_add(data, new):
         while data[f:f + 2] != b'\0\0':
             f += 2
         texts[k] = data[e:f].decode('utf-16-be')
+    b_off, c_off, d_off = st.unpack_from('>3I', data, 0x18)
+    blen, bn = st.unpack_from('>2I', data, b_off)
+    bents = [st.unpack_from('>HHI', data, b_off + 8 + 8 * i) for i in range(bn)]
+    tb = b_off + 8 + 8 * bn
+    names = data[tb:b_off + blen].split(b'\0')[:-1]
+    ident = {k: names[ix - 1] for k, ix, _ in bents}
+    order = [k for k, ix, _ in sorted(bents, key=lambda e: e[1])]
+    tail = data[d_off + st.unpack_from('>I', data, d_off)[0]:]
     for k, v in new.items():
         if k in texts:
             raise ValueError('string key %d is taken' % k)
         texts[k] = v
+        ident[k] = ('IDS_Imp_%d' % k).encode('ascii')
+        order.append(k)
     keys = sorted(texts)
     body, offs, units = b'', {}, 0
     for k in keys:
@@ -169,17 +182,22 @@ def lsb2_add(data, new):
         body += b
         units += len(b) // 2
     a = st.pack('>I', len(keys)) + b''.join(st.pack('>HI', k, offs[k]) for k in keys) + st.pack('>HI', 0xFFFF, units) + body
-    a += b'\0\0'  # (the disc's tables end section A with two more zero bytes, aligned or not)
+    a += b'\0\0'
     a = st.pack('>I', 4 + len(a)) + a
-    old_b = st.unpack_from('>I', data, 0x18)[0]
-    delta = 0x24 + len(a) - old_b
+    index = {k: i + 1 for i, k in enumerate(order)}
+    nbytes, noff, pos = b'', {}, 0
+    for k in order:
+        noff[k] = pos
+        nbytes += ident[k] + b'\0'
+        pos += len(ident[k]) + 1
+    bsec = st.pack('>I', len(keys)) + b''.join(st.pack('>HHI', k, index[k], noff[k]) for k in keys) + nbytes
+    bsec = st.pack('>I', 4 + len(bsec)) + bsec
+    dsec = st.pack('>I', len(order)) + b''.join(st.pack('>H', k) for k in order)
+    dsec = st.pack('>I', 4 + len(dsec)) + dsec
     head = bytearray(data[:0x24])
-    for off in (0x18, 0x1C, 0x20):
-        v = st.unpack_from('>I', head, off)[0]
-        if v:
-            st.pack_into('>I', head, off, v + delta)
-    return bytes(head) + a + data[old_b:]
-
+    nb = 0x24 + len(a)
+    st.pack_into('>3I', head, 0x18, nb, 0 if not c_off else c_off, nb + len(bsec))
+    return bytes(head) + a + bsec + dsec + tail
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -204,6 +222,7 @@ def main():
     ap.add_argument('--game-root', default=os.path.join(ii.ROOT, '..', 'FM3-ReGPU recomp', 'reference',
                                                          'rexglue recomp reference', 'hl360-forza3', 'game', 'disc1'),
                     help='the game\'s disc folder (the track model zips: media\\tracks\\<name>\\bin.zip)')
+    ap.add_argument('--country-from', help='the flag: the country of this environment (media name, e.g. Silverstone)')
     ap.add_argument('--user', default=ii.USER)
     a = ap.parse_args()
 
@@ -326,6 +345,8 @@ def main():
     # names through the string tables (plain text shows blank in the menus): keys 0xF000 + 3 x the venue's number
     kb = 0xF000 + 3 * (a.env_id % 1000)
     ref = (lambda table, k: a.name) if a.plain_names else (lambda table, k: '_&%d' % ((table << 16) | k))  # noqa: E731
+    if a.country_from:
+        ev['CountryId'] = b.execute('select CountryId from Environments where MediaName=?', (a.country_from,)).fetchone()[0]
     ev.update(Id=a.env_id, MediaName=track, Location=ref(ENV_TABLE, kb), DisplayName=ref(ENV_TABLE, kb + 1),
               ShortDisplayName=ref(ENV_TABLE, kb + 2))
     m.execute('insert into Environments values (%s)' % ','.join('?' * len(ecols)), [ev[c] for c in ecols])
@@ -409,12 +430,16 @@ def main():
     bmount = ('   <zip Name="%s" Mount="game:\\Media\\Tracks\\%s\\bin\\" AltRootPath="game:\\Media\\Tracks\\%s\\bin\\" '
               'ShouldCache="0" /> \n' % (bname, track, track)) if binfiles else ''
     sname = 'StringTables_pri_%d.zip' % a.string_priority
-    # (the game finds a pack's string tables only as StringTables_pri_<n>.zip, and reads only LZX members of ours)
-    write_zip(os.path.join(zdir, sname), strfiles, lzx=True)
+    # (the names: the game does not apply a StringTables_pri_<n>.zip of ours (with the disc's Twin Ring Motegi renamed in
+    # it, the menu kept the disc's name, 2026-12-17); the recomp's zip overlay puts a package's overlay\game\... into the
+    # game's zips as a mod's (FM3 src/kernel/zip_overlay.cpp): the tables go into each language's zip)
+    for k, v in strfiles.items():
+        lang, table = k.split('/')
+        lp = os.path.join(pkg, 'overlay', 'game', 'media', 'stringtables', lang.lower() + '.zip', table)
+        os.makedirs(os.path.dirname(lp), exist_ok=True)
+        open(lp, 'wb').write(v)
     open(os.path.join(zdir, 'zipmount.xml'), 'w', newline='\r\n').write(
         '<?xml version="1.0" ?> \n<zipmount> \n%s</zipmount> \n' % bmount)
-    open(os.path.join(zdir, 'stringtables.xml'), 'w', newline='\r\n').write(
-        '<?xml version="1.0" ?> \n<stringtables> \n   <table Name="Environments" /> \n   <table Name="Tracks" /> \n</stringtables> \n')
     open(os.path.join(pkg, 'Media', 'LicenseMasks'), 'wb').close()
     open(pkg + '.title', 'wb').write(('Imported track: ' + a.name).encode('utf-16-le'))
     open(lic, 'wb').write(b'00000000\r\n')

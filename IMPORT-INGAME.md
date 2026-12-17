@@ -162,12 +162,22 @@ What the package holds (found step by step, each a crash or a hidden venue first
 - `lzx_stored`: Xbox LZX that only wraps the bytes (uncompressed blocks, one per 32 KB chunk; round-trips through
   src/lzx.cpp's framing), for members the game must read from a zip.
 
-**Open: the names.** With `_&` references into the string tables the venue is hidden (it shows with plain text, its
-name blank). The tables are built (`lsb2_add`, all 32 round-trip byte for byte) and the game opens their zip (LZX
-members, as Disc 2's), but the new keys do not resolve: each `.str` has after section A a section B (per key: u16
-key, u16 length, u32 offset: the strings' identifier names) and D (a u16 per key, perhaps a hash) that list only the
-disc's keys; FM3 likely looks names up through them (FM4's tables were measured as read through A only). Next: decode
-B's identifier names and D's values, add the new keys to both.
+**Names (solved, 2026-12-17 night):** Free Play lists the venue as **"PGR3 London", "London, England", with the UK
+flag** (sorted among the others; `--country-from Silverstone`), Track select names the layout; 7 of 8 cars raced the
+recorded 120 s at 116-122 km/h from there (the 8th, the player's car, sat on the grid). How:
+- The names are `_&<table << 16 | key>` references (Environments table 0x09FA, Tracks 0xC992; keys 0xF000 + 3 x the
+  venue's number). An LSB2 `.str` (FM3-FORMATS.md) has three sections, all of which the new keys must be in
+  (`lsb2_add`; every disc table round-trips byte for byte): **A** (sorted keys, offsets, the UTF-16BE texts), **B**
+  (sorted keys, each with the 1-based index of its identifier name and the name's offset; the ASCII names
+  `IDS_DisplayName_16` ... in index order; new: `IDS_Imp_<key>`), **D** (the keys in name order). With A alone the
+  venue stayed hidden.
+- The game does not apply a package's `StringTables_pri_<n>.zip` of ours (with the disc's Twin Ring Motegi renamed
+  in it, the menu kept the disc's name). So the recomp's zip overlay (FM3 `src/kernel/zip_overlay.cpp`, which
+  rebuilds the game's zips with mods' files) now also takes an installed package's `overlay\game\...` (laid out as a
+  mod; packages first, so a user's mod still wins): `import_dlc.py` writes the 32 tables to
+  `<pkg>\overlay\game\media\stringtables\<lang>.zip\{Environments,Tracks}.str`. Each such package ships whole
+  tables (the disc's plus its keys): two imported tracks would need their tables merged (open).
+- Still Mugello's: the venue's logo, minimap, pictures (the rows' image paths).
 
 ## Per game
 
