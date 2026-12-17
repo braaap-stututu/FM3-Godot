@@ -1,5 +1,11 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**Pitfall (found 2026-12-17 night): a file named `G:\claude` breaks every picture comparison.** Godot's console wrapper
+(`Godot_v4.7.2-stable_win64_console.exe`, used by live_track / live_compare for compare.gd) starts the main exe with an
+unquoted path; a file `G:\claude` (a live-viewer log written there on 12-16 by an unquoted path) made it fail with
+"CreateProcess failed, error 193", and every comparison line came out empty. The file is moved to
+`work/stray_live_log_2026-12-16_0831.csv`; if comparisons go silent again, look for `G:\claude`.
+
 **2026-12-17 (evening/night): imports as FM3 DLC.** `tools/import_dlc.py --host Mugello --media ImpLond --name "PGR3
 London" --country-from Silverstone ...` builds a DLC package (`<user>\dlc\4D53084DFFFF0001`): PGR3 London is a venue of
 its own in Free Play (named, UK flag), races (8 AI cars, 116-122 km/h), nothing of the game replaced. Its own
