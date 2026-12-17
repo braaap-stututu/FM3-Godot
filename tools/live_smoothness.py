@@ -10,7 +10,9 @@ Per file, over the frames where the camera moved overall (the race running):
                     (what the eye sees; steady motion: near 0)
   speed jitter      |speed(i) - speed(i-1)| / mean speed, speed = step / the logged frame time (includes the viewer's
                     own scheduling noise in the times)
-  car shake         change of the car-to-camera offset per viewer frame, cm (median, p95)
+  car shake         change of the car-to-camera offset per viewer frame, cm (median, p95): for a camera that follows the car
+  car motion change the change of that per-frame offset change (a second difference), cm: steady motion = 0 for any camera,
+                    also a still one the car drives past (the post-race camera's "car shake" of ~10-15 cm is its motion)
 """
 import sys
 
@@ -51,10 +53,16 @@ def report(path, d=None):
     stj = np.abs(np.diff(st)) / max(float(np.mean(st)), 1e-9) * 100
     off = car[a:b + 2] - cam[a:b + 2]
     shake = np.linalg.norm(np.diff(off, axis=0), axis=1) * 100
+    # (2026-12-17) the car's motion as seen from the camera, for any camera: how much the car-to-camera offset's change
+    # per frame changes (a second difference, scaled to the median frame time): 0 for steady motion, also when the
+    # camera stands still and the car drives past (the post-race camera), which "car shake" counts as shake
+    vv = np.diff(off, axis=0) / np.maximum(np.diff(t[a:b + 2]), 1e-6)[:, None]
+    seen = np.linalg.norm(np.diff(vv, axis=0), axis=1) * float(np.median(dtt)) * 100
     print(f'{path}: {b - a + 1} frames at {1 / np.median(dtt):.0f} fps, mean speed {mean:.1f} m/s; frozen frames {frozen} '
           f'({100 * frozen / (b - a + 1):.1f}%); step jitter median {np.median(stj):.1f}%, p95 {np.percentile(stj, 95):.1f}%; '
           f'speed jitter median {np.median(jit):.1f}%, p95 {np.percentile(jit, 95):.1f}%; '
-          f'car shake median {np.median(shake):.2f} cm, p95 {np.percentile(shake, 95):.2f} cm')
+          f'car shake median {np.median(shake):.2f} cm, p95 {np.percentile(shake, 95):.2f} cm; car motion change (any camera) '
+          f'median {np.median(seen):.3f} cm, p95 {np.percentile(seen, 95):.3f}, p99 {np.percentile(seen, 99):.3f} cm')
     if d.shape[1] >= 13:
         # (2026-12-17) the car body's turning as shown: the angle its forward / up axis turns per viewer frame, and how
         # much that changes from one frame to the next (steady turning: near 0; old rows held then caught up: spikes)

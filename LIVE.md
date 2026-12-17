@@ -3992,3 +3992,12 @@ morning's 2 ms behind, 5.2 %, 0.14 / 0.58 cm, 0.0081 / 0.0177 deg. The predictio
 (London, 200 s, step times), median / p95 / p99: 10 ms ahead with the span of 8 0.013 / 0.14 / 0.33 cm, 15 ms 0.022 /
 0.25 / 0.59 cm, 20 ms 0.030 / 0.38 / 0.93 cm; a crash's worst moment 20 ms ahead 0.94 m (6.8 m with a span of 1).
 `FM3_LIVE_LEAD=0;FM3_LIVE_EXTRAP_SPAN=1;FM3_LIVE_EXTRAP=15`: this morning's behaviour.
+
+### The post-race "car shake" is the metric (2026-12-17 night)
+
+The ~9.5 cm car shake after the finish (PLAN-NEXT item 5) is the car driving past the post-race camera, which stands
+still (live_smooth.ps1 -Seconds 330 through the finish, CrownJewel test grid, chase view: after 140 s the camera does
+not move on 23-55 % of frames and the car-to-camera offset changes by its own 10-16 cm a frame at 38 m/s and 240 fps).
+Measured as what the eye judges, the change of that per-frame offset change (`live_smoothness.py` "car motion change",
+new): after the finish median 0.06-0.09 cm, p95 0.29-0.46, p99 0.72-1.48 cm, while racing 0.02-0.04 / 0.34-0.65 /
+0.79-1.74 cm: as steady. Nothing to fix.
