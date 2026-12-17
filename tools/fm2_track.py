@@ -653,7 +653,11 @@ def main():
                 used = luv[np.unique(T)]
                 uses[lk] = uses.get(lk, True) and float(used.min()) >= -0.05 and float(used.max()) <= 1.05
                 stats['lit'] += 1
-            if not dr.get('atest') and tid >= 0 and not a.alpha_any:
+            # (2026-12-17) alpha blending is an opacity too: render states 0x48 / 0x4c (the 360's source / destination
+            # blend) = 6 / 7 = SRCALPHA / INVSRCALPHA: the reeds (shader_reeds, texture 0x47a) blend without the alpha
+            # test and were drawn as opaque blocks on the lake; they keep their texture's alpha as a cut-out
+            blended = dr.get('rs', {}).get(0x48) == 6 and dr.get('rs', {}).get(0x4c) == 7
+            if not dr.get('atest') and not blended and tid >= 0 and not a.alpha_any:
                 tid |= OPAQUE  # (no alpha test: the texture's alpha is not an opacity; drawn opaque)
             c = P[T].reshape(-1, 3).mean(0)
             key = (int(np.floor(c[0] / TILE)), int(np.floor(c[2] / TILE)), tid, lk)

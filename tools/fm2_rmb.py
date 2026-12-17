@@ -199,7 +199,7 @@ def load(path):
     if len(mats) != len(ops05):
         mats = []
     place, k05 = {}, 0
-    draws, vb, tex, atest = [], None, [], False
+    draws, vb, tex, atest, rs = [], None, [], False, {}
     shader, buf_end = None, 0
     for o, op, p in stream_ops(st):
         if op == 0x05 and len(p) >= 8:
@@ -210,6 +210,9 @@ def load(path):
             k05 += 1
             continue
         w = struct.unpack('>%dI' % (len(p) // 4), p)
+        if op == 0x0c and len(w) >= 2:
+            for k_ in range(0, len(w) - 1, 2):
+                rs[w[k_]] = w[k_ + 1]  # (every render state the stream sets, as (state, value) pairs; 'rs' per draw)
         if op == 0x0c and len(w) >= 2 and w[0] == 0x150:
             atest = bool(w[1])  # (render state 0x150 = alpha test on; 0x154 its reference, 0x97; see load's doc)
         if op == 0x2e and len(w) > 2 and w[2] == 0x10000:
@@ -255,7 +258,7 @@ def load(path):
             # (the raw signed 16-bit pairs of every word after the position, for the vertex shaders' scales: uv_words)
             raw = {k: V[:, k:k + 4].copy().view('>i2').reshape(-1, 2).astype(np.float64) for k in range(12, stride, 4)}
             draws.append({'stride': stride, 'P': P, 'N': N, 'uv0': uv0, 'uv1': uv1, 'w12': w12, 'T': I.reshape(-1, 3),
-                          'tex': tex, 'place': place, 'atest': atest, 'shader': shader, 'raw': raw, 'uvx': None})
+                          'tex': tex, 'place': place, 'atest': atest, 'rs': dict(rs), 'shader': shader, 'raw': raw, 'uvx': None})
             tex, place = [], {}
     # each draw's vertex program: its shader object (op 2e) is followed in .data by its vertex shader header; the main
     # programs in .gpu come in the headers' order (checked: same count, else none are used)
