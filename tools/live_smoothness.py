@@ -20,7 +20,9 @@ import numpy as np
 def load(path):
     # (whole lines only: the viewer may be stopped in the middle of one)
     rows = [l.split(',') for l in open(path).read().splitlines()]
-    return np.array([[float(x) for x in r] for r in rows if len(r) == 7 and all(r)], dtype=np.float64).reshape(-1, 7)
+    # (7 columns; 13 since 2026-12-17: + the followed car's forward and up axes)
+    n = 13 if any(len(r) == 13 for r in rows) else 7
+    return np.array([[float(x) for x in r] for r in rows if len(r) == n and all(r)], dtype=np.float64).reshape(-1, n)
 
 
 def report(path, d=None):
@@ -53,6 +55,17 @@ def report(path, d=None):
           f'({100 * frozen / (b - a + 1):.1f}%); step jitter median {np.median(stj):.1f}%, p95 {np.percentile(stj, 95):.1f}%; '
           f'speed jitter median {np.median(jit):.1f}%, p95 {np.percentile(jit, 95):.1f}%; '
           f'car shake median {np.median(shake):.2f} cm, p95 {np.percentile(shake, 95):.2f} cm')
+    if d.shape[1] >= 13:
+        # (2026-12-17) the car body's turning as shown: the angle its forward / up axis turns per viewer frame, and how
+        # much that changes from one frame to the next (steady turning: near 0; old rows held then caught up: spikes)
+        for nm, sl in (('forward', slice(7, 10)), ('up', slice(10, 13))):
+            v = d[a:b + 2, sl]
+            v = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+            ang = np.degrees(np.arccos(np.clip(np.sum(v[1:] * v[:-1], axis=1), -1, 1)))
+            jj = np.abs(np.diff(ang))
+            print(f'    car {nm} axis: turn per frame median {np.median(ang):.3f} deg; its change frame to frame median '
+                  f'{np.median(jj):.4f} deg, p95 {np.percentile(jj, 95):.4f}, p99 {np.percentile(jj, 99):.4f} deg; '
+                  f'frames without a turn {100 * np.mean(ang < 1e-4):.1f}%')
 
 
 args = sys.argv[1:]

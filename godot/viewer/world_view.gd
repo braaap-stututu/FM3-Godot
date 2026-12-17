@@ -9163,6 +9163,7 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 		var best := -1
 		var best_d := INF
 		var best_o := Vector3.ZERO
+		var best_b := Basis()
 		for car in moves:
 			var o: Vector3 = (moves[car] as Transform3D) * ((_car_inv[car] as Transform3D).affine_inverse().origin)
 			var d := o.distance_to(cam.origin)
@@ -9170,7 +9171,10 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 				best_d = d
 				best = car
 				best_o = o
-		_live_log.store_line("%.6f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f" % [now, cam.origin.x, cam.origin.y, cam.origin.z, best_o.x, best_o.y, best_o.z])
+				best_b = (moves[car] as Transform3D).basis.orthonormalized()
+		# (2026-12-17: + the followed car's forward and up axes as shown, for its turning per frame: tools/live_smoothness.py)
+		_live_log.store_line("%.6f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f" % [now, cam.origin.x, cam.origin.y,
+			cam.origin.z, best_o.x, best_o.y, best_o.z, best_b.z.x, best_b.z.y, best_b.z.z, best_b.y.x, best_b.y.y, best_b.y.z])
 
 
 # (2026-12-16) The tick stream's cars (FM3K version 2, FM3 FM3_LIVE_PHYSPOS): the position is the physics step's own (360 a

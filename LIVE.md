@@ -3889,3 +3889,30 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   357 / 315 / 337 / 376 and 340 / 305 / 328 / 369 on the tick stream (two boots): the same within the boots' spread.
 - **Speed with all of the day's changes** (`work/spd1.ps1`, Suzuka triple race, hidden, `sp_fin`): 356 fps in-car / 408 outside (median),
   within the 12-15/16 runs' 329-359 / 406-411.
+
+## 2026-12-17: the car bodies' orientation at every logic step (the user: "*really* try looking for angle/orientation of the vehicle bodies")
+
+- **Found:** the physics object holds the body's rotation at **+5728** (3 rows of 4 floats, 16 bytes apart; an identical
+  copy at +6768), changing on 97 % of the 360 Hz logic steps (orthonormal to 2e-5). The drawn body's rows are exactly
+  it **2 steps later with the third row negated** (`diag(1, 1, -1) M(t - 2)`: median error 0 over 1,800 steps). The
+  2026-12-16 search covered the same 8 KB and missed it (it looked for clean angular velocities and quaternions).
+  Found with the recorder extended (FM3 `FM3_PHYS_REC_PTRS=<n>`: the physics object's next 24 KB and 2 KB at n pointer
+  targets per step) and `tools/research/physorient.py` (per float: correlation with each drawn element at the drawn
+  rewrites, lagged; groups of 9 = matrices), then the exact signed axis permutation by search.
+- **Now (FM3 `live_camera.cpp` `PhysPose`, default on, `FM3_LIVE_PHYSROT=0` off):** every car's packet in the tick
+  stream carries the rows of its own physics object at that step (rotAge 0; a rotation not orthonormal falls back to
+  the drawn rows). The viewer's row blending (`_rot_key`) has nothing left to do.
+- **Measured** (`tools/live/live_smooth.ps1 -Gltf <abs>\out\world\crownjewel.gltf`: the test grid race, AI driving, 60 s,
+  hidden, 125 viewer fps; `--live-log` now logs the followed car's forward / up axes too and `tools/live_smoothness.py`
+  reports how much the car's turn per frame changes from one frame to the next):
+
+  | run | shown behind | camera step jitter p95 | car shake median / p95 | body turn change forward median / p95 / p99 | up p95 |
+  |---|---|---|---|---|---|
+  | drawn rows, 4 steps (before) | 14.5 ms | 9.7 % | 0.07 / 0.25 cm | 0.0092 / 0.088 / 0.351 deg | 0.029 deg |
+  | **physics rows, 4 steps (default)** | 14.5 ms | 8.1 %, 7.9 % (two boots) | 0.06 / 0.21 cm | **0.0017 / 0.011 / 0.03-0.04 deg** | 0.018-0.020 deg |
+  | physics rows, 3 steps | 11.7 ms | 11.0 % (13.2 % unsmoothed) | 0.06 / 0.21 cm | 0.0018 / 0.014 / 0.06-0.08 deg | 0.018-0.020 deg |
+  | physics rows, 2 steps | 8.9 ms | 23.7 % | 0.07 / 0.23 cm | 0.0018 / 0.023 / 0.105 deg | 0.021 deg |
+  | physics rows, 1 step | 6.2 ms | 35.8 %, 0.1 % frozen frames | 0.06 / 0.21 cm | 0.0023 / 0.033 / 0.137 deg | 0.019 deg |
+
+  The body's frame-to-frame turning is 5-8 times steadier at the same delay; the delay stays 4 steps (shorter costs the
+  camera's steadiness: the steps do not arrive evenly enough, below).
