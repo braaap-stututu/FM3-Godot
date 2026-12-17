@@ -74,7 +74,12 @@ The game keeps the replaced track's models, crowd and regions; the import must f
   same function. Not explained by the distance to CrownJewel's placed objects (Hockenheim centred lies within 75 m of
   them; Top Gear, which raced, had 46 % of its line over 150 m away), nor by the crowd, CollObjs or the replay cameras
   (positions by lap fraction). The function walks lists of 132-byte records (an id list ended by -1, 6 remembered as
-  visited): a region graph of the old track; a point in none of its regions may cycle for ever. Next: read
+  visited): a region graph of the old track; a point in none of its regions may cycle for ever. Also ruled out
+  (2026-12-17 afternoon): the slot's size (`--slot crownjewel14r0`: the same race on CrownJewel's Ribbon 00 geometry,
+  1,721 x 1,224 m, Tracks 175's ReverseIndex set to 0 in the mod's database: Ribbon 00 loaded, the same hang), the
+  crowd (`--crowd-empty`), the pit lane (`--no-pit` now writes an empty .pit; with no pit zone in the database the
+  game does not even open it). The same Sega GT Online files hung at the oval's own place and raced moved by
+  (243, -485): the cause depends on where the line lies, not on its files. Next: read
   sub_8284D710 / its caller sub_82849878 (which records, built from what), or use a larger slot (a Free Play
   layout: tools/live/live_track.ps1's tour route instead of the test grid).
 - **The collision grid spans the replaced layout too** (`fm3_col.write(extent=)`): smaller, the game crashed (a read

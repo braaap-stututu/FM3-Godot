@@ -36,7 +36,12 @@ FM3 = os.path.join(ROOT, '..', 'FM3-files', 'game', 'Media')
 # slot -> (track folder, ribbon, collision file name, AI base name, CollObjs ribbon, Tracks id) as the game opens them
 # (FM3_TRACE_FILES) and as gamedb.slt names them (the test grid: Tracks 175 = CrownJewel RibbonIndex 14 (AI files,
 # CollObjs) on ReverseIndex 4 (geometry, collision); its grid StartGridPositions 175 is shared with Tracks 176)
-SLOTS = {'crownjewel14r': ('CrownJewel', 4, 'CrownJewel_track_04.col', 'CrownJewel_14_R', 14, 175)}
+SLOTS = {'crownjewel14r': ('CrownJewel', 4, 'CrownJewel_track_04.col', 'CrownJewel_14_R', 14, 175),
+         # (2026-12-17) the same race on CrownJewel's full layout's geometry (Ribbon 00: 1,721 x 1,224 m against Ribbon
+         # 04's 1,721 x 630): the database's Tracks 175 gets ReverseIndex 0 (write_db), so the test grid loads Ribbon 00
+         'crownjewel14r0': ('CrownJewel', 0, 'crownjewel_track_00.col', 'CrownJewel_14_R', 14, 175)}
+# the geometry ribbon a slot's Tracks row is set to (ReverseIndex), where it is not the row's own
+SLOT_GEOMETRY = {'crownjewel14r0': 0}
 # FM4 surfaces FM3 lacks (FM4's surfaceTypes.xml: 0-46 are FM3's, then its own), as the nearest FM3 one; numbers past
 # FM4's list too (Top Gear's 55: 1.6 km2 of ground round the airfield) become grass
 FM4_SURF = {47: 0, 48: 9, 49: 12, 50: 0, 51: 12, 52: 12, 53: 4}
@@ -184,6 +189,8 @@ def write_db(src, dst, slot, geo, rows):
     W, *_ = geo_frame(geo)
     length = int(round(float(np.linalg.norm(np.roll(W, -1, 0) - W, axis=1).sum())))
     c.execute('update Tracks set Length=?, StartLine=0.0, FinishLine=1.0 where id=?', (length, tid))
+    if slot in SLOT_GEOMETRY:
+        c.execute('update Tracks set ReverseIndex=? where id=?', (SLOT_GEOMETRY[slot], tid))
     c.execute('delete from TrackPittingZones where Tracks_id=?', (tid,))  # (no pit lane: the .pit is left out too)
     c.commit()
     c.close()
@@ -272,6 +279,15 @@ def main():
         pit = find('.pit')
         if pit and not a.no_pit:
             shutil.copyfile(pit, os.path.join(d, ainame + '.pit'))
+        elif a.no_pit:
+            # (2026-12-17) an empty pit lane in the slot's own .pit layout (every spline 3 x 0 points, as FM3's own
+            # pitparkin9 fields): left out, the game read the replaced layout's .pit, whose splines lie in the old track
+            base_pit = os.path.join(FM3, 'AI', 'Tracks', ainame + '.pit')
+            if os.path.exists(base_pit):
+                empty = [(f[0], f[1], 0, b'' if f[1] == 'char' and False else np.zeros(0, np.float32), f[4])
+                         if f[1] == 'float' else f for f in fm3_mlp.read(base_pit)]
+                fm3_mlp.write(os.path.join(d, ainame + '.pit'), empty)
+                print('pit: empty (%d splines)' % sum(1 for f in empty if f[1] == 'float'))
         print('AI: %s (%s) -> %s%s' % (base, src_dir, os.path.join(d, ainame),
                                       ', start moved %d waypoints' % a.roll if a.roll else ''))
         if a.db:
