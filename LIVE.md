@@ -3921,3 +3921,25 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   p0.1 down to -17 ms): the logic steps reach the stream in bursts (a few steps per rendered game frame), not evenly
   at 2.8 ms. The delay has to cover a burst's gap; 4 steps does with margin. Lower needs the game to step evenly (its
   logic thread paced by its own clock), not a viewer change.
+
+### Each step's own moment, and the moment past the newest step (2026-12-17)
+
+- **Step times** (FM3 `live_camera.cpp`, default on, `FM3_LIVE_STEPTIME=0` off): the tick stream's camera and cars
+  carried the host time each step was *sent* at: 2.5-3.06 ms apart (p5-p95), only 5 % within 0.05 ms of 1/360 s,
+  because the steps reach the stream in bursts. Now a step clock: +1/360 s a step, pulled 0.2 % a step towards the host
+  clock, started again after a gap over 50 ms. Recorded: 100 % of steps 2.776 ms apart.
+- **Extrapolation** (world_view.gd `_extrap`, FM3Live `around()`; default on for the tick stream, `FM3_LIVE_EXTRAP=<ms>`,
+  15, `0` off): a moment past the newest step carries the last two steps' motion on (camera, cars, wheels) instead of
+  holding the newest. Error of that, measured on a recorded race (every car, 10 ms ahead): with the send times
+  median 1.96 cm, p95 4.2, p99 8.0 cm; **with the step times median 0.04 cm, p95 0.09, p99 0.14-0.33 cm** (15 ms:
+  0.07 / 0.18 cm; a crash's sudden stop: up to ~0.3-0.5 m for that one moment).
+- **So the delay drops to 1 step** (default with the extrapolation on; 4 without):
+
+  | run (60 s each, test grid race) | shown behind | camera step jitter p95 | car shake median / p95 | body turn change p95 / p99 |
+  |---|---|---|---|---|
+  | 4 steps, send times (before today) | 14.5 ms | 9.7 % | 0.07 / 0.25 cm | 0.088 / 0.351 deg (drawn rows) |
+  | 4 steps, step times | 14.5 ms | 8.8 % | 0.06 / 0.22 cm | 0.012 / 0.055 deg |
+  | **1 step + extrapolation, step times** | **6.2 ms** | **7.7 %** | 0.06 / 0.23 cm | **0.011 / 0.037 deg** |
+
+- FM3Live (the project's own Godot build) extrapolates the same once rebuilt (`extrap_ms()` marks such a build); an
+  older build does not sample while the extrapolation is on (GDScript does), so its delay is right either way.

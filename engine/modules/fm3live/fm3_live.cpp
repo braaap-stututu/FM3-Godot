@@ -12,6 +12,9 @@
 
 void FM3Live::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("profile_enable", "on"), &FM3Live::profile_enable);
+	// (2026-12-17) present in builds whose sample() extrapolates past the newest frame (FM3_LIVE_EXTRAP): the viewer
+	// samples in GDScript instead while an older build lacks it
+	ClassDB::bind_method(D_METHOD("extrap_ms"), &FM3Live::extrap_ms);
 	ClassDB::bind_method(D_METHOD("profile"), &FM3Live::profile);
 	ClassDB::bind_method(D_METHOD("shade_set", "bin", "tiles", "tile"), &FM3Live::shade_set);
 	ClassDB::bind_method(D_METHOD("shade_window", "x0", "z0", "n", "y"), &FM3Live::shade_window);
@@ -130,6 +133,22 @@ void around(const Array &p_frames, double p_t, int &r_k0, int &r_k1, double &r_a
 	const double t0 = Dictionary(p_frames[r_k0])["t"];
 	const double span = double(Dictionary(p_frames[r_k1])["t"]) - t0;
 	r_alpha = span > 0.0 ? CLAMP((p_t - t0) / span, 0.0, 1.0) : 1.0;
+	// (2026-12-17, world_view.gd _extrap) FM3_LIVE_EXTRAP=<ms>: past the newest frame, the last two frames' motion carried
+	// on for at most that long instead of holding the newest frame
+	static double extrap_ms = -1.0;
+	if (extrap_ms < 0.0) {
+		const String e = OS::get_singleton()->get_environment("FM3_LIVE_EXTRAP");
+		extrap_ms = e.is_empty() ? 15.0 : e.to_float();  // (on by default, as world_view.gd)
+	}
+	const double tn = Dictionary(p_frames[n - 1])["t"];
+	if (extrap_ms > 0.0 && p_t > tn) {
+		const double tp = Dictionary(p_frames[n - 2])["t"];
+		if (tn - tp > 0.0 && tn - tp <= 0.05) {
+			r_k0 = n - 2;
+			r_k1 = n - 1;
+			r_alpha = MIN((p_t - tp) / (tn - tp), 1.0 + extrap_ms * 0.001 / (tn - tp));
+		}
+	}
 }
 
 // The value for key in frame k's dictionary `field`, or the latest earlier frame's (_car_in_frame / _wheels_in_frame).

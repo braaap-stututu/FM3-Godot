@@ -9223,7 +9223,8 @@ func _live_delay() -> float:
 	# (35 ms at the drawn 60 Hz frames); measured in-car on Suzuka: 8 steps camera step jitter p95 3.7-4.5 %, 4 steps 2.5-3.5 %
 	# (the drawn frames 9-10 %), the cars as steady; FM3_LIVE_DELAY_TICK=<steps>)
 	if _frame_dt < 0.005 and _ev("FM3_LIVE_DELAY") == "":
-		var dk_ := float(_ev("FM3_LIVE_DELAY_TICK")) if _ev("FM3_LIVE_DELAY_TICK") != "" else 4.0
+		# (2026-12-17: 1 step with the extrapolation on (6.2 ms behind, as steady as 4 steps without: LIVE.md), else 4)
+		var dk_ := float(_ev("FM3_LIVE_DELAY_TICK")) if _ev("FM3_LIVE_DELAY_TICK") != "" else (1.0 if _extrap_limit() > 0.0 else 4.0)
 		return _frame_dt * (dk_ + 0.5 * _live_smooth) + 0.002
 	return _frame_dt * (_live_delay_frames + 0.5 * _live_smooth) + 0.002
 
@@ -9262,7 +9263,8 @@ func _sample(t: float) -> Dictionary:
 	# (2026-12-05: FM3Live.sample, the same steps in C++, with our Godot build; FM3_NATIVE=0 or the official exe: the
 	# GDScript below. FM3_NATIVE_CHECK=1: both every frame, the largest difference logged every 5 s)
 	var nat_ = _fm3_live()
-	if nat_ != null and not _live_frames.is_empty():
+	# (a native build without extrapolation (no extrap_ms()) does not sample while it is on: GDScript does)
+	if nat_ != null and not _live_frames.is_empty() and (_extrap_limit() <= 0.0 or nat_.has_method("extrap_ms")):
 		var r_: Dictionary = nat_.call("sample", _live_frames, t, _car_lead, _car_inv, _wheel_inv, _car_attached)
 		if _ev("FM3_NATIVE_CHECK") == "1":
 			_native_check(r_, _sample_gd(t))
@@ -9295,6 +9297,36 @@ func _native_check(a: Dictionary, b: Dictionary) -> void:
 		print("world_view: native check: %d samples, largest difference C++ vs GDScript %.9f" % [_ncheck_n, _ncheck_max])
 
 
+# (2026-12-17, LIVE.md "Why not shorter") FM3_LIVE_EXTRAP=<ms>: a moment past the newest frame (the game's steps come
+# in bursts) is not held at the newest frame but carried on from the last two frames' motion, for at most that long;
+# [k0, k1, alpha > 1] or [] (not past the newest, or off). The tick stream's frames are 2.8 ms apart: over a 10 ms gap
+# a car accelerating at 10 m/s2 drifts about 0.5 mm from where the next frame puts it.
+var _extrap_ms := -1.0
+
+
+func _extrap_limit() -> float:
+	# (on by default since 2026-12-17 for the tick stream (frames under 5 ms apart): FM3 stamps each step with its own
+	# moment (FM3_LIVE_STEPTIME), so 10 ms ahead the extrapolated car is a median 0.4 mm off, p99 1.4-3.3 mm;
+	# FM3_LIVE_EXTRAP=0 off)
+	if _extrap_ms < 0.0:
+		_extrap_ms = float(_ev("FM3_LIVE_EXTRAP")) if _ev("FM3_LIVE_EXTRAP") != "" else 15.0
+	return _extrap_ms if _frame_dt < 0.005 else 0.0
+
+
+func _extrap(t: float) -> Array:
+	_extrap_limit()
+	var n := _live_frames.size()
+	if _extrap_limit() <= 0.0 or t == INF or n < 2:
+		return []
+	var t1 := float(_live_frames[n - 1]["t"])
+	if t <= t1:
+		return []
+	var t0 := float(_live_frames[n - 2]["t"])
+	if t1 - t0 <= 0.0 or t1 - t0 > 0.05:
+		return []
+	return [n - 2, n - 1, minf((t - t0) / (t1 - t0), 1.0 + _extrap_ms * 0.001 / (t1 - t0))]
+
+
 func _sample_gd(t: float) -> Dictionary:
 	var k1 := _live_frames.size() - 1
 	var k0 := k1
@@ -9307,6 +9339,11 @@ func _sample_gd(t: float) -> Dictionary:
 		k1 = mini(i + 1, _live_frames.size() - 1)
 		var span := float(_live_frames[k1]["t"]) - float(_live_frames[k0]["t"])
 		alpha = clampf((t - float(_live_frames[k0]["t"])) / span, 0.0, 1.0) if span > 0.0 else 1.0
+		var xa_ := _extrap(t)
+		if xa_.size() == 3:
+			k0 = xa_[0]
+			k1 = xa_[1]
+			alpha = xa_[2]
 	var f0: Dictionary = _live_frames[k0]
 	var f1: Dictionary = _live_frames[k1]
 	# the cars sampled _car_lead seconds later than the camera (--live-car-lead ms)
@@ -9322,6 +9359,11 @@ func _sample_gd(t: float) -> Dictionary:
 		kc1 = mini(ic + 1, _live_frames.size() - 1)
 		var spc := float(_live_frames[kc1]["t"]) - float(_live_frames[kc0]["t"])
 		alphac = clampf((tc - float(_live_frames[kc0]["t"])) / spc, 0.0, 1.0) if spc > 0.0 else 1.0
+		var xc_ := _extrap(tc)
+		if xc_.size() == 3:
+			kc0 = xc_[0]
+			kc1 = xc_[1]
+			alphac = xc_[2]
 	var moves := {}
 	if _car_attached:
 		for car in _car_inv:

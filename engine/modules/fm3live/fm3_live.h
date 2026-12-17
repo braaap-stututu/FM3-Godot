@@ -8,6 +8,8 @@
 // as the GDScript loop did.
 #pragma once
 
+#include "core/os/os.h"
+
 #include "core/object/ref_counted.h"
 #include "core/templates/hash_map.h"
 #include "core/templates/local_vector.h"
@@ -83,6 +85,10 @@ public:
 	HashMap<int64_t, Spin> spin_state;
 	// world_view.gd _sample(t): the game at time t (INF = the newest frame) from the streamed frames, step for step:
 	// {cam, fov, moves, wmoves}.
+	double extrap_ms() const {
+		const String e = OS::get_singleton()->get_environment("FM3_LIVE_EXTRAP");
+		return e.is_empty() ? 15.0 : e.to_float();
+	}
 	Dictionary sample(const Array &p_frames, double p_t, double p_car_lead, const Dictionary &p_car_inv, const Dictionary &p_wheel_inv,
 			bool p_attached);
 	int get_part_count() const { return (int)parts.size(); }
