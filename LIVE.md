@@ -3945,3 +3945,12 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
 
 - FM3Live (the project's own Godot build) extrapolates the same once rebuilt (`extrap_ms()` marks such a build); an
   older build does not sample while the extrapolation is on (GDScript does), so its delay is right either way.
+- **In-car** (`live_smooth.ps1 -Cameras 2`, the same race, 60 s): this morning's setting (drawn rows, send times, 4 steps,
+  no extrapolation: `FM3_LIVE_EXTRAP=0;FM3_LIVE_PHYSROT=0;FM3_LIVE_STEPTIME=0`) against today's defaults:
+
+  | in-car | shown behind | camera step jitter p95 | car shake median / p95 | body turn change p95 / p99 |
+  |---|---|---|---|---|
+  | this morning | 14.5 ms | 6.3 % | 0.14 / 0.49 cm | 0.060 / 0.110 deg |
+  | **now** | **2.0 ms** | 6.4 % | 0.15 / 0.52 cm | **0.009 / 0.022 deg** |
+
+  (Both runs show ~1 % frozen frames, around the camera switches at the start: not from today's changes.)
