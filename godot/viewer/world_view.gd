@@ -7132,6 +7132,7 @@ func _live_track(track: String, ribbon: String) -> void:
 	if track == "" or _gltf_path == "" or _ev("FM3_FOLLOW_TRACK") == "0":
 		return
 	var want := _gltf_path.get_base_dir().path_join(track.to_lower() + ".gltf")
+	var swapped := false  # (2026-12-17: a swapped scene is shown whatever layout the game races in its slot)
 	# (2026-12-16, imported tracks in the live race) FM3_TRACK_SWAP=<the game's track>=<a scene in out/imports/world or out/world>[,...] (lowercase, e.g.
 	# lagunaseca=lagunaseca_fm2, FM2-IMPORT.md): that scene shown for the game's track, which it must share the world with
 	for pair_ in _ev("FM3_TRACK_SWAP").split(",", false):
@@ -7142,6 +7143,7 @@ func _live_track(track: String, ribbon: String) -> void:
 				want = _gltf_path.get_base_dir().path_join(pair_.get_slice("=", 1).strip_edges() + ".gltf")
 			if want.get_file() == _gltf_path.get_file():
 				return
+			swapped = true
 	# (2026-12-05, the user's Ladera race: ribbon 14) the reversed layouts Ribbon_10..19 have no .pvs of their own: the
 	# track of Ribbon_0N (their own CollObjs / cameras are not in the scenes yet). The scene's layout is N - 10 then
 	if ribbon.is_valid_int() and int(ribbon) >= 10 and int(ribbon) < 20:
@@ -7149,7 +7151,7 @@ func _live_track(track: String, ribbon: String) -> void:
 	# (2026-11-30) the race's own layout when built as <track>_<NN>.gltf (tools/build_track.ps1 -Ribbon NN -OutName
 	# <track>_NN), else the track's one scene as before (built for one layout: CrownJewel's 04). (2026-12-04 night) a
 	# track scene that holds the race's layout (<track>_layouts.json) wins: the layout is switched in place
-	if ribbon.is_valid_int():
+	if ribbon.is_valid_int() and not swapped:
 		var per := _gltf_path.get_base_dir().path_join("%s_%02d.gltf" % [track.to_lower(), int(ribbon)])
 		var lj := want.get_basename() + "_layouts.json"
 		var lays = JSON.parse_string(FileAccess.get_file_as_string(lj)) if FileAccess.file_exists(lj) else null

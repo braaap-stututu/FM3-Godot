@@ -99,9 +99,11 @@ def main():
             dh.append(p[1] - H[i])
             off.append(d)
         idx = np.array(idx)
-        adv = np.diff(idx)
-        adv = np.where(adv < -n / 2, adv + n, np.where(adv > n / 2, adv - n, adv))
-        dist = adv.sum() * 2.0
+        # (the path driven, and the start / finish line crossings: from the last tenth of the lap into the first)
+        dist = float(np.linalg.norm(np.diff(P[::step], axis=0), axis=1).sum())
+        cross = int(np.sum((idx[:-1] > 0.9 * n) & (idx[1:] < 0.1 * n)))
+        moving = np.linalg.norm(np.diff(P[::step], axis=0), axis=1) / np.maximum(np.diff(t[::step]), 1e-3) > 1.0
+        t_end = float(t[::step][1:][moving][-1] - t.min()) if moving.any() else 0.0
         chis = np.array(chis)
         dh = np.array(dh)
         extra = ''
@@ -113,9 +115,9 @@ def main():
                     ch.append(p[1] - min(hs, key=lambda h: abs(h - p[1])))
             if ch:
                 extra = '; above the collision median %.2f, min %.2f m (%d samples)' % (np.median(ch), min(ch), len(ch))
-        print('  car %08X: %.0f m along the line (%.2f laps), speed %.0f km/h; |chi| median %.2f max %.2f; height above '
-              'the line median %.2f, min %.2f, max %.2f%s' % (
-                  c, dist, dist / (2 * n), dist / max(t.max() - t.min(), 1e-3) * 3.6, np.median(np.abs(chis)),
+        print('  car %08X: %.0f m driven, %d start-line crossings, moving until %.0f s (%.0f km/h on average); |chi| '
+              'median %.2f max %.2f; height above the line median %.2f, min %.2f, max %.2f%s' % (
+                  c, dist, cross, t_end, dist / max(t_end, 1e-3) * 3.6, np.median(np.abs(chis)),
                   np.abs(chis).max(), np.median(dh), dh.min(), dh.max(), extra))
 
 
