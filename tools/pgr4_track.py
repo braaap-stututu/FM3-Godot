@@ -265,10 +265,16 @@ def main():
 
     tiles = collections.defaultdict(lambda: collections.defaultdict(list))
     ntex = ntri = 0
+    why = collections.Counter()  # (untextured triangles by reason, 2026-12-17)
+    notex = collections.Counter()  # (the materials behind them: printed below)
     for P, N, uv, T, mref in draws:
         mat = material_of(mref)
         if mat in textured and uv is None:
             mat = grey
+            why['textured material, no UV decoded'] += len(T)
+        elif mat not in textured:
+            why['no texture' if mref is not None else 'no material'] += len(T)
+            notex[mref] += len(T)
         c = P.mean(0)
         tiles[(int(c[0] // TILE), int(c[2] // TILE))][mat].append((P, N, uv, T))
         ntri += len(T)
@@ -317,6 +323,10 @@ def main():
     f.close()
     out = os.path.join(a.out, name + '.gltf')
     g.save(out)
+    print('untextured triangles by reason:', dict(why))
+    for mref, n in notex.most_common(6):
+        print('  untextured material %s: %d triangles, shader %s, texture refs %s' % (
+            mref, n, pgr3_scne.shader_of(scene, mref) if mref else None, pgr3_scne.texrefs(scene, mref) if mref else None))
     print('wrote %s: %d draws, %d tile meshes, %d triangles (%d textured, %.1f %%), %d materials (%d textured), '
           '%d textures; bounds %s .. %s (%.1f s)' % (
               out, len(draws), len(tiles), ntri, ntex, 100.0 * ntex / max(ntri, 1), len(mat_ids),

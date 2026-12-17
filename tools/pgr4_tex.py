@@ -28,7 +28,7 @@ def read_texset(d, p, data=True, only=None):
     only = a slot index: decompress only that slot's data."""
     assert d[p:p + 4] in VERS
     a, b, n = struct.unpack_from('>3I', d, p + 4)
-    if a or b or n > 256:
+    if a or b or n > 1024:  # (St Petersburg's city-wide set 18051 has 397 slots: at 256 its textures were lost, 79 % grey)
         raise ValueError('not a texture set')
     q = p + 16
     out = []
