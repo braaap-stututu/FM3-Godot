@@ -5,7 +5,11 @@ London" --country-from Silverstone ...` builds a DLC package (`<user>\dlc\4D5308
 its own in Free Play (named, UK flag), races (8 AI cars, 116-122 km/h), nothing of the game replaced. Its own
 environment from a renamed copy of Mugello's models (68 MB); files loose beside the patch zip (the game's zip reader
 crashed on ours); names through all three LSB2 sections and the recomp's zip overlay (FM3 commit: packages' overlay
-folders). IMPORT-INGAME.md "As DLC".
+folders). IMPORT-INGAME.md "As DLC". **Five venues now** (`--index 1-5`): PGR3 London, PGR3 Tokyo, FM4 Top Gear, FM4
+Hockenheim, Sega GT Course 13, each named with flag, a generated logo and minimap and a Godot-rendered picture
+(`fm3_xds.py`; Mugello's images measured: 8888 tiled .xds), all five packages carrying every import's names. PGR3
+scenes now keep only the raced route's barriers (`pgr3_london.py --route-line --route-col`, PGR3-IMPORT.md). Open:
+Tokyo's road texture (magenta in Godot), a half-cut sign over Tokyo's road at 300 m.
 
 **2026-12-17 (afternoon): PGR3 London in FM3 with PGR3's own route line; culled cars kept in the stream; the mirror 4 ms
 ahead.** PGR3's city paks carry each route's own line (`AI<nn>`: position, edges, heights; IMPORT-INGAME.md "PGR3"):
