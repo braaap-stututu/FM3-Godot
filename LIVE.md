@@ -3965,3 +3965,30 @@ alone (`PhysOnly` in `src/hooks/live_camera.cpp`): the rotation at +5728 (third 
 +2544 plus the offset learnt while it was drawn (the median of the last 32). London race, 200 s: every car in the
 stream on every step to the end (72,047 samples each), no forgotten car, largest step between samples 0.21 m (one 0.94 m
 in a collision). Godot therefore keeps drawing the cars the game culls (behind the player, round a corner), moving.
+
+### Shown at the moment it is seen: a lead (2026-12-17)
+
+A frame reaches the screen about one viewer frame after it is built (vsync off, 120-140 fps: 7-8 ms). `FM3_LIVE_LEAD=<ms>`
+(world_view.gd `_live_lead`, **default 6**) moves the moment shown that much later, past the newest step, and the
+extrapolation carries cars and camera there: "shown -4.0 ms behind" (2 ms behind before). Two things made it steady:
+- **the cap** (`FM3_LIVE_EXTRAP`, 15 -> **30 ms**): with the lead the moment shown is often more than 15 ms past the newest
+  step when steps arrive in a burst; held at the cap it stood, then jumped (8 ms lead: camera step jitter p95 19-20 %);
+- **the span** (`FM3_LIVE_EXTRAP_SPAN=<steps>`, **default 8**): the motion carried on is that over the last 8 steps, not
+  the last two's (one uneven step set the direction for the whole stretch).
+
+Chase view, 60 s each (one boot each):
+
+| lead / span / cap | shown | camera step jitter p95 | car shake median / p95 | body turn change p95 / p99 |
+|---|---|---|---|---|
+| 0 / 1 / 15 (this morning's) | 2.0 ms behind | 6.9-7.2 % | 0.06 / 0.23-0.27 cm | 0.010-0.011 / 0.025 deg |
+| 8 / 1 / 15 | 6 ms ahead | 19.9 % | 0.07 / 0.29 cm | 0.019 / 0.109 deg |
+| 8 / 8 / 15 | 6 ms ahead | 19.3 % | 0.07 / 0.38 cm | 0.018 / 0.087 deg |
+| 4 / 8 / 15 | 2 ms ahead | 7.7 % | 0.07 / 0.30 cm | 0.012 / 0.029 deg |
+| 8 / 8 / 30 | 6 ms ahead | 7.2 % | 0.07 / 0.44 cm | 0.013 / 0.031 deg |
+| **6 / 8 / 30 (default)** | **4 ms ahead** | **7.1 %** | 0.06 / 0.34 cm | 0.012 / 0.029 deg |
+
+In-car (`-Cameras 2`): default 4 ms ahead, camera p95 5.1 %, shake 0.13 / 0.60 cm, body 0.0087 / 0.0180 deg; this
+morning's 2 ms behind, 5.2 %, 0.14 / 0.58 cm, 0.0081 / 0.0177 deg. The prediction's error, every car of a recorded race
+(London, 200 s, step times), median / p95 / p99: 10 ms ahead with the span of 8 0.013 / 0.14 / 0.33 cm, 15 ms 0.022 /
+0.25 / 0.59 cm, 20 ms 0.030 / 0.38 / 0.93 cm; a crash's worst moment 20 ms ahead 0.94 m (6.8 m with a span of 1).
+`FM3_LIVE_LEAD=0;FM3_LIVE_EXTRAP_SPAN=1;FM3_LIVE_EXTRAP=15`: this morning's behaviour.

@@ -9232,11 +9232,22 @@ func _live_delay() -> float:
 		if xon_ and not _live_smooth_set and _ev("FM3_LIVE_DELAY_TICK") == "":
 			_live_smooth = 0.0
 		var dk_ := float(_ev("FM3_LIVE_DELAY_TICK")) if _ev("FM3_LIVE_DELAY_TICK") != "" else (0.0 if xon_ else 4.0)
-		return _frame_dt * (dk_ + 0.5 * _live_smooth) + 0.002
+		return _frame_dt * (dk_ + 0.5 * _live_smooth) + 0.002 - (_live_lead() if xon_ else 0.0)
 	return _frame_dt * (_live_delay_frames + 0.5 * _live_smooth) + 0.002
 
 
 var _live_delay_frames := -1.0
+var _lead_ms := -1.0
+
+
+# (2026-12-17) FM3_LIVE_LEAD=<ms>: the moment shown that much past the moment the frame is built, the extrapolation
+# carrying the cars and camera there: a frame reaches the screen about one viewer frame after it is built, so with a lead
+# of about that the picture shows the game's state as of when it is seen. Default 6 (4 ms past the newest step, "shown
+# -4.0 ms behind"; with the span of 8 and the 30 ms cap as steady as no lead, LIVE.md); 0 = off (2 ms behind)
+func _live_lead() -> float:
+	if _lead_ms < 0.0:
+		_lead_ms = float(_ev("FM3_LIVE_LEAD")) if _ev("FM3_LIVE_LEAD") != "" else 6.0
+	return minf(_lead_ms, _extrap_limit() - 1.0) * 0.001 if _lead_ms > 0.0 else 0.0
 # (2026-12-16) the slack between the latest moment the shown frame needs and the newest game frame, ms, per 5 s:
 # how much of the delay is spare (FM3_LIVE_MARGIN=1 prints it)
 var _lm_vals := PackedFloat32Array()
@@ -9316,7 +9327,7 @@ func _extrap_limit() -> float:
 	# moment (FM3_LIVE_STEPTIME), so 10 ms ahead the extrapolated car is a median 0.4 mm off, p99 1.4-3.3 mm;
 	# FM3_LIVE_EXTRAP=0 off)
 	if _extrap_ms < 0.0:
-		_extrap_ms = float(_ev("FM3_LIVE_EXTRAP")) if _ev("FM3_LIVE_EXTRAP") != "" else 15.0
+		_extrap_ms = float(_ev("FM3_LIVE_EXTRAP")) if _ev("FM3_LIVE_EXTRAP") != "" else 30.0  # (15 before the lead)
 	return _extrap_ms if _frame_dt < 0.005 else 0.0
 
 
@@ -9328,10 +9339,18 @@ func _extrap(t: float) -> Array:
 	var t1 := float(_live_frames[n - 1]["t"])
 	if t <= t1:
 		return []
-	var t0 := float(_live_frames[n - 2]["t"])
+	# (FM3_LIVE_EXTRAP_SPAN=<frames>, 2026-12-17: the motion carried on is that over the last <span> frames, not the last
+	# two's alone: one uneven step no longer sets the direction for the whole stretch past the newest frame)
+	if _extrap_span < 1:
+		_extrap_span = clampi(int(_ev("FM3_LIVE_EXTRAP_SPAN")) if _ev("FM3_LIVE_EXTRAP_SPAN") != "" else 8, 1, 16)
+	var k0 := maxi(n - 1 - _extrap_span, 0)
+	var t0 := float(_live_frames[k0]["t"])
 	if t1 - t0 <= 0.0 or t1 - t0 > 0.05:
 		return []
-	return [n - 2, n - 1, minf((t - t0) / (t1 - t0), 1.0 + _extrap_ms * 0.001 / (t1 - t0))]
+	return [k0, n - 1, minf((t - t0) / (t1 - t0), 1.0 + _extrap_ms * 0.001 / (t1 - t0))]
+
+
+var _extrap_span := 0
 
 
 func _sample_gd(t: float) -> Dictionary:
