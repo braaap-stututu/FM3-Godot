@@ -147,7 +147,10 @@ NaN (2026-12-17 15:25). Course 13 and Top Gear race at their own places.
   7.4-8.3 km. **Open:** found top-down, the lap switches level where roads lie side by side or cross at different
   heights (32 height jumps over 0.5 m even with two-level spots excluded): the AI cars race at 70-77 km/h for about
   1 km, then fall where the line leaves its road. Next: a lap searched on the surface itself (height continuity along
-  the path), or PGR's own route path (`<City>_mad.bpr`).
+  the path), or PGR's own route path (`<City>_mad.bpr`). (2026-12-17 15:35, with today's tools: PGR4 has no `AI<nn>` chunks
+  (PGR3's route lines); the outer lap is now 11.0 km (92 segments) and the patched, walled collision 21.6 MB, past what
+  loaded before (9.3 MB yes, 24 MB no): not raced. The earlier Macau races logged thousands of "forgotten" cars: part
+  of their losses was the per-segment AI data, fixed now; the lap's level switches remain.)
 - **PGR3** (`<City>_game.pak` in PGR3's `Game\Areas`, the same chunk container): per route also **`AI<nn>`, the
   route's own line**: u32 2, 1, ..., then 244-byte records (61 floats) from byte 32: position (game frame, like the
   CL chunk + origin), forward (3..5), lateral (6..8), distance along the route (9; a record every ~6 m), seven
