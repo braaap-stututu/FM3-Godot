@@ -208,7 +208,10 @@ var DYNLIT_SHADOWS := _ev("FM3_DYNLIT") == "1"  # (2 = the shader on the main su
 # The exterior model's own cabin seen through the windows (library cars): 1.0 -> 0.5 on 2026-11-25 (the game's rear
 # windows read as one dark tint with the seats barely visible; ours showed grey seats framed by the black trim):
 # Sebring RSX rear window 14 -> 10.5, CrownJewel CR-X 10.8 -> 11.5, Mazda 19.9 -> 19.7.
-var CABIN_K := float(_ev("FM3_CABIN_K")) if _ev("FM3_CABIN_K") != "" else 0.5
+# 0.5 -> 0.3 on 2026-12-17 (since the sky formula and the live glass the seats showed through again; chase view, one
+# frozen game picture per track, RSX rear window |diff| / brightest tenth vs the game's): Road Atlanta 0.5: p90 28.0,
+# 0.3: 22.3, 0.15: 19.3 (game 23.3); Sebring 0.5: 5.0 / 34.0, 0.3: 4.07 / 25.0 (game 24.4).
+var CABIN_K := float(_ev("FM3_CABIN_K")) if _ev("FM3_CABIN_K") != "" else 0.3
 # (fm3_cockpit.gdshader's light scale; 2026-11-27 evening 1.0 -> 2.5: the cabin had gone ~2.5x darker than the game's
 # since its fit (the roof liner 7.8 against 20.0, the dash 8.4 / 26.9); at 2.5 the roof 17.8, the dash 19.0, the CR-X
 # in-car view against the game 18.0 -> 16.4 (5: 19.9). Vertical faces stay too dark (A-pillar 2.1 / 14.7).)
