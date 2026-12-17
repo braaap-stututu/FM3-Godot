@@ -591,6 +591,11 @@ def generate(P, S, rough, crc=None, iters=8, start=None, reverse=False, turn=Non
         hw = np.interp(dc_ * own_h[0][-1] / max(dc_[-1] + np.linalg.norm(C[-1] - C[0]), 1e-9), own_h[0], own_h[2])
     hw = np.maximum(hw, 2.0)
     KL, KR, WL, WR = (fill(x) for x in (KL, KR, WL, WR))
+    # (2026-12-17) the walls as the nearest over +-3 waypoints: patched collision (2 m cells) gave walls that zigzag
+    # every waypoint (Tokyo: 2.9 / 4.0 half widths alternating); FM3's own wall lines are smooth
+    def _near(x, r=3):
+        return np.min(np.stack([np.roll(x, k) for k in range(-r, r + 1)]), axis=0)
+    WL, WR, KL, KR = _near(WL), _near(WR), _near(KL), _near(KR)  # (the kerbs too: the walls are at least kerb + 0.25)
     H = continuous_heights(P, S, C, fill(surf.sample(surf.H, C)))
     if own_h is not None:
         dc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]

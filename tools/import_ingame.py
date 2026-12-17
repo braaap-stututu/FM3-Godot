@@ -279,6 +279,33 @@ def main():
         for ext, f in (('.geo', geo), ('.seg', seg), ('.irt', irt)):
             if f is not None:
                 fm3_mlp.write(os.path.join(d, ainame + ext), f)
+        # (2026-12-17) the layout's per-segment AI data beside the line: Level1-3/<layout>.bin (the .irt's format, one
+        # per difficulty, 2 columns) and SegmentProfiles/<layout>/Default.bin (matfSegmentData, 8 floats a segment).
+        # Left out, the game read the replaced layout's, sized for its 13 segments: on lines with more, the race AI's
+        # throttle turned NaN in the segments past 13 (PGR3 Tokyo / London: every AI car died there, one after another,
+        # IMPORT-INGAME.md). The source's own files where it has them (an FM4 layout), else made for this line.
+        nseg_ = len(fm3_mlp.as_dict(seg)['iLength']) if seg is not None else 0
+        if nseg_:
+            import fm3_geo_gen
+            lengths_ = fm3_mlp.as_dict(seg)['iLength']
+            for lv in ('Level1', 'Level2', 'Level3'):
+                src_lv = os.path.join(src_dir, lv, base + '.bin')
+                os.makedirs(os.path.join(d, lv), exist_ok=True)
+                dst_lv = os.path.join(d, lv, ainame + '.bin')
+                if os.path.exists(src_lv):
+                    shutil.copyfile(src_lv, dst_lv)
+                else:
+                    fm3_mlp.write(dst_lv, fm3_geo_gen.irt_fields(ainame, lengths_, columns=2))
+            src_sp = os.path.join(src_dir, 'SegmentProfiles', base, 'Default.bin')
+            os.makedirs(os.path.join(d, 'SegmentProfiles', ainame), exist_ok=True)
+            dst_sp = os.path.join(d, 'SegmentProfiles', ainame, 'Default.bin')
+            if os.path.exists(src_sp):
+                shutil.copyfile(src_sp, dst_sp)
+            else:
+                # (1.0 throughout: FM3's non-zero rows hold values about 1.0, e.g. CrownJewel_14_R 0.4-1.03; with
+                # every row 0 the AI cars crawled at 3-8 km/h, Tokyo 2026-12-17)
+                fm3_mlp.write(dst_sp, [('matfSegmentData', 'float', 8, np.ones(8 * nseg_, np.float32), nseg_)])
+            print('AI per segment: Level1-3 and SegmentProfiles for %d segments' % nseg_)
         pit = find('.pit')
         if pit and not a.no_pit:
             shutil.copyfile(pit, os.path.join(d, ainame + '.pit'))

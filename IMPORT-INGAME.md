@@ -212,6 +212,15 @@ cell they race there (2.2 km in 100 s at 80-82 km/h); the game seems to judge a 
   none. **Open:** which AI input yields the NaN throttle (candidates: the AI line's walls zigzag of the 2 m patches,
   the .irt's lines, the generated line's curvature / segments); an AI car that falls to the safety floor also died
   once. Imported tracks with the game's own AI lines (FM4 Top Gear, Hockenheim) have none.
+  **Solved (2026-12-17 ~15:15): the layout's per-segment AI data.** Beside `<layout>.geo / .seg / .irt / .pit`, FM3 has
+  `AI\Tracks\Level1..3\<layout>.bin` (the .irt's format: per segment knots, 2 columns, one file per difficulty) and
+  `AI\Tracks\SegmentProfiles\<layout>\Default.bin` (`matfSegmentData`, 8 floats a segment; FM3's rows 0 or ~1.0).
+  The mod left them out, so the game used CrownJewel_14_R's, sized for its 13 segments: Tokyo's line has 20, and the
+  deaths were in segment 14 (London's in 13, 0-based). `import_ingame.py` now writes them for the line (the source's
+  own where it has them): Level files with zero offsets, profiles of 1.0 (all 0: the AI cars crawled at 3-8 km/h).
+  **Tokyo route 1, 200 s: all 8 cars race the whole time, 2-3 laps (4.8-6.4 km) at 86-116 km/h, no NaN, none
+  dropped, chi <= 0.97** (one moment 2.59). Also kept: no straight after a straight, walls / kerbs as the nearest over
+  +-3 waypoints (smooth, as FM3's), the empty .pit's two-point entrance / exit splines.
 - **GT4**: the course comes from a RAM dump (GT4-IMPORT.md; the dumps are no longer in work\gt4\run: a new one needs a
   hidden GT4 boot); its collision (the "runway") is not decoded; `import_col.py` from the
   scene needs the road's materials named, which GT4's textures are not.
