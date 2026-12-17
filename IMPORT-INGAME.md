@@ -192,7 +192,17 @@ cell they race there (2.2 km in 100 s at 80-82 km/h); the game seems to judge a 
   (FM3: 4 in 6,516; the generator merges them now, still NaN), the .irt's two knots per segment (FM3: 11,883 such),
   the line itself (2.000 m steps, normals perpendicular, walls outside kerbs, no NaN). Left: the .irt's zero offsets
   (FM3's alternative lines differ), the walls' chi zigzag of the 2 m patches (2.9 / 4.0 half widths alternating), and
-  what the AI brakes for. Next: FM3_PHYS_REC of one such car up to the moment (which field goes NaN first).
+  what the AI brakes for.
+  **The chain (FM3 `FM3_NAN_REC=<file>`: every known car's physics object, the last 360 steps, written when its position
+  stops being finite):** on Tokyo (run e) the first car's position went NaN at 137 km/h on flat asphalt (-0.13 m,
+  clean faces) at (720.6, 0.36, -428.9), and **every other car died within 0.3 m of that same point** over the next
+  35 s (130-157 km/h, the player last): a car reaching the first one's NaN remains dies too. So one death takes the
+  field out; the spot changes from run to run (run b: near (830, -359)), and a run can have none (run d, 110 s).
+  The first car's own last second shows no runaway: one step before the NaN a block at +392..+408 (values that differ
+  per car, ~0.6 / ~1.2 / hundreds) turns to NaN / -1, then the pose; the wheels on surface 0 throughout. Not the
+  collision there (flat asphalt), not CrownJewel's cones (Ribbon_04's CollObjs.xml is still the original's, the
+  nearest cone 281-630 m away). Next: what +392..+408 is (a contact with another car, or the race AI's state; record
+  the race participant too), and keep the slot's own Ribbon_04 CollObjs.xml empty as well.
 - **GT4**: the course comes from a RAM dump (GT4-IMPORT.md; the dumps are no longer in work\gt4\run: a new one needs a
   hidden GT4 boot); its collision (the "runway") is not decoded; `import_col.py` from the
   scene needs the road's materials named, which GT4's textures are not.
