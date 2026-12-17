@@ -1,6 +1,6 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
-**2026-12-17 (day): imports raced in FM3 itself, and the live mirror 6.2 ms behind (IMPORT-INGAME.md, LIVE.md end).**
+**2026-12-17 (day): imports raced in FM3 itself, and the live mirror 2.0 ms behind (IMPORT-INGAME.md, LIVE.md end).**
 An import goes into FM3 as a mod variant `imptrack@<x>` (off unless `FM3_MOD_IMPTRACK=<x>`) in the test grid's slot
 (CrownJewel Ribbon 04 / AI CrownJewel_14_R / gamedb Tracks 175): collision (`fm3_col.py` writes FM3's .col; FM4's
 converted, Sega GT Online's own via `sgto_col.py`, any scene via `import_col.py`), AI files (Forza's as they are;
@@ -11,7 +11,7 @@ their grids and finish their laps on their collision. Open: FM4 Hockenheim hangs
 the old track's regions); PGR4's route collision half decoded (`pgr4_col.py`), its route path not found; GT4's
 collision not decoded. **Live mirror:** the car bodies' orientation found at every 360 Hz step (physics +5728; body
 turning jitter p95 0.088 -> 0.011 deg), each step stamped with its own moment (FM3 step clock) and the viewer
-extrapolating past the newest step: **6.2 ms behind instead of 14.5**, as steady (camera jitter p95 7.4 %).
+extrapolating past the newest step: **2.0 ms behind instead of 14.5**, as steady (camera jitter p95 7.9 %).
 
 **2026-12-17: imports generalised and documented (IMPORTING.md = the general recipe; per game `<GAME>-IMPORT.md`
 "Import another ..." sections):** one finish command `tools/import_finish.ps1` (import_env + import_ao + pictures),
