@@ -18,7 +18,8 @@ compositor"): the triple is bound by the GPU's span plus a wait between frames**
 2. Real screens: exclusive fullscreen again when the user offers them, briefly (2026-12-10: 107-130 fps where hidden gave ~270).
 3. (Done 2026-12-15: pushed, test scenes deleted.) The GPU's split per pass: `FM3_GPU_PROFILE=1` (STATIC-WORLD.md's last section);
    the opaque pass (1.06 of 1.77 ms) is what is left to cut: the track 0.83-0.99 of it, bound by triangles and commands, not pixels;
-   class-by-class drawing took 0.05 off; next: one counted draw a class instead of eight bins (STATIC-WORLD.md's last section).
+   class-by-class drawing took 0.05 off; one counted draw a class instead of eight bins was built and measured too (0.791 ->
+   0.782 ms: nothing, off), and the cut-outs' own depth first was slower: what is left needs the real screens (item 1).
 5. (2026-12-16 day) The 360 Hz stream is the default (LIVE.md's last section). Left: the post-race camera's ~9.5 cm car shake (both
    streams), the far-crowd / maple / exhaust items below; FM2's lightmaps and shaders (FM2-IMPORT.md) if imports go on.
 4. Pictures, what is left after 2026-12-16 (small; chase-view tests: freeze late, the game's exposure is still adapting at 33-45 s; the chrome and the kerbs were fixed on the 16th): New York's rear

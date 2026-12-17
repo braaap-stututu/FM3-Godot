@@ -177,7 +177,11 @@ recorded 120 s at 116-122 km/h from there (the 8th, the player's car, sat on the
   mod; packages first, so a user's mod still wins): `import_dlc.py` writes the 32 tables to
   `<pkg>\overlay\game\media\stringtables\<lang>.zip\{Environments,Tracks}.str`. Each such package ships whole
   tables (the disc's plus its keys): two imported tracks would need their tables merged (open).
-- Still Mugello's: the venue's logo, minimap, pictures (the rows' image paths).
+- The menus' pictures are each venue's own since (generated logo and minimap, a Godot render as the picture).
+- **All five raced as DLC venues** (2026-12-17 ~23:30, `work/dlc_race_all.ps1`: Free Play's list, the venue's first
+  layout, 120 s recorded, the race AI driving the player too): every car of every venue raced the whole 120 s on the
+  line: FM4 Hockenheim 108-110 km/h, FM4 Top Gear 97-100, PGR3 Tokyo 101-124, Sega GT Course 13 146-161, PGR3 London
+  116-122 (one run before).
 
 ## Per game
 
