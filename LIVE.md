@@ -3933,13 +3933,15 @@ The user: "go on" (after the LibGodot measurements); end goal true triple-screen
   holding the newest. Error of that, measured on a recorded race (every car, 10 ms ahead): with the send times
   median 1.96 cm, p95 4.2, p99 8.0 cm; **with the step times median 0.04 cm, p95 0.09, p99 0.14-0.33 cm** (15 ms:
   0.07 / 0.18 cm; a crash's sudden stop: up to ~0.3-0.5 m for that one moment).
-- **So the delay drops to 1 step** (default with the extrapolation on; 4 without):
+- **So the delay drops** (default with the extrapolation on: **0 steps, no smoothing, 2.0 ms behind**; 4 steps without):
 
   | run (60 s each, test grid race) | shown behind | camera step jitter p95 | car shake median / p95 | body turn change p95 / p99 |
   |---|---|---|---|---|
   | 4 steps, send times (before today) | 14.5 ms | 9.7 % | 0.07 / 0.25 cm | 0.088 / 0.351 deg (drawn rows) |
   | 4 steps, step times | 14.5 ms | 8.8 % | 0.06 / 0.22 cm | 0.012 / 0.055 deg |
-  | **1 step + extrapolation, step times** | **6.2 ms** | **7.7 %** | 0.06 / 0.23 cm | **0.011 / 0.037 deg** |
+  | 1 step + extrapolation, step times | 6.2 ms | 7.4-7.7 % | 0.06 / 0.23 cm | 0.011 / 0.031-0.037 deg |
+  | **0 steps, no smoothing + extrapolation (default)** | **2.0 ms** | **7.9-8.0 %** | 0.06-0.07 / 0.22 cm | **0.011 / 0.040 deg** |
+  | 0 steps, smoothed | 3.4 ms | 7.3 %, 0.5 % frozen frames | 0.06 / 0.23 cm | 0.011 / 0.034 deg |
 
 - FM3Live (the project's own Godot build) extrapolates the same once rebuilt (`extrap_ms()` marks such a build); an
   older build does not sample while the extrapolation is on (GDScript does), so its delay is right either way.

@@ -114,7 +114,11 @@ The game keeps the replaced track's models, crowd and regions; the import must f
   records), `CL` (the route's collision, little-endian: u32 size, u32 vertex count, u32 4, f32 origin x / z, f32 16,
   1/16, a 256-entry offset table, the vertices as f32 x, y, z, then 256 blocks: u32 a, u16, u16, **u32 triangles**,
   u32, 8 bytes, 16-byte triangle records: three (u16 index low bits, u16 (flag << 8) | index bits 16-23), u32 -1;
-  after the triangles a second record kind not decoded yet: only 5,147 of the route's faces come out), `CV` (boxes:
-  min / max corners + an id: a spatial index). Not driven in the game yet.
-- **GT4**: the course comes from a RAM dump (GT4-IMPORT.md); its collision is not decoded; `import_col.py` from the
+  then edge records; `pgr4_col.py`: 90,291 faces, 12,459 barrier edges; CL00 is the whole street network, every
+  route's streets), `CV` (boxes:
+  min / max corners + an id: a spatial index). The route's own path is not in RT (only its gates and local offsets);
+  the remaining per-city file `<City>_mad.bpr` ('BZR2', 693 KB; not zlib or XMem LZX at its header offsets) probably
+  holds it. Not driven in the game yet.
+- **GT4**: the course comes from a RAM dump (GT4-IMPORT.md; the dumps are no longer in work\gt4\run: a new one needs a
+  hidden GT4 boot); its collision (the "runway") is not decoded; `import_col.py` from the
   scene needs the road's materials named, which GT4's textures are not.

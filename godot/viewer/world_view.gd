@@ -300,6 +300,7 @@ var _steer_lock := 0.0  # the racing wheel's lock in degrees as the game has it 
 var _wheel_lock_arg := 900.0  # --wheel-lock: the lock "input" uses when the game reports no wheel
 var _f7 := false
 var _live_vtable := 0  # the game's active camera (its vtable, from the drawn-camera datagrams)
+var _live_smooth_set := false  # (--live-smooth or FM3_LIVE_SMOOTH given)
 var _live_smooth := 1.0  # --live-smooth W: the shown motion averaged over W game frames (0 = off: 8 ms less delay at 60)
 var _view_t := 0.0  # the viewer's steadied clock
 var _view_dt := 1.0 / 60.0  # the viewer's frame interval (smoothed)
@@ -401,6 +402,7 @@ func _init() -> void:
 				_live_cube_msaa = int(args[i + 1]); i += 1
 			"--live-smooth":  # average the shown motion over this many game frames (0 = off)
 				_live_smooth = float(args[i + 1]); i += 1
+				_live_smooth_set = true
 			"--fps":  # cap the viewer's frame rate (vsync stays on)
 				Engine.max_fps = int(args[i + 1]); i += 1
 			"--fullscreen":
@@ -9219,12 +9221,17 @@ func _live_delay() -> float:
 		_live_delay_frames = float(_ev("FM3_LIVE_DELAY")) if _ev("FM3_LIVE_DELAY") != "" else 1.5
 		if _ev("FM3_LIVE_SMOOTH") != "":
 			_live_smooth = float(_ev("FM3_LIVE_SMOOTH"))  # (as --live-smooth)
+			_live_smooth_set = true
 	# (the tick stream, frames under 5 ms apart (FM3's default since 2026-12-16): 4 steps, ~14.5 ms behind with the smoothing
 	# (35 ms at the drawn 60 Hz frames); measured in-car on Suzuka: 8 steps camera step jitter p95 3.7-4.5 %, 4 steps 2.5-3.5 %
 	# (the drawn frames 9-10 %), the cars as steady; FM3_LIVE_DELAY_TICK=<steps>)
 	if _frame_dt < 0.005 and _ev("FM3_LIVE_DELAY") == "":
-		# (2026-12-17: 1 step with the extrapolation on (6.2 ms behind, as steady as 4 steps without: LIVE.md), else 4)
-		var dk_ := float(_ev("FM3_LIVE_DELAY_TICK")) if _ev("FM3_LIVE_DELAY_TICK") != "" else (1.0 if _extrap_limit() > 0.0 else 4.0)
+		# (2026-12-17: with the extrapolation on, 0 steps and no smoothing: 2.0 ms behind, as steady as 4 steps without it
+		# (14.5 ms) and as 1 step smoothed (6.2 ms), LIVE.md; else 4 steps)
+		var xon_ := _extrap_limit() > 0.0
+		if xon_ and not _live_smooth_set and _ev("FM3_LIVE_DELAY_TICK") == "":
+			_live_smooth = 0.0
+		var dk_ := float(_ev("FM3_LIVE_DELAY_TICK")) if _ev("FM3_LIVE_DELAY_TICK") != "" else (0.0 if xon_ else 4.0)
 		return _frame_dt * (dk_ + 0.5 * _live_smooth) + 0.002
 	return _frame_dt * (_live_delay_frames + 0.5 * _live_smooth) + 0.002
 
