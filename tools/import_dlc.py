@@ -138,7 +138,117 @@ def zip_rename(src, dst, rename):
     return nent
 
 
-ENV_TABLE, TRACK_TABLE = 0x09FA, 0xC992  # (the string tables' ids: a name column holds _&<table << 16 | key>)
+ENV_TABLE, TRACK_TABLE = 0x09FA, 0xC992
+
+
+def write_names(dlc):
+    """The name tables, every language, with every installed import's names (each package's import_names.json),
+    written into every import package's overlay (the recomp's zip overlay applies packages in name order and a later
+    one's table replaces an earlier one's: so each carries all). Returns how many packages."""
+    import json
+    pkgs, env, trk = [], {}, {}
+    for d in sorted(os.listdir(dlc)):
+        f = os.path.join(dlc, d, 'import_names.json')
+        if os.path.exists(f) and os.path.exists(os.path.join(dlc, d + '.license')):
+            n = json.load(open(f, encoding='utf-8'))
+            env.update({int(k): v for k, v in n['env'].items()})
+            trk.update({int(k): v for k, v in n['track'].items()})
+            pkgs.append(os.path.join(dlc, d))
+    st_root = os.path.join(ii.FM3, 'StringTables')
+    tables = {}
+    for lang in sorted(os.listdir(st_root)):
+        for table, add in (('Environments', env), ('Tracks', trk)):
+            f = os.path.join(st_root, lang, table + '.str')
+            if os.path.exists(f):
+                tables[(lang, table)] = lsb2_add(open(f, 'rb').read(), add)
+    for p in pkgs:
+        for (lang, table), data in tables.items():
+            lp = os.path.join(p, 'overlay', 'game', 'media', 'stringtables', lang.lower() + '.zip', table + '.str')
+            os.makedirs(os.path.dirname(lp), exist_ok=True)
+            open(lp, 'wb').write(data)
+    return len(pkgs)
+
+
+def _font(size, bold=True):
+    from PIL import ImageFont
+    for f in (('arialbd.ttf' if bold else 'arial.ttf'), 'DejaVuSans-Bold.ttf'):
+        try:
+            return ImageFont.truetype(f, size)
+        except OSError:
+            pass
+    return ImageFont.load_default()
+
+
+def _fit_text(draw, text, w, h, bold=True):
+    size = h
+    while size > 6:
+        f = _font(size, bold)
+        l, t, r, b_ = draw.textbbox((0, 0), text, font=f)
+        if r - l <= w and b_ - t <= h:
+            return f, (l, t, r, b_)
+        size -= 1
+    f = _font(6, bold)
+    return f, draw.textbbox((0, 0), text, font=f)
+
+
+def ui_images(media, name, location, geo, picture=None):
+    """The menus' pictures for a venue (as FM3's own, measured on Mugello's: 8888 .xds, Media\\UI\\Textures.zip):
+    the logo (Track_Logos 220 x 184, Track_Logos_SM 132 x 68: the name on white, the place under it), the minimap
+    (Mini_Track_Ribbons 220 x 184, _SM 132 x 68: the AI line's centre as a dark band on white, the start marked) and
+    the track pictures (Track_Images <media>1-3, 500 x 160: --picture, else the name on a grey band)."""
+    from PIL import Image, ImageDraw
+    import fm3_xds
+    out = {}
+
+    def logo(w, h):
+        im = Image.new('RGBA', (w, h), (255, 255, 255, 255))
+        d = ImageDraw.Draw(im)
+        f, (l, t, r, b_) = _fit_text(d, name, int(w * 0.9), int(h * 0.42))
+        y0 = int(h * 0.30)
+        d.text(((w - (r - l)) / 2 - l, y0 - t), name, font=f, fill=(196, 24, 44, 255))
+        f2, (l2, t2, r2, b2) = _fit_text(d, location, int(w * 0.9), int(h * 0.14), bold=False)
+        d.text(((w - (r2 - l2)) / 2 - l2, y0 + (b_ - t) + h * 0.06 - t2), location, font=f2, fill=(70, 70, 70, 255))
+        return im
+
+    def minimap(w, h):
+        P = np.c_[geo['fWaypointX'], geo['fWaypointY']].astype(float)
+        P[:, 1] = -P[:, 1]  # (the game's z points the other way on screen: north up as the game's map)
+        lo, hi = P.min(0), P.max(0)
+        pad = 0.1
+        sc = min(w * (1 - 2 * pad) / max(hi[0] - lo[0], 1e-6), h * (1 - 2 * pad) / max(hi[1] - lo[1], 1e-6))
+        Q = (P - (lo + hi) / 2) * sc + np.array([w / 2, h / 2])
+        S = 4
+        im = Image.new('RGBA', (w * S, h * S), (255, 255, 255, 255))
+        d = ImageDraw.Draw(im)
+        pts = [tuple(q * S) for q in Q] + [tuple(Q[0] * S)]
+        wd = max(3, int(min(w, h) / 18)) * S
+        d.line(pts, fill=(59, 75, 69, 255), width=wd, joint='curve')
+        d.line(pts, fill=(150, 160, 156, 255), width=max(1, wd // 3), joint='curve')
+        t = Q[min(3, len(Q) - 1)] - Q[0]
+        t = t / (np.linalg.norm(t) + 1e-9)
+        nrm = np.array([-t[1], t[0]]) * wd * 0.9 / S
+        d.line([tuple((Q[0] - nrm) * S), tuple((Q[0] + nrm) * S)], fill=(255, 255, 255, 255), width=max(2, wd // 3))
+        return im.resize((w, h), Image.LANCZOS)
+
+    if picture and os.path.exists(picture):
+        src = Image.open(picture).convert('RGBA')
+        r = max(500 / src.width, 160 / src.height)
+        src = src.resize((int(src.width * r + 0.5), int(src.height * r + 0.5)), Image.LANCZOS)
+        x0, y0 = (src.width - 500) // 2, (src.height - 160) // 2
+        pic = src.crop((x0, y0, x0 + 500, y0 + 160))
+    else:
+        pic = Image.new('RGBA', (500, 160), (110, 118, 124, 255))
+        d = ImageDraw.Draw(pic)
+        f, (l, t, r, b_) = _fit_text(d, name, 440, 60)
+        d.text(((500 - (r - l)) / 2 - l, (160 - (b_ - t)) / 2 - t), name, font=f, fill=(255, 255, 255, 255))
+    U = 'UI4/Logos/'
+    out[U + 'Track_Logos/L_TRK_%s.xds' % media] = fm3_xds.write(np.asarray(logo(220, 184)))
+    out[U + 'Track_Logos_SM/L_TRK_%s.xds' % media] = fm3_xds.write(np.asarray(logo(132, 68)))
+    out[U + 'Mini_Track_Ribbons/RIB_%s1.xds' % media] = fm3_xds.write(np.asarray(minimap(220, 184)))
+    out[U + 'Mini_Track_Ribbons_SM/RIB_%s1.xds' % media] = fm3_xds.write(np.asarray(minimap(132, 68)))
+    for k in (1, 2, 3):
+        out['UI4/Track_Images/%s%d.xds' % (media, k)] = fm3_xds.write(np.asarray(pic))
+    return out  # (the string tables' ids: a name column holds _&<table << 16 | key>)
 
 
 def lsb2_add(data, new):
@@ -206,10 +316,16 @@ def main():
     ap.add_argument('--ai', required=True, help='the folder with <ai-name>.geo / .seg / .irt (fm3_geo_gen.py)')
     ap.add_argument('--ai-name', required=True)
     ap.add_argument('--ribbon', type=int, default=20, help='CrownJewel\'s ribbon number for it (its own: 0-19)')
-    ap.add_argument('--track-id', type=int, default=400)
-    ap.add_argument('--env-id', type=int, default=100)
-    ap.add_argument('--package', default='4D53084DFFFF0001', help='the package folder\'s name (16 hex digits)')
-    ap.add_argument('--priority', type=int, default=97001, help='the database patches\' priority (unique per pack)')
+    ap.add_argument('--index', type=int, default=1, help='the import\'s number (1, 2, ...): package 4D53084DFFFF<nnnn>, '
+                    'venue 99 + n, track 399 + n, patch priority 97000 + n (each import its own)')
+    ap.add_argument('--track-id', type=int)
+    ap.add_argument('--env-id', type=int)
+    ap.add_argument('--package', help='the package folder\'s name (16 hex digits)')
+    ap.add_argument('--priority', type=int, help='the database patches\' priority (unique per pack)')
+    ap.add_argument('--game', default='fm3', choices=['fm3', 'fm4'], help='the --col file\'s game (FM4: surfaces mapped)')
+    ap.add_argument('--grid-fm4', type=int, help='an FM4 Tracks id: its grid rows from FM4\'s database')
+    ap.add_argument('--fm4-db', default=r'G:\claude code projects\ReGPU-V\work\fm4vk\game\Media\db\gamedb.slt')
+    ap.add_argument('--picture', help='the track picture (any image; 500 x 160 in the menus), e.g. a render of the import')
     ap.add_argument('--grid', help='"back,right,yaw;..." (default: FM3\'s test grid spacing)')
     ap.add_argument('--laps', type=int, default=3)
     ap.add_argument('--location', default='Imported', help='the venue\'s place line (e.g. "London, England")')
@@ -225,6 +341,10 @@ def main():
     ap.add_argument('--country-from', help='the flag: the country of this environment (media name, e.g. Silverstone)')
     ap.add_argument('--user', default=ii.USER)
     a = ap.parse_args()
+    a.track_id = a.track_id or 399 + a.index
+    a.env_id = a.env_id or 99 + a.index
+    a.package = a.package or '4D53084DFFFF%04d' % a.index
+    a.priority = a.priority or 97000 + a.index
 
     b = sqlite3.connect(os.path.join(ii.FM3, 'db', 'gamedb.slt'))
     if a.host:
@@ -249,7 +369,7 @@ def main():
 
     # the collision (in the test slot's extent, with the floor below, as import_ingame)
     tmp = os.path.join(tempfile.gettempdir(), 'import_dlc_%d.col' % os.getpid())
-    info = ii.convert_col(a.col, tmp, extent=ii.slot_extent('crownjewel14r'))
+    info = ii.convert_col(a.col, tmp, game=a.game, extent=ii.slot_extent('crownjewel14r'))
     files['media/Tracks/%s/Ribbon_%02d/%s_track_%02d.col' % (track, rb, track, rb)] = open(tmp, 'rb').read()
     os.remove(tmp)
     print('collision:', info)
@@ -273,10 +393,14 @@ def main():
         files['media/AI/Tracks/%s%s' % (ainame, ext)] = mlp_bytes(f)
     lengths = fm3_mlp.as_dict(seg)['iLength']
     nseg = len(lengths)
+    # (the source's own where it has them: an FM4 layout's Level1-3 and SegmentProfiles; else made for this line)
     for lv in ('Level1', 'Level2', 'Level3'):
-        files['media/AI/Tracks/%s/%s.bin' % (lv, ainame)] = mlp_bytes(fm3_geo_gen.irt_fields(ainame, lengths, columns=2))
-    files['media/AI/Tracks/SegmentProfiles/%s/Default.bin' % ainame] = mlp_bytes(
-        [('matfSegmentData', 'float', 8, np.ones(8 * nseg, np.float32), nseg)])
+        own = os.path.join(a.ai, lv, a.ai_name + '.bin')
+        files['media/AI/Tracks/%s/%s.bin' % (lv, ainame)] = open(own, 'rb').read() if os.path.exists(own) else \
+            mlp_bytes(fm3_geo_gen.irt_fields(ainame, lengths, columns=2))
+    own = os.path.join(a.ai, 'SegmentProfiles', a.ai_name, 'Default.bin')
+    files['media/AI/Tracks/SegmentProfiles/%s/Default.bin' % ainame] = open(own, 'rb').read() if os.path.exists(own) \
+        else mlp_bytes([('matfSegmentData', 'float', 8, np.ones(8 * nseg, np.float32), nseg)])
     # an empty pit lane (the entrance / exit splines keep two far points, as import_ingame)
     base_pit = os.path.join(ii.FM3, 'AI', 'Tracks', 'CrownJewel_14_R.pit')
     far = {'pitentrancespline': [10000.0, -1000.0, 10000.0, 10001.0, -1000.0, 10000.0],
@@ -347,6 +471,10 @@ def main():
     ref = (lambda table, k: a.name) if a.plain_names else (lambda table, k: '_&%d' % ((table << 16) | k))  # noqa: E731
     if a.country_from:
         ev['CountryId'] = b.execute('select CountryId from Environments where MediaName=?', (a.country_from,)).fetchone()[0]
+    if a.host:
+        # (the menus' pictures: ui_images, below; the rows name them as .tga, the game opens the .xds)
+        ev.update(ImagePath='GAME:\\Media\\UI\\Textures\\UI4\\Logos\\Track_Logos\\L_TRK_%s.tga' % track,
+                  ThumbImageName=track)
     ev.update(Id=a.env_id, MediaName=track, Location=ref(ENV_TABLE, kb), DisplayName=ref(ENV_TABLE, kb + 1),
               ShortDisplayName=ref(ENV_TABLE, kb + 2))
     m.execute('insert into Environments values (%s)' % ','.join('?' * len(ecols)), [ev[c] for c in ecols])
@@ -361,10 +489,19 @@ def main():
               StartLine=0.0, FinishLine=1.0, IsInstalled=1, IsPurchased=1, Active=1, ContentId=0,
               EnvironmentId=a.env_id, QuickRaceLapCount=a.laps, MPSortOrder=900 + a.track_id % 100,
               TrackType=1 if tv['TrackType'] == 2 else tv['TrackType'])  # (2 reverse: <media>_<ribbon>_R.* files)
+    if a.host:
+        ui = 'GAME:\\Media\\UI\\Textures\\UI4\\Logos\\'
+        tv.update(Logo=ui + 'Track_Logos\\L_TRK_%s.tga' % track, LogoSmall=ui + 'Track_Logos_SM\\L_TRK_%s.tga' % track,
+                  MiniRibbonPath=ui + 'Mini_Track_Ribbons\\RIB_%s1.tga' % track)
     m.execute('insert into Tracks values (%s)' % ','.join('?' * len(tcols)), [tv[c] for c in tcols])
     gcols = [r[1] for r in b.execute('pragma table_info(StartGridPositions)')]
     gv = dict(zip(gcols, b.execute('select * from StartGridPositions where id=?', (tmpl_grid,)).fetchone()))
     rows = [tuple(float(x) for x in r.split(',')) for r in a.grid.split(';')] if a.grid else ii.FM3_GRID
+    if a.grid_fm4 is not None:
+        c4 = sqlite3.connect(a.fm4_db)
+        rows = [tuple(r) for r in c4.execute(
+            'select MetersBackFromStartLine, MetersRightOfCenterLine, Yaw from StartGridPositions where id=(select '
+            'DefaultStartGridPositionsId from Tracks where id=?) order by StartIndex', (a.grid_fm4,))][:12]
     for k, (x, y, z, hx, hy, hz) in enumerate(ii.grid_positions(geo, rows)[:12]):
         for nm_, v in zip(('PosX', 'PosY', 'PosZ', 'HeadingX', 'HeadingY', 'HeadingZ'), (x, y, z, hx, hy, hz)):
             if '%s%d' % (nm_, k) in gv:
@@ -385,16 +522,9 @@ def main():
     files['media/db/patch/%d_merge.slt' % a.priority] = open(mdb, 'rb').read()
     os.remove(mdb)
 
-    # the name tables, every language: the disc's tables with these names added (a pack's StringTables zip replaces
-    # whole tables at its priority: Disc 2's 0045 ships the disc's own, the same bytes)
-    strfiles = {}
-    st_root = os.path.join(ii.FM3, 'StringTables')
-    for lang in sorted(os.listdir(st_root)):
-        for table, add in (('Environments', {kb: a.location, kb + 1: a.name, kb + 2: a.name}),
-                           ('Tracks', {kb: a.layout or a.name, kb + 1: a.layout or a.name})):
-            f = os.path.join(st_root, lang, table + '.str')
-            if os.path.exists(f):
-                strfiles['%s/%s.str' % (lang, table)] = lsb2_add(open(f, 'rb').read(), add)
+    # the names (written below: every import package carries the tables with every import's names, write_names)
+    names = {'env': {str(kb): a.location, str(kb + 1): a.name, str(kb + 2): a.name},
+             'track': {str(kb): a.layout or a.name, str(kb + 1): a.layout or a.name}}
 
     # the package
     dlc = os.path.join(a.user, 'dlc')
@@ -429,20 +559,20 @@ def main():
         write_zip(os.path.join(zdir, bname), binfiles)
     bmount = ('   <zip Name="%s" Mount="game:\\Media\\Tracks\\%s\\bin\\" AltRootPath="game:\\Media\\Tracks\\%s\\bin\\" '
               'ShouldCache="0" /> \n' % (bname, track, track)) if binfiles else ''
-    sname = 'StringTables_pri_%d.zip' % a.string_priority
-    # (the names: the game does not apply a StringTables_pri_<n>.zip of ours (with the disc's Twin Ring Motegi renamed in
-    # it, the menu kept the disc's name, 2026-12-17); the recomp's zip overlay puts a package's overlay\game\... into the
-    # game's zips as a mod's (FM3 src/kernel/zip_overlay.cpp): the tables go into each language's zip)
-    for k, v in strfiles.items():
-        lang, table = k.split('/')
-        lp = os.path.join(pkg, 'overlay', 'game', 'media', 'stringtables', lang.lower() + '.zip', table)
+    import json
+    json.dump(names, open(os.path.join(pkg, 'import_names.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
+    # the menus' pictures: logo, minimap, track pictures, into the game's UI\Textures.zip through the overlay
+    for member, data in ui_images(track, a.name, a.location, fm3_mlp.as_dict(geo), a.picture).items():
+        lp = os.path.join(pkg, 'overlay', 'game', 'media', 'ui', 'textures.zip', *member.split('/'))
         os.makedirs(os.path.dirname(lp), exist_ok=True)
-        open(lp, 'wb').write(v)
+        open(lp, 'wb').write(data)
     open(os.path.join(zdir, 'zipmount.xml'), 'w', newline='\r\n').write(
         '<?xml version="1.0" ?> \n<zipmount> \n%s</zipmount> \n' % bmount)
     open(os.path.join(pkg, 'Media', 'LicenseMasks'), 'wb').close()
     open(pkg + '.title', 'wb').write(('Imported track: ' + a.name).encode('utf-16-le'))
     open(lic, 'wb').write(b'00000000\r\n')
+    if not a.plain_names:
+        print('names: %d import package(s) carry every import\'s names' % write_names(dlc))
     print('package: %s (%s, %d files, %.1f MB): venue %d "%s", track %d on %s Ribbon_%02d, %d m, %d segments' % (
         pkg, zname, len(files), sum(len(v) for v in files.values()) / 1e6, a.env_id, a.name, a.track_id, track, rb,
         length, nseg))
