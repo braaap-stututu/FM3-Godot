@@ -171,9 +171,32 @@ def main():
                 img = fm3_tex.decode(t['data'], t['w'], t['h'], s2.TEX_FMT[t['fmt']], 1)
                 if img is not None:
                     fn = 'r%05d_%d.png' % (tset, slot)
+                    m3 = img[::8, ::8, :3].reshape(-1, 3).mean(0)
+                    normal = m3[1] < 8 and 100 < m3[2] < 155 and m3[0] > 40  # (a normal map: x in R, G empty, B 0.5)
                     alpha = save_png(img, os.path.join(texdir, fn), a.maxtex)
-                    tex_cache[key] = (g.image(fn, os.path.basename(texdir) + '/' + fn), alpha)
+                    tex_cache[key] = (g.image(fn, os.path.basename(texdir) + '/' + fn), alpha, normal)
         return tex_cache[key]
+
+    def tex_fmt(slot, tset):
+        if tset not in set_cache:
+            set_cache[tset] = s2.texture_sets(d, res[tset], zones) if 0 < tset < len(res) else None
+        ts = set_cache[tset]
+        return ts[slot]['fmt'] if ts and slot < len(ts) else None
+
+    def all_texrefs(mref, depth=0):
+        out = []
+        if depth > 4:
+            return out
+        try:
+            f = pgr3_scne.fields(scene, *mref)
+        except Exception:
+            return out
+        for typ, u, i, v in f:
+            if typ == 6:
+                out.append(tuple(v))
+            elif typ == 21:
+                out += all_texrefs(tuple(v), depth + 1)
+        return out
 
     textured = set()
 
@@ -181,8 +204,20 @@ def main():
         mref = tuple(mref)
         if mref not in mat_ids:
             sh = pgr3_scne.shader_of(scene, mref)
-            refs = pgr3_scne.texrefs(scene, mref)
-            tc = texture(*refs[0]) if refs else None
+            refs = [tuple(r) for r in pgr3_scne.texrefs(scene, mref)]
+            # (the colour map: the first reference that is not a normal map. 2026-12-18: Tokyo's road (shader 320, four
+            # layers of 305) lists its normal maps first, DXN (fmt 10) or DXT (fmt 4) with G = 0, B = 0.5: the road came
+            # out magenta. Then every layer's references in order, the first that decodes as a colour)
+            tc = None
+            for r in refs + [r for r in all_texrefs(mref) if r not in refs]:
+                if tex_fmt(*r) == 10:
+                    continue
+                c = texture(*r)
+                if c is not None and not c[2]:
+                    tc = c
+                    break
+            if tc is None and refs:
+                tc = texture(*refs[0])
             ex = {'pgr_shader': sh}
             if tc is not None:
                 mat_ids[mref] = g.material('pgr3_t%d_m%04d' % mref, texture=tc[0], alpha='MASK' if tc[1] else None,

@@ -66,6 +66,10 @@ the disc files directly. Check pictures (bg_run.ps1, `world_view.gd --lit`, glTF
   missing** (`pgr3_tokyo_look_sheet.png`; an id render at RT01 shows a road strip and open background beside it): the
   route check finds surface under 65 points, so pieces exist, but the ground beyond them does not: probably streamed
   zones or graph nodes the London-based reading does not reach for Tokyo. Not investigated further.
+- **Layered materials' colour map** (2026-12-18): Tokyo's road (shader 320, four layers of shader 305) lists normal maps
+  first, as DXN (fmt 10) or as DXT (fmt 4) with G = 0, B = 0.5, and the whole road came out magenta. The exporter now
+  takes the first texture over all layers that is not DXN and does not decode like a normal map (the asphalt: set 21502
+  slot 6, fmt 7, grey 68). Tokyo 2,168 -> 2,170 textured materials; London had no magenta texture (not re-exported).
 - Donor: suzuka (Japan). London: silverstone.
 
 ## Results
