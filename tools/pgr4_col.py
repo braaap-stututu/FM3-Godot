@@ -69,7 +69,10 @@ def main():
                     'the collision has no flat face, '
                     '(--fill-geo) are added as asphalt: the decoded route collision has holes (each block\'s tail is not '
                     'decoded; Macau\'s AI cars fell through two)')
-    ap.add_argument('--fill-geo', help='the lap (.geo, game coordinates) for --fill-gltf')
+    ap.add_argument('--fill-geo', help='the lap (.geo, game coordinates) for --fill-gltf / --corridor')
+    ap.add_argument('--corridor', type=float, default=0.0, help='with --fill-geo: only faces within this many metres of '
+                    'the lap (a city\'s whole collision with the fill made 24 MB, and FM3 failed loading it; its own '
+                    'largest .col is 17 MB)')
     a = ap.parse_args()
     ch = pgr3_pak.chunks(os.path.join(a.areas, a.city + '_game.pak'))[0]
     V, T, TS, E, ES = decode(ch['CL%02d' % a.route])
@@ -130,9 +133,35 @@ def main():
                         cov[int(q[2] - z0_), int(q[0] - x0_)] = True
             ci = ((c[:, 1] - z0_).astype(int), (c[:, 0] - x0_).astype(int))
             near &= ~cov[ci]
-            P = np.concatenate([P, Q[near]])
-            S = np.concatenate([S, np.zeros(int(near.sum()), S.dtype)])
+            # (as 2 m squares at the scene's mean height there, not the scene's own faces: those are fine-grained
+            # (124,680 on Macau's lap) and made the collision too large for FM3)
+            F = Q[near]
+            fc = F.mean(1)
+            key = np.floor(fc[:, [0, 2]] / 2.0).astype(np.int64)
+            uk, inv = np.unique(key, axis=0, return_inverse=True)
+            hh = np.bincount(inv.ravel(), fc[:, 1]) / np.bincount(inv.ravel())
+            x0q, z0q = uk[:, 0] * 2.0, uk[:, 1] * 2.0
+            A = np.c_[x0q, hh, z0q]
+            Bq = np.c_[x0q + 2, hh, z0q]
+            Cq = np.c_[x0q + 2, hh, z0q + 2]
+            Dq = np.c_[x0q, hh, z0q + 2]
+            sq = np.concatenate([np.stack([A, Cq, Bq], 1), np.stack([A, Dq, Cq], 1)])
+            Fn = np.cross(sq[:, 1] - sq[:, 0], sq[:, 2] - sq[:, 0])
+            sq = np.where((Fn[:, 1] < 0)[:, None, None], sq[:, [0, 2, 1]], sq)
+            P = np.concatenate([P, sq])
+            S = np.concatenate([S, np.zeros(len(sq), S.dtype)])
+            print('  as %d squares of 2 m' % len(uk))
             print('filled from %s: %d flat faces within 12 m of the lap where the route collision has none' % (a.fill_gltf, int(near.sum())))
+        if a.corridor > 0 and a.fill_geo:
+            import fm3_mlp
+            g = fm3_mlp.as_dict(fm3_mlp.read(a.fill_geo))
+            L = np.c_[g['fWaypointX'], g['fWaypointY']].astype(np.float64)
+            c = P[:, :, [0, 2]].mean(1)
+            near = np.zeros(len(P), bool)
+            for i in range(0, len(L), 4):
+                near |= np.hypot(c[:, 0] - L[i, 0], c[:, 1] - L[i, 1]) < a.corridor
+            P, S = P[near], S[near]
+            print('corridor %.0f m: %d faces kept' % (a.corridor, len(P)))
         print('%s: %s' % (a.fm3, fm3_col.write(a.fm3, P, S)))
     if a.png:
         from PIL import Image, ImageDraw

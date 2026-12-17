@@ -118,7 +118,18 @@ The game keeps the replaced track's models, crowd and regions; the import must f
   route's streets), `CV` (boxes:
   min / max corners + an id: a spatial index). The route's own path is not in RT (only its gates and local offsets);
   the remaining per-city file `<City>_mad.bpr` ('BZR2', 693 KB; not zlib or XMem LZX at its header offsets) probably
-  holds it. Not driven in the game yet.
+  holds it. **In the game (2026-12-17, Macau CL00, not finished):** `pgr4_col.py --fm3` writes the route collision in
+  the game's frame (the chunk's coordinates are local to its header origin: game = (x + ox, y, z + oz), checked
+  against the exported scene: 68 of 72 road points within 0.3 m; no mirror), its faces turned up / walls two-sided
+  (PGR winds them either way: half of Macau's flat faces faced down and the cars fell through), surfaces 2 / 9 / 3 / 12
+  as asphalt (3 / 12 are road on the outer circuit), the edges not used (they cross the roads: raised into walls they
+  stopped every car), holes patched from the scene as 2 m squares (`--fill-gltf --fill-geo`), only a corridor round
+  the lap (`--corridor 40`: 24 MB with everything failed loading, FM3's own largest is 17 MB; 9.3 MB loads). The lap
+  (`fm3_geo_gen.py --rough outer`, the network's outer loop by the right-hand rule, started on the longest straight):
+  7.4-8.3 km. **Open:** found top-down, the lap switches level where roads lie side by side or cross at different
+  heights (32 height jumps over 0.5 m even with two-level spots excluded): the AI cars race at 70-77 km/h for about
+  1 km, then fall where the line leaves its road. Next: a lap searched on the surface itself (height continuity along
+  the path), or PGR's own route path (`<City>_mad.bpr`).
 - **GT4**: the course comes from a RAM dump (GT4-IMPORT.md; the dumps are no longer in work\gt4\run: a new one needs a
   hidden GT4 boot); its collision (the "runway") is not decoded; `import_col.py` from the
   scene needs the road's materials named, which GT4's textures are not.

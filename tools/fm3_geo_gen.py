@@ -58,9 +58,13 @@ class Surface:
         self.wall = self._raster(P[wall], solid_thin=True)
         self.ground = self._raster(P[flat])  # (every flat face: FM3's walls are where this ends, or a steep face)
         self.H = np.full((self.nz, self.nx), np.nan, np.float32)
-        self._raster(P[road | kerb], height=self.H)
+        self.Hmin = np.full((self.nz, self.nx), np.nan, np.float32)
+        self._raster(P[road | kerb], height=self.H, low=self.Hmin)
+        # (2026-12-17) spots where roads lie on two levels (a bridge over a road): a lap found top-down may switch
+        # level there (Macau: 37 height jumps over 0.5 m), so the lap finders keep out of them
+        self.multi = np.nan_to_num(self.H - self.Hmin) > 3.0
 
-    def _raster(self, P, solid_thin=False, height=None):
+    def _raster(self, P, solid_thin=False, height=None, low=None):
         m = np.zeros((self.nz, self.nx), bool)
         for t in P:
             xz = (t[:, [0, 2]] - [self.x0, self.z0]) / RES
@@ -96,6 +100,10 @@ class Surface:
                 blk = height[lo[1]:hi[1] + 1, lo[0]:hi[0] + 1]
                 take = inside & (np.isnan(blk) | (h > blk))
                 blk[take] = h[take]
+                if low is not None:
+                    lb = low[lo[1]:hi[1] + 1, lo[0]:hi[0] + 1]
+                    tk = inside & (np.isnan(lb) | (h < lb))
+                    lb[tk] = h[tk]
         return m
 
     def sample(self, grid, pts):
@@ -304,7 +312,7 @@ def outer_lap(surf, cell=2.0):
     nz, nx = surf.road.shape[0] // k, surf.road.shape[1] // k
     # (2026-12-17) walls cut out of the road first: a route's collision closes side streets with barriers across
     # them (PGR4 Macau); a lap through them sent every AI car into a barrier
-    w_ = surf.wall[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3))
+    w_ = (surf.wall | surf.multi)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3))
     m = (surf.road | surf.kerb)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3)) & ~w_
     for _ in range(2):
         m = m | np.logical_or.reduce(_neighbours(m))
@@ -374,7 +382,7 @@ def auto_lap(surf, cell=1.0, start=None, reverse=False):
     nz, nx = surf.road.shape[0] // k, surf.road.shape[1] // k
     # (2026-12-17) walls cut out of the road first: a route's collision closes side streets with barriers across
     # them (PGR4 Macau); a lap through them sent every AI car into a barrier
-    w_ = surf.wall[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3))
+    w_ = (surf.wall | surf.multi)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3))
     m = (surf.road | surf.kerb)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3)) & ~w_
     for _ in range(2):  # closing: small gaps between road pieces
         nb = _neighbours(m)
@@ -475,6 +483,54 @@ def despike(C, limit=8.0, rounds=60):
     return C
 
 
+def continuous_heights(P, S, C, H0):
+    """The line's height at each waypoint: of all the drivable surfaces under it, the one nearest the previous
+    waypoint's (around the lap, from the waypoint with a single surface): where a road passes under a bridge the
+    top-down raster's highest surface jumped onto the bridge (Macau: 9 -> 13 m in 8 m; the AI cars fell through,
+    2026-12-17). H0: the raster's heights (where no surface is found)."""
+    FN = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+    flat = np.abs(FN[:, 1]) / np.maximum(np.linalg.norm(FN, axis=1), 1e-12) > 0.5
+    T = P[flat & np.isin(S, list(ROAD | KERB))]
+    if not len(T):
+        return H0
+    lo, hi = T[:, :, [0, 2]].min(1), T[:, :, [0, 2]].max(1)
+    cell = 20.0
+    buckets = {}
+    for i in range(len(T)):
+        for bx in range(int(lo[i, 0] // cell), int(hi[i, 0] // cell) + 1):
+            for bz in range(int(lo[i, 1] // cell), int(hi[i, 1] // cell) + 1):
+                buckets.setdefault((bx, bz), []).append(i)
+
+    def under(x, z):
+        out = []
+        for i in buckets.get((int(x // cell), int(z // cell)), []):
+            t = T[i]
+            a, b, c = t[0, [0, 2]], t[1, [0, 2]], t[2, [0, 2]]
+            v0, v1, v2 = c - a, b - a, np.array([x, z]) - a
+            d00, d01, d11, d20, d21 = v0 @ v0, v0 @ v1, v1 @ v1, v2 @ v0, v2 @ v1
+            den = d00 * d11 - d01 * d01
+            if abs(den) < 1e-12:
+                continue
+            u, v = (d11 * d20 - d01 * d21) / den, (d00 * d21 - d01 * d20) / den
+            if u >= -1e-4 and v >= -1e-4 and u + v <= 1 + 1e-4:
+                out.append(t[0, 1] + u * (t[2, 1] - t[0, 1]) + v * (t[1, 1] - t[0, 1]))
+        return out
+    cand = [under(x, z) for x, z in C]
+    n = len(C)
+    single = [i for i in range(n) if len(cand[i]) == 1]
+    i0 = single[0] if single else 0
+    H = H0.copy()
+    prev = cand[i0][0] if cand[i0] else H0[i0]
+    for k in range(n):
+        i = (i0 + k) % n
+        if cand[i]:
+            H[i] = min(cand[i], key=lambda h: abs(h - prev))
+        else:
+            H[i] = prev  # (a hole: carried on)
+        prev = H[i]
+    return H
+
+
 def generate(P, S, rough, crc=None, iters=8, start=None, reverse=False, turn=None):
     surf = Surface(P, S)
     if isinstance(rough, str) and rough == 'outer':
@@ -504,8 +560,7 @@ def generate(P, S, rough, crc=None, iters=8, start=None, reverse=False, turn=Non
     hw = smooth(fill((L + R) / 2)[:, None], 5)[:, 0]
     hw = np.maximum(hw, 2.0)
     KL, KR, WL, WR = (fill(x) for x in (KL, KR, WL, WR))
-    H = surf.sample(surf.H, C)
-    H = fill(H)
+    H = continuous_heights(P, S, C, fill(surf.sample(surf.H, C)))
     chi = racing_line(C, N * hw[:, None], hw)
     k = curvature(smooth(C, 9))  # (the centre line's turn: FM3's peaks are those of a smoothed line, not the racing line's)
     n = len(C)
