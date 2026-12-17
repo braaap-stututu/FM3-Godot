@@ -287,8 +287,13 @@ def main():
             # pitparkin9 fields): left out, the game read the replaced layout's .pit, whose splines lie in the old track
             base_pit = os.path.join(FM3, 'AI', 'Tracks', ainame + '.pit')
             if os.path.exists(base_pit):
-                empty = [(f[0], f[1], 0, b'' if f[1] == 'char' and False else np.zeros(0, np.float32), f[4])
-                         if f[1] == 'float' else f for f in fm3_mlp.read(base_pit)]
+                # (the entrance and exit splines keep two points, far from any track: FM3's own files always have them
+                # (6 floats), only park-in / park-out splines are ever empty; left empty, the game read past them and the
+                # race AI's throttle sometimes turned NaN, the car's physics with it, 2026-12-17, IMPORT-INGAME.md)
+                far = {'pitentrancespline': [10000.0, -1000.0, 10000.0, 10001.0, -1000.0, 10000.0],
+                       'pitexitspline': [10010.0, -1000.0, 10000.0, 10011.0, -1000.0, 10000.0]}
+                empty = [(f[0], f[1], 2 if f[0] in far else 0, np.array(far[f[0]], np.float32) if f[0] in far
+                          else np.zeros(0, np.float32), f[4]) if f[1] == 'float' else f for f in fm3_mlp.read(base_pit)]
                 fm3_mlp.write(os.path.join(d, ainame + '.pit'), empty)
                 print('pit: empty (%d splines)' % sum(1 for f in empty if f[1] == 'float'))
         print('AI: %s (%s) -> %s%s' % (base, src_dir, os.path.join(d, ainame),

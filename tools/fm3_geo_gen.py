@@ -617,13 +617,18 @@ def generate(P, S, rough, crc=None, iters=8, start=None, reverse=False, turn=Non
     return geo, seg, {'C': C, 'hw': hw, 'chi': chi, 'H': H, 'WL': WL, 'WR': WR, 'KL': KL, 'KR': KR, 'segs': segs}
 
 
-def irt_fields(name, lengths, columns=5):
+def irt_fields(name, lengths, columns=5, starts=None, chi=None):
     """lengths: the segments' iLength. Each segment's knots are waypoint offsets inside it, 0 .. length - 1 (all 23,120
     blocks of 80 FM3 layouts; written as 0 and 100 at first, the AI took 300 ms a frame and the game hung, 2026-12-17)."""
     nseg = len(lengths)
     out = [('trackName', 'char', len(name), name.encode('latin1'), 1),
            ('m_iLastWrittenSegment', 'int32', 1, [nseg - 1]), ('m_iLastWrittenColumn', 'int32', 1, [columns - 1]),
            ('m_iColumns', 'int32', 1, [columns])]
+    # (2026-12-17) the alternative lines' offsets all 0 (FM3's column 5 always is; columns 1-4 spread about +-0.8 half
+    # widths). Tried on PGR3 Tokyo against the AI cars' NaN deaths (IMPORT-INGAME.md): fixed offsets +-0.2 / +-0.4 from
+    # the optimal line: no NaN in that run but cars stuck and reset; lines placed at -0.6 / -0.3 / +0.3 / +0.6 across
+    # the road: NaN again and the cars far off the line (chi median up to 1.8): the floats' meaning is not that. Zeros
+    # keep the cars on the optimal line.
     for c in range(1, columns + 1):
         out.append(('line_int_%d' % c, 'int32', 1, np.concatenate([[2, 0, max(1, int(L) - 1)] for L in lengths])))
         out.append(('line_float_%d' % c, 'float', 1, np.zeros(4 * nseg)))
@@ -656,7 +661,8 @@ def main():
     base = os.path.basename(a.out)
     fm3_mlp.write(a.out + '.geo', geo)
     fm3_mlp.write(a.out + '.seg', seg)
-    fm3_mlp.write(a.out + '.irt', irt_fields(base, fm3_mlp.as_dict(seg)['iLength']))
+    sd_ = fm3_mlp.as_dict(seg)
+    fm3_mlp.write(a.out + '.irt', irt_fields(base, sd_['iLength'], starts=sd_['iStart'], chi=info['chi']))
     n = len(info['C'])
     print('%s: %d waypoints (%.0f m), half width median %.1f m, walls left / right median %.1f / %.1f m, %d segments '
           '(%d corners)' % (a.out, n, n * STEP, np.median(info['hw']), np.median(info['WL']), np.median(info['WR']),

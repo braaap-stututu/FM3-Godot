@@ -201,8 +201,17 @@ cell they race there (2.2 km in 100 s at 80-82 km/h); the game seems to judge a 
   The first car's own last second shows no runaway: one step before the NaN a block at +392..+408 (values that differ
   per car, ~0.6 / ~1.2 / hundreds) turns to NaN / -1, then the pose; the wheels on surface 0 throughout. Not the
   collision there (flat asphalt), not CrownJewel's cones (Ribbon_04's CollObjs.xml is still the original's, the
-  nearest cone 281-630 m away). Next: what +392..+408 is (a contact with another car, or the race AI's state; record
-  the race participant too), and keep the slot's own Ribbon_04 CollObjs.xml empty as well.
+  nearest cone 281-630 m away).
+  **The first NaN is the race AI's output:** one step before the pose, the throttle (+3408, as the stream reads it)
+  and the drivetrain block (+392..+408: in a normal CrownJewel recording too, e.g. +400 ~ 510-1,509, engine speed in
+  rad/s) turn NaN; the following cars' AI meets the dead car's NaN position and dies the same way (the chain). Tried
+  on Tokyo, NaN deaths per 200 s run: .irt alternative lines all 0 (the default): 0 / 8 (chain) in two runs; fixed
+  offsets +-0.2 / +-0.4: 0 (but cars stuck and reset); lines placed at -0.6..+0.6 half widths: 3 (and the cars far off
+  the line: not what the floats mean; back to 0); the empty .pit's entrance / exit splines given two far points (FM3's
+  always have 2; `import_ingame.py` writes them so now): 3. So not the .pit and not simply the .irt; some runs have
+  none. **Open:** which AI input yields the NaN throttle (candidates: the AI line's walls zigzag of the 2 m patches,
+  the .irt's lines, the generated line's curvature / segments); an AI car that falls to the safety floor also died
+  once. Imported tracks with the game's own AI lines (FM4 Top Gear, Hockenheim) have none.
 - **GT4**: the course comes from a RAM dump (GT4-IMPORT.md; the dumps are no longer in work\gt4\run: a new one needs a
   hidden GT4 boot); its collision (the "runway") is not decoded; `import_col.py` from the
   scene needs the road's materials named, which GT4's textures are not.
