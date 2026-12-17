@@ -17,6 +17,22 @@ This is written for reuse: PGR4 uses the same `.pak` / `.pak_hrd` / `.stream2` f
 
 Reuses `fm3_tex.decode` (Xenos untiling and DXT decoding, unchanged) and `fm2_gltf` (writer).
 
+## One route's barriers only (2026-12-17 night)
+
+A city's scene holds **every route's closures** (barriers, panels, tarps, walls across the streets); the game shows a
+route's own. Seen from route 1's own line in London: a chevron wall at 225 m, a tarp wall at 760 m, panels at
+1,030 m, a concrete wall at 2,630 m across the street (the race drove through them: route 1's collision has none).
+`pgr3_london.py --route-line <json> --route-col <col>` (the route's line from `pgr4_col.py --line`: middle, height,
+half width; its own collision `pgr4_col.py --fm3`, no fill) leaves out every steep triangle inside the street's
+width (a 1 m grid, every height the lap passes) standing on the road (lower edge -1 to +2.5 m of it) with no wall of
+the route's collision within 1.5 m (cells along the wall triangles themselves: their bounding boxes covered open road).
+London route 1: 277,825 triangles out, the four closures gone, the route's fences, kerbs, gantries and Admiralty Arch
+kept; Tokyo route 1: 303,784. Not decoded: the per-route chunks themselves (SR00-12: spatial trees of placements,
+PR00-12: bit masks), which would give the game's own answer.
+
+    python tools/pgr3_london.py --route-line ../work/col/london_r1.json --route-col ../work/col/london_cl01_raw.col
+    python tools/pgr3_london.py --city Tokyo --route-line ../work/col/tokyo_r1.json --route-col ../work/col/tokyo_cl01_raw.col
+
 ## Regenerate
 
     cd frame-ir

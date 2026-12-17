@@ -115,6 +115,10 @@ def main():
     ap.add_argument('--out', default=None)
     ap.add_argument('--no-templates', action='store_true')
     ap.add_argument('--maxtex', type=int, default=1024, help='largest texture side written (px)')
+    ap.add_argument('--route-line', help='one route only: its line (pgr4_col.py --line JSON: x, z, height, half width). '
+                    'The scene holds every route\'s closures (barriers, walls, tarps across the streets): steep faces at '
+                    'road level inside this route\'s driving width where its collision (--route-col) has no wall are left out')
+    ap.add_argument('--route-col', help='with --route-line: the route\'s own collision (pgr4_col.py --fm3, no fill)')
     a = ap.parse_args()
     name = 'pgr3_' + a.city.lower()
     out = a.out or os.path.join(REPO, 'out', 'imports', 'world', name + '.gltf')
@@ -197,6 +201,70 @@ def main():
     groups = collections.defaultdict(list)
     stats = collections.Counter()
 
+    # (one route only, 2026-12-17: from route 1's own line in London the scene showed a tarp wall at 760 m, barrier
+    # panels at 1,030 m and a concrete wall at 2,630 m across the street: other routes' closures, which route 1's collision
+    # does not have. A 1 m grid of the street's width (PGR3's edges, the street's heights) and of the route
+    # collision's walls; a steep triangle in the grid, standing on the road (bottom -1 to +2.5 m of it) and with no collision wall within 1.5 m is dropped)
+    corridor, walls = {}, set()
+    if a.route_line:
+        import json
+        import fm3_col
+        Rl = np.asarray(json.load(open(a.route_line)), np.float64)
+        closed = np.vstack([Rl, Rl[:1]])
+        dl = np.r_[0, np.cumsum(np.linalg.norm(np.diff(closed[:, :2], axis=0), axis=1))]
+        for t in np.arange(0, dl[-1], 0.5):
+            x, z, h, hw = (np.interp(t, dl, closed[:, j]) for j in range(4))
+            k = int(np.ceil(np.interp(t + 0.5, dl, dl) - t))
+            nxt = np.array([np.interp(t + 1, dl, closed[:, 0]), np.interp(t + 1, dl, closed[:, 1])])
+            tv = nxt - np.array([x, z])
+            tv /= np.linalg.norm(tv) + 1e-9
+            nv = np.array([-tv[1], tv[0]])
+            for o in np.arange(-hw, hw + 0.01, 0.5):
+                c = (int(np.floor(x + nv[0] * o)), int(np.floor(z + nv[1] * o)))
+                corridor.setdefault(c, set()).add(round(float(h), 1))  # (every height: the lap passes some cells twice)
+        if a.route_col:
+            CP, CS = fm3_col.triangles(fm3_col.read(a.route_col))
+            st = CS == 4
+            # (cells along each wall triangle itself, sampled every 0.5 m, then 1.5 m round them: a long diagonal wall's
+            # bounding box covered whole stretches of open road and kept the closures standing there)
+            pts = []
+            for tri in CP[st][:, :, [0, 2]]:
+                e = max(np.linalg.norm(tri[1] - tri[0]), np.linalg.norm(tri[2] - tri[0]), 0.5)
+                n_ = int(np.ceil(e / 0.5)) + 1
+                u, v = np.meshgrid(np.linspace(0, 1, n_), np.linspace(0, 1, n_))
+                ok_ = (u + v) <= 1
+                pts.append(tri[0] + u[ok_, None] * (tri[1] - tri[0]) + v[ok_, None] * (tri[2] - tri[0]))
+            base = {(int(np.floor(x)), int(np.floor(z))) for x, z in np.concatenate(pts)} if pts else set()
+            for gx, gz in base:
+                for dx in (-1, 0, 1):
+                    for dz in (-1, 0, 1):
+                        walls.add((gx + dx, gz + dz))
+        print('route %s: %d driving-width cells, %d collision wall cells' % (a.route_line, len(corridor), len(walls)))
+    dropped = collections.Counter()
+
+    def clear_route(P, T):
+        if not corridor:
+            return T
+        V = P[T]
+        Nf = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0])
+        ny = np.abs(Nf[:, 1]) / np.maximum(np.linalg.norm(Nf, axis=1), 1e-12)
+        cand = np.nonzero(ny < 0.5)[0]
+        if not len(cand):
+            return T
+        keep = np.ones(len(T), bool)
+        cen = V[cand].mean(1)
+        for i, (cx, cy, cz) in zip(cand, cen):
+            key = (int(np.floor(cx)), int(np.floor(cz)))
+            hs = corridor.get(key)
+            if hs is None or key in walls:
+                continue
+            lo, hi = V[i, :, 1].min(), V[i, :, 1].max()
+            if any(-1.0 < lo - h < 2.5 for h in hs):  # (panels on posts too: their lower edge 1-2 m up; tall hoardings too: what the
+                # route has stands in its collision and is kept, e.g. Admiralty Arch's pillars)
+                keep[i] = False
+        dropped['triangles'] += int((~keep).sum())
+        return T[keep]
+
     def add(m, ib, M, mat, what):
         P = s2.positions(m)
         N = normals(m)
@@ -209,6 +277,9 @@ def main():
         if len(T) == 0 or T.max() >= len(P) or np.abs(P).max() > 5000:
             return
         T = orient(P, T, N)
+        T = clear_route(P, T)
+        if len(T) == 0:
+            return
         UV = uv0(m) if mat in textured else None
         if mat in textured and UV is None:
             mat, UV = grey, None
@@ -244,6 +315,8 @@ def main():
             continue
         for s, cnt, mref in parts:
             add(meshes[mesh], meshes[mesh]['ib'][s:s + cnt], M, material_of(mref), 'template')
+    if corridor:
+        print('route only: %d steep triangles across its streets left out' % dropped['triangles'])
     print('%d template instances placed, %d outside their box' % (len(inst) - bad - stats['instances without a model']
                                                                   - stats['instances without a mesh'], bad))
     # water: the 0x139 shader's materials and what lies flat on them (pgr3_scne.water_materials); the viewer draws
