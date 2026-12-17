@@ -110,9 +110,11 @@ live viewer on the import's scene (`FM3_FOLLOW_TRACK=0`), saves Godot's picture 
 Hockenheim (centred: `--offset auto`, -90.8 / -256.5): Godot shows Hockenheim round the game's race (the bumper
 camera, the HUD's place and speed, the other cars' names ahead; `out/live/ingame/hockenheim-*-godot.png`); the game's
 own picture is grey ground and CrownJewel's distant scenery (its models are the replaced track's).
-**Open:** Hockenheim at its own place (no offset) loads but the AI cars stay on the grid (the race clock runs, 0 km/h
-at 33 s); centred they race. Course 13 races at its own place. Something else of the old track is looked up by
-position (not the cells, the crowd, CollObjs, the pit lane); `--offset auto` is the workaround.
+**The added visibility cells hold every object** (`fm3_pvs.extend_cells` with `union_cell`: all cells merged): with
+copies of CrownJewel's last cell the AI cars crawled at Top Gear's own place (60-290 m in 140 s), with the merged
+cell they race there (2.2 km in 100 s at 80-82 km/h); the game seems to judge a car's surroundings by its cell.
+**Open:** Hockenheim at its own place still crawls (7-25 km/h, with either kind of added cell); centred
+(`--offset auto`, the viewer with `FM3_SCENE_OFFSET`) it races. Course 13 and Top Gear race at their own places.
 
 ## Per game
 

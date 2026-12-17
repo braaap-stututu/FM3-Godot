@@ -133,7 +133,37 @@ def fm4_movables_at(b, pv):
     return o + 4, struct.unpack_from('>I', b, o)[0]
 
 
-def extend_cells(data, n_cells):
+def union_cell(data):
+    """(cell bytes, cell-list bytes) of one cell holding every instance of every cell (models, texture indices and flags
+    merged; each instance's list value the largest it has in any cell)."""
+    pv = parse(data)
+    cells = pv['cells']
+    inst = {}
+    models, texs = set(), {}
+    b = data
+    tot = sum(len(c['instances']) for c in cells)
+    lists_at = len(b) - (4 * len(cells) + 2 * tot)
+    o = lists_at
+    for c in cells:
+        n = struct.unpack_from('>I', b, o)[0]
+        vals = struct.unpack_from('>%dH' % n, b, o + 4)
+        o += 4 + 2 * n
+        for i_, v in zip(c['instances'], vals):
+            inst[i_] = max(inst.get(i_, 0), v)
+        models.update(c['models'])
+        for t_, f_ in zip(c['textures'], c['texture_flags']):
+            texs[t_] = max(texs.get(t_, 0), f_)
+    ii = sorted(inst)
+    mm = sorted(models)
+    tt = sorted(texs)
+    cell = (struct.pack('>I', len(ii)) + struct.pack('>%dH' % len(ii), *ii) + struct.pack('>I', len(mm)) +
+            struct.pack('>%dH' % len(mm), *mm) + struct.pack('>I', len(tt)) + struct.pack('>%dI' % len(tt), *tt) +
+            struct.pack('>I', len(tt)) + bytes(texs[t_] for t_ in tt))
+    lst = struct.pack('>I', len(ii)) + struct.pack('>%dH' % len(ii), *(inst[i_] for i_ in ii))
+    return cell, lst
+
+
+def extend_cells(data, n_cells, union=True):
     """A v24 .pvs with at least n_cells visibility cells: the last cell copied on, in both of the file's cell sections
     (the cells after the header, and the per-cell lists at the end: u32 count, then per cell u32 n + n x u16, after the
     name prefix, two bytes and an empty name vector). (2026-12-17, IMPORT-INGAME.md: the game indexes the cells by lap
@@ -159,6 +189,11 @@ def extend_cells(data, n_cells):
     if struct.unpack_from('>I', b, cnt_at)[0] != n0:
         raise ValueError('cell lists not where expected')
     last_list = b[len(b) - (4 + 2 * len(cells[-1]['instances'])):]
+    if union:
+        # (2026-12-17) the added cells hold every instance (all cells merged), not a copy of the last: with copies of
+        # CrownJewel's last section the AI cars crawled at Top Gear's and Hockenheim's own places (the game seems to judge
+        # a car's surroundings by its cell; centred on CrownJewel's area they raced)
+        last_cell, last_list = union_cell(b)
     extra = n_cells - n0
     out = bytearray(b[:16]) + struct.pack('>I', n_cells) + b[20:cells_end] + last_cell * extra
     out += b[cells_end:cnt_at] + struct.pack('>I', n_cells) + b[cnt_at + 4:] + last_list * extra
