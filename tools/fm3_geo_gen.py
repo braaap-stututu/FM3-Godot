@@ -382,8 +382,8 @@ def auto_lap(surf, cell=1.0, start=None, reverse=False):
     nz, nx = surf.road.shape[0] // k, surf.road.shape[1] // k
     # (2026-12-17) walls cut out of the road first: a route's collision closes side streets with barriers across
     # them (PGR4 Macau); a lap through them sent every AI car into a barrier
-    w_ = (surf.wall | surf.multi)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3))
-    m = (surf.road | surf.kerb)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3)) & ~w_
+    # (the road as it is: walls are not cut out here; an oval's outer wall at the asphalt's edge broke the loop)
+    m = (surf.road | surf.kerb)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3))
     for _ in range(2):  # closing: small gaps between road pieces
         nb = _neighbours(m)
         m = m | np.logical_or.reduce(nb)
