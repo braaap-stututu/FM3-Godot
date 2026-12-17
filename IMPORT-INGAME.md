@@ -124,6 +124,41 @@ London in Godot (2026-12-17 15:50, `ingame_live.ps1 -Name london5 -First 280`): 
 streets at the game's speed (89 / 91, 100 / 101, 123 / 124 km/h, Godot / game HUD), the player in lap 3 of 3 (last lap
 1:34.5). London's textures take ~260 s to load and compress at background priority: shots before that come out empty.
 
+## As DLC instead of a replaced slot (2026-12-17 evening, `tools/import_dlc.py`)
+
+FM3's own track packs (Disc 2: 0045 Nürburgring GP / Test Track, 0060 Amalfi / Fujimi / Nordschleife) are the model;
+the recomp mounts every finished package in `<user>\dlc\<name>` (`<name>.license` = the mask as 8 hex digits + CRLF,
+written last; `<name>.title` = UTF-16LE name). Inside, `Media\DLCZips\<x>_pri_<n>.zip` overlays `game:\Media` (stored
+members are fine; the game's own use LZX, method 21), `zipmount.xml` mounts others elsewhere (a track's models at
+`Tracks\<Name>\bin\`, string tables at `StringTables\`), `stringtables.xml` names the string tables a pack replaces.
+Database rows: `media/db/patch/<priority>_merge.slt` (the recomp unpacks it beside the zip; the game runs
+`INSERT .. SELECT * FROM filedb.<table>`, so rows with **new ids are added**; same columns as gamedb.slt) and
+`_execute.sql`. Disc 2's own track rows are already on the disc (its patches only set `IsInstalled`); a new track
+needs its own rows.
+
+What works (each checked in a hidden boot through Free Play's menus, `work/dlc_envscan.ps1`):
+- **A new venue in Free Play's environment list** (an `Environments` row of its own: FM3 already lists CrownJewel as
+  three venues sharing `MediaName = CrownJewel`) with its layout (a `Tracks` row: lap count, length 3.29 km, the
+  minimap shown in Track select), a grid (`StartGridPositions`), and the template's `SplitPoints`,
+  `GraffitiPoints`, `TrackStartingMerges` rows. Merged at boot, nothing of the game replaced.
+- **A race on it** when its `Tracks` row points at an existing geometry ribbon (control: CrownJewel's own files on
+  ribbon 4: loads, 8 cars on the grid). `TrackType` must be 1 (2 = reverse: the game then wants `<media>_<rb>_R.*`).
+- **Name tables**: `lsb2_add` rebuilds an LSB2 table with keys added (all 32 tables of 16 languages round-trip byte
+  for byte); a pack's StringTables zip replaces whole tables (0045's are the disc's, same bytes).
+
+Open:
+- **A new ribbon number crashes the load** (20 and 31: GPU command stream / indirect calls into garbage ~0.3 s into
+  the load), also with its `<media>out.000NN.rmb.bin` supplied (mounted at `Tracks\CrownJewel\bin\` beside
+  `bin.zip`: that part works) and with CrownJewel's own files as the control. The models hold more per geometry
+  ribbon. An existing ribbon works but its files (collision, visibility) would then replace the host layout's for
+  everyone: what this was meant to avoid. **The way out: an environment of its own** (a new `MediaName`, its own
+  `bin` models = a copy of a small host's, mounted at `Tracks\<Name>\bin\`, plus TrackSettings, cube map, audio,
+  effects under the new name), as the track packs do. Smallest real host: Mugello's `bin.zip`, 68 MB (CrownJewel's
+  273 MB); its members (`mugelloout.000NN.rmb.bin`, ...) renamed, LZX members copied raw.
+- **Names**: with `_&` references the venue disappears from the list (with plain text it is listed, its name blank):
+  the added string tables (priority 240) are opened by the game but the names do not resolve yet.
+- The test package (`4D53084DFFFF0001`, the ribbon-4 control) is switched off: `.license` renamed to `.license.off`.
+
 ## Per game
 
 - **FM4** (and FM2: FM3 already has FM2's only track): everything from the game's own files. `--grid-fm4 <id>` reads
