@@ -9,7 +9,10 @@ gamedb.slt (`import_ingame.py --db`; FM3's grid is in the database, not the AI l
 (`tools/live/ingame_drive.ps1` + `tools/ingame_check.py`): **FM4 Top Gear** and **Sega GT Online course 13** start on
 their grids and finish their laps on their collision, and **FM4 Hockenheim** too since the load hang was found (the
 game picks the replaced layout's visibility cell by the line's lap section; longer lines read past its 25 cells:
-`import_ingame.py` now extends the slot's .pvs). PGR4's route collision decoded (`pgr4_col.py`), its route path not found; GT4's
+`import_ingame.py` now extends the slot's .pvs with cells holding every object). Hockenheim races centred on the slot
+(`--offset auto`; at its own place its AI crawls, open), and Godot draws it round the game's race
+(`tools/live/ingame_live.ps1`, `FM3_TRACK_SWAP` + `FM3_SCENE_OFFSET`). PGR4 Macau: its route collision decoded,
+placed and loading in FM3 (`pgr4_col.py --fm3`), its lap open (a top-down lap switches level at bridges). PGR4's route collision decoded (`pgr4_col.py`), its route path not found; GT4's
 collision not decoded. **Live mirror:** the car bodies' orientation found at every 360 Hz step (physics +5728; body
 turning jitter p95 0.088 -> 0.011 deg), each step stamped with its own moment (FM3 step clock) and the viewer
 extrapolating past the newest step: **2.0 ms behind instead of 14.5**, as steady (camera jitter p95 7.9 %).
