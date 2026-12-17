@@ -101,9 +101,11 @@ def slot_extent(slot):
     return fm3_col.read(os.path.join(FM3, 'Tracks', track, 'Ribbon_%02d' % ribbon, colname))['bounds']
 
 
-def convert_col(src, dst, game='fm3', extent=None):
-    """A .col through fm3_col (read, surfaces mapped for FM4, written in FM3's layout, its grid over extent too)."""
+def convert_col(src, dst, game='fm3', extent=None, offset=(0.0, 0.0)):
+    """A .col through fm3_col (read, surfaces mapped for FM4, written in FM3's layout, its grid over extent too),
+    moved by offset (dx, dz)."""
     P, S = fm3_col.triangles(fm3_col.read(src))
+    P = P + np.array([offset[0], 0.0, offset[1]])
     if game == 'fm4':
         S = [FM4_SURF.get(int(x), int(x) if x < len(fm3_col.SURFACES) else 2) for x in S]
     S = np.asarray(S)
@@ -196,6 +198,9 @@ def main():
     ap.add_argument('--ai')
     ap.add_argument('--ai-name')
     ap.add_argument('--roll', type=int, default=0)
+    ap.add_argument('--offset', default='auto', help='dx,dz (game metres), or auto (the default: centred): the import moved into the replaced layout\'s '
+                    'area (collision, AI line and grid together; the viewer shows the scene moved the same: '
+                    'FM3_TRACK_SWAP_OFFSET)')
     ap.add_argument('--col-from', help='a .col to convert into FM3\'s layout (with --game)')
     ap.add_argument('--game', default='fm3', choices=['fm3', 'fm4'], help='the --col-from file\'s game (FM4: surfaces mapped)')
     ap.add_argument('--db', action='store_true', help='write gamedb.slt: the grid from the AI line, the length, no pits')
@@ -210,6 +215,18 @@ def main():
     ap.add_argument('--user', default=USER)
     a = ap.parse_args()
     track, ribbon, colname, ainame, collribbon, tid = SLOTS[a.slot]
+    if a.offset == 'auto':
+        # (2026-12-17) the import's collision centred on the replaced layout's: Sega GT Online's oval at its own place
+        # (reaching 430 m past CrownJewel's area) hung the game loading (sub_8284D710, a search over the old track's
+        # regions); moved into the area it raced
+        src = a.col_from or a.col
+        b = fm3_col.read(src)['bounds']
+        e = slot_extent(a.slot)
+        off = ((e[0] + e[2]) / 2 - (b[0] + b[2]) / 2, (e[1] + e[3]) / 2 - (b[1] + b[3]) / 2)
+        print('offset (auto): %.1f, %.1f (the import %.0f x %.0f m, the slot %.0f x %.0f m)' % (
+            off[0], off[1], b[2] - b[0], b[3] - b[1], e[2] - e[0], e[3] - e[1]))
+    else:
+        off = tuple(float(x) for x in a.offset.split(','))
     mod = os.path.join(a.user, 'mods', 'imptrack@' + a.variant)
     if os.path.isdir(mod):
         shutil.rmtree(mod)  # (a variant folder this tool made: rebuilt whole)
@@ -218,7 +235,7 @@ def main():
         d = os.path.join(game, 'Tracks', track, 'Ribbon_%02d' % ribbon)
         os.makedirs(d, exist_ok=True)
         # (every collision is rewritten with its grid over the replaced layout's area too: slot_extent)
-        r = convert_col(a.col_from or a.col, os.path.join(d, colname), a.game if a.col_from else 'fm3', slot_extent(a.slot))
+        r = convert_col(a.col_from or a.col, os.path.join(d, colname), a.game if a.col_from else 'fm3', slot_extent(a.slot), off)
         print('collision: %s (%s) -> %s: %s' % (a.col_from or a.col, a.game if a.col_from else 'fm3', colname, r))
     if a.crowd_empty:
         d = os.path.join(game, 'Tracks', track, 'Ribbon_%02d' % ribbon)
@@ -242,6 +259,9 @@ def main():
         geo, seg, irt = (fm3_mlp.read(find(e)) if find(e) else None for e in ('.geo', '.seg', '.irt'))
         if a.roll:
             geo, seg, irt = roll(geo, seg, irt, a.roll)
+        if off != (0.0, 0.0):
+            geo = [(f[0], f[1], f[2], np.asarray(f[3], np.float64) + (off[0] if f[0] == 'fWaypointX' else off[1]), *f[4:])
+                   if f[0] in ('fWaypointX', 'fWaypointY') else f for f in geo]
         if irt is not None:
             # (the .irt names its layout: FM3's own say their file's name, e.g. CrownJewel_14_R; written as the slot's)
             nm = ainame.encode('latin1')

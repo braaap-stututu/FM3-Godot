@@ -474,6 +474,12 @@ func _init() -> void:
 		_bind_textures(state, gltf_path)
 		print("world_view: textures GPU-compressed, loaded in %.1f s" % ((Time.get_ticks_msec() - t_load) / 1000.0))
 	var scene := doc.generate_scene(state)
+	# (2026-12-17, IMPORT-INGAME.md) FM3_SCENE_OFFSET=dx,dz (the game's metres): an import moved into the replaced track's
+	# area in the game (tools/import_ingame.py --offset) is drawn moved the same (glTF z = -the game's z)
+	var off_ := _ev("FM3_SCENE_OFFSET").split_floats(",")
+	if off_.size() == 2:
+		scene.position = Vector3(off_[0], 0.0, -off_[1])
+		print("world_view: scene moved by %s (FM3_SCENE_OFFSET)" % str(scene.position))
 	root.add_child(scene)
 	_scene = scene
 	var mat := StandardMaterial3D.new()

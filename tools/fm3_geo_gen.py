@@ -213,14 +213,16 @@ def curvature(P):
     return k * STEP  # (1/m x 2 m: radians per waypoint, FM3's fPeakCurvature)
 
 
-def segments(k):
-    """Straights and corners: runs of |turn| above a threshold are corners (merged when close), the rest straights."""
+def segments(k, min_len=20):
+    """Straights and corners, as FM3 cuts a lap: runs of |turn| above a threshold are corners, the rest straights;
+    no segment shorter than min_len waypoints (FM3's shortest is 22; 6-11 waypoint pieces left every AI car stopped
+    off the track after them, 2026-12-17): a short one joins the segment before it. Turn types by FM3's peaks
+    (all FM3 layouts: -1 kink median 0.014, 2 corner 0.035, 5 hairpin 0.072, 6 long sweeper)."""
     n = len(k)
-    ks = smooth(k[:, None], 7)[:, 0]
+    ks = smooth(k[:, None], 9)[:, 0]
     corner = np.abs(ks) > 0.006
-    # rotate so that index 0 starts a straight (or the lap is one corner)
     if corner.all() or not corner.any():
-        return [(0, n // 2, n, float(ks[np.argmax(np.abs(ks))]) if corner.any() else 0.0, 2 if corner.any() else 0)]
+        return [(0, n // 2, 0, float(ks[np.argmax(np.abs(ks))]) if corner.any() else 0.0, 2 if corner.any() else 0)]
     s0 = int(np.nonzero(~corner)[0][0])
     runs = []
     i = 0
@@ -229,38 +231,40 @@ def segments(k):
         c = corner[(s0 + i) % n]
         while j < n and corner[(s0 + j) % n] == c:
             j += 1
-        runs.append([c, s0 + i, s0 + j])
+        runs.append([bool(c), s0 + i, s0 + j])
         i = j
-    # short straights between corners (< 10 m) join the corners around them
-    out = []
-    for c, a, b in runs:
-        if out and (not c) and b - a < 5 and out[-1][0]:
-            out[-1][2] = b
-            continue
-        if out and c and out[-1][0]:
-            out[-1][2] = b
-            continue
-        out.append([c, a, b])
+    # join: a piece shorter than min_len into the one before it (the longer one's kind wins)
+    changed = True
+    while changed and len(runs) > 2:
+        changed = False
+        q = min(range(len(runs)), key=lambda r: runs[r][2] - runs[r][1])
+        if runs[q][2] - runs[q][1] >= min_len:
+            break
+        p_ = q - 1 if q > 0 else 1
+        lo, hi = sorted((p_, q))
+        c = runs[lo][0] if runs[lo][2] - runs[lo][1] >= runs[hi][2] - runs[hi][1] else runs[hi][0]
+        runs[lo] = [c, runs[lo][1], runs[hi][2]]
+        del runs[hi]
+        changed = True
     segs = []
-    for c, a, b in out:
+    for c, a, b in runs:
         idx = np.arange(a, b) % n
-        if c:
-            ap = idx[np.argmax(np.abs(ks[idx]))]
-            peak = float(ks[ap])
-            L = b - a
-            if abs(peak) > 0.06:
-                tt = 5
-            elif L > 100:
-                tt = 6
-            elif abs(peak) < 0.016:
-                tt = -1
-            else:
-                tt = 2
-            segs.append((a % n, int(ap), b % n, peak, tt))
-        else:
+        ap = int(idx[np.argmax(np.abs(ks[idx]))])
+        peak = float(ks[ap])
+        if not c or abs(peak) < 0.006:
             segs.append((a % n, int(idx[len(idx) // 2]), b % n, 0.0, 0))
+            continue
+        L = b - a
+        if abs(peak) > 0.06:
+            tt = 5
+        elif L > 100:
+            tt = 6
+        elif abs(peak) < 0.022:
+            tt = -1
+        else:
+            tt = 2
+        segs.append((a % n, ap, b % n, peak, tt))
     return segs
-
 
 def _neighbours(m):
     """The 8 neighbours P2..P9 (Zhang-Suen order: N, NE, E, SE, S, SW, W, NW) of every cell."""
@@ -421,14 +425,16 @@ def generate(P, S, rough, crc=None, iters=8, start=None, reverse=False, turn=Non
     H = surf.sample(surf.H, C)
     H = fill(H)
     chi = racing_line(C, N * hw[:, None], hw)
-    Popt = C + (chi * hw)[:, None] * N
-    k = curvature(Popt)
+    k = curvature(smooth(C, 9))  # (the centre line's turn: FM3's peaks are those of a smoothed line, not the racing line's)
     n = len(C)
     geo = [('iCRC', 'uint32', 1, np.asarray(crc if crc is not None else [0] * 6, np.uint32)),
            ('iLength', 'int32', 1, [n]), ('iType', 'int8', 1, [0]),
            ('fWaypointX', 'float', 1, C[:, 0]), ('fWaypointY', 'float', 1, C[:, 1]), ('fWaypointZ', 'float', 1, H),
            ('fNormalX', 'float', 1, N[:, 0] * hw), ('fNormalY', 'float', 1, N[:, 1] * hw), ('fNormalZ', 'float', 1, np.zeros(n)),
-           ('fLeftWallChi', 'float', 1, np.maximum(WL / hw, 1.0)), ('fRightWallChi', 'float', 1, -np.maximum(WR / hw, 1.0)),
+           # (walls at least 0.25 half widths beyond the kerbs: Sega GT Online's oval has its outer wall at the asphalt's
+           # edge, wall chi = kerb chi = -1 nearly all round, and the game hung loading such a line, 2026-12-17)
+           ('fLeftWallChi', 'float', 1, np.maximum(WL / hw, np.maximum(KL / hw, 1.0) + 0.25)),
+           ('fRightWallChi', 'float', 1, -np.maximum(WR / hw, np.maximum(KR / hw, 1.0) + 0.25)),
            ('fChiOptimal', 'float', 1, chi),
            ('fLeftCurbChi', 'float', 1, np.maximum(KL / hw, 1.0)), ('fRightCurbChi', 'float', 1, -np.maximum(KR / hw, 1.0))]
     segs = segments(k)
