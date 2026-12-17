@@ -79,7 +79,10 @@ The game keeps the replaced track's models, crowd and regions; the import must f
   1,721 x 1,224 m, Tracks 175's ReverseIndex set to 0 in the mod's database: Ribbon 00 loaded, the same hang), the
   crowd (`--crowd-empty`), the pit lane (`--no-pit` now writes an empty .pit; with no pit zone in the database the
   game does not even open it). The same Sega GT Online files hung at the oval's own place and raced moved by
-  (243, -485): the cause depends on where the line lies, not on its files. Next: read
+  (243, -485): the cause depends on where the line lies, not on its files. Hockenheim's bisects: its collision with
+  CrownJewel's own AI files and grid loads; with FM4's line or a line generated on it (`fm3_geo_gen.py`, FM4's line as
+  the rough lap) it hangs, at three offsets (centred, (0, 0), (100, -400)) and in both slots: the hang needs an AI line
+  lying over the new collision, at some placements. Next: read
   sub_8284D710 / its caller sub_82849878 (which records, built from what), or use a larger slot (a Free Play
   layout: tools/live/live_track.ps1's tour route instead of the test grid).
 - **The collision grid spans the replaced layout too** (`fm3_col.write(extent=)`): smaller, the game crashed (a read
