@@ -115,8 +115,10 @@ own picture is grey ground and CrownJewel's distant scenery (its models are the 
 **The added visibility cells hold every object** (`fm3_pvs.extend_cells` with `union_cell`: all cells merged): with
 copies of CrownJewel's last cell the AI cars crawled at Top Gear's own place (60-290 m in 140 s), with the merged
 cell they race there (2.2 km in 100 s at 80-82 km/h); the game seems to judge a car's surroundings by its cell.
-**Open:** Hockenheim at its own place still crawls (7-25 km/h, with either kind of added cell); centred
-(`--offset auto`, the viewer with `FM3_SCENE_OFFSET`) it races. Course 13 and Top Gear race at their own places.
+Hockenheim at its own place crawled (7-25 km/h, with either kind of added cell; centred it raced): **solved with the
+per-segment AI data** (FM4's own `Level1..3\Hockenheim_00.bin` and `SegmentProfiles\hockenheim_00` copied in; its
+line has 22 segments, CrownJewel's data 13): at its own place all 8 cars race 200 s, 5.5-5.6 km at 98-101 km/h, no
+NaN (2026-12-17 15:25). Course 13 and Top Gear race at their own places.
 
 ## Per game
 
