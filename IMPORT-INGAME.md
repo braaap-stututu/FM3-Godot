@@ -120,6 +120,10 @@ per-segment AI data** (FM4's own `Level1..3\Hockenheim_00.bin` and `SegmentProfi
 line has 22 segments, CrownJewel's data 13): at its own place all 8 cars race 200 s, 5.5-5.6 km at 98-101 km/h, no
 NaN (2026-12-17 15:25). Course 13 and Top Gear race at their own places.
 
+London in Godot (2026-12-17 15:50, `ingame_live.ps1 -Name london5 -First 280`): Godot follows the race on PGR3's
+streets at the game's speed (89 / 91, 100 / 101, 123 / 124 km/h, Godot / game HUD), the player in lap 3 of 3 (last lap
+1:34.5). London's textures take ~260 s to load and compress at background priority: shots before that come out empty.
+
 ## Per game
 
 - **FM4** (and FM2: FM3 already has FM2's only track): everything from the game's own files. `--grid-fm4 <id>` reads
