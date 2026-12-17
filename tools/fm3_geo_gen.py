@@ -302,7 +302,10 @@ def outer_lap(surf, cell=2.0):
     auto_lap's walk ends in a junction's knot. Returns (x, z) points."""
     k = max(1, int(round(cell / RES)))
     nz, nx = surf.road.shape[0] // k, surf.road.shape[1] // k
-    m = (surf.road | surf.kerb)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3))
+    # (2026-12-17) walls cut out of the road first: a route's collision closes side streets with barriers across
+    # them (PGR4 Macau); a lap through them sent every AI car into a barrier
+    w_ = surf.wall[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3))
+    m = (surf.road | surf.kerb)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3)) & ~w_
     for _ in range(2):
         m = m | np.logical_or.reduce(_neighbours(m))
     for _ in range(2):
@@ -369,7 +372,10 @@ def auto_lap(surf, cell=1.0, start=None, reverse=False):
     the nearest to `start` (x, z), else the middle of the longest straight. reverse: the other way round."""
     k = max(1, int(round(cell / RES)))
     nz, nx = surf.road.shape[0] // k, surf.road.shape[1] // k
-    m = (surf.road | surf.kerb)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3))
+    # (2026-12-17) walls cut out of the road first: a route's collision closes side streets with barriers across
+    # them (PGR4 Macau); a lap through them sent every AI car into a barrier
+    w_ = surf.wall[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3))
+    m = (surf.road | surf.kerb)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3)) & ~w_
     for _ in range(2):  # closing: small gaps between road pieces
         nb = _neighbours(m)
         m = m | np.logical_or.reduce(nb)
@@ -429,23 +435,26 @@ def auto_lap(surf, cell=1.0, start=None, reverse=False):
     P = smooth(P, 9)
     if reverse:
         P = P[::-1]
+    return np.roll(P, -straight_start(P, start), 0)
+
+
+def straight_start(P, start=None):
+    """The index of a lap's start / finish line: nearest `start` (x, z), else the middle of the longest straight (the
+    grid stands behind it: in a bend the cars started facing every way, 2026-12-17 Macau)."""
     if start is not None:
-        i0 = int(np.argmin(np.hypot(*(P - np.asarray(start, float)).T)))
-    else:
-        R = resample(P, 4.0)
-        kk = np.abs(curvature(R)) / STEP * 4.0
-        straight = smooth(kk[:, None], 15)[:, 0] < 0.01
-        # the longest run of straight (around the lap), its middle
-        best_len, best_mid, run = 0, 0, 0
-        for i in range(2 * len(R)):
-            if straight[i % len(R)]:
-                run += 1
-                if run > best_len and run <= len(R):
-                    best_len, best_mid = run, (i - run // 2) % len(R)
-            else:
-                run = 0
-        i0 = int(np.argmin(np.hypot(*(P - R[best_mid]).T)))
-    return np.roll(P, -i0, 0)
+        return int(np.argmin(np.hypot(*(P - np.asarray(start, float)).T)))
+    R = resample(P, 4.0)
+    kk = np.abs(curvature(R)) / STEP * 4.0
+    straight = smooth(kk[:, None], 15)[:, 0] < 0.01
+    best_len, best_mid, run = 0, 0, 0
+    for i in range(2 * len(R)):
+        if straight[i % len(R)]:
+            run += 1
+            if run > best_len and run <= len(R):
+                best_len, best_mid = run, (i - run // 2) % len(R)
+        else:
+            run = 0
+    return int(np.argmin(np.hypot(*(P - R[best_mid]).T)))
 
 
 def despike(C, limit=8.0, rounds=60):
@@ -472,8 +481,7 @@ def generate(P, S, rough, crc=None, iters=8, start=None, reverse=False, turn=Non
         rough = outer_lap(surf)
         if reverse:
             rough = rough[::-1]
-        if start is not None:
-            rough = np.roll(rough, -int(np.argmin(np.hypot(*(rough - np.asarray(start, float)).T))), 0)
+        rough = np.roll(rough, -straight_start(rough, start), 0)
     if rough is None:
         rough = auto_lap(surf, start=start, reverse=reverse)
         if turn is not None:

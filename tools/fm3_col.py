@@ -130,6 +130,10 @@ def _overlap(tri, bx0, bz0, bx1, bz1):
 def _cell_bytes(box, P, S):
     """One cell from its triangles (P (m,3,3) game coordinates, S surfaces)."""
     nt = len(P)
+    if nt > 65535:
+        # (the squares' lists hold u16 triangle numbers: a cell (100 m + 8 m margin) holds at most 65,535; a whole
+        # city's render mesh is denser than that, 2026-12-17: use the game's own collision, or thin the faces)
+        raise ValueError('a collision cell at %s would hold %d triangles (at most 65,535)' % (tuple(round(x) for x in box), nt))
     FN = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
     L = np.linalg.norm(FN, axis=1, keepdims=True)
     FN = FN / np.maximum(L, 1e-12)

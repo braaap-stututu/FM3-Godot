@@ -2,12 +2,13 @@
 
     python tools/pgr4_col.py [--city Macau] [--route 0] [--png <top view.png>] [--fm3 <out.col>]
 
---fm3: FM3 collision (fm3_col.write): the route's triangles (surface 2 / 9 -> Asphalt, 3 / 12 (pavements, large
-open ground) -> Brick, steep -> ConcreteBarrier, others by slope) and its barrier edges raised 2 m into walls
-(ConcreteBarrier); the game's (x, y, z) = PGR4's (x, y, -z) (our glTF frame mirrored, as every import).
+--fm3: FM3 collision (fm3_col.write): the route's triangles (surface 2 / 9 / 3 / 12 -> Asphalt (3 / 12 are road too
+on Macau's outer circuit), steep -> ConcreteBarrier (two-sided), others flat -> Brick; flat faces turned up); the
+edges are not used (not barriers: they lie across the roads); the game's (x, y, z) = the chunk's (x + ox, y, z + oz),
+its origin from the header (= our glTF (x, y, -z), as every import).
 
 Layout (little-endian, as PGR3's RI / AI / CL):
-  u32 chunk size, u32 vertex count, u32 4, f32 origin x, origin z, f32 16 (cell), 1/16
+  u32 chunk size, u32 vertex count, u32 4, f32 origin x, origin z (the vertices are local to it), f32 16 (cell), 1/16
   u32 x 256: block offsets (from the chunk's start)
   the vertices: f32 x, y, z (from byte 1052; they end where block 0 starts)
   256 blocks, each a run of sub-blocks:
@@ -15,7 +16,8 @@ Layout (little-endian, as PGR3's RI / AI / CL):
     triangles, 16 bytes: three (u16 index bits 0-15, u16 (flag << 8) | index bits 16-23), u32 0xffffffff;
       the first corner's flag is the surface (2 / 9: the road's two kinds, small triangles; 3 / 12: large flat
       pavements / ground; 8: steep, kerbs and walls)
-    edges, 12 bytes: u32 index | flag << 24, u32 index, u32 surface (12 / 13 / 14 / 15): the barrier lines
+    edges, 12 bytes: u32 index | flag << 24, u32 index, u32 surface (12 / 13 / 14 / 15): lines, ~2 m long (not
+      barriers: they lie across the roads; lane or surface boundaries?)
   then a tail per block (not decoded: a lookup grid?)
 Macau CL00: 2,448 sub-blocks, 90,291 distinct triangles, 12,459 edges (60 km), 60,808 of 67,043 vertices used. CL00
 is the whole street network (every route's streets), not only route 0's: the route's own path is elsewhere (RT).
@@ -63,6 +65,11 @@ def main():
     ap.add_argument('--route', type=int, default=0)
     ap.add_argument('--png')
     ap.add_argument('--fm3')
+    ap.add_argument('--fill-gltf', help='with --fm3: the city\'s exported scene; its flat faces within 12 m of the lap, where '
+                    'the collision has no flat face, '
+                    '(--fill-geo) are added as asphalt: the decoded route collision has holes (each block\'s tail is not '
+                    'decoded; Macau\'s AI cars fell through two)')
+    ap.add_argument('--fill-geo', help='the lap (.geo, game coordinates) for --fill-gltf')
     a = ap.parse_args()
     ch = pgr3_pak.chunks(os.path.join(a.areas, a.city + '_game.pak'))[0]
     V, T, TS, E, ES = decode(ch['CL%02d' % a.route])
@@ -76,16 +83,56 @@ def main():
         # (3 / 12: large flat triangles; on Macau's outer circuit they are the road itself, its gaps in 2 / 9: asphalt too)
         S = np.where(np.isin(TS, [2, 9, 3, 12]), 0, np.where(flat, 10, 4))
         S = np.where(flat, S, 4)
-        a0, a1 = V[E[:, 0]], V[E[:, 1]]
-        up = np.array([0.0, 2.0, 0.0])
-        W1 = np.stack([a0, a1, a1 + up], 1)
-        W2 = np.stack([a0, a1 + up, a0 + up], 1)
-        P = np.concatenate([P, W1, W2])
-        S = np.concatenate([S, np.full(2 * len(E), 4)])
+        # (2026-12-17: the edges are not barriers: all four kinds lie across the road along any lap, ~2,900 times on
+        # Macau's; raised into walls they stopped every AI car. Left out: the walls are the steep faces.)
         keep = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) > 1e-4
         P, S = P[keep].copy(), S[keep]
-        P[:, :, 2] *= -1  # (to the game's z)
-        P = P[:, [0, 2, 1]]  # (the mirror turns the winding)
+        # (to the game's frame: the chunk's coordinates are local to its origin (header f32 x, z at 12 / 16); checked
+        # against the exported scene (glTF = (x + ox, y, -(z + oz)): 68 of 72 road points within 0.3 m of its
+        # surface), so the game's (glTF x, y, -glTF z) = (x + ox, y, z + oz): no mirror)
+        ox, oz = struct.unpack_from('<2f', ch['CL%02d' % a.route], 12)
+        P = P + np.array([ox, 0.0, oz])
+        # (2026-12-17) PGR's faces come wound either way (Macau CL00: half the flat ones face down), FM3's collision
+        # holds only from the front (the cars fell through Macau's streets): flat faces turned up, steep ones and the
+        # walls made two-sided
+        FN = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+        ny = FN[:, 1] / np.maximum(np.linalg.norm(FN, axis=1), 1e-12)
+        flat_ = np.abs(ny) > 0.5
+        P = np.where((flat_ & (ny < 0))[:, None, None], P[:, [0, 2, 1]], P)
+        P = np.concatenate([P, P[~flat_][:, [0, 2, 1]]])
+        S = np.concatenate([S, S[~flat_]])
+        if a.fill_gltf and a.fill_geo:
+            import import_col
+            import fm3_mlp
+            g = fm3_mlp.as_dict(fm3_mlp.read(a.fill_geo))
+            L = np.c_[g['fWaypointX'], g['fWaypointY']].astype(np.float64)
+            Q, QS = import_col.scene_triangles(a.fill_gltf, r'^$')  # (game coordinates; no names: flat = 2, steep = 4)
+            Q = Q[QS == 2]
+            c = Q[:, :, [0, 2]].mean(1)
+            near = np.zeros(len(Q), bool)
+            for i in range(0, len(L), 4):
+                near |= np.hypot(c[:, 0] - L[i, 0], c[:, 1] - L[i, 1]) < 12
+            # only where the route collision has no flat face (a 1 m coverage grid of its flat faces, grown by a cell):
+            # the scene's road is dense (1.77 M faces within 25 m of Macau's lap; a collision cell holds 65,535)
+            FN_ = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+            fl_ = np.abs(FN_[:, 1]) / np.maximum(np.linalg.norm(FN_, axis=1), 1e-12) > 0.5
+            x0_, z0_ = min(P[:, :, 0].min(), c[:, 0].min()) - 2, min(P[:, :, 2].min(), c[:, 1].min()) - 2
+            nx_ = int(max(P[:, :, 0].max(), c[:, 0].max()) - x0_) + 3
+            nz_ = int(max(P[:, :, 2].max(), c[:, 1].max()) - z0_) + 3
+            cov = np.zeros((nz_, nx_), bool)
+            for t in P[fl_]:
+                ix0, ix1 = int(t[:, 0].min() - x0_), int(t[:, 0].max() - x0_) + 1
+                iz0, iz1 = int(t[:, 2].min() - z0_), int(t[:, 2].max() - z0_) + 1
+                if (ix1 - ix0) * (iz1 - iz0) <= 400:
+                    cov[iz0:iz1, ix0:ix1] = True
+                else:  # (a large face: its corners and centre)
+                    for q in np.vstack([t, t.mean(0)[None]]):
+                        cov[int(q[2] - z0_), int(q[0] - x0_)] = True
+            ci = ((c[:, 1] - z0_).astype(int), (c[:, 0] - x0_).astype(int))
+            near &= ~cov[ci]
+            P = np.concatenate([P, Q[near]])
+            S = np.concatenate([S, np.zeros(int(near.sum()), S.dtype)])
+            print('filled from %s: %d flat faces within 12 m of the lap where the route collision has none' % (a.fill_gltf, int(near.sum())))
         print('%s: %s' % (a.fm3, fm3_col.write(a.fm3, P, S)))
     if a.png:
         from PIL import Image, ImageDraw
