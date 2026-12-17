@@ -2130,6 +2130,12 @@ def main():
                     elif png:
                         sx, sy, ox, oy = lm_e['rect']
                         luv, lm_png = (src_uv * np.array([sx, sy]) + np.array([ox, oy])).astype(np.float32), png
+                        if fm3_tex.FM4 and len(src_uv) and (float(np.median(src_uv)) < -0.5 or float(np.median(src_uv)) > 1.5):
+                            # (FM4 only, 2026-12-17) lightmap UVs far outside 0..1 for an atlas rect (Hockenheim's 'asphalt':
+                            # -5.05..-4.77): FM4 moves them per mesh (uvOffsetScale c0, Light_Map_uvOS c116) with values not
+                            # found in the files; placed as they are they read the atlas's black border (3.5 / 255 on
+                            # screen). No lightmap then: the track's full light (as a dropped decal), FM4-IMPORT.md
+                            luv = lm_png = None
                         if sx <= 2.0 / 512 and sy <= 2.0 / 512 and os.environ.get('FM3_LM_TEXEL_CENTRE') != '0':
                             # (2026-12-03) a one- or two-texel rect (road decals: Mugello's grid lines, c116 = (0.967,
                             # 0.217, 1/512, 1/512) in a capture: one light value for the whole line): every vertex at the

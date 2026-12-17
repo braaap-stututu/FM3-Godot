@@ -172,5 +172,9 @@ re-exported: 2,834 of 2,834 files byte-identical to the reference). Scratch and 
   rect maps those coordinates into range. FM4's shader applies `Light_Map_uvOS` (c116) per material in the pixel shader
   and `uvOffsetScale` (c0) per mesh in the vertex shader (both pairs); where FM4 keeps those per-mesh values for this
   stride-36 mesh is not found yet. Also open: blue blotches on the grass (a mask channel drawn as colour).
+  **2026-12-17, partial:** FM4 meshes whose atlas lightmap UVs lie far outside 0..1 (median below -0.5 or above 1.5)
+  get no lightmap (`fm3_track_export.py`, FM4 only; Tsukuba's export byte-identical with and without the change,
+  2,835 files): layout 2's straight, road region mean 3.5 -> 23.8 with its grain back (still dark: the road shader's
+  no-lightmap light is low); layout 3's 3.0 unchanged (another cause).
 - Pictures `out/imports/world/fm4_hockenheim_look_v00..03.png` (sheet `_look_sheet.png`).
 
