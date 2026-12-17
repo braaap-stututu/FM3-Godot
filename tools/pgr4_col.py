@@ -1,6 +1,10 @@
 """PGR4 route collision (<City>_game.pak, chunks CL00..CL12): read (2026-12-17; IMPORT-INGAME.md "PGR4").
 
-    python tools/pgr4_col.py [--city Macau] [--route 0] [--png <top view.png>]
+    python tools/pgr4_col.py [--city Macau] [--route 0] [--png <top view.png>] [--fm3 <out.col>]
+
+--fm3: FM3 collision (fm3_col.write): the route's triangles (surface 2 / 9 -> Asphalt, 3 / 12 (pavements, large
+open ground) -> Brick, steep -> ConcreteBarrier, others by slope) and its barrier edges raised 2 m into walls
+(ConcreteBarrier); the game's (x, y, z) = PGR4's (x, y, -z) (our glTF frame mirrored, as every import).
 
 Layout (little-endian, as PGR3's RI / AI / CL):
   u32 chunk size, u32 vertex count, u32 4, f32 origin x, origin z, f32 16 (cell), 1/16
@@ -58,11 +62,31 @@ def main():
     ap.add_argument('--city', default='Macau')
     ap.add_argument('--route', type=int, default=0)
     ap.add_argument('--png')
+    ap.add_argument('--fm3')
     a = ap.parse_args()
     ch = pgr3_pak.chunks(os.path.join(a.areas, a.city + '_game.pak'))[0]
     V, T, TS, E, ES = decode(ch['CL%02d' % a.route])
     print('%s CL%02d: %d vertices, %d triangles (%d distinct), %d edges' % (
         a.city, a.route, len(V), len(T), len(np.unique(np.sort(T, 1), axis=0)), len(E)))
+    if a.fm3:
+        import fm3_col
+        P = V[T]
+        FN = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+        flat = np.abs(FN[:, 1]) / np.maximum(np.linalg.norm(FN, axis=1), 1e-12) > 0.5
+        # (3 / 12: large flat triangles; on Macau's outer circuit they are the road itself, its gaps in 2 / 9: asphalt too)
+        S = np.where(np.isin(TS, [2, 9, 3, 12]), 0, np.where(flat, 10, 4))
+        S = np.where(flat, S, 4)
+        a0, a1 = V[E[:, 0]], V[E[:, 1]]
+        up = np.array([0.0, 2.0, 0.0])
+        W1 = np.stack([a0, a1, a1 + up], 1)
+        W2 = np.stack([a0, a1 + up, a0 + up], 1)
+        P = np.concatenate([P, W1, W2])
+        S = np.concatenate([S, np.full(2 * len(E), 4)])
+        keep = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) > 1e-4
+        P, S = P[keep].copy(), S[keep]
+        P[:, :, 2] *= -1  # (to the game's z)
+        P = P[:, [0, 2, 1]]  # (the mirror turns the winding)
+        print('%s: %s' % (a.fm3, fm3_col.write(a.fm3, P, S)))
     if a.png:
         from PIL import Image, ImageDraw
         x0, z0 = V[:, 0].min(), V[:, 2].min()

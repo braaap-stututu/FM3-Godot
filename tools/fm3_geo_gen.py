@@ -295,6 +295,74 @@ def thin(m):
             return m
 
 
+def outer_lap(surf, cell=2.0):
+    """The road network's outer loop: the road at `cell` metres, holes closed, thinned to centre lines, spurs pruned;
+    then from the westmost centre-line cell, always the sharpest right turn (the right-hand rule round the network's
+    outside), until back at the start heading the same way. For a street network (a city's collision) where
+    auto_lap's walk ends in a junction's knot. Returns (x, z) points."""
+    k = max(1, int(round(cell / RES)))
+    nz, nx = surf.road.shape[0] // k, surf.road.shape[1] // k
+    m = (surf.road | surf.kerb)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3))
+    for _ in range(2):
+        m = m | np.logical_or.reduce(_neighbours(m))
+    for _ in range(2):
+        m = m & np.logical_and.reduce(_neighbours(m))
+    sk = thin(m)
+    while True:
+        cnt = sum(x.astype(np.int8) for x in _neighbours(sk))
+        ends = sk & (cnt <= 1)
+        if not ends.any():
+            break
+        sk &= ~ends
+    # the largest connected piece only (a city's collision has small closed loops of its own: islands, roundabouts)
+    pts = set(zip(*np.nonzero(sk)))
+    if not pts:
+        raise ValueError('no loop in the road surface')
+    seen, best = set(), []
+    for p0 in pts:
+        if p0 in seen:
+            continue
+        comp, stack = [], [p0]
+        seen.add(p0)
+        while stack:
+            q_ = stack.pop()
+            comp.append(q_)
+            for dz in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    r_ = (q_[0] + dz, q_[1] + dx)
+                    if r_ in pts and r_ not in seen:
+                        seen.add(r_)
+                        stack.append(r_)
+        if len(comp) > len(best):
+            best = comp
+    sk = np.zeros_like(sk)
+    for q_ in best:
+        sk[q_] = True
+    rs, cs = np.nonzero(sk)
+    i0 = int(np.argmin(cs))
+    start = (int(rs[i0]), int(cs[i0]))
+    dirs = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)]  # clockwise (rows down = +z)
+    d = 0  # heading north
+    path = [start]
+    q = start
+    for _ in range(4 * len(rs) + 10):
+        # from the direction just right of reversed, sweep: the first skeleton neighbour clockwise from "back"
+        for t in range(1, 9):
+            nd = (d + 4 + t) % 8  # (start right behind and turn clockwise: the rightmost way on)
+            r = (q[0] + dirs[nd][0], q[1] + dirs[nd][1])
+            if 0 <= r[0] < sk.shape[0] and 0 <= r[1] < sk.shape[1] and sk[r]:
+                break
+        else:
+            break
+        d = nd
+        q = r
+        if q == start and len(path) > 8:
+            break
+        path.append(q)
+    P = np.array([[surf.x0 + (c + 0.5) * k * RES, surf.z0 + (r + 0.5) * k * RES] for r, c in path])
+    return smooth(P, 9)
+
+
 def auto_lap(surf, cell=1.0, start=None, reverse=False):
     """A rough lap from the road raster alone: the road at `cell` metres, holes closed, thinned to centre lines, spurs
     pruned until only loops remain, the largest loop followed (at junctions the straightest way on). Its first point:
@@ -400,6 +468,12 @@ def despike(C, limit=8.0, rounds=60):
 
 def generate(P, S, rough, crc=None, iters=8, start=None, reverse=False, turn=None):
     surf = Surface(P, S)
+    if isinstance(rough, str) and rough == 'outer':
+        rough = outer_lap(surf)
+        if reverse:
+            rough = rough[::-1]
+        if start is not None:
+            rough = np.roll(rough, -int(np.argmin(np.hypot(*(rough - np.asarray(start, float)).T))), 0)
     if rough is None:
         rough = auto_lap(surf, start=start, reverse=reverse)
         if turn is not None:
@@ -462,7 +536,8 @@ def irt_fields(name, lengths, columns=5):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--col', required=True)
-    ap.add_argument('--rough', required=True, help='a JSON lap, or "auto": found from the road surface (auto_lap)')
+    ap.add_argument('--rough', required=True, help='a JSON lap, "auto" (auto_lap: the largest loop of a circuit) or "outer" (outer_lap: a street '
+                    'network\'s outer loop)')
     ap.add_argument('--start', help='x,z (game): the start / finish line nearest this point (with --rough auto)')
     ap.add_argument('--reverse', action='store_true', help='with --rough auto: the other way round')
     ap.add_argument('--turn', choices=['left', 'right'], help='with --rough auto: the direction whose turns are mostly '
@@ -472,7 +547,7 @@ def main():
     ap.add_argument('--check')
     a = ap.parse_args()
     P, S = fm3_col.triangles(fm3_col.read(a.col))
-    rough = None if a.rough == 'auto' else json.load(open(a.rough))
+    rough = None if a.rough == 'auto' else 'outer' if a.rough == 'outer' else json.load(open(a.rough))
     crc = fm3_mlp.as_dict(fm3_mlp.read(a.crc_from))['iCRC'] if a.crc_from else None
     start = [float(x) for x in a.start.split(',')] if a.start else None
     geo, seg, info = generate(P, S, rough, crc, start=start, reverse=a.reverse, turn=a.turn)
