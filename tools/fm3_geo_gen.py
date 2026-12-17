@@ -17,8 +17,8 @@ What FM3's files hold (measured on FM3's own, FORZA-AILINES.md, IMPORT-INGAME.md
         iLength = waypoints, iType 0.
   .seg  the lap cut into straights and corners: iStart / iApex / iEnd waypoints, iLength, fPeakCurvature (radians per
         waypoint, + = left), iTurnType (0 straight, -1 kink, 2 corner, 5 hairpin, 6 long sweeper ...)
-  .irt  per segment, five alternative lines as offsets from the racing line (knots in percent of the segment, two
-        floats a knot): all written as zero offsets (FM3's own column 5 is so), i.e. every car takes the racing line
+  .irt  per segment, five alternative lines as offsets from the racing line (knots: waypoint offsets inside the
+        segment, 0 .. length - 1; two floats a knot): all written as zero offsets (FM3's own column 5 is so), i.e. every car takes the racing line
 """
 import argparse
 import json
@@ -262,15 +262,157 @@ def segments(k):
     return segs
 
 
-def generate(P, S, rough, crc=None, iters=4):
+def _neighbours(m):
+    """The 8 neighbours P2..P9 (Zhang-Suen order: N, NE, E, SE, S, SW, W, NW) of every cell."""
+    p = np.pad(m, 1)
+    return [p[:-2, 1:-1], p[:-2, 2:], p[1:-1, 2:], p[2:, 2:], p[2:, 1:-1], p[2:, :-2], p[1:-1, :-2], p[:-2, :-2]]
+
+
+def thin(m):
+    """Zhang-Suen thinning (vectorized): the road's centre lines, one cell wide."""
+    m = m.copy()
+    while True:
+        changed = False
+        for step in (0, 1):
+            P = [x.astype(np.int8) for x in _neighbours(m)]
+            B = sum(P)
+            A = sum(((P[k] == 0) & (P[(k + 1) % 8] == 1)).astype(np.int8) for k in range(8))
+            if step == 0:
+                c1 = P[0] * P[2] * P[4] == 0
+                c2 = P[2] * P[4] * P[6] == 0
+            else:
+                c1 = P[0] * P[2] * P[6] == 0
+                c2 = P[0] * P[4] * P[6] == 0
+            rm = m & (B >= 2) & (B <= 6) & (A == 1) & c1 & c2
+            if rm.any():
+                m &= ~rm
+                changed = True
+        if not changed:
+            return m
+
+
+def auto_lap(surf, cell=1.0, start=None, reverse=False):
+    """A rough lap from the road raster alone: the road at `cell` metres, holes closed, thinned to centre lines, spurs
+    pruned until only loops remain, the largest loop followed (at junctions the straightest way on). Its first point:
+    the nearest to `start` (x, z), else the middle of the longest straight. reverse: the other way round."""
+    k = max(1, int(round(cell / RES)))
+    nz, nx = surf.road.shape[0] // k, surf.road.shape[1] // k
+    m = (surf.road | surf.kerb)[:nz * k, :nx * k].reshape(nz, k, nx, k).any(axis=(1, 3))
+    for _ in range(2):  # closing: small gaps between road pieces
+        nb = _neighbours(m)
+        m = m | np.logical_or.reduce(nb)
+    for _ in range(2):
+        nb = _neighbours(m)
+        m = m & np.logical_and.reduce(nb)
+    sk = thin(m)
+    while True:  # prune spurs: cells with one neighbour, repeatedly
+        cnt = sum(x.astype(np.int8) for x in _neighbours(sk))
+        ends = sk & (cnt <= 1)
+        if not ends.any():
+            break
+        sk &= ~ends
+    pts = set(zip(*np.nonzero(sk)))
+    if not pts:
+        raise ValueError('no loop in the road surface')
+    # the largest connected piece
+    seen, best = set(), []
+    for p0 in pts:
+        if p0 in seen:
+            continue
+        comp, stack = [], [p0]
+        seen.add(p0)
+        while stack:
+            q = stack.pop()
+            comp.append(q)
+            for dz in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    r = (q[0] + dz, q[1] + dx)
+                    if r in pts and r not in seen:
+                        seen.add(r)
+                        stack.append(r)
+        if len(comp) > len(best):
+            best = comp
+    comp = set(best)
+    # follow it: from a cell with two neighbours, always the unvisited neighbour that turns least
+    start_c = next(q for q in best if sum((q[0] + dz, q[1] + dx) in comp for dz in (-1, 0, 1) for dx in (-1, 0, 1)
+                                          if (dz, dx) != (0, 0)) == 2)
+    path = [start_c]
+    used = {start_c}
+    d = None
+    while True:
+        q = path[-1]
+        cand = [(q[0] + dz, q[1] + dx) for dz in (-1, 0, 1) for dx in (-1, 0, 1) if (dz, dx) != (0, 0)]
+        cand = [r for r in cand if r in comp and r not in used]
+        if not cand:
+            break
+        if d is None:
+            nxt = cand[0]
+        else:
+            nxt = max(cand, key=lambda r: ((r[0] - q[0]) * d[0] + (r[1] - q[1]) * d[1]) /
+                      max(np.hypot(r[0] - q[0], r[1] - q[1]), 1e-9))
+        d = (nxt[0] - q[0], nxt[1] - q[1])
+        path.append(nxt)
+        used.add(nxt)
+    P = np.array([[surf.x0 + (c + 0.5) * k * RES, surf.z0 + (r + 0.5) * k * RES] for r, c in path])
+    P = smooth(P, 9)
+    if reverse:
+        P = P[::-1]
+    if start is not None:
+        i0 = int(np.argmin(np.hypot(*(P - np.asarray(start, float)).T)))
+    else:
+        R = resample(P, 4.0)
+        kk = np.abs(curvature(R)) / STEP * 4.0
+        straight = smooth(kk[:, None], 15)[:, 0] < 0.01
+        # the longest run of straight (around the lap), its middle
+        best_len, best_mid, run = 0, 0, 0
+        for i in range(2 * len(R)):
+            if straight[i % len(R)]:
+                run += 1
+                if run > best_len and run <= len(R):
+                    best_len, best_mid = run, (i - run // 2) % len(R)
+            else:
+                run = 0
+        i0 = int(np.argmin(np.hypot(*(P - R[best_mid]).T)))
+    return np.roll(P, -i0, 0)
+
+
+def despike(C, limit=8.0, rounds=60):
+    """Smooth the line where one step turns more than `limit` degrees, until none does (a kink makes the AI's
+    curvature and corners nonsense)."""
+    for _ in range(rounds):
+        T = np.roll(C, -1, 0) - C
+        a = np.degrees(np.arctan2(T[:, 1], T[:, 0]))
+        da = np.abs((np.roll(a, -1) - a + 180) % 360 - 180)
+        bad = np.nonzero(da > limit)[0]
+        if not len(bad):
+            break
+        n = len(C)
+        for i in bad:
+            idx = np.arange(i - 4, i + 6) % n
+            C[idx] = smooth(C, 5)[idx]
+        C = resample(C)
+    return C
+
+
+def generate(P, S, rough, crc=None, iters=8, start=None, reverse=False, turn=None):
     surf = Surface(P, S)
+    if rough is None:
+        rough = auto_lap(surf, start=start, reverse=reverse)
+        if turn is not None:
+            # (the lap's total turning: + = anticlockwise = left turns, in the game's (x, z), FM3's sign)
+            total = float(curvature(resample(rough, 4.0)).sum())
+            if (turn == 'left') != (total > 0):
+                rough = np.roll(rough[::-1], 1, 0)
     C = resample(np.asarray(rough, float))
     for it in range(iters):
         N = lateral(C)
         L, R, *_ = profile(surf, C, N)
         L, R = fill(L), fill(R)
-        C = C + ((L - R) / 2)[:, None] * N  # to the middle of the road
+        # towards the middle of the road, at most 1.5 m a pass: a whole step at once jumped onto a crossing road at
+        # junctions (CrownJewel: a 162 degree fold, 2026-12-17)
+        C = C + np.clip((L - R) / 2, -1.5, 1.5)[:, None] * N
         C = resample(smooth(C, 5))
+    C = despike(C)
     N = lateral(C)
     L, R, KL, KR, WL, WR = profile(surf, C, N)
     hw = smooth(fill((L + R) / 2)[:, None], 5)[:, 0]
@@ -298,12 +440,15 @@ def generate(P, S, rough, crc=None, iters=4):
     return geo, seg, {'C': C, 'hw': hw, 'chi': chi, 'H': H, 'WL': WL, 'WR': WR, 'KL': KL, 'KR': KR, 'segs': segs}
 
 
-def irt_fields(name, nseg, columns=5):
+def irt_fields(name, lengths, columns=5):
+    """lengths: the segments' iLength. Each segment's knots are waypoint offsets inside it, 0 .. length - 1 (all 23,120
+    blocks of 80 FM3 layouts; written as 0 and 100 at first, the AI took 300 ms a frame and the game hung, 2026-12-17)."""
+    nseg = len(lengths)
     out = [('trackName', 'char', len(name), name.encode('latin1'), 1),
            ('m_iLastWrittenSegment', 'int32', 1, [nseg - 1]), ('m_iLastWrittenColumn', 'int32', 1, [columns - 1]),
            ('m_iColumns', 'int32', 1, [columns])]
     for c in range(1, columns + 1):
-        out.append(('line_int_%d' % c, 'int32', 1, np.tile([2, 0, 100], nseg)))
+        out.append(('line_int_%d' % c, 'int32', 1, np.concatenate([[2, 0, max(1, int(L) - 1)] for L in lengths])))
         out.append(('line_float_%d' % c, 'float', 1, np.zeros(4 * nseg)))
     return out
 
@@ -311,20 +456,27 @@ def irt_fields(name, nseg, columns=5):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--col', required=True)
-    ap.add_argument('--rough', required=True)
+    ap.add_argument('--rough', required=True, help='a JSON lap, or "auto": found from the road surface (auto_lap)')
+    ap.add_argument('--start', help='x,z (game): the start / finish line nearest this point (with --rough auto)')
+    ap.add_argument('--reverse', action='store_true', help='with --rough auto: the other way round')
+    ap.add_argument('--turn', choices=['left', 'right'], help='with --rough auto: the direction whose turns are mostly '
+                    'this way (an oval run anticlockwise: left)')
     ap.add_argument('--out', required=True, help='<dir>/<base>: writes <base>.geo / .seg / .irt')
     ap.add_argument('--crc-from')
     ap.add_argument('--check')
     a = ap.parse_args()
     P, S = fm3_col.triangles(fm3_col.read(a.col))
-    rough = json.load(open(a.rough))
+    rough = None if a.rough == 'auto' else json.load(open(a.rough))
     crc = fm3_mlp.as_dict(fm3_mlp.read(a.crc_from))['iCRC'] if a.crc_from else None
-    geo, seg, info = generate(P, S, rough, crc)
+    start = [float(x) for x in a.start.split(',')] if a.start else None
+    geo, seg, info = generate(P, S, rough, crc, start=start, reverse=a.reverse, turn=a.turn)
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    json.dump(np.round(info['C'], 2).tolist(), open(a.out + '_lap.json', 'w', newline='\n'))
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     base = os.path.basename(a.out)
     fm3_mlp.write(a.out + '.geo', geo)
     fm3_mlp.write(a.out + '.seg', seg)
-    fm3_mlp.write(a.out + '.irt', irt_fields(base, len(info['segs'])))
+    fm3_mlp.write(a.out + '.irt', irt_fields(base, fm3_mlp.as_dict(seg)['iLength']))
     n = len(info['C'])
     print('%s: %d waypoints (%.0f m), half width median %.1f m, walls left / right median %.1f / %.1f m, %d segments '
           '(%d corners)' % (a.out, n, n * STEP, np.median(info['hw']), np.median(info['WL']), np.median(info['WR']),

@@ -21,6 +21,7 @@ import math
 import os
 import shutil
 import sqlite3
+import struct
 import sys
 
 import numpy as np
@@ -94,12 +95,32 @@ def roll(geo, seg, irt, k):
     return geo2, seg2, irt2
 
 
-def convert_col(src, dst, game='fm3'):
-    """A .col through fm3_col (read, surfaces mapped for FM4, written in FM3's layout)."""
+def slot_extent(slot):
+    """The replaced layout's own collision bounds (x0, z0, x1, z1): the new grid covers them too (fm3_col.write)."""
+    track, ribbon, colname = SLOTS[slot][:3]
+    return fm3_col.read(os.path.join(FM3, 'Tracks', track, 'Ribbon_%02d' % ribbon, colname))['bounds']
+
+
+def convert_col(src, dst, game='fm3', extent=None):
+    """A .col through fm3_col (read, surfaces mapped for FM4, written in FM3's layout, its grid over extent too)."""
     P, S = fm3_col.triangles(fm3_col.read(src))
     if game == 'fm4':
         S = [FM4_SURF.get(int(x), int(x) if x < len(fm3_col.SURFACES) else 2) for x in S]
-    return fm3_col.write(dst, P, S)
+    S = np.asarray(S)
+    if extent is not None:
+        # a floor under everything (grass, 30 m below the lowest point, over the import and the replaced layout): the old
+        # layout's crowd is set down on the collision, and with no ground under it the game hung after loading the
+        # spectators (2026-12-17, Sega GT Online's oval; Top Gear's 1.6 km2 of ground had covered it). Out of the cars'
+        # way: walls and banks stand between, and the floor lies far below the track.
+        x0, z0 = min(P[:, :, 0].min(), extent[0]) - 50, min(P[:, :, 2].min(), extent[1]) - 50
+        x1, z1 = max(P[:, :, 0].max(), extent[2]) + 50, max(P[:, :, 2].max(), extent[3]) + 50
+        y = P[:, :, 1].min() - 30
+        F = np.array([[[x0, y, z0], [x1, y, z1], [x1, y, z0]], [[x0, y, z0], [x0, y, z1], [x1, y, z1]]])
+        FN = np.cross(F[:, 1] - F[:, 0], F[:, 2] - F[:, 0])
+        F = np.where((FN[:, 1] < 0)[:, None, None], F[:, [0, 2, 1]], F)  # (facing up)
+        P = np.concatenate([P, F])
+        S = np.concatenate([S, [2, 2]])
+    return fm3_col.write(dst, P, S, extent)
 
 
 def geo_frame(geo):
@@ -179,9 +200,13 @@ def main():
     ap.add_argument('--game', default='fm3', choices=['fm3', 'fm4'], help='the --col-from file\'s game (FM4: surfaces mapped)')
     ap.add_argument('--db', action='store_true', help='write gamedb.slt: the grid from the AI line, the length, no pits')
     ap.add_argument('--db-from', default=os.path.join(FM3, 'DB', 'gamedb.slt'))
+    ap.add_argument('--grid-fm4', type=int, help='an FM4 Tracks id: its grid rows from FM4\'s database (--fm4-db)')
+    ap.add_argument('--fm4-db', default=r'G:\claude code projects\ReGPU-V\work\fm4vk\game\Media\db\gamedb.slt')
     ap.add_argument('--grid', help='"back,right,yaw;..." (FM4 database rows); default FM3\'s own test grid shape')
     ap.add_argument('--no-pit', action='store_true', help='leave the slot\'s .pit out (FM3 then has no pit lane file)')
     ap.add_argument('--collobjs-empty', action='store_true', help='an empty CollObjs.xml (no cones of the old track)')
+    ap.add_argument('--crowd-empty', action='store_true', help='an empty .crowd (version 2, no cells, no people): the old '
+                    'track\'s spectators are not set down on the import (Sega GT Online\'s oval hung the game loading them)')
     ap.add_argument('--user', default=USER)
     a = ap.parse_args()
     track, ribbon, colname, ainame, collribbon, tid = SLOTS[a.slot]
@@ -192,12 +217,13 @@ def main():
     if a.col or a.col_from:
         d = os.path.join(game, 'Tracks', track, 'Ribbon_%02d' % ribbon)
         os.makedirs(d, exist_ok=True)
-        if a.col_from:
-            r = convert_col(a.col_from, os.path.join(d, colname), a.game)
-            print('collision: %s (%s) -> %s: %s' % (a.col_from, a.game, colname, r))
-        else:
-            shutil.copyfile(a.col, os.path.join(d, colname))
-            print('collision: %s -> %s' % (a.col, os.path.join(d, colname)))
+        # (every collision is rewritten with its grid over the replaced layout's area too: slot_extent)
+        r = convert_col(a.col_from or a.col, os.path.join(d, colname), a.game if a.col_from else 'fm3', slot_extent(a.slot))
+        print('collision: %s (%s) -> %s: %s' % (a.col_from or a.col, a.game if a.col_from else 'fm3', colname, r))
+    if a.crowd_empty:
+        d = os.path.join(game, 'Tracks', track, 'Ribbon_%02d' % ribbon)
+        os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, colname.replace('.col', '.crowd')), 'wb').write(struct.pack('>3I', 2, 0, 0))
     if a.collobjs_empty:
         d = os.path.join(game, 'Tracks', track, 'Ribbon_%02d' % collribbon)
         os.makedirs(d, exist_ok=True)
@@ -216,6 +242,10 @@ def main():
         geo, seg, irt = (fm3_mlp.read(find(e)) if find(e) else None for e in ('.geo', '.seg', '.irt'))
         if a.roll:
             geo, seg, irt = roll(geo, seg, irt, a.roll)
+        if irt is not None:
+            # (the .irt names its layout: FM3's own say their file's name, e.g. CrownJewel_14_R; written as the slot's)
+            nm = ainame.encode('latin1')
+            irt = [('trackName', 'char', len(nm), nm, 1) if f[0] == 'trackName' else f for f in irt]
         for ext, f in (('.geo', geo), ('.seg', seg), ('.irt', irt)):
             if f is not None:
                 fm3_mlp.write(os.path.join(d, ainame + ext), f)
@@ -226,6 +256,11 @@ def main():
                                       ', start moved %d waypoints' % a.roll if a.roll else ''))
         if a.db:
             rows = [tuple(float(x) for x in r.split(',')) for r in a.grid.split(';')] if a.grid else FM3_GRID
+            if a.grid_fm4 is not None:
+                c4 = sqlite3.connect(a.fm4_db)
+                rows = [tuple(r) for r in c4.execute(
+                    'select MetersBackFromStartLine, MetersRightOfCenterLine, Yaw from StartGridPositions where id=(select '
+                    'DefaultStartGridPositionsId from Tracks where id=?) order by StartIndex', (a.grid_fm4,))][:12]
             dbd = os.path.join(game, 'DB')
             os.makedirs(dbd, exist_ok=True)
             gid, length, pos = write_db(a.db_from, os.path.join(dbd, 'gamedb.slt'), a.slot, geo, rows)

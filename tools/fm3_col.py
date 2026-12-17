@@ -196,8 +196,11 @@ def _cell_bytes(box, P, S):
     return bytes(out)
 
 
-def write(path, P, S):
-    """A .col from triangles P (m,3,3) in game coordinates (x, height, z) and their surfaces S (m,)."""
+def write(path, P, S, extent=None):
+    """A .col from triangles P (m,3,3) in game coordinates (x, height, z) and their surfaces S (m,). extent (x0, z0, x1,
+    z1): the grid's bounds reach at least this far (an import in another track's place: the game looks up the old
+    track's objects, its crowd and props, in the grid; outside it the lookup reads past its tables and crashes, 2026-12-17
+    Sega GT Online's oval in CrownJewel's place)."""
     P = np.asarray(P, dtype=np.float64)
     S = np.asarray(S, dtype=np.int64)
     area = 0.5 * np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)
@@ -205,6 +208,8 @@ def write(path, P, S):
     P, S = P[keep], S[keep]
     x0, z0 = P[:, :, 0].min(), P[:, :, 2].min()
     x1, z1 = P[:, :, 0].max(), P[:, :, 2].max()
+    if extent is not None:
+        x0, z0, x1, z1 = min(x0, extent[0]), min(z0, extent[1]), max(x1, extent[2]), max(z1, extent[3])
     nx, nz = max(1, math.ceil((x1 - x0) / CELL)), max(1, math.ceil((z1 - z0) / CELL))
     # triangles into the cells whose box (square + margin) they overlap: candidates by bounding box, then exact
     tmin = P[:, :, [0, 2]].min(1)
