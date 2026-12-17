@@ -4001,3 +4001,13 @@ not move on 23-55 % of frames and the car-to-camera offset changes by its own 10
 Measured as what the eye judges, the change of that per-frame offset change (`live_smoothness.py` "car motion change",
 new): after the finish median 0.06-0.09 cm, p95 0.29-0.46, p99 0.72-1.48 cm, while racing 0.02-0.04 / 0.34-0.65 /
 0.79-1.74 cm: as steady. Nothing to fix.
+
+**2026-12-18 night: car interiors and the cockpit roof.** Seen from the chase camera our RSX's seats showed through the
+rear window: `CABIN_K` (the exterior model's own cabin) 0.5 -> 0.3, measured on one frozen game picture per track (Road
+Atlanta rear window p90 28.0 -> 22.3, game 23.3; Sebring |diff| 5.0 -> 4.07, p90 34.0 -> 25.0, game 24.4). In-car (RB five
+times from the Free Play start: hood, bumper, chase, far chase, cockpit) the RSX's roof lining came out a flat 4 where the
+game's is 15, but only in the stock Godot the test scripts start (`Godot_v4.7.2-stable_win64_console.exe`: no FM3Cabin
+class, so COCKPIT_MODE 3); the CR-X's flat lining fits there (15.7 / 16.1), and with our build (`-GodotExe
+<abs>\Godot_libhost.exe`, mode 6, as play-godot.cmd) the RSX's roof is 13.8 / 13.7 and the dash 73 / 73. **Cabin
+comparisons need `-GodotExe ...Godot_libhost.exe`.** (`FM3_HEADLINER_FLAT=0`, the textured lining, is wrong on the CR-X:
+roof 73 vs 16.) Left with our build: the centre vents 75 vs 102, the left pillar 26.5 vs 33.3.
