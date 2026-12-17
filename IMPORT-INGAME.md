@@ -23,15 +23,15 @@ All of it goes in a **mod variant** (`<FM3 user>\mods\imptrack@<variant>\game\Me
     #    (FM4: its own .col is converted inside import_ingame.py, --col-from <.col> --game fm4)
     # 2. the AI files, non-Forza tracks (Forza: use the game's own, --ai <Media\AI\Tracks> --ai-name <base>):
     python tools/fm3_geo_gen.py --col ..\work\col\<x>.col --rough auto [--start x,z] [--turn left|right] --out ..\work\col\gen\<x> --crc-from <an FM3 .geo>
-    # 3. the mod (the test grid's slot: CrownJewel Ribbon 04 / AI CrownJewel_14_R / Tracks 175); it prints the offset
-    #    it moved the import by (--offset auto, the default: centred on the slot's area; see "Where the import lies"):
+    # 3. the mod (the test grid's slot: CrownJewel Ribbon 04 / AI CrownJewel_14_R / Tracks 175; --slot crownjewel14r0
+    #    the same race on Ribbon 00's geometry); it extends the slot's visibility cells for the line (see below):
     python tools/import_ingame.py --variant <x> --col ..\work\col\<x>.col --ai ..\work\col\gen --ai-name <x> --no-pit --collobjs-empty --db [--grid-fm4 <FM4 Tracks id>]
     # 4. a race the AI drives (hidden, the test profile imptest, PFP-3 off so our database is read), then the check:
     & .\tools\bg_run.ps1 -Priority belownormal -Env 'FM3_MOD_IMPTRACK=<x>;FM3_MOD_PFP3=off;FM3_PROFILE=imptest' -Cmd 'powershell -ExecutionPolicy Bypass -File tools\live\ingame_drive.ps1 -Out ..\work\ingame\<x> -Seconds 120'
     python tools/ingame_check.py ..\work\ingame\<x> --geo <the mod's CrownJewel_14_R.geo> --col <the mod's .col>
-    # 5. watching it: the live viewer with the import's scene in CrownJewel's place, moved by the mod's offset
-    #    FM3_TRACK_SWAP=crownjewel=<scene>;FM3_SCENE_OFFSET=<dx>,<dz> (world_view.gd; the swap wins over CrownJewel's
-    #    per-layout scenes)
+    # 5. watching it: the live viewer with the import's scene in CrownJewel's place
+    #    FM3_TRACK_SWAP=crownjewel=<scene> (world_view.gd; the swap wins over CrownJewel's per-layout scenes; with
+    #    --offset also FM3_SCENE_OFFSET=<dx>,<dz>)
 
 ## What was measured (FM3's own files, 2026-12-17)
 
@@ -65,26 +65,17 @@ All of it goes in a **mod variant** (`<FM3 user>\mods\imptrack@<variant>\game\Me
 ## Where the import lies, and what the game needs around it (2026-12-17, Sega GT Online course 13)
 
 The game keeps the replaced track's models, crowd and regions; the import must fit them:
-- **Inside the replaced layout's area**: course 13's oval at its own place (reaching 430 m past CrownJewel's area) hung
-  the game while loading (`sub_8284D710`, a search over 132-byte records with neighbour lists: the old track's regions);
-  moved by (243, -485) into the area it races. `import_ingame.py --offset auto` (the default) centres the import's
-  collision on the slot's; the viewer draws the scene moved the same (`FM3_SCENE_OFFSET`). Pick a slot at least as
-  large as the import (CrownJewel 04: 1,721 x 630 m).
-- **Open: which positions hang.** FM4 Hockenheim (1,593 x 876 m) centred on CrownJewel 04 (1,721 x 630 m) hangs in the
-  same function. Not explained by the distance to CrownJewel's placed objects (Hockenheim centred lies within 75 m of
-  them; Top Gear, which raced, had 46 % of its line over 150 m away), nor by the crowd, CollObjs or the replay cameras
-  (positions by lap fraction). The function walks lists of 132-byte records (an id list ended by -1, 6 remembered as
-  visited): a region graph of the old track; a point in none of its regions may cycle for ever. Also ruled out
-  (2026-12-17 afternoon): the slot's size (`--slot crownjewel14r0`: the same race on CrownJewel's Ribbon 00 geometry,
-  1,721 x 1,224 m, Tracks 175's ReverseIndex set to 0 in the mod's database: Ribbon 00 loaded, the same hang), the
-  crowd (`--crowd-empty`), the pit lane (`--no-pit` now writes an empty .pit; with no pit zone in the database the
-  game does not even open it). The same Sega GT Online files hung at the oval's own place and raced moved by
-  (243, -485): the cause depends on where the line lies, not on its files. Hockenheim's bisects: its collision with
-  CrownJewel's own AI files and grid loads; with FM4's line or a line generated on it (`fm3_geo_gen.py`, FM4's line as
-  the rough lap) it hangs, at three offsets (centred, (0, 0), (100, -400)) and in both slots: the hang needs an AI line
-  lying over the new collision, at some placements. Next: read
-  sub_8284D710 / its caller sub_82849878 (which records, built from what), or use a larger slot (a Free Play
-  layout: tools/live/live_track.ps1's tour route instead of the test grid).
+- **The visibility cells (found 2026-12-17 afternoon; this was the load hang):** the game picks the replaced layout's
+  visibility cell (.pvs) by the AI line's lap section, about one per 25 waypoints (50 m). CrownJewel 04 has 25 cells;
+  a longer line asks for more (Hockenheim's 2,300 waypoints: cells 67-69 at its grid) and `sub_8284D710` reads past
+  the cell records: whatever lies behind decides between a hang (Hockenheim: a list of FF0000xx words, walked for
+  ever), a crash, or luck (Top Gear, and Sega GT Online's oval once moved: zeros). Found with FM3's
+  `src/hooks/region_probe.cpp` (`FM3_REGION_PROBE=1`: each call's id list and records; the record vector holds 25
+  entries = the cells). **Fix**: `import_ingame.py` writes the slot's .pvs with at least waypoints / 25 + 16 cells
+  (`fm3_pvs.extend_cells`: the last cell copied on, in the cells after the header and in the per-cell lists at the
+  file's end). With it Hockenheim races and course 13 at its own place too: no offset is needed (`--offset` stays for
+  placing an import elsewhere; the viewer then needs `FM3_SCENE_OFFSET`). Ruled out on the way: the slot's area, the
+  crowd, CollObjs, replay cameras, the pit lane.
 - **The collision grid spans the replaced layout too** (`fm3_col.write(extent=)`): smaller, the game crashed (a read
   at guest 0x100000000) loading the old track's objects.
 - **A floor**: one grass quad 30 m under everything, over the whole grid (`convert_col`), so nothing of the old track
@@ -109,6 +100,7 @@ The game keeps the replaced track's models, crowd and regions; the import must f
 | **FM4 Top Gear** | FM4's, converted | FM4's | from FM4's rows | all 8 cars start on Top Gear's grid and finish the 2.9 km lap (90-119 s, 85-103 km/h) |
 | FM3 CrownJewel 14_R, generated AI | rebuilt | generated from the collision | from the line | the AI races on the road (chi <= 1.3), ~80 % of FM3's pace |
 | **Sega GT Online course 13** (oval) | SGTO's own (`sgto_col.py`) | generated (`--rough auto --turn left`) | from the line | moved (243, -485): all 8 cars start on the oval and finish the 2.4 km lap, 2.7-3.4 km in 120 s at 81-102 km/h, on the collision (0.04-0.25 m), chi <= 1.1 |
+| **FM4 Hockenheim** (4.6 km) | FM4's, converted | FM4's | from FM4's rows (250) | with the visibility cells extended (108): 8 cars start on its grid, 7 finish the lap in 117-137 s at 94-101 km/h, 0.08-0.25 m above the collision |
 
 ## Per game
 

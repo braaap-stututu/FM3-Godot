@@ -131,3 +131,35 @@ def fm4_movables_at(b, pv):
     for _ in range(3):
         o += 4 + 2 * struct.unpack_from('>I', b, o)[0]
     return o + 4, struct.unpack_from('>I', b, o)[0]
+
+
+def extend_cells(data, n_cells):
+    """A v24 .pvs with at least n_cells visibility cells: the last cell copied on, in both of the file's cell sections
+    (the cells after the header, and the per-cell lists at the end: u32 count, then per cell u32 n + n x u16, after the
+    name prefix, two bytes and an empty name vector). (2026-12-17, IMPORT-INGAME.md: the game indexes the cells by lap
+    section of the AI line, about one per 25 waypoints; an import's longer line read past the replaced layout's cells
+    and hung loading.)"""
+    b = data
+    pv = parse(b)
+    cells = pv['cells']
+    n0 = len(cells)
+    if n_cells <= n0:
+        return bytes(b)
+    o = 20
+    starts = []
+    for c in cells:
+        starts.append(o)
+        o += 4 + 2 * len(c['instances']) + 4 + 2 * len(c['models']) + 4 + 4 * len(c['textures']) + 4 + len(c['texture_flags'])
+    cells_end = o
+    last_cell = b[starts[-1]:cells_end]
+    # the cell lists: the count n0 right before them; find it from the end (the lists' size is known)
+    tot = sum(len(c['instances']) for c in cells)
+    lists_bytes = 4 * n0 + 2 * tot
+    cnt_at = len(b) - lists_bytes - 4
+    if struct.unpack_from('>I', b, cnt_at)[0] != n0:
+        raise ValueError('cell lists not where expected')
+    last_list = b[len(b) - (4 + 2 * len(cells[-1]['instances'])):]
+    extra = n_cells - n0
+    out = bytearray(b[:16]) + struct.pack('>I', n_cells) + b[20:cells_end] + last_cell * extra
+    out += b[cells_end:cnt_at] + struct.pack('>I', n_cells) + b[cnt_at + 4:] + last_list * extra
+    return bytes(out)

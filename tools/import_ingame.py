@@ -28,6 +28,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fm3_col  # noqa: E402
+import fm3_pvs  # noqa: E402
 import fm3_mlp  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -205,9 +206,9 @@ def main():
     ap.add_argument('--ai')
     ap.add_argument('--ai-name')
     ap.add_argument('--roll', type=int, default=0)
-    ap.add_argument('--offset', default='auto', help='dx,dz (game metres), or auto (the default: centred): the import moved into the replaced layout\'s '
+    ap.add_argument('--offset', default='0,0', help='dx,dz (game metres; default 0,0), or auto (centred on the slot): the import moved into the replaced layout\'s '
                     'area (collision, AI line and grid together; the viewer shows the scene moved the same: '
-                    'FM3_TRACK_SWAP_OFFSET)')
+                    'FM3_SCENE_OFFSET)')
     ap.add_argument('--col-from', help='a .col to convert into FM3\'s layout (with --game)')
     ap.add_argument('--game', default='fm3', choices=['fm3', 'fm4'], help='the --col-from file\'s game (FM4: surfaces mapped)')
     ap.add_argument('--db', action='store_true', help='write gamedb.slt: the grid from the AI line, the length, no pits')
@@ -217,6 +218,8 @@ def main():
     ap.add_argument('--grid', help='"back,right,yaw;..." (FM4 database rows); default FM3\'s own test grid shape')
     ap.add_argument('--no-pit', action='store_true', help='leave the slot\'s .pit out (FM3 then has no pit lane file)')
     ap.add_argument('--collobjs-empty', action='store_true', help='an empty CollObjs.xml (no cones of the old track)')
+    ap.add_argument('--no-pvs-cells', dest='pvs_cells', action='store_false',
+                    help='leave the slot\'s .pvs as it is (by default its cells are extended for the line)')
     ap.add_argument('--crowd-empty', action='store_true', help='an empty .crowd (version 2, no cells, no people): the old '
                     'track\'s spectators are not set down on the import (Sega GT Online\'s oval hung the game loading them)')
     ap.add_argument('--user', default=USER)
@@ -290,6 +293,19 @@ def main():
                 print('pit: empty (%d splines)' % sum(1 for f in empty if f[1] == 'float'))
         print('AI: %s (%s) -> %s%s' % (base, src_dir, os.path.join(d, ainame),
                                       ', start moved %d waypoints' % a.roll if a.roll else ''))
+        # (2026-12-17) the slot's visibility cells, enough for this line: the game picks the cell by the line's lap
+        # section (~25 waypoints each) and read past the replaced layout's cells (25 on CrownJewel 04: Hockenheim's
+        # 2,300 waypoints asked for cell 67 and hung loading, IMPORT-INGAME.md)
+        if a.pvs_cells:
+            nwp = len(fm3_mlp.as_dict(geo)['fWaypointX'])
+            pvs_src = os.path.join(FM3, 'Tracks', track, 'Ribbon_%02d' % ribbon, '%s_%02d.pvs' % (track, ribbon))
+            if os.path.exists(pvs_src):
+                data = open(pvs_src, 'rb').read()
+                want = max(len(fm3_pvs.parse(data)['cells']), nwp // 25 + 16)
+                pd_ = os.path.join(game, 'Tracks', track, 'Ribbon_%02d' % ribbon)
+                os.makedirs(pd_, exist_ok=True)
+                open(os.path.join(pd_, '%s_%02d.pvs' % (track, ribbon)), 'wb').write(fm3_pvs.extend_cells(data, want))
+                print('pvs: %d visibility cells (the line: %d waypoints)' % (want, nwp))
         if a.db:
             rows = [tuple(float(x) for x in r.split(',')) for r in a.grid.split(';')] if a.grid else FM3_GRID
             if a.grid_fm4 is not None:
