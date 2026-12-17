@@ -272,6 +272,25 @@ def segments(k, min_len=20):
         else:
             tt = 2
         segs.append((a % n, ap, b % n, peak, tt))
+    # (2026-12-17) no straight right after a straight: FM3's own lines have 4 such pairs in 6,516 segments; the generated
+    # ones had 4 per city (corner pieces too gentle to be corners), and on PGR3's Tokyo and London the AI cars braked hard
+    # on a straight before such a pair and their physics went NaN there (the car gone from the race): merged into one
+    def _len(a, b):
+        return (b - a) % n or n
+    merged = True
+    while merged and len(segs) > 1:
+        merged = False
+        for i in range(len(segs)):
+            j = (i + 1) % len(segs)
+            if i != j and segs[i][4] == 0 and segs[j][4] == 0:
+                a, b = segs[i][0], segs[j][2]
+                L = _len(a, b)
+                segs[i] = (a, (a + L // 2) % n, b, 0.0, 0)
+                del segs[j]
+                if j < i:  # (the wrap: the first segment joined the last; keep the list in lap order)
+                    segs.insert(0, segs.pop())
+                merged = True
+                break
     return segs
 
 def _neighbours(m):

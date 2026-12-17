@@ -181,8 +181,18 @@ cell they race there (2.2 km in 100 s at 80-82 km/h); the game seems to judge a 
   their physics rotation no longer valid (so the physics fallback cannot send them: the game seems to take them out of
   the race there, not merely to stop drawing them); the player car drives on. On London the stops were at 1424 and
   1271-1341 in different runs; Tokyo's 809-812 lies just before a segment start (813), London's 1424 before 1427, but
-  FM3's own lines have 13 % of segments under 25 waypoints, so the length is not it. Next: what the game writes into a
-  car when it does this (the car object and its race participant, FM3_PHYS_REC around the moment).
+  FM3's own lines have 13 % of segments under 25 waypoints, so the length is not it.
+  **Found (2026-12-17, FM3 logs a dropped car's state once, `live: car X out:`): the cars' physics goes NaN** (position,
+  rotation, the drawn matrix after it): the car is gone from the race. On Tokyo every AI car (and in one run the player,
+  driven by the race AI) brakes hard on a straight from ~94 to ~53 km/h before waypoint ~805 and goes NaN at 809-812;
+  car after car, same spot. It happens with generated AI lines only: FM3 CrownJewel with its own line, FM4 Top Gear /
+  Hockenheim with theirs never lose a car (0 "forgotten" in their logs), CrownJewel's own collision with a generated
+  line did (gentest2). Ruled out: the collision under the spot (14 flat asphalt faces, no thin or degenerate face; no
+  NaN or zero normals anywhere), CrownJewel's pit lane (its splines lie elsewhere), straight-after-straight segments
+  (FM3: 4 in 6,516; the generator merges them now, still NaN), the .irt's two knots per segment (FM3: 11,883 such),
+  the line itself (2.000 m steps, normals perpendicular, walls outside kerbs, no NaN). Left: the .irt's zero offsets
+  (FM3's alternative lines differ), the walls' chi zigzag of the 2 m patches (2.9 / 4.0 half widths alternating), and
+  what the AI brakes for. Next: FM3_PHYS_REC of one such car up to the moment (which field goes NaN first).
 - **GT4**: the course comes from a RAM dump (GT4-IMPORT.md; the dumps are no longer in work\gt4\run: a new one needs a
   hidden GT4 boot); its collision (the "runway") is not decoded; `import_col.py` from the
   scene needs the road's materials named, which GT4's textures are not.
