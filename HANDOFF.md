@@ -1,5 +1,15 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
+**2026-12-17 (afternoon): PGR3 London in FM3 with PGR3's own route line; culled cars kept in the stream; the mirror 4 ms
+ahead.** PGR3's city paks carry each route's own line (`AI<nn>`: position, edges, heights; IMPORT-INGAME.md "PGR3"):
+London route 1 (3.3 km) races in FM3 on PGR3's route collision, patched by 2 m cell at the street's level, with walls
+round cells that have no surface (`pgr4_col.py --line --fill-gltf --fill-geo`, `fm3_geo_gen.py --no-centre`): no car
+falls (it took six races: cracks of down-only faces, overpass / roof "cover", buildings without walls). Open there:
+the AI stops on open asphalt somewhere on the lap in some runs. The stream forgot cars the game stopped drawing (beyond
+the camera's visibility cell) although they raced on: now sent from their physics objects (FM3 `PhysOnly`). The viewer
+shows the moment the frame is seen: a 6 ms lead carried by the extrapolation (motion over 8 steps, cap 30 ms), **4 ms
+ahead of the newest step instead of 2 behind**, as steady (chase 7.1 % camera jitter p95, in-car 5.1 %; LIVE.md end).
+
 **2026-12-17 (day): imports raced in FM3 itself, and the live mirror 2.0 ms behind (IMPORT-INGAME.md, LIVE.md end).**
 An import goes into FM3 as a mod variant `imptrack@<x>` (off unless `FM3_MOD_IMPTRACK=<x>`) in the test grid's slot
 (CrownJewel Ribbon 04 / AI CrownJewel_14_R / gamedb Tracks 175): collision (`fm3_col.py` writes FM3's .col; FM4's
