@@ -48,8 +48,36 @@ def fm3_extra(extra, data_offset):
     return st.pack('<HHI', 0x1123, 4, data_offset) + out
 
 
-def write_zip(path, members):
-    """A zip as FM3's: stored members (method 0), version 10, and the 0x1123 data-offset field in the central directory."""
+def lzx_stored(data):
+    """Xbox LZX (zip method 21) that only wraps the bytes: per 32 KB frame a chunk (u16 big-endian size) holding one
+    uncompressed block (in the first chunk the E8-translation bit, 0; block type 3 and its 24-bit length, padded to 16
+    bits; the repeat offsets R0-R2 as 3 x u32 1; the bytes; a pad byte after an odd length), as src/lzx.cpp decodes
+    it. The game's zip reader reads FM3's LZX members, but not stored members of the size ours have."""
+    import struct as st
+    out = bytearray()
+    first = True
+    for at in range(0, max(len(data), 1), 0x8000):
+        frame = data[at:at + 0x8000]
+        bits, nbits = 0, 0
+        if first:
+            bits, nbits = 0, 1  # (no E8 translation)
+            first = False
+        bits = (bits << 3) | 3
+        nbits += 3
+        bits = (bits << 24) | len(frame)
+        nbits += 24
+        pad = (-nbits) % 16
+        bits <<= pad
+        nbits += pad
+        words = b''.join(st.pack('<H', (bits >> (nbits - 16 * (k + 1))) & 0xFFFF) for k in range(nbits // 16))
+        chunk = words + st.pack('<3I', 1, 1, 1) + frame + (b'\0' if len(frame) & 1 else b'')
+        out += st.pack('>H', len(chunk)) + chunk
+    return bytes(out)
+
+
+def write_zip(path, members, lzx=False):
+    """A zip as FM3's: version 10, the 0x1123 data-offset field in the central directory; stored members (method 0),
+    or with lzx, method 21 (lzx_stored)."""
     import struct as st
     import zlib
     out = io.BytesIO()
@@ -58,12 +86,13 @@ def write_zip(path, members):
         data = members[name]
         nb = name.encode('latin1')
         crc = zlib.crc32(data) & 0xFFFFFFFF
+        body, meth = (lzx_stored(data), 21) if lzx else (data, 0)
         off = out.tell()
-        out.write(st.pack('<IHHHHHIIIHH', 0x04034B50, 10, 0, 0, 0, 0x21, crc, len(data), len(data), len(nb), 0))
+        out.write(st.pack('<IHHHHHIIIHH', 0x04034B50, 10, 0, meth, 0, 0x21, crc, len(body), len(data), len(nb), 0))
         out.write(nb)
-        out.write(data)
+        out.write(body)
         ex = fm3_extra(b'', off + 30 + len(nb))
-        central.write(st.pack('<IHHHHHHIIIHHHHHII', 0x02014B50, 10, 10, 0, 0, 0, 0x21, crc, len(data), len(data),
+        central.write(st.pack('<IHHHHHHIIIHHHHHII', 0x02014B50, 10, 10, 0, meth, 0, 0x21, crc, len(body), len(data),
                               len(nb), len(ex), 0, 0, 0, 0, off))
         central.write(nb + ex)
     cd = central.getvalue()
@@ -380,10 +409,10 @@ def main():
     bmount = ('   <zip Name="%s" Mount="game:\\Media\\Tracks\\%s\\bin\\" AltRootPath="game:\\Media\\Tracks\\%s\\bin\\" '
               'ShouldCache="0" /> \n' % (bname, track, track)) if binfiles else ''
     sname = 'StringTables_pri_%d.zip' % a.string_priority
-    write_zip(os.path.join(zdir, sname), strfiles)
+    # (the game finds a pack's string tables only as StringTables_pri_<n>.zip, and reads only LZX members of ours)
+    write_zip(os.path.join(zdir, sname), strfiles, lzx=True)
     open(os.path.join(zdir, 'zipmount.xml'), 'w', newline='\r\n').write(
-        '<?xml version="1.0" ?> \n<zipmount> \n   <zip Name="%s" Mount="game:\\Media\\StringTables\\"  /> \n%s</zipmount> \n'
-        % (sname, bmount))
+        '<?xml version="1.0" ?> \n<zipmount> \n%s</zipmount> \n' % bmount)
     open(os.path.join(zdir, 'stringtables.xml'), 'w', newline='\r\n').write(
         '<?xml version="1.0" ?> \n<stringtables> \n   <table Name="Environments" /> \n   <table Name="Tracks" /> \n</stringtables> \n')
     open(os.path.join(pkg, 'Media', 'LicenseMasks'), 'wb').close()

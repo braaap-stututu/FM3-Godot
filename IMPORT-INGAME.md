@@ -124,40 +124,50 @@ London in Godot (2026-12-17 15:50, `ingame_live.ps1 -Name london5 -First 280`): 
 streets at the game's speed (89 / 91, 100 / 101, 123 / 124 km/h, Godot / game HUD), the player in lap 3 of 3 (last lap
 1:34.5). London's textures take ~260 s to load and compress at background priority: shots before that come out empty.
 
-## As DLC instead of a replaced slot (2026-12-17 evening, `tools/import_dlc.py`)
+## As DLC: an environment of its own (2026-12-17 evening, `tools/import_dlc.py --host`)
 
-FM3's own track packs (Disc 2: 0045 Nürburgring GP / Test Track, 0060 Amalfi / Fujimi / Nordschleife) are the model;
-the recomp mounts every finished package in `<user>\dlc\<name>` (`<name>.license` = the mask as 8 hex digits + CRLF,
-written last; `<name>.title` = UTF-16LE name). Inside, `Media\DLCZips\<x>_pri_<n>.zip` overlays `game:\Media` (stored
-members are fine; the game's own use LZX, method 21), `zipmount.xml` mounts others elsewhere (a track's models at
-`Tracks\<Name>\bin\`, string tables at `StringTables\`), `stringtables.xml` names the string tables a pack replaces.
-Database rows: `media/db/patch/<priority>_merge.slt` (the recomp unpacks it beside the zip; the game runs
-`INSERT .. SELECT * FROM filedb.<table>`, so rows with **new ids are added**; same columns as gamedb.slt) and
-`_execute.sql`. Disc 2's own track rows are already on the disc (its patches only set `IsInstalled`); a new track
-needs its own rows.
+**PGR3 London races in FM3 as a new venue of Free Play, nothing of the game replaced:** environment select lists it,
+track select shows its layout (3 laps, 3.29 km), the race loads on London's collision and AI line, and all 8 cars
+race 150 s at 116-119 km/h, on the line (chi <= 1.17), 0.0-0.3 m above the collision (`work/dlc_envscan.ps1 -Pick 25
+-Record 150`, then `ingame_check.py`). Build:
 
-What works (each checked in a hidden boot through Free Play's menus, `work/dlc_envscan.ps1`):
-- **A new venue in Free Play's environment list** (an `Environments` row of its own: FM3 already lists CrownJewel as
-  three venues sharing `MediaName = CrownJewel`) with its layout (a `Tracks` row: lap count, length 3.29 km, the
-  minimap shown in Track select), a grid (`StartGridPositions`), and the template's `SplitPoints`,
-  `GraffitiPoints`, `TrackStartingMerges` rows. Merged at boot, nothing of the game replaced.
-- **A race on it** when its `Tracks` row points at an existing geometry ribbon (control: CrownJewel's own files on
-  ribbon 4: loads, 8 cars on the grid). `TrackType` must be 1 (2 = reverse: the game then wants `<media>_<rb>_R.*`).
-- **Name tables**: `lsb2_add` rebuilds an LSB2 table with keys added (all 32 tables of 16 languages round-trip byte
-  for byte); a pack's StringTables zip replaces whole tables (0045's are the disc's, same bytes).
+    python tools/import_dlc.py --host Mugello --media ImpLond --name "PGR3 London" --plain-names
+        --col <london.col> --ai <dir> --ai-name london1
 
-Open:
-- **A new ribbon number crashes the load** (20 and 31: GPU command stream / indirect calls into garbage ~0.3 s into
-  the load), also with its `<media>out.000NN.rmb.bin` supplied (mounted at `Tracks\CrownJewel\bin\` beside
-  `bin.zip`: that part works) and with CrownJewel's own files as the control. The models hold more per geometry
-  ribbon. An existing ribbon works but its files (collision, visibility) would then replace the host layout's for
-  everyone: what this was meant to avoid. **The way out: an environment of its own** (a new `MediaName`, its own
-  `bin` models = a copy of a small host's, mounted at `Tracks\<Name>\bin\`, plus TrackSettings, cube map, audio,
-  effects under the new name), as the track packs do. Smallest real host: Mugello's `bin.zip`, 68 MB (CrownJewel's
-  273 MB); its members (`mugelloout.000NN.rmb.bin`, ...) renamed, LZX members copied raw.
-- **Names**: with `_&` references the venue disappears from the list (with plain text it is listed, its name blank):
-  the added string tables (priority 240) are opened by the game but the names do not resolve yet.
-- The test package (`4D53084DFFFF0001`, the ribbon-4 control) is switched off: `.license` renamed to `.license.off`.
+How FM3's DLC works (Disc 2's track packs 0045 / 0060 as the model): the recomp mounts every finished package in
+`<user>\dlc\<name>` (`<name>.license` = mask as 8 hex digits + CRLF, written last; `<name>.title` = UTF-16LE name).
+`Media\DLCZips\<x>_pri_<n>.zip` overlay `game:\Media`; `zipmount.xml` mounts others elsewhere (a track's models at
+`Tracks\<Name>\bin\`); `stringtables.xml` + `StringTables_pri_<n>.zip` replace whole string tables. Database rows:
+`media/db/patch/<priority>_merge.slt` (the recomp unpacks it beside the zip; the game runs `INSERT .. SELECT * FROM
+filedb.<table>`: rows with new ids are added). Disc 2's own track rows are already on the disc; a new track brings
+its own.
+
+What the package holds (found step by step, each a crash or a hidden venue first):
+- **An environment of its own** (`--media`, as long as the host's name): a new ribbon of an existing environment
+  crashes the load (CrownJewel 20 and 31, also with CrownJewel's own files), an existing ribbon would replace that
+  layout's files for everyone. The host's models (`media\tracks\<host>\bin.zip`, Mugello 68 MB, the smallest)
+  copied with their members renamed raw (`<host>out.N.rmb.bin`, `<host>.stx.bin`; LZX data and CRCs as they are,
+  `zip_rename`) and mounted at `Tracks\<media>\bin\`; the host's environment files under the new name
+  (TrackSettings, cube map, cones, brake markers, smoke; the audio bank keeps its name: the ribbon's audio file says
+  `soundbank="Mugello"`); the visibility file's object-set name (`Mugelloout`, length-prefixed) renamed the same way.
+- **The rows**: Environments (a venue: `MediaName` = the new name), Tracks (ribbon 0, the host's TrackType: 2 means
+  reverse and `<media>_<rb>_R.*` files), StartGridPositions, and the host layout's SplitPoints, GraffitiPoints and
+  TrackStartingMerges.
+- **The files loose**, in the folder named after the zip (`DLCZips\0001_pri_70\media\...`): the game looks there
+  for a file its zips lack, and reads it through the recomp's file system. **Read from a zip of ours by the game's own
+  zip reader, every file crashed the race load** (memory corruption ~0.3 s in: vtables of the executable overwritten),
+  whatever it held: stored members (method 0) of FM3's own zips are only a few tiny files. So the zip keeps only the
+  database patch (unpacked by the recomp). FM3's zips also carry a central-directory extra field 0x1123 = the member
+  data's absolute offset: written too (`write_zip`, `fm3_extra`).
+- `lzx_stored`: Xbox LZX that only wraps the bytes (uncompressed blocks, one per 32 KB chunk; round-trips through
+  src/lzx.cpp's framing), for members the game must read from a zip.
+
+**Open: the names.** With `_&` references into the string tables the venue is hidden (it shows with plain text, its
+name blank). The tables are built (`lsb2_add`, all 32 round-trip byte for byte) and the game opens their zip (LZX
+members, as Disc 2's), but the new keys do not resolve: each `.str` has after section A a section B (per key: u16
+key, u16 length, u32 offset: the strings' identifier names) and D (a u16 per key, perhaps a hash) that list only the
+disc's keys; FM3 likely looks names up through them (FM4's tables were measured as read through A only). Next: decode
+B's identifier names and D's values, add the new keys to both.
 
 ## Per game
 
