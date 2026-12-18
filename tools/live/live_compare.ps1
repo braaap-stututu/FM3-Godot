@@ -36,7 +36,9 @@ while (((Get-Date) - $t0).TotalSeconds -lt 180) {
 }
 if (-not $frozen) { throw "the grid did not freeze (see $log; a sleeping monitor makes Vulkan fail at start)" }
 . "$r\tools\fm3ctl.ps1"
-$godot = "$g\Godot_v4.7.2-stable_win64_console.exe"
+# (2026-12-18: our build when it is there, as live_track.ps1: the cockpit's own light needs FM3Cabin; FM3_STOCK_GODOT=1 the stock exe)
+$godot = if ((Test-Path "$g\Godot_libhost.exe") -and $env:FM3_STOCK_GODOT -ne '1') { "$g\Godot_libhost.exe" } else { "$g\Godot_v4.7.2-stable_win64_console.exe" }
+$cmpExe = "$g\Godot_v4.7.2-stable_win64_console.exe"  # (compare.gd: the stock exe, quiet on stderr)
 $liveOut = "$out\godot.png"
 $gltfPath = if ($Gltf) { (Resolve-Path $Gltf).Path } else { "$g\frame-ir\out\world\ladera.gltf" }  # -Gltf: another scene (a capture-free track: its cars come from the car library)
 $glog = "$out\godot.log"
@@ -54,7 +56,7 @@ function Compare-View([string]$name) {
     Copy-Item $liveOut "$out\$name-godot.png" -Force
     Save-Fm3Shot "live-$name.png" | Out-Null
     Copy-Item "$r\out\shots\live-$name.png" "$out\$name-game.png" -Force
-    $res = & $godot --path "$g\frame-ir\godot" -s res://viewer/compare.gd -- "$out\$name-game.png" "$out\$name-godot.png" "$out\$name-cmp.png" 1280 --half-pixel 2>&1 |
+    $res = & $cmpExe --path "$g\frame-ir\godot" -s res://viewer/compare.gd -- "$out\$name-game.png" "$out\$name-godot.png" "$out\$name-cmp.png" 1280 --half-pixel 2>&1 |
         Select-String 'mean'
     "$name : $($res.Line)"
 }

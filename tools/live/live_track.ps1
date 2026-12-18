@@ -67,7 +67,10 @@ Start-Sleep 2
 for ($k = 0; $k -lt $Cameras; $k++) { Fm3 'press RB 500' | Out-Null; Start-Sleep 2 }
 # the viewer beside it (once per variant; the game's picture once)
 # (-GodotExe, 2026-12-05: another viewer program, e.g. Godot_libhost.exe with our Godot build and its FM3Live module)
-$godot = if ($GodotExe) { $GodotExe } else { "$g\Godot_v4.7.2-stable_win64_console.exe" }
+# (2026-12-18: our build by default when it is there, as the user plays (play-godot.cmd): the stock exe has no FM3Cabin, its
+# cockpit falls back to COCKPIT_MODE 3 (the RSX's roof 4 where the game's is 15); FM3_STOCK_GODOT=1 the stock exe)
+$godot = if ($GodotExe) { $GodotExe } elseif ((Test-Path "$g\Godot_libhost.exe") -and $env:FM3_STOCK_GODOT -ne '1') { "$g\Godot_libhost.exe" } else { "$g\Godot_v4.7.2-stable_win64_console.exe" }
+$cmpExe = "$g\Godot_v4.7.2-stable_win64_console.exe"  # (compare.gd: the stock exe, quiet on stderr)
 $gameShot = "$out\$Name-game.png"
 Remove-Item $gameShot -ErrorAction SilentlyContinue
 $vlist = if ($Variants) { $Variants -split ',(?=[A-Za-z0-9_-]+:)' } else { @('') }
@@ -137,7 +140,7 @@ foreach ($v in $vlist) {
     for ($i = 0; $i -lt 60 -and -not (Test-Path $liveOut); $i++) { Start-Sleep 1 }
     Start-Sleep 1
     if (Test-Path $liveOut) { Copy-Item $liveOut "$out\$tag-godot.png" -Force }
-    $res = & $godot --headless --path "$g\frame-ir\godot" -s res://viewer/compare.gd -- $gameShot "$out\$tag-godot.png" "$out\$tag-cmp.png" 1280 --half-pixel 2>&1 |
+    $res = & $cmpExe --headless --path "$g\frame-ir\godot" -s res://viewer/compare.gd -- $gameShot "$out\$tag-godot.png" "$out\$tag-cmp.png" 1280 --half-pixel 2>&1 |
         Select-String 'mean'
     "$tag : $($res.Line)"
     Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
