@@ -5348,8 +5348,63 @@ func _lamp_glow(nm: String, kind: String) -> Vector3:
 var _logo_shader: Shader
 
 
+# The cockpit's digital dash (MENUS.md "Digital dashboards", 2026-12-18): the car's Anark dash scene
+# (out/dashes/scenes/dash_<car>.json, tools/fm3_anark.py --export-dashes) drawn into a 512 x 288 SubViewport
+# (menus/anark_dash.gd), shown by the cockpit's digital_gauge surface through its own UV0 (the game's in-car capture of
+# the ARX-02a: its 14 vertices sample u 0.214-0.790, v 0.295-0.683, exactly the file's UV0). Fed each frame like the
+# HUD. 113 cars have one. FM3_DASH=0: off.
+var _dashes := {}  # car -> anark_dash node
+
+
+func _dash_attach(m: MeshInstance3D, car) -> void:
+	if _ev("FM3_DASH") == "0":
+		return
+	var nm := String(m.name)
+	var a := nm.find("cockpit_")
+	var b := nm.find("_cockpit_digital_gauge")
+	if a < 0 or b <= a:
+		return
+	var media := nm.substr(a + 8, b - a - 8).to_lower()
+	var root_ := ProjectSettings.globalize_path("res://").path_join("../out/dashes").simplify_path()
+	if not _dashes.has(car):
+		var d = load("res://menus/anark_dash.gd").create(root_.path_join("scenes/dash_%s.json" % media), root_.path_join("tex"))
+		if d == null:
+			return
+		root.add_child(d)
+		_dashes[car] = d
+		print("world_view: car %s: its digital dash (dash_%s)" % [str(car), media])
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_texture = _dashes[car].texture()
+	# (the game's LCD at Road Atlanta in-car (29, 152, 162) against ours unscaled (45, 206, 221): 0.73; FM3_DASH_K)
+	var k_ := float(_ev("FM3_DASH_K")) if _ev("FM3_DASH_K") != "" else 0.73
+	mat.albedo_color = Color(k_, k_, k_)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.material_override = mat
+
+
+func _dash_tick() -> void:
+	for car in _dashes:
+		var d = _dashes[car]
+		if not is_instance_valid(d):
+			continue
+		var player: bool = car == _live_player
+		# (only the player's dash is drawn: the others' cockpits are not seen; FM3_DASH_ALL=1 draws every one)
+		var on := player or _ev("FM3_DASH_ALL") == "1"
+		d.vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+		if not on:
+			continue
+		var spd: float = _player_speed if player and _player_speed >= 0.0 else float(_car_speed.get(car, 0.0))
+		d.update(spd, _engine_rpm if player and _engine_rpm >= 0.0 else NEEDLE_IDLE_RPM,
+				_engine_redline if _engine_redline > 0.0 else 8000.0, _player_gear if player else 0,
+				_race_place if player else 0, _car_names.size(), maxi(_race_laps, 0), maxi(_lap_total, 1),
+				_race_clock - _race_lap_start if _race_clock >= 0.0 and _race_laps >= 1 else -1.0, _race_last_lap, _race_best_lap)
+
+
 func _register_part(m: MeshInstance3D, car, offset: Transform3D, wk: int, needle = null) -> void:
 	_shade_val.erase(car)  # (its new part takes the car's track_shade on the next update)
+	if String(m.name).contains("_cockpit_digital_gauge"):
+		_dash_attach(m, car)
 	if String(m.name).contains("_cockpit_mirror"):
 		_add_mirror(m, car)
 	if String(m.name).begins_with("cockpit_"):
@@ -9740,6 +9795,8 @@ func _process(_delta: float) -> bool:
 func _process_frame(_delta: float) -> bool:
 	_road_update()
 	_frames += 1
+	if not _dashes.is_empty():
+		_dash_tick()
 	_mv_sync()
 	_merge_async_poll()  # (the hybrid merge finishing on a worker)
 	_pvs_tick()

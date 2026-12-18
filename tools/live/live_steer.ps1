@@ -10,7 +10,7 @@
 # Output: frame-ir\out\live\steer\<Name>_<x>-{game,godot,cmp}.png and a compare line per step. Run through bg_run.ps1.
 param([Parameter(Mandatory = $true)][int]$Index, [Parameter(Mandatory = $true)][string]$Gltf, [string]$Name = '',
     [string]$Steps = '-1,-0.5,0,0.5,1', [double]$After = 24, [string]$ViewerArgs = '', [string]$Crop = '',
-    [string]$Variants = '', [int]$ManuSteps = 0, [int]$CarSteps = 0)
+    [string]$Variants = '', [int]$ManuSteps = 0, [int]$CarSteps = 0, [int]$Views = 2)
 $ErrorActionPreference = 'Continue'
 if (-not $env:FM3_UPSCALER) { $env:FM3_UPSCALER = 'off' }
 if (-not $env:FM3_MSAA) { $env:FM3_MSAA = '4' }
@@ -53,8 +53,8 @@ Tour-Press A 2
 Start-Sleep 70
 if (-not (Tour-Expect menu { Tour-Press LB 1 } 3 "$Index-prerace")) { Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force; throw 'pre-race menu not reached' }
 Tour-Press A $After                            # past the countdown: the race runs, the car stands
-Fm3 'press RB 500' | Out-Null; Start-Sleep 3
-Fm3 'press RB 500' | Out-Null; Start-Sleep 3   # the in-car view
+# the in-car view: two presses of RB from the race's first view (-Views: cars whose view order differs; the ARX-02a 3)
+for ($v = 0; $v -lt $Views; $v++) { Fm3 'press RB 500' | Out-Null; Start-Sleep 3 }
 # -Variants "a:ENV=v;ENV2=v,b:ENV=v" (2026-12-01): several viewers one after another in this one boot (the game's state,
 # e.g. its grid slot, stays the same), each picture named <Name>-<variant>_<x>-*.png
 $vlist = if ($Variants) { $Variants -split ',(?=[A-Za-z0-9_-]+:)' } else { @(':') }

@@ -126,6 +126,15 @@ values like 865 / -644 (part of its UV stream mis-decoded): match those 14 verti
 game's transform. 23 of this frame's dash draws are its texts, bars and lights. Then: the dash scene in a SubViewport,
 driven from the stream (speed, rpm, gear, place, lap), as that part's texture.
 
+**In the live viewer (2026-12-18 afternoon):** `world_view.gd` `_dash_attach` gives a cockpit's
+`cockpit_<car>_cockpit_digital_gauge-*` surface the car's dash SubViewport (menus/anark_dash.gd) through its own UV0
+(the 14 vertices' half2 UV0 at byte 8 are exactly the capture's u 0.214-0.790, v 0.295-0.683: no transform), unshaded,
+times 0.73 (the game's LCD (29, 152, 162) against ours (45, 206, 221), FM3_DASH_K); `_dash_tick` feeds it each frame
+like the HUD (speed, rpm, redline, gear, place, laps, lap times). Only the player's dash is drawn (FM3_DASH_ALL=1 every
+car's; FM3_DASH=0 none). Checked live (ARX-02a, Road Atlanta in-car, `live_steer.ps1 -Index 23 -CarSteps 12 -Views 5`,
+`out/live/steer/dash_pair.png`): speed, gear, LAP 0/2, PLACE 8/8, TCS / ABS / STM and the colour as the game's. Open:
+the picture sits ~10 dash px higher than the game's, the tach's yellow idle segments and its rpm marker are missing.
+
 ## State (2026-12-18)
 - Parsing complete for all three files of all 115 screens (only one rare command kind and some unknown property
   names left).
