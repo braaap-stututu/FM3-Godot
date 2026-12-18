@@ -1,0 +1,400 @@
+extends Node3D
+## One FM3 menu screen (an Anark Gameface scene) from tools/fm3_anark.py --export's JSON, with its logic:
+## every record's master properties, the animation tracks and the slides (MENUS.md).
+## Anark's space: x right, y up, z into the screen, 1 unit = 1 pixel of the 1280 x 720 frame; the camera sits at
+## z -600 looking +z, orthographic. Here z is flipped (Godot is right-handed): z_godot = -z.
+## Properties: position / rotation (degrees) / scale / pivot (local = T(pos) R S T(-pivot)), opacity 0..100 (times the
+## parent's), colours 0..255. A component (kind 7) plays one slide at a time: values = the record's master
+## properties, then its Master Slide entry, then the current slide's entry, then that entry's tracks at the slide
+## time (cubic Bezier between keys, value controls c1 / c2).
+## Drivers: set_slide(component name or record index, slide name, time ms) by hand (the Godot front end) or from
+## the game's stream; then evaluate().
+
+var tex_root := ""
+var logic := {}
+var rec_node := {}        # record index -> Node3D (models, texts, groups, components)
+var rec_mat := {}         # record index (material) -> StandardMaterial3D
+var node_rec := {}        # Node3D -> record index
+var comp_of := []         # record index -> its component's record index
+var comp_slides := {}     # component record -> [slide indices], [0] = its master
+var comp_state := {}      # component record -> [slide index, time ms]
+var _tex_cache := {}
+var _meshes := []
+var text_scale := 1.0
+
+static func load_json(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		push_error("cannot open " + path)
+		return {}
+	return JSON.parse_string(f.get_as_text())
+
+
+func build(scene: Dictionary, tex_dir: String) -> void:
+	tex_root = tex_dir
+	name = scene.get("name", "AnarkScene")
+	logic = scene.get("logic", {})
+	for m in scene["meshes"]:
+		_meshes.append(_mesh(m))
+	var by_id := {}
+	var made := []
+	for nd in scene["nodes"]:
+		var n := _node(nd)
+		var p := int(nd["parent"])
+		if p < 0:
+			add_child(n)
+		else:
+			made[p].add_child(n)
+		made.append(n)
+		by_id[int(nd["id"])] = n
+	# records -> nodes / materials
+	var recs: Array = logic.get("records", [])
+	for i in recs.size():
+		var r: Dictionary = recs[i]
+		var k := int(r["kind"])
+		if k == 5:
+			var owner = rec_node.get(int(r["parent"]))
+			if owner is MeshInstance3D and owner.material_override:
+				rec_mat[i] = owner.material_override
+		elif by_id.has(int(r["id"])) and int(r["id"]) != 0:
+			rec_node[i] = by_id[int(r["id"])]
+			node_rec[by_id[int(r["id"])]] = i
+	comp_of.resize(recs.size())
+	for i in recs.size():
+		var c := -1
+		var j := i
+		while j >= 0:
+			if int(recs[j]["kind"]) == 7 and j != i:
+				c = j
+				break
+			j = int(recs[j]["parent"])
+		comp_of[i] = c
+	var slides: Array = logic.get("slides", [])
+	for si in slides.size():
+		var c = slides[si]["comp"]
+		if c == null:
+			continue
+		if not comp_slides.has(int(c)):
+			comp_slides[int(c)] = []
+		comp_slides[int(c)].append(si)
+	for c in comp_slides:
+		var l: Array = comp_slides[c]
+		comp_state[c] = [l[1] if l.size() > 1 else l[0], 0.0]
+
+
+## Events (MENUS.md): the game (or the Godot front end) fires named events (FOCUS, SHOW, INTRO, ...); a command of
+## that event runs when its index is live: listed by the current slide of some component (the slide's own list, or
+## an entry's). gotoslidename sends the target component to a slide (time 0); setproperty overrides a property
+## until the next slide change of the target's component. advance(ms) plays every component's slide by its flags:
+## 0x1 plays (else it stays at time 0), at the end 0x8 holds (else it loops), 0x10 fires onSlideExit.
+var overrides := {}        # record index -> {prop: value}
+var events_fired := []
+
+func fire_event(ev: String) -> int:
+	var cmds: Array = logic.get("commands", [])
+	var live := _live_commands()
+	var ran := 0
+	for k in cmds.size():
+		var c: Dictionary = cmds[k]
+		if c["event"] != ev or not live.has(k):
+			continue
+		_run(c)
+		ran += 1
+	events_fired.append(ev)
+	return ran
+
+
+func _live_commands() -> Dictionary:
+	var live := {}
+	var slides: Array = logic.get("slides", [])
+	for c in comp_state:
+		var sl: Dictionary = slides[comp_state[c][0]]
+		for a in sl.get("acts", []):
+			live[int(a)] = true
+		for e in sl["entries"].values():
+			for a in e.get("acts", []):
+				live[int(a)] = true
+	return live
+
+
+func _run(c: Dictionary) -> void:
+	var tgt := int(c["target"])
+	if c["cmd"] == "gotoslidename":
+		set_slide(tgt, String(c["arg"]), 0.0)
+	elif c["cmd"] == "setproperty":
+		if not overrides.has(tgt):
+			overrides[tgt] = {}
+		overrides[tgt][String(c["arg"])] = c["value"]
+
+
+func advance(ms: float) -> void:
+	var slides: Array = logic.get("slides", [])
+	var exits := []
+	for c in comp_state.keys():
+		var st: Array = comp_state[c]
+		var sl: Dictionary = slides[st[0]]
+		var fl := int(sl["flags"])
+		if not (fl & 1):
+			continue
+		var end := float(sl["end"])
+		var t: float = st[1] + ms
+		if t >= end:
+			if fl & 0x10 and st[1] < end:
+				exits.append(c)
+			if fl & 8:
+				t = end
+			elif end > 0.0:
+				t = fmod(t, end)
+		st[1] = t
+	for c in exits:
+		_slide_exit(c)
+
+
+func _slide_exit(comp: int) -> void:
+	var cmds: Array = logic.get("commands", [])
+	var live := _live_commands()
+	for k in cmds.size():
+		var c: Dictionary = cmds[k]
+		if c["event"] == "onSlideExit" and int(c["owner"]) == comp and live.has(k):
+			_run(c)
+
+
+## Every component on its first slide (after the master) at time t, or a named slide.
+func set_slide(comp, slide_name: String, t_ms: float) -> bool:
+	var c := _comp_index(comp)
+	if c < 0 or not comp_slides.has(c):
+		return false
+	for si in comp_slides[c]:
+		if logic["slides"][si]["name"] == slide_name:
+			comp_state[c] = [si, t_ms]
+			return true
+	return false
+
+
+func set_all_time(t_ms: float) -> void:
+	for c in comp_state:
+		comp_state[c][1] = t_ms
+
+
+func _comp_index(comp) -> int:
+	if comp is int:
+		return comp
+	var recs: Array = logic.get("records", [])
+	for i in recs.size():
+		if int(recs[i]["kind"]) == 7 and recs[i]["name"] == comp:
+			return i
+	return -1
+
+
+func slide_names(comp) -> Array:
+	var c := _comp_index(comp)
+	var out := []
+	for si in comp_slides.get(c, []):
+		out.append(logic["slides"][si]["name"])
+	return out
+
+
+func evaluate() -> void:
+	var recs: Array = logic.get("records", [])
+	var slides: Array = logic.get("slides", [])
+	var tracks: Array = logic.get("tracks", [])
+	for i in recs.size():
+		var p: Dictionary = recs[i]["props"].duplicate()
+		var c: int = comp_of[i] if int(recs[i]["kind"]) != 7 or i == 0 else comp_of[i]
+		if int(recs[i]["kind"]) == 7 and i != 0:
+			c = comp_of[i]
+		if c >= 0 and comp_state.has(c):
+			var master_si: int = comp_slides[c][0]
+			var st: Array = comp_state[c]
+			var e = slides[master_si]["entries"].get(str(i))
+			if e:
+				p.merge(e["props"], true)
+			var e2 = slides[st[0]]["entries"].get(str(i))
+			if e2:
+				p.merge(e2["props"], true)
+				for ti in e2["tracks"]:
+					if int(recs[i]["kind"]) == 7 or int(ti) >= tracks.size():
+						continue   # (a child component's entry: these name its slide state, not tracks)
+					var tr: Dictionary = tracks[int(ti)]
+					if int(tr["obj"]) != i:
+						continue
+					p[tr["prop"]] = _track_value(tr["keys"], float(st[1]))
+		if overrides.has(i):
+			p.merge(overrides[i], true)
+		_apply(i, p)
+
+
+static func _track_value(keys: Array, t: float) -> float:
+	if keys.is_empty():
+		return 0.0
+	if t <= float(keys[0][0]):
+		return float(keys[0][1])
+	for k in range(keys.size() - 1):
+		var a: Array = keys[k]
+		var b: Array = keys[k + 1]
+		if t <= float(b[0]):
+			var span := float(b[0]) - float(a[0])
+			var s := 0.0 if span <= 0.0 else (t - float(a[0])) / span
+			var v0 := float(a[1])
+			var v1 := float(b[1])
+			var c1 := float(a[2])
+			var c2 := float(a[3])
+			var u := 1.0 - s
+			return u * u * u * v0 + 3.0 * u * u * s * c1 + 3.0 * u * s * s * c2 + s * s * s * v1
+	return float(keys[-1][1])
+
+
+func _f(p: Dictionary, k: String, d: float) -> float:
+	return float(p[k]) if p.has(k) else d
+
+
+func _apply(i: int, p: Dictionary) -> void:
+	if rec_mat.has(i):
+		var m: StandardMaterial3D = rec_mat[i]
+		var col := m.albedo_color
+		if p.has("diffuse.r"):
+			col = Color(_f(p, "diffuse.r", 255) / 255.0, _f(p, "diffuse.g", 255) / 255.0, _f(p, "diffuse.b", 255) / 255.0, col.a)
+		m.set_meta("base_rgb", col)
+		m.set_meta("mat_opacity", _f(p, "opacity", 100.0) / 100.0)
+		return
+	if not rec_node.has(i):
+		return
+	var n: Node3D = rec_node[i]
+	# defaults: the tree file's transform (the logic stores only what differs)
+	var d0: Array = n.get_meta("bsg")
+	var pos := Vector3(_f(p, "position.x", d0[0][0]), _f(p, "position.y", d0[0][1]), -_f(p, "position.z", d0[0][2]))
+	var rot := Vector3(_f(p, "rotation.x", d0[1][0]), _f(p, "rotation.y", d0[1][1]), _f(p, "rotation.z", d0[1][2]))
+	var sc := Vector3(_f(p, "scale.x", d0[2][0]), _f(p, "scale.y", d0[2][1]), _f(p, "scale.z", d0[2][2]))
+	var piv := Vector3(_f(p, "pivot.x", 0), _f(p, "pivot.y", 0), -_f(p, "pivot.z", 0))
+	var b := Basis.from_euler(Vector3(deg_to_rad(-rot.x), deg_to_rad(-rot.y), deg_to_rad(rot.z)), EULER_ORDER_ZXY)
+	b = b * Basis.from_scale(sc)
+	n.transform = Transform3D(b, pos - b * piv)
+	n.set_meta("anark_opacity", _f(p, "opacity", float(d0[3]) * 100.0) / 100.0)
+	if n is Label3D:
+		var l: Label3D = n
+		if p.has("textstring"):
+			l.text = str(p["textstring"])
+		var sz := _f(p, "size", 12.0)
+		l.font_size = int(round(sz * 4.0 * text_scale))
+		l.pixel_size = 0.25
+		l.modulate = Color(_f(p, "textcolor.r", 0) / 255.0, _f(p, "textcolor.g", 0) / 255.0, _f(p, "textcolor.b", 0) / 255.0, 1.0)
+		var ha := int(_f(p, "horzalign", 0))
+		l.horizontal_alignment = [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_RIGHT][clampi(ha, 0, 2)]
+
+
+func _node(nd: Dictionary) -> Node3D:
+	var n: Node3D
+	var t: String = nd.get("type", "")
+	if t == "model" and int(nd["mesh"]) < _meshes.size():
+		var mi := MeshInstance3D.new()
+		mi.mesh = _meshes[int(nd["mesh"])]
+		mi.material_override = _material(nd)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n = mi
+	elif t == "text":
+		var l := Label3D.new()
+		l.text = nd.get("text", "")
+		l.shaded = false
+		l.double_sided = true
+		l.no_depth_test = true
+		l.outline_size = 0
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		n = l
+	else:
+		n = Node3D.new()
+	n.name = "%s_%d" % [String(nd.get("name", "n")).replace(".", "_").replace(":", "_").replace("/", "_"), int(nd["id"])]
+	n.set_meta("anark_opacity", float(nd["opacity"]))
+	n.set_meta("bsg", [nd["pos"], nd["rot"], nd["scale"], float(nd["opacity"])])
+	var p0 := Vector3(float(nd["pos"][0]), float(nd["pos"][1]), -float(nd["pos"][2]))
+	n.transform = Transform3D(Basis.from_scale(Vector3(float(nd["scale"][0]), float(nd["scale"][1]), float(nd["scale"][2]))), p0)
+	return n
+
+
+func _mesh(m: Dictionary) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for v in m["verts"]:
+		st.set_uv(Vector2(float(v[6]), 1.0 - float(v[7])))
+		st.add_vertex(Vector3(float(v[0]), float(v[1]), -float(v[2])))
+	var idx: Array = m["idx"]
+	var i := 0
+	while i + 2 < idx.size():
+		st.add_index(int(idx[i]))
+		st.add_index(int(idx[i + 2]))
+		st.add_index(int(idx[i + 1]))
+		i += 3
+	return st.commit()
+
+
+func _tex(rel: String) -> Texture2D:
+	if rel == "":
+		return null
+	if _tex_cache.has(rel):
+		return _tex_cache[rel]
+	var img := Image.load_from_file(tex_root.path_join(rel))
+	var t: Texture2D = null
+	if img:
+		img.generate_mipmaps()
+		t = ImageTexture.create_from_image(img)
+	_tex_cache[rel] = t
+	return t
+
+
+func _material(nd: Dictionary) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.no_depth_test = true
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var c := Color(1, 1, 1, 1)
+	if nd.has("material"):
+		var d: Array = nd["material"]["diffuse"]
+		c = Color(float(d[0]), float(d[1]), float(d[2]), float(nd["material"]["opacity"]))
+	m.albedo_color = c
+	m.set_meta("base_rgb", c)
+	m.set_meta("mat_opacity", c.a)
+	var rel = nd.get("texture", null)
+	if rel != null:
+		m.albedo_texture = _tex(String(rel))
+	return m
+
+
+## Opacity down the tree, then the draw order: back to front by depth, ties in tree order (Anark draws a layer's
+## objects sorted by z; equal z keeps the scene order).
+func apply_opacity(n: Node = self, parent_op := 1.0) -> void:
+	for c in n.get_children():
+		var op := parent_op
+		if c.has_meta("anark_opacity"):
+			op *= float(c.get_meta("anark_opacity"))
+		if c is MeshInstance3D and c.material_override:
+			var m: StandardMaterial3D = c.material_override
+			var col: Color = m.get_meta("base_rgb")
+			col.a = float(m.get_meta("mat_opacity")) * op
+			m.albedo_color = col
+			c.visible = col.a > 0.001
+		elif c is Label3D:
+			c.modulate.a = op
+			c.visible = op > 0.001
+		apply_opacity(c, op)
+
+
+var layer_base := 0.0   # scenes stack: each scene's items sort above the scenes below (offset per scene)
+
+func sort_draw_order() -> void:
+	# ties in depth: later in the tree draws later (a tiny sorting offset per item; Godot sorts by depth + offset)
+	var items := []
+	_collect(self, items)
+	var k := 0
+	for it in items:
+		it.sorting_offset = layer_base + k * 0.0005
+		k += 1
+
+
+func _collect(n: Node, out: Array) -> void:
+	for c in n.get_children():
+		if (c is MeshInstance3D or c is Label3D) and c.visible:
+			out.append(c)
+		_collect(c, out)

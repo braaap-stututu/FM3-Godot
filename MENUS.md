@@ -1,0 +1,70 @@
+# FM3's menus in Godot
+
+Started 2026-12-18 (the user: "recreate the game's menus"; both the game's own menus drawn by Godot and pure-Godot
+menus, to compare later). The game's menus are **Anark Gameface** scenes: `Media/UI/scenes/ui4/<name>.{fbf,bsg,bgf}`
+(115 screens: popups, car / track select, calendar, livery editor, HUD, pause, post-race ...), textures
+`Media/UI/Textures/**.xds` (4152), vector fonts `Media/UI/Fonts/*_vector_aa.dt` (tools/fm3_vfont.py, 2026-12-04),
+text from the string tables (`Media/StringTables/EN/*.str`).
+
+Tools: `tools/fm3_anark.py` (parse; `--check <dir>`; `--export <Media> out/menus [scenes]` -> `out/menus/scenes/<name>.json`
++ `out/menus/tex/**.png`), `godot/menus/anark_scene.gd` (the runtime: builds a scene, plays slides, fires events),
+`godot/menus/anark_render.gd` (offline picture: `-- out/menus <png> <scene>... [--time ms] [--slide scene/comp=slide@ms]
+[--event scene:EVENT] [--play ms] [--size WxH]`; scenes stack in the order given).
+
+## Formats (all big-endian; decoded from the files, every one of the 115 parses to its last byte)
+
+**Keys.** Property / object / event names are hashed: `h = (h + c) * 65599` over the bytes (mod 2^32), and a key is
+`(type tag << 27) | (h & 0x7ffffff)`; tag 1 int, 3 float, 4 bool, 5 string index (components store floats under other
+tags: decode by name). The runtime's property names are in the executable (`position.x`, `opacity`, `diffuse.r`,
+`textstring`, `horzalign`, ...; the list is in fm3_anark.PROP_NAMES).
+
+**.fbf (objects + meshes).** u32 0x3EE, u32 count; objects: u32 type, u32 id, string name, then by type: 3 layer (6
+floats), 6 light (u32 + 25 floats), 2 camera (16 floats), 4 model (u32 mesh, f32), 5 material (diffuse rgba, emissive
+rgb, opacity, 9 floats, u32 owner model id, 8 u32 (blend?)), 7 image (u32 owner material id, path `GAME:\MEDIA\UI\
+TEXTURES\...TGA` = the .xds, 24 floats (UV transform), 5 u32), 1 text (u32, u32, string text, 2 floats, string font,
+u32 size, 7 u32, u8), 0 group (nothing). Then the meshes: u32 n, u32 index-descriptor bytes, u32 data bytes; n vertex
+descriptors of 0x60 (u32 vertex count, ..., bounds, u32 offset | 3, u32 0x10000002 | bytes, u32 index descriptor
+offset), index descriptors of 0x24 (u32 count, 0x20000002 = 16-bit, ..., u32 offset, u32 bytes), the data: vertices of
+32 bytes (position, normal, uv as floats), u16 indices.
+
+**.bsg (scene tree).** Header (u32 0x01040000, 'FGBkranA', u32 node count, u32 resources, u32 bytes), 96-byte nodes:
+i32 parent (node index), u32 id, u8 kind (1 group, 2 model, 3 camera, 4 light, 5 text, 8 layer), position, rotation,
+scale, (3 floats), bounds min / max, opacity, 8 flag bytes; then the resources (u32 id, u8 kind). The node values are
+the defaults; the .bgf stores only what differs.
+
+**.bgf (logic).** Header at 0x10: u16 3, u32, u16 1280, u16 720, u8, u32, u8, u32 100, u32 object count, 18 u32
+counts (C[5] strings, C[7] tracks), 6 u32, u32 string bytes + the strings (u32 length + bytes). Then sections, each
+with a u32 byte size:
+- records: name key, i32 parent (record index), u32 id (= the .fbf/.bsg id; 0 = UIContract), u8 kind (1 node, 2
+  camera, 3 light, 4 text, 5 material, 6 image, 7 component, 8 contract), u8; a component: u8 slide count, u32
+  duration; then u32 n + n (key, value) master properties.
+- id lists: (component id, n, ids) groups.
+- animation tracks: u32 record, u32 property key, u8 1, u8, u16 n keys; key = u32 time ms, f32 value, u32, f32 c1,
+  u32, f32 c2 (cubic Bezier in value between this key and the next).
+- commands: per owner record: u32 record, u32 n events; event: key, u32 n; command: u32 target record, u32, u32
+  command key (`COMMAND_GOTOSLIDENAME`, `COMMAND_SETPROPERTY`, one rarer), u32 argument key (slide / property), u32
+  value. Commands are numbered in file order; an event has one command per slide it is live on.
+- a u32-sized block (empty so far).
+- slides: per component (its Master Slide first, then the others): name[20], u8 flags, u32 start, u32 end, u32 n,
+  u32, u8, u32, u32 m + m x (u8 on, u8, u16 command index); n - 1 entries: u32 record, u8, u32 n + (key, value)
+  overrides, u32 n + (u16 flags, u16 index): flags 0 / 1 = an animation track (master-owned / the slide's own),
+  0x100 | x = a command made live by this slide.
+
+**Semantics (as built in anark_scene.gd).** Space: x right, y up, z in, 1 unit = 1 pixel of 1280 x 720 at z 0,
+orthographic camera at z -600 (fov 60, clip 10 .. 100000). Node = T(position) R S T(-pivot); opacity 0..100 times the
+parent's; colours 0..255. A component plays one slide: values = .bsg defaults < record master properties < Master
+Slide entry < current slide entry < its tracks at the slide time < setproperty overrides. Slide flags: 0x1 plays,
+0x8 holds at the end (else loops), 0x10 fires onSlideExit at the end. The game drives a screen by firing contract
+events (FOCUS, BLUR, SHOW, HIDE, INTRO, ... ~1400 kinds of use) and setting contract properties (texts, images).
+
+## State (2026-12-18)
+- Parsing complete for all three files of all 115 screens (only one rare command kind and some unknown property
+  names left).
+- Godot: environment select (122) over the background (100) renders in the right layout (lines, columns, logo box,
+  title texts, track picture, help button at the game's pixels); compared with the game's screenshot
+  `FM3-ReGPU recomp/out/perf/tour/dlcscan/pick-env.png`.
+- Open: intro masks drawn as white veils (material blend fields not decoded), the header bar (100's HEADER
+  component) not shown, the game's fonts (Label3D placeholder: next, the vector glyphs from fm3_vfont), text box
+  units, image UV transforms, data from the game (texts, logos).
+- Next: the game-driven mode (hooks in the recomp: which scenes are up, events fired, contract properties set;
+  streamed like the live mirror) and the Godot-driven front end (Godot fires the events itself).
