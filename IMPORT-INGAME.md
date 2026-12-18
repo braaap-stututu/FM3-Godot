@@ -183,6 +183,23 @@ recorded 120 s at 116-122 km/h from there (the 8th, the player's car, sat on the
   line: FM4 Hockenheim 108-110 km/h, FM4 Top Gear 97-100, PGR3 Tokyo 101-124, Sega GT Course 13 146-161, PGR3 London
   116-122 (one run before).
 
+## FM4's other tracks (2026-12-18): Bernese Alps, Indianapolis, Infineon
+The user: import FM4's cars and tracks FM3 (with its DLC) lacks. FM4's disc has five tracks FM3 lacks: Hockenheim and
+Top Gear (done 12-17) and Alps, Indi, Infin, now packages 0008 / 0006 / 0007 (`work/fm4_tracks_build.cmd`: unpack +
+export the scenes; then per track `import_dlc.py --index N --host Mugello --media ImpXxxx --game fm4 --col <Ribbon_00
+col> --ai <Media/AI/Tracks> --ai-name <track>_00 --grid-fm4 <FM4 Tracks id: Indi 230, Alps 240, Infin 260> --picture
+<render>`). Free Play lists "FM4 Bernese Alps" (4), "FM4 Indianapolis" (6), "FM4 Infineon" (7) with place, flag and
+picture; each raced 120 s (`work/dlc_race_new.ps1`, FM3_LIVE=1 to record; `ingame_check.py`):
+- Alps (5,830 m): 7 cars 117-127 km/h, |chi| <= 0.93, 0.10-0.25 m above the collision; they started 1.6-1.8 km
+  before the start line (waypoints ~2,000 of 2,918), the player at it: Alps' AI line starts elsewhere (open).
+- Indianapolis (4,052 m): 7 cars 75-78 km/h, |chi| <= 0.99, 0.12-0.22 m above the collision.
+- Infineon (3,731 m): 7 cars 84-87 km/h, |chi| <= 1.11 (a little past the edge in places), 0.12-0.22 m.
+- In every run the player's car (driven by the race AI in these tests) stayed on the grid at 0 km/h (as once on London).
+- Alps' flag is the host's (Italy): FM3 has flag pictures for 12 countries and no Switzerland.
+- Exporter: Alps' reverse layouts 03-05 `.pvs` do not parse (left out, `fm3_track_export.py`).
+- FM4's cars (85 FM3 lacks, ~81 without the `_slod` duplicates) need a car converter: the user's decision (EVO or our
+  own, FM3 repo RESEARCH.md "FM4 / FH cars").
+
 ## Per game
 
 - **FM4** (and FM2: FM3 already has FM2's only track): everything from the game's own files. `--grid-fm4 <id>` reads
