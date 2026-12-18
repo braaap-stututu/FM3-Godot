@@ -3182,10 +3182,12 @@ func _merge_car_body(scene_: Node, car) -> void:
 	if _ev("FM3_CAR_MERGE") == "0":
 		return
 	var skip := RegEx.create_from_string(CAR_MERGE_SKIP)
+	# (the paint booth's parts stay apart: each takes its own material, _apply_booth)
+	var booth := _booth_parts(String(_car_names[car]["name"]) if _car_names.has(car) else "")
 	var groups := {}  # key -> [MeshInstance3D, ...]
 	for node in scene_.find_children("carbin_*", "MeshInstance3D", true, false):
 		var m := node as MeshInstance3D
-		if m.mesh == null or m.mesh.get_surface_count() != 1 or skip.search(String(m.name)) != null:
+		if m.mesh == null or m.mesh.get_surface_count() != 1 or skip.search(String(m.name)) != null or booth.has(String(m.name)):
 			continue
 		var fmt: int = m.mesh.surface_get_format(0) & (Mesh.ARRAY_FORMAT_NORMAL | Mesh.ARRAY_FORMAT_TANGENT | Mesh.ARRAY_FORMAT_COLOR | Mesh.ARRAY_FORMAT_TEX_UV | Mesh.ARRAY_FORMAT_TEX_UV2 | Mesh.ARRAY_FORMAT_INDEX)
 		var mat := m.mesh.surface_get_material(0)
@@ -6029,7 +6031,7 @@ func _poll_liveries() -> void:
 			var mi := p[0] as MeshInstance3D
 			for s in mi.get_surface_override_material_count():
 				var sm := mi.get_surface_override_material(s) as ShaderMaterial
-				if sm != null and sm.shader == CARPAINT_SHADER:
+				if sm != null and sm.shader == CARPAINT_SHADER and not sm.has_meta("booth"):  # (the paint booth's parts keep their colour)
 					sm.set_shader_parameter("albedo_tex", tex)
 					sm.set_shader_parameter("livery", true)
 					n += 1
@@ -7958,6 +7960,16 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 # own paint material (fm3_carpaint: lit as the body is) in the booth's colour without its texture; matte lowers the
 # reflection and highlight, metallic / chrome raise them; glass keeps its material (tinted). The vinyls are not drawn
 # here yet (the booth's decals would have to follow the body part; BOOTH.md "Open"). FM3_BOOTH=0: off.
+func _booth_parts(media: String) -> Dictionary:
+	if media == "" or _ev("FM3_BOOTH") == "0":
+		return {}
+	var p := "user://booth/%s.json" % media
+	if not FileAccess.file_exists(p):
+		return {}
+	var j = JSON.parse_string(FileAccess.get_file_as_string(p))
+	return j.get("parts", {}) if typeof(j) == TYPE_DICTIONARY else {}
+
+
 func _apply_booth(car, scene_: Node, media: String) -> void:
 	if _ev("FM3_BOOTH") == "0":
 		return
@@ -8009,6 +8021,7 @@ func _apply_booth(car, scene_: Node, media: String) -> void:
 				m3.set_surface_override_material(si, sm2)
 				continue
 			var pm := template.duplicate() as ShaderMaterial
+			pm.set_meta("booth", true)
 			pm.set_shader_parameter("albedo_tex", null)
 			pm.set_shader_parameter("albedo_color", col)
 			pm.set_shader_parameter("livery", false)
@@ -8027,6 +8040,14 @@ func _apply_booth(car, scene_: Node, media: String) -> void:
 			m3.set_surface_override_material(si, pm)
 		done += 1
 	print("world_view: car %08X (%s): %d parts from the paint booth" % [car, media, done])
+	if _ev("FM3_BOOTH_DEBUG") == "1":
+		create_timer(3.0).timeout.connect(func():
+			for mi in meshes:
+				var m3 := mi as MeshInstance3D
+				if is_instance_valid(m3) and parts.has(String(m3.name)):
+					var mm = m3.get_surface_override_material(0)
+					print("booth debug: %s visible %s override %s mat_override %s colour %s" % [m3.name, m3.is_visible_in_tree(),
+						mm, m3.material_override, mm.get_shader_parameter("albedo_color") if mm is ShaderMaterial else (mm.albedo_color if mm is BaseMaterial3D else null)]))
 
 
 # Debug (offline, the grid scene): --library-swap <car>:<colour>:<metallic 0|1> hides the scene's (captured) copy of a

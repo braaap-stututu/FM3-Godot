@@ -18,7 +18,11 @@ foreach ($v in $Variants) {
     $set = @()
     foreach ($e in ($envs -split ';')) { if ($e) { $k, $val = $e -split '=', 2; Set-Item "env:$k" $val; $set += $k } }
     "[$(Get-Date -f HH:mm:ss)] $name ($envs)" | Add-Content $log
-    & powershell -ExecutionPolicy Bypass -File "$fi\tools\live\live_compare.ps1" -Cameras $Cameras -Gltf $Gltf -Steps $Steps *>&1 |
+    # (empty values are not passed: an empty -Gltf took the next switch as its value, 2026-12-18)
+    $lcArgs = @('-Cameras', $Cameras)
+    if ($Gltf) { $lcArgs += @('-Gltf', $Gltf) }
+    if ($Steps) { $lcArgs += @('-Steps', $Steps) }
+    & powershell -ExecutionPolicy Bypass -File "$fi\tools\live\live_compare.ps1" @lcArgs *>&1 |
         Select-String 'compare' | ForEach-Object { $_.Line } | Add-Content $log
     foreach ($k in @('grid', 'cam1', 'cam2', 'cam3', 'cam4', 'cam5') + @($Steps -split ',' | Where-Object { $_ } | ForEach-Object { ($_ -split ':')[0] })) { foreach ($s in 'game', 'godot', 'cmp') {
         if (Test-Path "$cmpd\$k-$s.png") { Copy-Item "$cmpd\$k-$s.png" "$cmpd\ab-$name-$k-$s.png" -Force } } }

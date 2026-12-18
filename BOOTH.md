@@ -24,10 +24,16 @@ Pieces:
 Save format (`version` 1): `{"car", "parts": {node name: {"color": [r, g, b], "finish"}}, "vinyls": [{"vinyl", "pos",
 "normal", "size", "rot", "color"}]}`, positions in the library glTF's car space.
 
+## In the race viewer (2026-12-18)
+world_view.gd `_apply_booth` paints a car's booth parts when its library model attaches: each takes a copy of the
+car's own paint material (fm3_carpaint, lit as the body) in the booth colour, registered for the per-frame updates
+(cube, shade, sun); booth parts stay out of the body merge (`_merge_car_body`), and the livery step leaves them alone
+(it repainted them at first). Checked live (career grid, chase view, a test file: the CR-X's black trim blue, chrome
+gold): `out/booth/live_crx_booth.png`. FM3_BOOTH=0 off, FM3_BOOTH_DEBUG=1 lists the parts' materials after 3 s.
+
 ## Open / next
-- **The race viewer** does not apply a booth file yet: world_view.gd places each car part itself every frame (much of
-  it in C++, FM3Live): per-part overrides fit its material set-up (`_attach_library_car`), the vinyls need decals
-  parented to the body part (or baked into a texture per part).
+- **Vinyls in the race view:** the booth's decals would have to follow the body part (parts are placed every frame,
+  partly in C++), or be baked into a texture per part.
 - Hand drawing (pixels with the mouse) and stickers from image files; FM3's 467 decals (`Media/Livery/decals`, another
   layout) not read yet; a vinyl picker with thumbnails (keys only now).
 - The left / right wheel sides are guessed from the driver's side (anchors); the axle height from the ride height.
