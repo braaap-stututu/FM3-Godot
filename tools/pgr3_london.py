@@ -172,7 +172,7 @@ def main():
                 if img is not None:
                     fn = 'r%05d_%d.png' % (tset, slot)
                     m3 = img[::8, ::8, :3].reshape(-1, 3).mean(0)
-                    normal = m3[1] < 8 and 100 < m3[2] < 155 and m3[0] > 40  # (a normal map: x in R, G empty, B 0.5)
+                    normal = m3[1] < 8 and 100 < m3[2] < 155  # (a normal map: x in R, G empty, B 0.5)
                     alpha = save_png(img, os.path.join(texdir, fn), a.maxtex)
                     tex_cache[key] = (g.image(fn, os.path.basename(texdir) + '/' + fn), alpha, normal)
         return tex_cache[key]
@@ -208,16 +208,18 @@ def main():
             # (the colour map: the first reference that is not a normal map. 2026-12-18: Tokyo's road (shader 320, four
             # layers of 305) lists its normal maps first, DXN (fmt 10) or DXT (fmt 4) with G = 0, B = 0.5: the road came
             # out magenta. Then every layer's references in order, the first that decodes as a colour)
-            tc = None
-            for r in refs + [r for r in all_texrefs(mref) if r not in refs]:
-                if tex_fmt(*r) == 10:
-                    continue
-                c = texture(*r)
-                if c is not None and not c[2]:
-                    tc = c
-                    break
-            if tc is None and refs:
-                tc = texture(*refs[0])
+            # (only when the first is a normal map: a first reference that is merely missing stays untextured, as before;
+            # walking on then gave 53 London materials an olive texture from another layer)
+            tc = texture(*refs[0]) if refs else None
+            if refs and (tex_fmt(*refs[0]) == 10 or (tc is not None and tc[2])):
+                tc = None
+                for r in refs[1:] + [r for r in all_texrefs(mref) if r not in refs]:
+                    if tex_fmt(*r) == 10:
+                        continue
+                    c = texture(*r)
+                    if c is not None and not c[2]:
+                        tc = c
+                        break
             ex = {'pgr_shader': sh}
             if tc is not None:
                 mat_ids[mref] = g.material('pgr3_t%d_m%04d' % mref, texture=tc[0], alpha='MASK' if tc[1] else None,
