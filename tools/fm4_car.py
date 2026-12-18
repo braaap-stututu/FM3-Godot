@@ -81,12 +81,51 @@ def main():
         unpack(wz, raw_w)
     cdir, wdir = os.path.join(work, 'staged', 'cars'), os.path.join(work, 'staged', 'wheels')
     stage(raw_c, os.path.join(cdir, name), car, name)
+    # --cockpit-from <dir>: the cockpit model from an FM3-format copy of the car (an EVO port's: the game races that
+    # one, with FM3's material names the viewer's cockpit shading is matched to; FM4's own drew light grey live)
+    if '--cockpit-from' in a:
+        src = a[a.index('--cockpit-from') + 1]
+        cp = [f for f in os.listdir(src) if f.lower().endswith('_cockpit.carbin')]
+        if cp:
+            shutil.copyfile(os.path.join(src, cp[0]), os.path.join(cdir, name, name.lower() + '_cockpit.carbin'))
+            print('cockpit from', os.path.join(src, cp[0]))
     if os.path.isdir(raw_w):
         stage(raw_w, os.path.join(wdir, name), car, name)
     out = a[a.index('--out') + 1] if '--out' in a else os.path.join(REPO, 'out', 'imports', 'cars')
     os.makedirs(out, exist_ok=True)
     lib.fm3_carbin = _Carbin()
+    # FM4's own body-colour techniques (misc, body_3, plastic2, bumper_frame, ...: tools/fm4_materials.py "paint") as paint
+    fm = os.path.join(REPO, 'out', 'fm4mat', 'fm4_materials.json')
+    if os.path.exists(fm):
+        # (the body model's only: FM4's wheel / brake techniques carry a paint scale too, for painted rims and calipers)
+        lib.PAINT_EXTRA |= {k for k, v in json.load(open(fm)).items() if v['godot'].get('paint')
+                            and not re.search(r'rim|hub|caliper|rotor|blur|brake|zonly|engine|cockpit|cage', k, re.I)}
+        # the cockpit's flat FM4 materials (no car texture read): their colour (FM4 linear -> glTF's linear factor), metal, gloss
+        tab = json.load(open(fm))
+        for k, v in tab.items():
+            gd = v['godot']
+            nm = k[len('cockpit_'):] if k.startswith('cockpit_') else k
+            if re.search(r'gauge|grille|glass|window|mirror|light', nm, re.I):
+                continue  # (the dash screen, grilles, glass and lamps keep their own paths)
+            if not k.startswith('cockpit_') and 'cockpit_' + nm in tab:
+                continue  # (in the cockpit model a material takes its cockpit_ technique)
+            if not gd.get('base') and not gd.get('paint'):
+                if k.startswith('cockpit_') or nm not in lib.COCKPIT_FLAT:
+                    lib.COCKPIT_FLAT[nm] = {'color': [min(1.0, max(0.0, x)) for x in gd['albedo']], 'metallic': gd['metallic'],
+                                            'roughness': gd['roughness']}
+        print('FM4 paint techniques:', ', '.join(sorted(lib.PAINT_EXTRA & {'misc', 'body_3', 'plastic2', 'bumper_frame', 'undercarriage', 'weatherstrip', 'frame', 'interior'})))
     lib.fm3_tex.enable_fm4()  # (the cars' .xds formats 51-53)
+    # (2026-12-18) FM4's colour textures are stored for the Xbox 360's gamma curve, FM3's (and the viewers' shaders) in
+    # sRGB: converted as they load (normal maps left as they are); live, the cockpit drew light grey without it
+    _load = lib.fm3_tex.load_xds
+
+    def load_fm3_colours(path):
+        img = _load(path)
+        n = os.path.basename(path).lower()
+        if img is None or 'nrm' in n or 'normal' in n:
+            return img
+        return lib.fm3_tex.fm4_to_fm3_colour(img)
+    lib.fm3_tex.load_xds = load_fm3_colours
     lib.tx.CAR_FILE_DIRS[:] = [cdir]
     db = os.path.join(media, 'db', 'gamedb.slt')
     print(lib.build(name, cdir, wdir, None, out))

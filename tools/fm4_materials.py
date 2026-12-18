@@ -109,6 +109,15 @@ def godot_of(name, consts, samplers):
         g['tile'] = round(float(tile[0]), 3)
     if c('BumpScale'):
         g['normal_scale'] = round(float(c('BumpScale')[0]), 3)
+    # FM4 paints these in the body colour (the technique reads the car's nodamage and carries a paint colour / scale):
+    # the library builds them as paint (fm4_car.py), the viewer's paint path draws them
+    g['paint'] = bool('baseSampler' in samplers and (c('PaintColor') is not None or c('PaintScale') is not None))
+    # (2026-12-18, live: black_glass drew light grey) a technique with no colour of its own and no texture to read is
+    # black with its reflections (black_glass: env samplers and a specular only)
+    has_colour = any(c(k) is not None for k in ('DiffuseColor', 'BlackColor', 'StitchColor', 'GlassColor', 'TintColor'))
+    has_tex = any(e and e.get('where') in ('car', 'shared') and e.get('role') in ('color', 'normal') for e in samplers.values())
+    if not has_colour and not has_tex and not metal:
+        g['albedo'] = [0.01, 0.01, 0.01]
     own = [s for s in samplers if s in CAR_BASE]
     if own:
         g['base'] = samplers[own[0]]['file']
@@ -169,6 +178,8 @@ def main():
             if src and src.lower().endswith('.xds') and e['role'] in ('normal', 'color'):
                 if src not in pngs:
                     img = fm3_tex.load_xds(os.path.join(shared, src))
+                    if img is not None and e['role'] == 'color':
+                        img = fm3_tex.fm4_to_fm3_colour(img)  # (FM4's gamma curve -> sRGB, as the car textures)
                     pngs[src] = None
                     if img is not None:
                         pn = os.path.splitext(src)[0] + '.png'

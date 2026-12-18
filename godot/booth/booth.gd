@@ -116,6 +116,11 @@ func _ready() -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(shot)
 		print("booth: wrote ", shot)
+		# --probe x,y[;x,y...]: the part under those pixels (finding a part in a picture)
+		for pp in _arg(args, "--probe", "").split(";", false):
+			var xy := pp.split(",")
+			var hit := _ray(Vector2(float(xy[0]), float(xy[1])))
+			print("booth probe %s: %s" % [pp, String(_mesh_of(hit).name) if not hit.is_empty() and _mesh_of(hit) else "(nothing)"])
 		get_tree().quit()
 
 
@@ -193,7 +198,7 @@ func _load_car(path: String) -> void:
 		body_col = Color(c0[0], c0[1], c0[2])
 	if FileAccess.file_exists(path.get_basename() + "_fm4.json"):
 		fm4_car = true
-		print("booth: FM4 materials on %d parts" % FM4.apply_car(car_root, car_name))
+		print("booth: FM4 materials on %d parts" % FM4.apply_car(car_root, car_name, true, body_col))
 	for mi in _meshes(car_root):
 		# the wheels' motion-blur discs (blur_rim / blur_lip): the game fades them in with speed; a car standing still
 		# shows its spokes (as world_view.gd _is_blur_wheel)

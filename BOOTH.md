@@ -54,6 +54,25 @@ Save format (`version` 1): `{"car", "parts": {node name: {"color": [r, g, b], "f
   FM4's materials in the booth and the race view (122 parts on the 599 GTO; the paint, glass, lamps, gauges, tyres
   and badges stay the viewer's own). Booth: the "FM4 material" menu (227) paints any part with any of them, in the
   picker's colour (the material's grain kept) or its own; saved as `"finish": "fm4:<name>[:tint]"`.
+- Live fixes (2026-12-18 night, the user's comparison of game and Godot pictures): FM4's techniques that paint in the
+  body colour (they read nodamage and carry PaintColor / PaintScale: misc, body_3, plastic2, bumper_frame,
+  undercarriage, weatherstrip on the 599 GTO) are built as paint (`fm3_car_library.PAINT_EXTRA`, filled by
+  fm4_car.py; the wheel / brake ones left out): the body was white with a red band where the game shows it all red.
+  The race view leaves the cockpit to its own shaders (they carry the in-car light; FM4's materials there drew light
+  grey), and grilles and the exterior model's cabin parts to the viewer's materials (FM4's grille drew as a white
+  lattice on the bonnet). The booth keeps FM4's cockpit materials.
+- More live fixes (same night, five live runs, `tools/evo/fm3_race_live_599gto.ps1`): FM4's colour textures are stored
+  for the Xbox 360's gamma curve, FM3's in sRGB: `fm3_tex.fm4_to_fm3_colour` converts them as fm4_car.py loads them
+  (interior: |ours - EVO's FM3 file| 7.3 -> 1.5 levels); parts on nodamage mix the paint in where its alpha is 0
+  (fm4_car.gdshader paint_mix); grilles draw as FM4's black (the bonnet vents); techniques with no colour and no
+  texture are black (black_glass: the light strips beside the rear window); `--cockpit-from <FM3-format car>` builds the
+  cockpit from the EVO port's (the game races that one). HUD: the race clock adds the pieces of the stream clock's
+  restarts after the start (it restarted ~23 s in: Godot showed 1.3 s where the game showed 24.6), and the lap row
+  shows from the first crossing (fm3_hud.gd). Liveries: the test now runs tools/live_liveries.py (AI race liveries
+  come from the running game: the grey Porsche of the first run had none captured).
+- Still open (live, in-car): the 599 GTO's cockpit draws light grey (steering wheel, the dash's right side) where the
+  game's is near black, with FM4's and with EVO's cockpit model alike; the textures match EVO's, so the difference is
+  the in-car lighting / shading of this car (not yet found).
 - Open: FM4's carbon fibre on a paint atlas tiles once over the whole atlas (a huge weave): FM4 parts that use it
   probably carry their own UV scale.
 

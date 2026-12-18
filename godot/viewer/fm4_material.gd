@@ -7,8 +7,11 @@ extends RefCounted
 
 const SHADER := preload("res://viewer/fm4_car.gdshader")
 # drawn as before by their own paths (the paint, glass, lamps, gauges, tyres: the viewer's shaders and lamp code)
+# (2026-12-18, live: grilles drew FM4's grille texture as a white lattice without its alpha mask; the exterior model's own
+# cabin (interior, seats, wheel) is dimmed by the library as the game shows it through the windows)
 const KEEP := ["body", "body_2", "window", "glass", "mirror", "detail_glass", "head_light", "tail_light", "reverse_light",
-	"lights_", "gauge", "digital_gauge", "tire", "blur_", "defrost", "emblem", "badge", "reflector", "textured_reflector"]
+	"lights_", "gauge", "digital_gauge", "tire", "blur_", "defrost", "emblem", "badge", "reflector", "textured_reflector",
+	"interior", "seat", "steering_wheel", "dash", "console"]
 
 static var _table := {}
 static var _tex := {}
@@ -87,6 +90,13 @@ static func technique_of(node_name: String, car: String) -> String:
 	return ""
 
 
+## FM4 paints these in the body colour (their technique reads the car's nodamage and carries PaintColor / PaintScale):
+## the library builds them as paint (fm4_car.py), the viewer's paint path draws them.
+static func is_paint(tech: String) -> bool:
+	var e: Dictionary = table().get(tech, {})
+	return not e.is_empty() and bool(e["godot"].get("paint", false))
+
+
 static func is_kept(tech: String) -> bool:
 	for k in KEEP:
 		if tech == k or tech.begins_with(k) or tech.trim_prefix("cockpit_").begins_with(k):
@@ -95,7 +105,7 @@ static func is_kept(tech: String) -> bool:
 
 
 ## A ShaderMaterial for an FM4 technique; base: the car's own texture the part sits on (its glTF material's albedo).
-static func make(tech: String, base: Texture2D = null, cutout := false) -> ShaderMaterial:
+static func make(tech: String, base: Texture2D = null, cutout := false, paint := Color(-1, -1, -1)) -> ShaderMaterial:
 	var e: Dictionary = table().get(tech, {})
 	if e.is_empty():
 		return null
@@ -120,6 +130,11 @@ static func make(tech: String, base: Texture2D = null, cutout := false) -> Shade
 		m.set_shader_parameter("normal_scale", float(g.get("normal_scale", 1.0)))
 	m.set_shader_parameter("tile", float(g.get("tile", 1.0)))
 	m.set_shader_parameter("cutout", cutout and use_base)
+	# (2026-12-18, live: the parts on the car's nodamage drew its white where FM4 shows the paint: the rear window's frame)
+	if use_base and paint.r >= 0.0 and String(g.get("base", "")) == "nodamage":
+		m.set_shader_parameter("paint_mix", true)
+		m.set_shader_parameter("paint_col", Vector3(paint.r, paint.g, paint.b))
+		m.set_shader_parameter("cutout", false)
 	m.set_shader_parameter("metallic_v", float(g["metallic"]))
 	m.set_shader_parameter("roughness_v", float(g["roughness"]))
 	m.set_shader_parameter("specular_v", float(g["specular"]))
@@ -130,6 +145,11 @@ static func make(tech: String, base: Texture2D = null, cutout := false) -> Shade
 
 ## The albedo texture a mesh's current material shows (the car's own atlas), for make()'s base.
 static func base_of(mi: MeshInstance3D) -> Texture2D:
+	# the mesh's own glTF material first (the viewers replace it with shaders whose texture parameters differ)
+	if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+		var own := mi.mesh.surface_get_material(0)
+		if own is BaseMaterial3D and (own as BaseMaterial3D).albedo_texture != null:
+			return (own as BaseMaterial3D).albedo_texture
 	var cur := mi.get_active_material(0)
 	if cur is BaseMaterial3D:
 		return (cur as BaseMaterial3D).albedo_texture
@@ -143,12 +163,16 @@ static func base_of(mi: MeshInstance3D) -> Texture2D:
 
 ## Whether a mesh's current material cuts its texture out by alpha (rim spokes, grilles, badges).
 static func cut_of(mi: MeshInstance3D) -> bool:
-	var cur := mi.get_active_material(0)
+	var cur: Material = mi.mesh.surface_get_material(0) if mi.mesh != null and mi.mesh.get_surface_count() > 0 else null
+	if not (cur is BaseMaterial3D):
+		cur = mi.get_active_material(0)
 	return cur is BaseMaterial3D and (cur as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
 
 
-## Every part of a car built from FM4's files takes its FM4 technique (the KEEP ones stay). Returns the count.
-static func apply_car(root: Node, car: String) -> int:
+## Every part of a car built from FM4's files takes its FM4 technique (the KEEP and paint ones stay). cockpit: the
+## cockpit model's parts too (the booth; the race view keeps its own cockpit shaders, which hold the in-car light: the
+## sun reaches the cockpit only through them, FM4's materials there came out light grey, 2026-12-18). Returns the count.
+static func apply_car(root: Node, car: String, cockpit := true, paint := Color(-1, -1, -1)) -> int:
 	var n := 0
 	var stack: Array = [root]
 	while not stack.is_empty():
@@ -158,10 +182,14 @@ static func apply_car(root: Node, car: String) -> int:
 		if not (nd is MeshInstance3D) or (nd as MeshInstance3D).mesh == null:
 			continue
 		var mi := nd as MeshInstance3D
-		var tech := technique_of(String(mi.name), car)
-		if tech == "" or is_kept(tech):
+		if not cockpit and String(mi.name).begins_with("cockpit_"):
 			continue
-		var m := make(tech, base_of(mi), cut_of(mi))
+		var tech := technique_of(String(mi.name), car)
+		if tech.begins_with("grille"):
+			tech = "black"  # (FM4's grille: a shared alpha grille over black; the vents read dark in the game)
+		if tech == "" or is_kept(tech) or is_paint(tech):
+			continue
+		var m := make(tech, base_of(mi), cut_of(mi), paint)
 		if m == null:
 			continue
 		for s in mi.mesh.get_surface_count():

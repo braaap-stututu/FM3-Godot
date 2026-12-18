@@ -22,7 +22,9 @@ uniform float specular_v = 0.5;
 uniform float coat = 0.0;
 uniform vec3 tint = vec3(1.0);   // the booth's colour over the material (white = the material's own)
 uniform bool use_tint = false;
-uniform bool cutout = false;    // the part's own material was cut out by its texture's alpha (rim spokes, grilles)
+uniform bool cutout = false;
+uniform bool paint_mix = false;  // the car's nodamage: FM4 mixes the paint colour in where its alpha is 0 (as on the body)
+uniform vec3 paint_col = vec3(0.5);    // the part's own material was cut out by its texture's alpha (rim spokes, grilles)
 
 void fragment() {
 	vec3 c = albedo;
@@ -31,6 +33,10 @@ void fragment() {
 		vec4 b = texture(base_tex, UV);
 		c = b.rgb * albedo * 2.0;
 		a = b.a;
+		if (paint_mix) {
+			c = mix(paint_col, b.rgb, b.a);
+			a = 1.0;
+		}
 	}
 	if (cutout) {
 		ALPHA = a;

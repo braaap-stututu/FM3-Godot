@@ -482,3 +482,19 @@ def load_xpr_cube(path):
     face = max(32, (w + bs - 1) // bs) * max(32, (h + bs - 1) // bs) * bpb
     face = (face + 4095) // 4096 * 4096
     return [decode(data[k * face:(k + 1) * face], w, h, fmt, endian) for k in range(6)]
+
+
+def fm4_to_fm3_colour(img):
+    """(2026-12-18) An FM4 colour texture's RGB in FM3's colour space. FM4 stores colour textures for the Xbox 360's
+    piecewise-linear gamma (fetched with the gamma flag), FM3 plain sRGB: FM4 = PWL^-1(sRGB -> linear(FM3)), alpha
+    unchanged (ForzaStudio EVO's CarPort ConvertMotorsport3Texture notes, measured on the Supra in both games). Here
+    the inverse: PWL (linear, 8-bit scale: g < 64: g / 4; < 96: 16 + (g - 64) / 2; < 192: 32 + (g - 96); else
+    128 + (g - 192) * 127 / 63), then linear -> sRGB. Normal maps are linear in both games: not for them."""
+    import numpy as _np
+    g = _np.arange(256, dtype=_np.float64)
+    lin = _np.where(g < 64, g / 4.0, _np.where(g < 96, 16 + (g - 64) / 2.0, _np.where(g < 192, 32 + (g - 96), 128 + (g - 192) * 127.0 / 63.0))) / 255.0
+    srgb = _np.where(lin <= 0.0031308, lin * 12.92, 1.055 * _np.power(lin, 1 / 2.4) - 0.055)
+    lut = _np.clip(_np.round(srgb * 255.0), 0, 255).astype(_np.uint8)
+    out = img.copy()
+    out[..., :3] = lut[img[..., :3]]
+    return out

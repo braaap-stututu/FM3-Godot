@@ -37,6 +37,10 @@ function Pair([string]$name) {
     Copy-Item (Tour-Shot "$name-game") "$Out\$name-game.png"
 }
 Start-Sleep 8
+# the game's liveries (AI race cars' and the player's) as the live viewer reads them (tools/live/live_track.ps1's way)
+$db = (Resolve-Path "$g\..\FM3-files\game\Media\DB\gamedb.slt").Path
+& python "$g\frame-ir\tools\live_liveries.py" 'G:\claude code projects\FM3-ReGPU recomp\out\run' $db "$g\frame-ir\out\cars\live_liveries" "$Out\godot.log" 2>&1 | Select-Object -Last 2
+Start-Sleep 6
 Pair 'view0'
 for ($v = 1; $v -le 3; $v++) { Fm3 'press RB 300' | Out-Null; Start-Sleep 3; Pair "view$v" }
 Stop-Process -Id $gp.Id -Force -ErrorAction SilentlyContinue

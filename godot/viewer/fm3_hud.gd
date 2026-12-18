@@ -464,7 +464,8 @@ func _draw_game() -> void:
 			rows.append([last_lap, "last"])
 		if best_lap >= 0.0:
 			rows.append([best_lap, "best"])
-		if lap_time >= 0.0 and rows.size() > 1:
+		# (the game shows the current lap from the first crossing on: "race" and "lap" on lap 1, 2026-12-18 New York)
+		if lap_time >= 0.0:
 			rows.append([lap_time, "lap"])
 		for i in rows.size():
 			var y := 79.0 + 22.0 * i

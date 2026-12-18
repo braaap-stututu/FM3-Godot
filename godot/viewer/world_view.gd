@@ -277,6 +277,8 @@ var _race_hud_ms := 0  # (when it last moved)
 var _race_hud_valid := false  # (it has been seen above 0: else the clock is used)
 var _game_time := 0.0  # (the crowd's animation clock: stops while the game is paused)
 var _arrow_hidden := false  # (the mouse arrow hidden over a running stage B race)
+var _race_clock_raw := -1.0  # (the stream's clock as sent; _race_clock adds the pieces of its restarts after the start)
+var _race_clock_base := 0.0
 var _race_clock_ms := 0  # (when the race clock last moved: it stands still while the game pauses or after the finish)
 var _race_place := 0
 var _race_segment := -1
@@ -4150,7 +4152,7 @@ func _damage_parts_finish(st: Dictionary) -> void:
 				var m := p[0] as MeshInstance3D
 				for si in m.get_surface_override_material_count():
 					var sm := m.get_surface_override_material(si) as ShaderMaterial
-					if sm != null and (sm.shader.resource_path.ends_with("fm3_lamp_game.gdshader") or (sm.shader == CARGLASS_SHADER and bool(sm.get_shader_parameter("game_lens")))):
+					if sm != null and (sm.shader.resource_path.ends_with("fm3_lamp_game.gdshader") or (sm.shader == CARGLASS_SHADER and sm.get_shader_parameter("game_lens") == true)):
 						sm.set_shader_parameter("damagelights_tex", ltex)
 						nl_ += 1
 			print("world_view: car %08X broken-lamp texture on %d lamp surfaces" % [car, nl_])
@@ -8005,7 +8007,7 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 	if FileAccess.file_exists(base + "_fm4.json") and _ev("FM3_FM4_MATS") != "0":
 		# (2026-12-18) a car built from FM4's own files (tools/fm4_car.py --name <FM3N> --out out/cars, e.g. an EVO port):
 		# its parts take FM4's materials (fm4_material.gd; the paint, glass, lamps, gauges and tyres stay the viewer's)
-		print("world_view: car %08X %s: FM4 materials on %d parts" % [car, String(info["name"]), FM4MAT.apply_car(scene_, String(info["name"]))])
+		print("world_view: car %08X %s: FM4 materials on %d parts" % [car, String(info["name"]), FM4MAT.apply_car(scene_, String(info["name"]), false, paint_col)])
 	_apply_booth(car, scene_, String(info["name"]))
 	_live_player = -2  # (re-evaluate has_live: this car's new paint / glass materials may be the player's)
 	_library_cars[car] = true
@@ -8660,8 +8662,18 @@ func _live_step() -> void:
 				# (2026-12-05, a driven stage B race: +2776 stayed 0.00 the whole race while the clock restarted at the
 				# start; that left the race "not started" and the game's overlay on throughout (the user's video). So the
 				# clock's restart counts too. (Not the car moving: it rolls in the intro, before the green)
-				if _race_clock >= 0.0 and clk + 0.5 < _race_clock:
+				# (2026-12-18, Free Play New York with the AI driving the player: after the start the clock restarted again
+				# ~23 s in, and the game's race time is the sum of the pieces (23.26 + 1.34 = the HUD's 24.598): once the race
+				# has started, a restart adds the piece before it instead of starting the race over)
+				var clk_raw := clk
+				if _race_clock_raw >= 0.0 and clk_raw + 0.5 < _race_clock_raw:
+					if _race_started:
+						_race_clock_base += _race_clock_raw
+					else:
+						_race_clock_base = 0.0
 					_race_started = true  # (the clock restarted: the start, as on the grid test)
+				_race_clock_raw = clk_raw
+				clk = _race_clock_base + clk_raw
 				if absf(clk - _race_clock) > 1e-4:
 					_race_clock_ms = Time.get_ticks_msec()
 				_race_clock = clk

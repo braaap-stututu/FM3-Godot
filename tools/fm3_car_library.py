@@ -41,6 +41,13 @@ LAMPS = tx.LAMP_MATERIALS
 # the windows: the game shows it near black (the CR-X's rear glass 9/15/20); its baked brightness lit it grey.
 CABIN_PARTS = {'interior', 'seatL', 'seatR', 'steering_wheel', 'dash', 'console'}
 CABIN_DIM = float(os.environ.get('FM3_CABIN_DIM', '1.0'))
+# (2026-12-18) more material names drawn as the paint: FM4's techniques that paint in the body colour (misc, body_3,
+# plastic2, ...; fm4_car.py fills it from out/fm4mat/fm4_materials.json). Empty for FM3 cars.
+PAINT_EXTRA = set()
+# (2026-12-18) cockpit materials with a flat colour of their own: {name: {'color', 'metallic', 'roughness'}} (FM4's
+# cockpit techniques that read no car texture: carbon fibre, black, chrome...; fm4_car.py fills it). Without it they
+# took the interior texture, whose texels there are FM4's light-grey checker: the live cockpit drew light grey.
+COCKPIT_FLAT = {}
 
 
 class Gltf:
@@ -250,12 +257,16 @@ def build(car, cdir, wdir, db, outdir):
             'metallicFactor': 0.0, 'roughnessFactor': 1.0}})
 
     def material_for(mname, lod, cockpit=False, outside=False):
-        if mname in ('body', 'body_2'):
+        if mname in ('body', 'body_2') or (not cockpit and mname in PAINT_EXTRA):
             return paint_mat()
         if mname.startswith('mirror'):
             return flat_mat('window')
         if mname in tx.CAR_FLAT and not tx.CAR_FLAT[mname].get('keep'):
             return flat_mat(mname)
+        if cockpit and mname in COCKPIT_FLAT:
+            f_ = COCKPIT_FLAT[mname]
+            return g.material(('cflat', mname), {'name': 'cockpit_flat_' + mname, 'doubleSided': True, 'pbrMetallicRoughness': {
+                'baseColorFactor': list(f_['color']) + [1.0], 'metallicFactor': f_['metallic'], 'roughnessFactor': f_['roughness']}})
         if cockpit:
             return xds_mat('nodamage_lod0' if outside else 'interior_lod0', 'cockpit_' + mname,
                            cutout=mname in ('emblem', 'badge'), opaque='gauge' in mname)
