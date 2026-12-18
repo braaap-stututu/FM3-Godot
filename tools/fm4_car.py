@@ -100,8 +100,17 @@ def main():
         # (the body model's only: FM4's wheel / brake techniques carry a paint scale too, for painted rims and calipers)
         lib.PAINT_EXTRA |= {k for k, v in json.load(open(fm)).items() if v['godot'].get('paint')
                             and not re.search(r'rim|hub|caliper|rotor|blur|brake|zonly|engine|cockpit|cage', k, re.I)}
-        # the cockpit's flat FM4 materials (no car texture read): their colour (FM4 linear -> glTF's linear factor), metal, gloss
-        tab = json.load(open(fm))
+        # the cockpit's flat FM4 materials (no car texture read): their colour (FM4 linear -> glTF's linear factor), metal,
+        # gloss. Off by default (2026-12-18, live): with the car's cabin values (fm3_cabin.py) and bump UVs (fm3_car_bump.py)
+        # the viewer's cabin shading of the interior texture matches the game; FM4's flat carbon (0.2) drew the steering
+        # wheel light grey. --cockpit-flat turns it on.
+        tab = json.load(open(fm)) if '--cockpit-flat' in a else {}
+        # The cockpit's carbon fibre as the game draws it: FM3's cockpit_carbon_fiber technique reads no interior texture,
+        # only its shared carbon texture and CarbonFiberDiffuseColor 0.2 (shaders_v11, fm3_fxobj.techniques), a gamma-space
+        # value like all of FM3's car constants: 0.2 gamma = 0.033 linear in the glTF. The FM4 interior texture under the
+        # carbon parts is a light checker (FM4's own carbon ignores it too): the steering wheel drew light grey (live 74.7
+        # against the game's 35.7). (FM3's own library cars still take the interior texture there: dark on theirs.)
+        lib.COCKPIT_FLAT['carbon_fiber'] = {'color': [0.0331, 0.0331, 0.0331], 'metallic': 0.0, 'roughness': 0.35}
         for k, v in tab.items():
             gd = v['godot']
             nm = k[len('cockpit_'):] if k.startswith('cockpit_') else k

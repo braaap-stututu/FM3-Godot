@@ -70,9 +70,20 @@ Save format (`version` 1): `{"car", "parts": {node name: {"color": [r, g, b], "f
   restarts after the start (it restarted ~23 s in: Godot showed 1.3 s where the game showed 24.6), and the lap row
   shows from the first crossing (fm3_hud.gd). Liveries: the test now runs tools/live_liveries.py (AI race liveries
   come from the running game: the grey Porsche of the first run had none captured).
-- Still open (live, in-car): the 599 GTO's cockpit draws light grey (steering wheel, the dash's right side) where the
-  game's is near black, with FM4's and with EVO's cockpit model alike; the textures match EVO's, so the difference is
-  the in-car lighting / shading of this car (not yet found).
+- The in-car cockpit (fixed 2026-12-18 night, four more live runs): three causes. (1) `out/cars/cabin.json` had no entry
+  for the new car (`tools/fm3_cabin.py`, run after new cars): no cabin shadow radius, the sun lit the whole cabin.
+  (2) `tools/fm3_car_bump.py` had not run for it: the bump-mapped parts (the dash top's bump_leather) had no second UV,
+  every texel read one normal-map texel: the dash top 2x the game's. (3) FM3's `cockpit_carbon_fiber` technique reads no
+  interior texture (shaders_v11: carbonFiberSampler and CarbonFiberDiffuseColor 0.2, a gamma-space constant): the FM4
+  interior texture under the carbon parts is a light checker, the steering wheel drew light grey; fm4_car.py builds the
+  cockpit's carbon as 0.2 gamma (0.033 linear). Live against the game, same moment, in-car (mean luminance): wheel rim
+  19.0 / 19.3, rim right 12.5 / 13.4, lower right 18.0 / 22.7, dash top 23.8 / 19.4, A-pillar 13.0 / 7.0. A control
+  race with FM3's own 599 (FER_599_06) showed its dash right already (Godot 35.5, game 45.8). FM3's own library cars
+  still take the interior texture under carbon too (dark on theirs; the game's technique ignores it): not changed.
+- The recipe for an FM4 car in the race view (EVO port installed): `python tools/fm4_car.py --car <car> --name <FM3N>
+  --out out/cars --cockpit-from work/assets/cars/<FM3N>` (FM4's model and materials, EVO's FM3 cockpit), then
+  `python tools/fm3_car_bump.py work/assets/cars out/cars <FM3N>` (again after every fm4_car.py run: it rewrites the
+  glTF) and `python tools/fm3_cabin.py <FM3-files> work/assets/cars out/cars` (or add the car's entry).
 - Open: FM4's carbon fibre on a paint atlas tiles once over the whole atlas (a huge weave): FM4 parts that use it
   probably carry their own UV scale.
 

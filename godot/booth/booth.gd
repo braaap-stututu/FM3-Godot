@@ -110,7 +110,16 @@ func _ready() -> void:
 			_view(_arg(args, "--view", "S"))
 		if args.has("--light"):
 			set_lighting(_arg(args, "--light", "Studio"))
-		_update_cam()
+		if args.has("--eye"):
+			# a camera at a car-space point looking at another (e.g. the driver's eye): stills and --probe
+			var e_ := _arg(args, "--eye", "0,1,0").split(",")
+			var l_ := _arg(args, "--look", "0,1,-1").split(",")
+			set_process(false)
+			cam.global_position = car_root.to_global(Vector3(float(e_[0]), float(e_[1]), float(e_[2])))
+			cam.look_at(car_root.to_global(Vector3(float(l_[0]), float(l_[1]), float(l_[2]))), Vector3.UP)
+			cam.fov = 70
+		if not args.has("--eye"):
+			_update_cam()
 		await get_tree().process_frame
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw

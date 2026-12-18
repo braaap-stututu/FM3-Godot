@@ -1,6 +1,6 @@
 # Boot FM3 (hidden), Free Play: Ferrari 599 GTO (EVO port), race at environment -Env with Godot's live viewer beside it;
 # game + Godot pictures in the chase views (the booth's baked vinyls and FM4 materials on the car in the race view).
-param([int]$Env = 16, [string]$Gltf = 'G:\claude code projects\Godot\frame-ir\out\world\newyork.gltf', [string]$Out = 'G:\claude code projects\Godot\work\evo\racelive')
+param([int]$Left = 13, [int]$Env = 16, [string]$Gltf = 'G:\claude code projects\Godot\frame-ir\out\world\newyork.gltf', [string]$Out = 'G:\claude code projects\Godot\work\evo\racelive')
 $ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory -Force $Out | Out-Null
 Push-Location 'G:\claude code projects\FM3-ReGPU recomp'
@@ -15,7 +15,7 @@ if (-not (Tour-Expect mainmenu { Fm3 'press A 400' | Out-Null; Start-Sleep 5 } 8
 Tour-Press DOWN 1; Tour-Press A 4; Tour-Press A 5
 function Step([string]$b, [int]$n, [double]$gap) { for ($i = 0; $i -lt $n; $i++) { Fm3 "hold $b" | Out-Null; Start-Sleep -Milliseconds 120; Fm3 "release $b" | Out-Null; Start-Sleep -Milliseconds ([int]($gap*1000)) } }
 Step RIGHT 18 1.0; Tour-Press A 4
-Step RIGHT 40 0.5; Step LEFT 13 1.0
+Step RIGHT 40 0.5; Step LEFT $Left 1.0
 Start-Sleep 2; Copy-Item (Tour-Shot 'car') "$Out\car.png"
 if (-not (Tour-Expect assists { Tour-Press A 5 } 3 'assists')) { 'no assists'; Pop-Location; exit 3 }
 if (-not (Tour-Expect envselect { Tour-Press A 4 } 1 'envselect')) { 'no envselect'; Pop-Location; exit 4 }
