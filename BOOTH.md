@@ -38,7 +38,7 @@ gold): `out/booth/live_crx_booth.png`. FM3_BOOTH=0 off, FM3_BOOTH_DEBUG=1 lists 
   set-up): it can also mark another car or the road that passes through that box. Checked live (career grid, chase
   view, a test file with four vinyls: the rear one on the CR-X's tail, following it; `out/booth/live_crx_vinyl.png`).
 - `fm3_vinyl.py` (2026-12-18): text vinyls hold 40-byte vertices 4 bytes on from the header's stride (36); read with 36
-  their shapes came out solid squares. The reader now takes the first layout with finite, sane positions.
+  their positions came out NaN / 6e36 (garbled shapes). All 800 exported again (f_05: 20 % of the square covered). The reader now takes the first layout with finite, sane positions.
 - Hand drawing (pixels with the mouse) and stickers from image files; FM3's 467 decals (`Media/Livery/decals`, another
   layout) not read yet; a vinyl picker with thumbnails (keys only now).
 - The left / right wheel sides are guessed from the driver's side (anchors); the axle height from the ride height.
