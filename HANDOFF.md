@@ -17,7 +17,9 @@
   finishes, the game's 800 vinyls as decals (`tools/fm3_vinyl.py`); saved per car; the race viewer paints the parts
   (checked live: the CR-X's trim blue, chrome gold). Vinyls in the race view: open.
 - **FM4's Bernese Alps, Indianapolis, Infineon as DLC venues** (8 import venues now; IMPORT-INGAME.md): named with
-  flags and pictures, all race. The "player stays on the grid" of the first runs was the test lacking `FM3_AI_PLAYER=1`.
+  flags and pictures; all 8 cars race on each (the "player stays on the grid" of the first runs was the test lacking
+  `FM3_AI_PLAYER=1`). 83 library cars rebuilt in the morning had lost their wheels (wrong wheel folder): rebuilt with
+  `work/assets/wheelzips` (every car has wheels again).
   FM4's cars wait for the user's decision (EVO or our own converter).
 
 **2026-12-18 night (the user's "work on what you can for 8 hours"):** car interiors seen through the windows darker

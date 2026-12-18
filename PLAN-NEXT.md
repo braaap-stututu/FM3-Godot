@@ -20,8 +20,9 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 3. **Needles:** NIS_510_70's fuel needle (no fit); cars with neither needles nor a dash: none known.
 4. **Paint booth** (BOOTH.md): vinyls in the race view (decals following the part, or baked per part); the booth's
    own UI is minimal (keys); the user may want a real editor.
-5. **FM4:** the cars (85 FM3 lacks): the user's decision, EVO's converter or our own; Alps' AI line starts ~1.7 km
-   before the start line (the grid sits at the line: the race works, the field strung out at the start).
+5. **FM4:** the cars (85 FM3 lacks): the user's decision, EVO's converter or our own (our carbin reader fails on FM4's
+   at the header: type word 2, 0 of 11 files of the TSX read). The three new venues race with all 8 cars
+   (IMPORT-INGAME.md); ingame_check.py could take the line's height into its projection (Alps' bridge).
 6. Older open items: Tokyo's tilted object (PGR3-IMPORT.md), slip telemetry, the items of "Start here (2026-12-12)".
 
 ## Start here (2026-12-12): the static world renderer (STATIC-WORLD.md), running until 2026-12-20

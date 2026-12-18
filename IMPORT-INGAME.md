@@ -190,11 +190,16 @@ export the scenes; then per track `import_dlc.py --index N --host Mugello --medi
 col> --ai <Media/AI/Tracks> --ai-name <track>_00 --grid-fm4 <FM4 Tracks id: Indi 230, Alps 240, Infin 260> --picture
 <render>`). Free Play lists "FM4 Bernese Alps" (4), "FM4 Indianapolis" (6), "FM4 Infineon" (7) with place, flag and
 picture; each raced 120 s (`work/dlc_race_new.ps1`, FM3_LIVE=1 to record; `ingame_check.py`):
-- Alps (5,830 m): 7 cars 117-127 km/h, |chi| <= 0.93, 0.10-0.25 m above the collision; they started 1.6-1.8 km
-  before the start line (waypoints ~2,000 of 2,918), the player at it: Alps' AI line starts elsewhere (open).
+- Alps (5,830 m): 7 cars 117-127 km/h, |chi| <= 0.93, 0.10-0.25 m above the collision (start offsets: see the bridge
+  note below).
 - Indianapolis (4,052 m): 7 cars 75-78 km/h, |chi| <= 0.99, 0.12-0.22 m above the collision.
 - Infineon (3,731 m): 7 cars 84-87 km/h, |chi| <= 1.11 (a little past the edge in places), 0.12-0.22 m.
-- In every run the player's car (driven by the race AI in these tests) stayed on the grid at 0 km/h (as once on London).
+- In those runs the player's car stayed on the grid: the test lacked `FM3_AI_PLAYER=1` (the race AI driving the
+  player; yesterday's runs had it). **Again with it (10:14-10:30): all 8 cars race 120 s on each:** Alps 138-154 km/h,
+  |chi| <= 0.93, 0.13-0.22 m above the collision; Indianapolis 81-85 km/h, |chi| <= 1.00, 0.13-0.20 m; Infineon
+  95-99 km/h, |chi| <= 1.09. Alps' line is closed (5,830 m, 2 m steps) and crosses itself on a bridge (waypoints 540 /
+  2755, 15 m apart in height): ingame_check's 2D nearest-waypoint projection jumps there (heights -14.6 m "above the
+  line"), which also muddles its start offsets and line crossings for Alps.
 - Alps' flag is the host's (Italy): FM3 has flag pictures for 12 countries and no Switzerland.
 - Exporter: Alps' reverse layouts 03-05 `.pvs` do not parse (left out, `fm3_track_export.py`).
 - FM4's cars (85 FM3 lacks, ~81 without the `_slod` duplicates) need a car converter: the user's decision (EVO or our
