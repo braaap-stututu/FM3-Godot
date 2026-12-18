@@ -81,15 +81,29 @@ venues of disc 1 with names, places, flags, logos, pictures, layouts; disc 2 / D
 browse (ENVIRONMENT_LIST NEXT_SEL / PREV_SEL, the items FOCUS / BLURRED / SHOWN / HIDDEN, the logos rebound after the
 300 ms slide), `set_text` / `set_image` bind the slots. `-- --shot <png> --steps N` renders offline. Result (venue 23,
 Tsukuba): flag, place, name, layout count, the track picture and the list's logos (neighbours faded) as the game shows
-them; the game's own fonts. **Open:** the background's header bar and help bar are not shown, a red gradient (the
-intro mask Mask_Title_Bar, rgb 0.47 0 0) lies over the title band, the focused item's yellow reticle frame is missing.
+them; the game's own fonts.
 
-**Draw order (open):** the capture: every menu draw has depth test GREATER + depth write, alpha test on, normal alpha
-blending, viewport z scale -1 / offset 1 (reversed depth), the intro masks (reticle_gradient, draws 189-194) drawn last.
-Read as "farther wins" (`sort_draw_order`, per scene) the environment select matches; one shared buffer for both scenes
-(`sort_scenes`, FE_SHARED_DEPTH=1) lets the background's permanent white panels (z +2) cover everything, so the depth
-direction or the panels' state is still misread. Next: the per-draw screen boxes from the capture (fir_vs on the menu
-vertex shader) to name each drawn object, then compare with ours.
+**Matched to the game (2026-12-18 noon, `out/menus/frontend.png` against `pick-env.png`):** header, screen title,
+left pane, footer, help bar (A SELECT, B BACK), both list arrows, the focused item's yellow reticle, the picture
+unveiled. What it took:
+- **Draw order** (the capture, per draw: `work/fir/menu-envselect.fir`, fir_vs on the menu vertex shader): depth test
+  GREATER with reversed depth; the game draws front to back (the background's GREYBAR, Anark z 8, first; its
+  white_background, z -2, last), so the larger Anark z is on top and an equal one keeps the first drawn. Per scene.
+- **Slide membership:** an object the Master Slide lists is on every slide, unless another slide of the component lists
+  it too: then only there (the background's HIDE_FLASHING_BUG, a white panel at z 20, is Master + GROUP_EDITOR; Fade_Out
+  Master + UPGRADES; none of them is drawn on the environment select).
+- **The background's slide:** COMMON (its first slide, MAIN_MENU, sets HEADER's opacity 0). The probe shows no
+  gotoslide for the Scene itself: the game sets it directly.
+- **Image UV transforms** (the .fbf image record: a 3x4 matrix, then rotation (deg), position u v, scale u v at 16..20;
+  the logic animates positionu / positionv / scaleu): texcoord = S * R(rot) * (uv + position), then v -> 1 - v (fits
+  all six masks and the picture exactly). The intro wipes slide reticle_gradient (alpha 0 -> 240 along u, clamped)
+  off; they end transparent. The Master Slide's own tracks (flag 0, owned by no other slide) play on every slide.
+- **The tree file's rotations are radians** (the logic's degrees): the PREV arrow is NEXT turned by -pi.
+- **Texts:** size x 1.34 (the game's "tracks", size 14, is 49.5 px wide at 720p), vertalign 1 = centred. The game sets
+  TEXT_SCREEN_TITLE, the help labels (records "Text"), the B button picture and the help buttons' x (B at +102 px
+  after "SELECT"); TEXT_CAR_NAME empty.
+- **Open:** the game's pink tint on the title, the header's bottom line and the grey bar (a theme colour the game sets
+  at run time), disc 2 / DLC venues in the list.
 
 ## Digital dashboards (the same format, 2026-12-18)
 `Media/DigitalGauges/Dash_<car>/dash_<car>.{fbf,bsg,bgf}` (263 with disc 2 and the DLC; all parse). A text object

@@ -81,6 +81,8 @@ def main():
         except sqlite3.Error:
             pass
     tex_dir = os.path.join(out, 'tex')
+    # the help bar's B button (the game binds it; the scenes only reference the A button)
+    fm3_anark.tex_png('GAME:\\MEDIA\\UI\\TEXTURES\\UI4\\B_BUTTON_F3.TGA', media, tex_dir)
     venues = []
     for eid, loc, img, media_name, name, thumb, country in envs.values():
         lays = sorted([t for t in tracks.values() if t[3] == eid and t[4]], key=lambda t: t[6])

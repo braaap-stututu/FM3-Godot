@@ -14,13 +14,17 @@ var tex_root := ""
 var logic := {}
 var rec_node := {}        # record index -> Node3D (models, texts, groups, components)
 var rec_mat := {}         # record index (material) -> StandardMaterial3D
+var rec_img := {}         # record index (image) -> the StandardMaterial3D whose texture it is
+var rec_img_uv := {}      # record index (image) -> [MeshInstance3D, surface arrays, raw uvs, rotation deg, last key]
 var node_rec := {}        # Node3D -> record index
 var comp_of := []         # record index -> its component's record index
 var comp_slides := {}     # component record -> [slide indices], [0] = its master
 var comp_state := {}      # component record -> [slide index, time ms]
 var _tex_cache := {}
 var _meshes := []
-var text_scale := 1.0
+# The game's text size against Godot's font size: "tracks" (size 14) is 49.5 px wide in the game's environment select
+# at 720p, 37 px at font size 14 here (2026-12-18).
+var text_scale := 1.34
 static var _fonts := {}   # atlas name -> FontFile (or null)
 
 
@@ -91,6 +95,20 @@ func build(scene: Dictionary, tex_dir: String) -> void:
 			var owner = rec_node.get(int(r["parent"]))
 			if owner is MeshInstance3D and owner.material_override:
 				rec_mat[i] = owner.material_override
+		elif k == 6 and rec_mat.has(int(r["parent"])):
+			rec_img[i] = rec_mat[int(r["parent"])]   # (an image's UV transform: its material's texture)
+			var mi = rec_node.get(int(recs[int(r["parent"])]["parent"]))
+			if mi is MeshInstance3D and (mi as MeshInstance3D).mesh is ArrayMesh:
+				var arr: Array = ((mi as MeshInstance3D).mesh as ArrayMesh).surface_get_arrays(0)
+				var raw := PackedVector2Array()
+				for uv in arr[Mesh.ARRAY_TEX_UV]:
+					raw.append(Vector2(uv.x, 1.0 - uv.y))
+				# the image's own values (rotation, position u v, scale u v at 16..20) are the defaults
+				var dflt := [0.0, 0.0, 0.0, 1.0, 1.0]
+				var tr: Array = (mi as MeshInstance3D).get_meta("tex_raw", [])
+				if tr.size() > 20:
+					dflt = [float(tr[16]), float(tr[17]), float(tr[18]), float(tr[19]), float(tr[20])]
+				rec_img_uv[i] = [mi, arr, raw, dflt, ""]
 		elif by_id.has(int(r["id"])) and int(r["id"]) != 0:
 			rec_node[i] = by_id[int(r["id"])]
 			node_rec[by_id[int(r["id"])]] = i
@@ -268,6 +286,21 @@ func set_text(object_name: String, text: String, nth := 0) -> bool:
 	return false
 
 
+func set_prop(object_name: String, prop: String, value, nth := 0) -> bool:
+	## A property override on the nth record of that name (as the game's setproperty).
+	var k := 0
+	var recs: Array = logic["records"]
+	for i in recs.size():
+		if recs[i]["name"] == object_name:
+			if k == nth:
+				if not overrides.has(i):
+					overrides[i] = {}
+				overrides[i][prop] = value
+				return true
+			k += 1
+	return false
+
+
 func set_image(object_name: String, png_path: String, nth := 0) -> bool:
 	var k := 0
 	for i in rec_node:
@@ -340,9 +373,15 @@ func evaluate() -> void:
 			var e = slides[master_si]["entries"].get(str(i))
 			if e:
 				p.merge(e["props"], true)
+				# the Master Slide's own animations run on every slide (at the current slide's time)
+				for ti in e.get("own", []):
+					if int(ti) < tracks.size() and int(tracks[int(ti)]["obj"]) == i:
+						p[tracks[int(ti)]["prop"]] = _track_value(tracks[int(ti)]["keys"], float(st[1]))
 			var e2 = slides[st[0]]["entries"].get(str(i))
-			# an object exists only on the slides that list it (the Master Slide's on every slide)
-			if e == null and e2 == null:
+			# An object exists only on the slides that list it. One the Master Slide lists is on every slide, unless
+			# another slide of the component lists it too: then only there (the background's HIDE_FLASHING_BUG panel,
+			# Master + GROUP_EDITOR, is not drawn on COMMON: the environment select's capture, 2026-12-18).
+			if e2 == null and (e == null or _slide_listed(c).has(i)):
 				p["__inactive"] = true
 			if e2:
 				p.merge(e2["props"], true)
@@ -356,6 +395,21 @@ func evaluate() -> void:
 		if overrides.has(i):
 			p.merge(overrides[i], true)
 		_apply(i, p)
+
+
+var _listed := {}
+
+
+func _slide_listed(c: int) -> Dictionary:
+	## The records a component's slides other than its Master Slide list.
+	if not _listed.has(c):
+		var d := {}
+		var slides: Array = logic.get("slides", [])
+		for si in comp_slides[c].slice(1):
+			for k in slides[si]["entries"]:
+				d[int(k)] = true
+		_listed[c] = d
+	return _listed[c]
 
 
 static func _track_value(keys: Array, t: float) -> float:
@@ -383,6 +437,40 @@ func _f(p: Dictionary, k: String, d: float) -> float:
 
 
 func _apply(i: int, p: Dictionary) -> void:
+	if rec_img.has(i):
+		# The image's UV transform (Anark: uv * scale + position; the intro wipes slide a gradient off a clamped
+		# texture, e.g. the masks' positionu 0.5 -> -1.0). Our meshes store v flipped: offset v = 1 - scale v - position v.
+		# Measured on the image fields (the .fbf image's matrix against its rotation / position / scale, six masks
+		# and a picture of the environment select): texcoord = S * R(rot) * (uv + position), then v -> 1 - v.
+		var im: StandardMaterial3D = rec_img[i]
+		im.texture_repeat = int(_f(p, "tilingmodehorz", 0)) != 0 or int(_f(p, "tilingmodevert", 0)) != 0
+		if not rec_img_uv.has(i):
+			return
+		var e: Array = rec_img_uv[i]
+		var d: Array = e[3]
+		var su := _f(p, "scaleu", d[3])
+		var sv := _f(p, "scalev", d[4])
+		var pu := _f(p, "positionu", d[1])
+		var pv := _f(p, "positionv", d[2])
+		var rot := deg_to_rad(_f(p, "rotationuv", d[0]))
+		var key := "%f %f %f %f %f" % [su, sv, pu, pv, rot]
+		if key == e[4]:
+			return
+		e[4] = key
+		var c := cos(rot)
+		var sn := sin(rot)
+		var out := PackedVector2Array()
+		for uv in (e[2] as PackedVector2Array):
+			var a: Vector2 = uv + Vector2(pu, pv)
+			var q := Vector2(su * (c * a.x - sn * a.y), sv * (sn * a.x + c * a.y))
+			out.append(Vector2(q.x, 1.0 - q.y))
+		var arr: Array = e[1]
+		arr[Mesh.ARRAY_TEX_UV] = out
+		var mi: MeshInstance3D = e[0]
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		mi.mesh = m
+		return
 	if rec_mat.has(i):
 		var m: StandardMaterial3D = rec_mat[i]
 		var col := m.albedo_color
@@ -418,6 +506,9 @@ func _apply(i: int, p: Dictionary) -> void:
 		l.modulate = Color(_f(p, "textcolor.r", 0) / 255.0, _f(p, "textcolor.g", 0) / 255.0, _f(p, "textcolor.b", 0) / 255.0, 1.0)
 		var ha := int(_f(p, "horzalign", 0))
 		l.horizontal_alignment = [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_RIGHT][clampi(ha, 0, 2)]
+		# vertalign 1 centres on the position (the screen title: position y 292 -> centre 68 px, the game's 71)
+		var va := int(_f(p, "vertalign", 0))
+		l.vertical_alignment = [VERTICAL_ALIGNMENT_TOP, VERTICAL_ALIGNMENT_CENTER, VERTICAL_ALIGNMENT_BOTTOM][clampi(va, 0, 2)]
 
 
 func _node(nd: Dictionary) -> Node3D:
@@ -427,6 +518,7 @@ func _node(nd: Dictionary) -> Node3D:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _meshes[int(nd["mesh"])]
 		mi.material_override = _material(nd)
+		mi.set_meta("tex_raw", nd.get("tex_raw", []))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n = mi
 	elif t == "text":
@@ -446,7 +538,11 @@ func _node(nd: Dictionary) -> Node3D:
 		n = Node3D.new()
 	n.name = "%s_%d" % [String(nd.get("name", "n")).replace(".", "_").replace(":", "_").replace("/", "_"), int(nd["id"])]
 	n.set_meta("anark_opacity", float(nd["opacity"]))
-	n.set_meta("bsg", [nd["pos"], nd["rot"], nd["scale"], float(nd["opacity"])])
+	# (the tree file's rotation is in radians, the logic's in degrees: the list's PREV arrow is the NEXT one turned
+	# by -pi about z)
+	var r0: Array = nd["rot"]
+	n.set_meta("bsg", [nd["pos"], [rad_to_deg(float(r0[0])), rad_to_deg(float(r0[1])), rad_to_deg(float(r0[2]))],
+			nd["scale"], float(nd["opacity"])])
 	var p0 := Vector3(float(nd["pos"][0]), float(nd["pos"][1]), -float(nd["pos"][2]))
 	n.transform = Transform3D(Basis.from_scale(Vector3(float(nd["scale"][0]), float(nd["scale"][1]), float(nd["scale"][2]))), p0)
 	return n
@@ -525,28 +621,27 @@ func apply_opacity(n: Node = self, parent_op := 1.0) -> void:
 var layer_base := 0.0   # scenes stack: each scene's items sort above the scenes below (offset per scene)
 
 func sort_draw_order() -> void:
-	# FM3 draws a menu with depth test GREATER and depth writes (the environment select's capture, 2026-12-18): a draw
-	# passes only where it lies farther (larger Anark z) than what is there, and on equal z the first drawn wins. As a
-	# painter's order: farther on top, ties the earlier in the scene's list on top. (So the intro masks at z -100 stay
-	# under the content and show only over the empty white, and the background's header covers its white panels.)
-	# ANARK_ORDER=depth: the old nearer-on-top order.
+	# The game's menu draws (the environment select's capture, 2026-12-18): depth test GREATER with depth writes on a
+	# reversed depth range (viewport z scale -1): nearer wins, and on equal depth the first drawn (the earlier in the
+	# scene's list) stays; alpha test on, so a fully transparent draw (a finished wipe, a faded object) leaves nothing.
+	# As a painter's order: Godot's own depth sort (nearer later), ties the earlier on top.
+	# ANARK_ORDER=farther: the other reading (farther on top), kept for comparison.
 	var items := []
 	_collect(self, items)
-	if OS.get_environment("ANARK_ORDER") == "depth":
-		var k0 := 0
-		for it in items:
-			it.sorting_offset = layer_base + k0 * 0.0005
-			k0 += 1
+	if OS.get_environment("ANARK_ORDER") == "farther":
+		var keyed := []
+		for k in items.size():
+			var gz: float = _world(items[k]).origin.z
+			keyed.append([-gz, -k, items[k], gz])
+		keyed.sort_custom(func(a, b): return a[0] < b[0] - 0.001 or (absf(a[0] - b[0]) <= 0.001 and a[1] < b[1]))
+		var rank := 0
+		for e in keyed:
+			(e[2] as GeometryInstance3D).sorting_offset = layer_base + rank * 10.0 - float(e[3])
+			rank += 1
 		return
-	var keyed := []
-	for k in items.size():
-		var gz: float = _world(items[k]).origin.z
-		keyed.append([-gz, -k, items[k], gz])   # (Anark z = -Godot z)
-	keyed.sort_custom(func(a, b): return a[0] < b[0] - 0.001 or (absf(a[0] - b[0]) <= 0.001 and a[1] < b[1]))
-	var rank := 0
-	for e in keyed:
-		(e[2] as GeometryInstance3D).sorting_offset = layer_base + rank * 10.0 - float(e[3])
-		rank += 1
+	var n := items.size()
+	for k in n:
+		(items[k] as GeometryInstance3D).sorting_offset = layer_base + (n - k) * 0.0005
 
 
 ## Several screens drawn together (the background, then the screen over it, as the game draws them into one depth

@@ -47,10 +47,20 @@ func _ready() -> void:
 	bg.fire_event("SHOWN", "HelpButton1")
 	for k in range(2, 7):
 		bg.fire_event("HIDDEN", "HelpButton%d" % k)
-	bg.set_text("TEXT", "SELECT", 0)
-	bg.set_text("TEXT", "BACK", 1)
-	if OS.get_environment("FE_BG_SLIDE") != "":
-		bg.set_slide(0, OS.get_environment("FE_BG_SLIDE"), 0.0)
+	bg.set_text("Text", "SELECT", 0)
+	bg.set_text("Text", "BACK", 1)
+	bg.set_text("TEXT_SCREEN_TITLE", "ENVIRONMENT SELECT")
+	bg.set_text("TEXT_CAR_NAME", "")
+	bg.set_image("A_Button_F3", root_dir.path_join("tex/ui4/b_button_f3.png"), 1)   # (fm3_frontend_data.py exports it)
+	# The game lays the help buttons out by their labels' widths: B at +102 px after "SELECT" (the capture's button
+	# draws at x 85 and 187).
+	var x0 = bg.logic["records"][_rec(bg, "HelpButton1")]["props"].get("position.x", null)
+	if x0 != null:
+		bg.set_prop("HelpButton1", "position.x", float(bg.logic["records"][_rec(bg, "HelpButton0")]["props"].get("position.x", 0.0)) + 102.0)
+	# The background's own slide: COMMON shows the header, the left pane and the footer as the game draws them behind
+	# the environment select (MAIN_MENU, its first slide, hides the header). FE_BG_SLIDE=<name> picks another.
+	var bgs := OS.get_environment("FE_BG_SLIDE")
+	bg.set_slide(0, bgs if bgs != "" else "COMMON", 0.0)
 	es.fire_event("INTRO_LONG")
 	_bind()
 	var args := OS.get_cmdline_user_args()
@@ -150,3 +160,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 				_move(-1)
 			KEY_ESCAPE:
 				get_tree().quit()
+
+
+func _rec(sc, name: String) -> int:
+	var recs: Array = sc.logic["records"]
+	for i in recs.size():
+		if recs[i]["name"] == name:
+			return i
+	return -1

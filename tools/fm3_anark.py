@@ -426,6 +426,22 @@ def tex_png(game_path, media, out_tex):
     return rel.lower() + '.png'
 
 
+_OWNED = {}
+
+
+def _slide_owned(lg, comp):
+    """The tracks some slide of the component owns (listed there with flag 1)."""
+    key = (id(lg), comp)
+    if key not in _OWNED:
+        own = set()
+        for sl in lg['slides']:
+            if sl['comp'] == comp and sl['name'] != 'Master Slide':
+                for e in sl['entries'].values():
+                    own.update(t[1] for t in e['tracks'] if t[0] == 1)
+        _OWNED[key] = own
+    return _OWNED[key]
+
+
 def export(fbf, media, out_dir):
     """One scene -> <out_dir>/scenes/<name>.json (+ textures in <out_dir>/tex)."""
     s = parse_fbf(fbf)
@@ -475,7 +491,11 @@ def export(fbf, media, out_dir):
                     'acts': [a[2] * 256 + a[3] for a in sl['actions'] if a[0]],
                     'entries': {str(ix): {'props': clean(e['props']),
                                           'tracks': [t[1] for t in e['tracks'] if not t[0] & 0x100],
-                                          'acts': [t[1] for t in e['tracks'] if t[0] & 0x100]}
+                                          'acts': [t[1] for t in e['tracks'] if t[0] & 0x100],
+                                          # the Master Slide's own tracks (flag 0 there, flag 1 on no other slide):
+                                          # they play on every slide of the component
+                                          'own': [t[1] for t in e['tracks'] if t[0] == 0 and t[1] not in _slide_owned(lg, sl['comp'])]
+                                          if sl['name'] == 'Master Slide' else []}
                                 for ix, e in sl['entries'].items()}} for sl in lg['slides']],
         'commands': [{k: (resolve_text(v, media) if k == 'value' and isinstance(v, str) else v) for k, v in c.items()}
                      for c in lg['commands']],
