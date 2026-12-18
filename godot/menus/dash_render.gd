@@ -21,6 +21,8 @@ func _init() -> void:
 		d.update(speed, rpm, 9000.0, gear, 8, 8, 1, 2, 12.345, -1.0, -1.0)
 		await process_frame
 	await RenderingServer.frame_post_draw
+	if OS.get_environment("ANARK_LIST") == "1":
+		print(d.sc.list_visible())   # (dash units: 1280 x 720, the target is 512 x 288 = x 0.4)
 	var img: Image = d.texture().get_image()
 	img.save_png(a[2])
 	print("dash_render: wrote ", a[2], " ", img.get_size())

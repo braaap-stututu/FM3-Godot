@@ -3667,6 +3667,13 @@ func needle_turn(n: Dictionary, car) -> Transform3D:
 			print("gauges: top %.1f m/s, redline %.0f, fuel %.2f, boost %.1f of %.1f" % [_gauge_top, _engine_redline, _gauge_fuel, _gauge_boost, _gauge_boost_max])
 			print("needle %s: value %.2f (rpm %.0f, speed %.2f) param %.3f" % [gauge, value, _engine_rpm, float(_car_speed.get(car, 0.0)), param])
 	param = clampf(param, 0.0, 1.0)
+	if n.has("slide_max"):
+		# (a sliding pointer, fm3_track_export.needle_slide: the Datsun 510's fuel gauge)
+		var sm_: Array = n["slide_mid"]
+		var sx_: Array = n["slide_max"]
+		var vm_ := Vector3(sm_[0], sm_[1], sm_[2])
+		var vx_ := Vector3(sx_[0], sx_[1], sx_[2])
+		return Transform3D(Basis.IDENTITY, vm_ * (param / 0.5) if param <= 0.5 else vm_ + (vx_ - vm_) * ((param - 0.5) / 0.5))
 	var mid := float(n["mid"])
 	var angle := param / 0.5 * mid if param <= 0.5 else mid + (param - 0.5) / 0.5 * (float(n["max"]) - mid)
 	var a: Array = n["axis"]
@@ -8033,9 +8040,10 @@ func _apply_booth(car, scene_: Node, media: String) -> void:
 	if not FileAccess.file_exists(p):
 		return
 	var j = JSON.parse_string(FileAccess.get_file_as_string(p))
-	if typeof(j) != TYPE_DICTIONARY or (j.get("parts", {}) as Dictionary).is_empty():
+	if typeof(j) != TYPE_DICTIONARY or ((j.get("parts", {}) as Dictionary).is_empty() and (j.get("vinyls", []) as Array).is_empty()):
 		return
-	var parts: Dictionary = j["parts"]
+	var parts: Dictionary = j.get("parts", {})
+	_booth_vinyls(car, scene_, j.get("vinyls", []), media)
 	var meshes := []
 	var stack: Array = [scene_]
 	while not stack.is_empty():
@@ -8104,6 +8112,48 @@ func _apply_booth(car, scene_: Node, media: String) -> void:
 					var mm = m3.get_surface_override_material(0)
 					print("booth debug: %s visible %s override %s mat_override %s colour %s" % [m3.name, m3.is_visible_in_tree(),
 						mm, m3.material_override, mm.get_shader_parameter("albedo_color") if mm is ShaderMaterial else (mm.albedo_color if mm is BaseMaterial3D else null)]))
+
+
+# The booth's vinyls on a raced car: decals in car space (as the booth saved them: its car root = the library model's
+# raw car space) under one anchor that moves as the body's parts do (registered as a body part at the car's attach
+# matrix: global = the car's move x attach x the decal's car-space place). Each projects 0.12 m deep along the surface
+# normal the booth picked, so it lies on that panel only (the booth's own Decal set-up).
+func _booth_vinyls(car, scene_: Node, vin: Array, media: String) -> void:
+	if vin.is_empty() or not _car_inv.has(car):
+		return
+	var dir_ := ProjectSettings.globalize_path("res://").path_join("../out/booth/vinyls").simplify_path()
+	var anchor := MeshInstance3D.new()
+	anchor.name = "booth_vinyls"
+	anchor.mesh = ArrayMesh.new()
+	scene_.add_child(anchor)
+	var a_att: Transform3D = (_car_inv[car] as Transform3D).affine_inverse()
+	_register_part(anchor, car, a_att, -1, null)
+	anchor.global_transform = a_att
+	var n_ok := 0
+	for v in vin:
+		var img := Image.load_from_file(dir_.path_join(String(v["vinyl"]) + ".png"))
+		if img == null:
+			continue
+		img.generate_mipmaps()
+		var d := Decal.new()
+		d.texture_albedo = ImageTexture.create_from_image(img)
+		var c: Array = v.get("color", [1, 1, 1, 1])
+		d.modulate = Color(float(c[0]), float(c[1]), float(c[2]), float(c[3]) if c.size() > 3 else 1.0)
+		var sz := float(v["size"])
+		d.size = Vector3(sz, 0.12, sz)
+		d.upper_fade = 0.0
+		d.lower_fade = 0.0
+		var p_: Array = v["pos"]
+		var nn: Array = v["normal"]
+		var n := Vector3(float(nn[0]), float(nn[1]), float(nn[2])).normalized()
+		var ref := Vector3.UP if absf(n.dot(Vector3.UP)) < 0.95 else Vector3.FORWARD
+		var x := ref.cross(n).normalized()
+		var z := x.cross(n).normalized()
+		d.transform = Transform3D(Basis(x, n, z) * Basis(Vector3.UP, deg_to_rad(float(v["rot"]))),
+				Vector3(float(p_[0]), float(p_[1]), float(p_[2])))
+		anchor.add_child(d)
+		n_ok += 1
+	print("world_view: car %08X (%s): %d vinyls from the paint booth" % [car, media, n_ok])
 
 
 # Debug (offline, the grid scene): --library-swap <car>:<colour>:<metallic 0|1> hides the scene's (captured) copy of a

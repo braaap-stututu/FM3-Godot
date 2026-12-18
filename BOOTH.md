@@ -32,8 +32,10 @@ car's own paint material (fm3_carpaint, lit as the body) in the booth colour, re
 gold): `out/booth/live_crx_booth.png`. FM3_BOOTH=0 off, FM3_BOOTH_DEBUG=1 lists the parts' materials after 3 s.
 
 ## Open / next
-- **Vinyls in the race view:** the booth's decals would have to follow the body part (parts are placed every frame,
-  partly in C++), or be baked into a texture per part.
+- **Vinyls in the race view (2026-12-18):** `_booth_vinyls` puts the saved decals (car space) under an anchor node
+  registered as a body part at the car's attach matrix, so they move with the car (`world_view: ... N vinyls from the
+  paint booth`). A booth file may hold vinyls only. Each decal projects 0.12 m deep along its normal (the booth's own
+  set-up): it can also mark another car or the road that passes through that box.
 - Hand drawing (pixels with the mouse) and stickers from image files; FM3's 467 decals (`Media/Livery/decals`, another
   layout) not read yet; a vinyl picker with thumbnails (keys only now).
 - The left / right wheel sides are guessed from the driver's side (anchors); the axle height from the ride height.

@@ -150,8 +150,9 @@ the game's LCD (29, 152, 162) against ours (45, 206, 221); FM3_DASH_K); `_dash_t
 like the HUD (speed, rpm, redline, gear, place, laps, lap times). Only the player's dash is drawn (FM3_DASH_ALL=1 every
 car's; FM3_DASH=0 none). Checked live (ARX-02a, Road Atlanta in-car, `live_steer.ps1 -Index 23 -CarSteps 12 -Views 5`,
 `out/live/steer/dash_pair.png`): speed, gear, LAP 0/2, PLACE 8/8, TCS / ABS / STM and the colour as the game's. Open:
-the picture sits ~8 dash px higher than the game's (not the UVs: they and the shader's constants have no offset;
-the dash's own content, e.g. its texts' vertical alignment), the tach's yellow idle segments and its rpm marker are missing.
+the 7-segment texts are smaller than the game's (measured on the capture's dash draws, fir_vs boxes in the 512 x 288
+target: the speed digit 39 px tall vs our 27, the gear 55 vs 35: not one factor, so a per-object size we do not read
+yet; the panels, crops and labels sit at the game's boxes to the pixel; our text scale 1.34 = points to pixels, 4/3), the tach's yellow idle segments and its rpm marker are missing.
 
 ## State (2026-12-18)
 - Parsing complete for all three files of all 115 screens (only one rare command kind and some unknown property

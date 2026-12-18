@@ -981,8 +981,25 @@ def needle_turn(a, m, b):
     centroids (needle_turn_circle); None when that fails too."""
     if not (len(a) == len(m) == len(b)) or len(a) < 3:
         return needle_turn_circle(a, m, b)
+    sl = needle_slide(a, m, b)
+    if sl is not None:
+        return sl
     r = _needle_turn_rigid(a, m, b)
     return r if r is not None else needle_turn_circle(a, m, b)
+
+
+def needle_slide(a, m, b):
+    """A pointer that slides instead of turning (2026-12-18: the Datsun 510's fuel gauge, its three poses one
+    translation apart vertex for vertex, 10.9 mm a step): the moves to _mid and _max (car space) as 'slide_mid' /
+    'slide_max', with a dummy pivot / axis / zero angles for readers that expect them; None if the poses are not pure
+    translations."""
+    a, m, b = (np.asarray(x, dtype=np.float64) for x in (a, m, b))
+    d1, d2 = m - a, b - a
+    if d1.std(axis=0).max() > 1e-5 or d2.std(axis=0).max() > 1e-5 or np.linalg.norm(d2.mean(axis=0)) < 1e-4:
+        return None
+    c = a.mean(axis=0)
+    return {'pivot': [float(x) for x in c], 'axis': [0.0, 0.0, 1.0], 'mid': 0.0, 'max': 0.0,
+            'slide_mid': [float(x) for x in d1.mean(axis=0)], 'slide_max': [float(x) for x in d2.mean(axis=0)]}
 
 
 def needle_turn_circle(a, m, b):
