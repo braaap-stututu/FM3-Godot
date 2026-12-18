@@ -252,6 +252,38 @@ func _comp_index(comp) -> int:
 	return -1
 
 
+## The game binds data to a screen's slots (texts, images): set a text object's string or a model's image by the
+## object's name (the first match, or the n-th), as the Godot front end's driver or the game's stream would.
+func set_text(object_name: String, text: String, nth := 0) -> bool:
+	var k := 0
+	for i in rec_node:
+		var n: Node3D = rec_node[i]
+		if logic["records"][i]["name"] == object_name and n is Label3D:
+			if k == nth:
+				(n as Label3D).text = text
+				var recs: Array = logic["records"]
+				recs[i]["props"]["textstring"] = text
+				return true
+			k += 1
+	return false
+
+
+func set_image(object_name: String, png_path: String, nth := 0) -> bool:
+	var k := 0
+	for i in rec_node:
+		var n: Node3D = rec_node[i]
+		if logic["records"][i]["name"] == object_name and n is MeshInstance3D:
+			if k == nth:
+				var img := Image.load_from_file(png_path)
+				if img == null:
+					return false
+				img.generate_mipmaps()
+				((n as MeshInstance3D).material_override as StandardMaterial3D).albedo_texture = ImageTexture.create_from_image(img)
+				return true
+			k += 1
+	return false
+
+
 func dump_state() -> String:
 	var out := []
 	var recs: Array = logic.get("records", [])
@@ -315,8 +347,8 @@ func evaluate() -> void:
 			if e2:
 				p.merge(e2["props"], true)
 				for ti in e2["tracks"]:
-					if int(recs[i]["kind"]) == 7 or int(ti) >= tracks.size():
-						continue   # (a child component's entry: these name its slide state, not tracks)
+					if int(ti) >= tracks.size():
+						continue   # (command references are exported apart: 'acts')
 					var tr: Dictionary = tracks[int(ti)]
 					if int(tr["obj"]) != i:
 						continue
@@ -493,18 +525,47 @@ func apply_opacity(n: Node = self, parent_op := 1.0) -> void:
 var layer_base := 0.0   # scenes stack: each scene's items sort above the scenes below (offset per scene)
 
 func sort_draw_order() -> void:
-	# ties in depth: later in the tree draws later (a tiny sorting offset per item; Godot sorts by depth + offset)
+	# FM3 draws a menu with depth test GREATER and depth writes (the environment select's capture, 2026-12-18): a draw
+	# passes only where it lies farther (larger Anark z) than what is there, and on equal z the first drawn wins. As a
+	# painter's order: farther on top, ties the earlier in the scene's list on top. (So the intro masks at z -100 stay
+	# under the content and show only over the empty white, and the background's header covers its white panels.)
+	# ANARK_ORDER=depth: the old nearer-on-top order.
 	var items := []
 	_collect(self, items)
-	var k := 0
-	var tree_order := OS.get_environment("ANARK_ORDER") != "depth"
-	for it in items:
-		if tree_order:
-			# painter's order, Anark's list order: the first in the tree is in front (depth ignored)
-			it.sorting_offset = layer_base + (items.size() - k) * 10.0 - _world(it).origin.z
-		else:
-			it.sorting_offset = layer_base + k * 0.0005
-		k += 1
+	if OS.get_environment("ANARK_ORDER") == "depth":
+		var k0 := 0
+		for it in items:
+			it.sorting_offset = layer_base + k0 * 0.0005
+			k0 += 1
+		return
+	var keyed := []
+	for k in items.size():
+		var gz: float = _world(items[k]).origin.z
+		keyed.append([-gz, -k, items[k], gz])   # (Anark z = -Godot z)
+	keyed.sort_custom(func(a, b): return a[0] < b[0] - 0.001 or (absf(a[0] - b[0]) <= 0.001 and a[1] < b[1]))
+	var rank := 0
+	for e in keyed:
+		(e[2] as GeometryInstance3D).sorting_offset = layer_base + rank * 10.0 - float(e[3])
+		rank += 1
+
+
+## Several screens drawn together (the background, then the screen over it, as the game draws them into one depth
+## buffer): the same rule across all of them, the draw order being scene by scene, each in its list order.
+static func sort_scenes(scenes: Array) -> void:
+	var keyed := []
+	var gi := 0
+	for sc in scenes:
+		var items := []
+		sc._collect(sc, items)
+		for it in items:
+			var gz: float = sc._world(it).origin.z
+			keyed.append([-gz, -gi, it, gz])
+			gi += 1
+	keyed.sort_custom(func(a, b): return a[0] < b[0] - 0.001 or (absf(a[0] - b[0]) <= 0.001 and a[1] < b[1]))
+	var rank := 0
+	for e in keyed:
+		(e[2] as GeometryInstance3D).sorting_offset = rank * 10.0 - float(e[3])
+		rank += 1
 
 
 func _collect(n: Node, out: Array) -> void:

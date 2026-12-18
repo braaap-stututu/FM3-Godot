@@ -74,6 +74,23 @@ at Sega GT Course 13: `work/fir/menu-envselect.fir`, 220 draws, 12 textures). Fo
 - Events on a component run the commands of its contract record (kind 8, the record after it); scene events the
   Scene's UIContract. anark_render.gd: `--event scene:EVENT` or `scene:COMPONENT.EVENT`.
 
+## The Godot-driven front end (2026-12-18, `menus.cmd`)
+`godot/menus/frontend.gd`: FM3's environment select (100 + 122) run by Godot: the game's event sequence (the probe),
+the venues from the game's database (`tools/fm3_frontend_data.py <Media> out/menus` -> `out/menus/frontend.json`: 25
+venues of disc 1 with names, places, flags, logos, pictures, layouts; disc 2 / DLC venues not merged yet), Left / Right
+browse (ENVIRONMENT_LIST NEXT_SEL / PREV_SEL, the items FOCUS / BLURRED / SHOWN / HIDDEN, the logos rebound after the
+300 ms slide), `set_text` / `set_image` bind the slots. `-- --shot <png> --steps N` renders offline. Result (venue 23,
+Tsukuba): flag, place, name, layout count, the track picture and the list's logos (neighbours faded) as the game shows
+them; the game's own fonts. **Open:** the background's header bar and help bar are not shown, a red gradient (the
+intro mask Mask_Title_Bar, rgb 0.47 0 0) lies over the title band, the focused item's yellow reticle frame is missing.
+
+**Draw order (open):** the capture: every menu draw has depth test GREATER + depth write, alpha test on, normal alpha
+blending, viewport z scale -1 / offset 1 (reversed depth), the intro masks (reticle_gradient, draws 189-194) drawn last.
+Read as "farther wins" (`sort_draw_order`, per scene) the environment select matches; one shared buffer for both scenes
+(`sort_scenes`, FE_SHARED_DEPTH=1) lets the background's permanent white panels (z +2) cover everything, so the depth
+direction or the panels' state is still misread. Next: the per-draw screen boxes from the capture (fir_vs on the menu
+vertex shader) to name each drawn object, then compare with ours.
+
 ## Digital dashboards (the same format, 2026-12-18)
 `Media/DigitalGauges/Dash_<car>/dash_<car>.{fbf,bsg,bgf}` (263 with disc 2 and the DLC; all parse). A text object
 carries two strings: the literal text ("228") and a string-table reference (`main:IDS_...`); one is usually empty.
