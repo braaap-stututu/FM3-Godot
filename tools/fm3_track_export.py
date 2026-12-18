@@ -976,9 +976,64 @@ def steering_turn(P, seats):
 
 def needle_turn(a, m, b):
     """A gauge needle's turn from its three poses (vertices of the _min, _mid, _max parts, same order): pivot, unit axis
-    and the angles (radians) to _mid and _max about it; None when they are not one rigid rotation."""
+    and the angles (radians) to _mid and _max about it; when they are not one rigid rotation vertex for vertex (the
+    poses' meshes differ by a few vertices: the GT40, the Mini's speedometer), from the circle through the three poses'
+    centroids (needle_turn_circle); None when that fails too."""
     if not (len(a) == len(m) == len(b)) or len(a) < 3:
+        return needle_turn_circle(a, m, b)
+    r = _needle_turn_rigid(a, m, b)
+    return r if r is not None else needle_turn_circle(a, m, b)
+
+
+def needle_turn_circle(a, m, b):
+    """A needle's pivot, axis and angles from the circle through its three poses' centroids (2026-12-18): the axis
+    is the circle's normal, signed so min -> mid -> max turns the shorter total way; None if the centroids lie (nearly)
+    on a line or too close to the pivot to tell (a needle balanced about its pivot)."""
+    if len(a) < 3 or len(m) < 3 or len(b) < 3:
         return None
+    r = _circle_turn(*(np.asarray(x).mean(0) for x in (a, m, b)))
+    if r is None:
+        # a needle balanced about its pivot: its tip (the vertex farthest from its centroid) instead
+        def tip(x):
+            x = np.asarray(x)
+            return x[int(np.argmax(np.linalg.norm(x - x.mean(0), axis=1)))]
+        r = _circle_turn(tip(a), tip(m), tip(b))
+    return r
+
+
+def _circle_turn(p0, p1, p2):
+    u, v = p1 - p0, p2 - p0
+    n = np.cross(u, v)
+    nn = float(np.linalg.norm(n))
+    if nn < 1e-9:
+        return None
+    n /= nn
+    # circumcentre in the plane
+    uu, vv, uv = u @ u, v @ v, u @ v
+    d = 2.0 * (uu * vv - uv * uv)
+    if abs(d) < 1e-12:
+        return None
+    s, t = (vv * (uu - uv)) / d, (uu * (vv - uv)) / d
+    c = p0 + s * u + t * v
+    rad = float(np.linalg.norm(p0 - c))
+    if rad < 2e-3 or rad > 0.2:
+        return None
+
+    def ang(x, y, ax):
+        x, y = x - c, y - c
+        return float(np.arctan2(np.cross(x, y) @ ax, x @ y)) % (2 * np.pi)
+    best = None
+    for ax in (n, -n):
+        a1, a2 = ang(p0, p1, ax), ang(p1, p2, ax)
+        if best is None or a1 + a2 < best[1] + best[2]:
+            best = (ax, a1, a2)
+    ax, a1, a2 = best
+    if a1 + a2 >= 2 * np.pi:
+        return None
+    return {'pivot': c.tolist(), 'axis': ax.tolist(), 'mid': a1, 'max': a1 + a2}
+
+
+def _needle_turn_rigid(a, m, b):
 
     def rigid(A, B):
         ca, cb = A.mean(0), B.mean(0)

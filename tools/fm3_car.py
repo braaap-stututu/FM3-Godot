@@ -100,7 +100,9 @@ def kit_parts(names):
     with a..g alone 17 cars wore kits h..z over their stock bodies, and 80 cockpits all their hoods at once.)"""
     names = set(names)
     # (2026-12-13: also where there is no 'a', the stock car having none of them: the BMW 3.0 CSL wore wing h of wings b..h)
-    return {n for n in names if len(n) > 2 and 'b' <= n[-1] <= 'z'
+    # (2026-12-18: not the gauges' needle poses: tach_min / tach_mid differ in the last letter too, and with b..z every
+    # cockpit rebuilt since 12-13 lost its needles, 'tach_min' and 'tach_mid' taken for kits; seen on the RX-7 '90)
+    return {n for n in names if len(n) > 2 and 'b' <= n[-1] <= 'z' and not re.search(r'_(min|mid|max)$', n)
             and any(n[:-1] + c in names for c in 'abcdefghijklmnopqrstuvwxyz' if c != n[-1])}
 
 
