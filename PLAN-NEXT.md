@@ -8,6 +8,22 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 (c) the driver's hands (3: dump the Granny files through the recomp); (d) done 2026-11-27: RoadAtlanta's exposure;
 (e) done: lamps / lenses on the live cube; (f) slip telemetry (8); (g) the menus (6, 7). Ask the user which first.
 
+## Start here (2026-12-18): what is left of the user's queue of 2026-12-18
+
+1. **Menus** (MENUS.md): the user wants both kinds and will choose after testing. (a) The game's own menus by Godot:
+   the environment select is done (`menus.cmd`); next the game-driven mode (the recomp streams which scenes are up,
+   the events and the properties it sets, as the live mirror; the probe hook `FM3_ANARK_LOG` already sees them), then
+   the other screens. (b) The "pure Godot" menus: not started (a Godot UI over the same data: frontend.json). Open in
+   (a): the game's run-time theme tint (pink title / bars), disc 2 and DLC venues in the list.
+2. **Digital dashes:** live on the cockpit; open: the picture ~10 dash px higher than the game's, the tach's yellow idle
+   segments and rpm marker, other cars' dash layouts unchecked (one checked: ARX-02a).
+3. **Needles:** NIS_510_70's fuel needle (no fit); cars with neither needles nor a dash: none known.
+4. **Paint booth** (BOOTH.md): vinyls in the race view (decals following the part, or baked per part); the booth's
+   own UI is minimal (keys); the user may want a real editor.
+5. **FM4:** the cars (85 FM3 lacks): the user's decision, EVO's converter or our own; Alps' AI line starts ~1.7 km
+   before the start line (the grid sits at the line: the race works, the field strung out at the start).
+6. Older open items: Tokyo's tilted object (PGR3-IMPORT.md), slip telemetry, the items of "Start here (2026-12-12)".
+
 ## Start here (2026-12-12): the static world renderer (STATIC-WORLD.md), running until 2026-12-20
 
 The user: "you can do the biggest rewrite stuff now ... 8 whole days", a separate renderer for the track: "go ahead". Done and on by

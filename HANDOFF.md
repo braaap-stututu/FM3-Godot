@@ -1,4 +1,24 @@
-# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
+# HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-18)
+
+**2026-12-18 (day, the user's queue: menus, FM4 imports, cockpit gauges, the paint booth; PLAN-NEXT "Start here
+(2026-12-18)"):**
+- **The game's menus in Godot** (MENUS.md): FM3's Anark Gameface scenes (`Media/UI/scenes/ui4`, 115 screens, and the
+  263 digital dashes) decoded whole (`tools/fm3_anark.py`: .fbf objects / meshes / texts, .bsg tree, .bgf logic:
+  records, Bezier tracks, slides, events, commands) and run by `godot/menus/anark_scene.gd` (slides, events, commands,
+  the game's fonts). `menus.cmd`: the environment select driven by Godot (the game's event sequence from a probe hook,
+  FM3 `src/hooks/anark_probe.cpp`; venues from the game's database, `tools/fm3_frontend_data.py`), drawn as the game draws
+  it (checked against the game's picture and a frame capture: order, slide membership, image UV transforms, texts).
+  The "pure Godot" menus and the game-driven stream are the next steps (the user decides between them after testing).
+- **Digital dashes live** (113 cars without needles): the car's dash scene in a 512 x 288 SubViewport on the cockpit's
+  digital_gauge surface (its own UV0), fed like the HUD; checked in-car against the game (ARX-02a, Road Atlanta).
+- **Needles:** 82 more cars' needles (an exporter regex dropped `_min/_mid/_max` kit parts; out/cars rebuilt); the RSX's
+  move (speedo matches the game).
+- **Paint booth** (BOOTH.md, `booth.cmd`): any part paintable (bumpers, mirrors, chrome, badges, glass, interior), five
+  finishes, the game's 800 vinyls as decals (`tools/fm3_vinyl.py`); saved per car; the race viewer paints the parts
+  (checked live: the CR-X's trim blue, chrome gold). Vinyls in the race view: open.
+- **FM4's Bernese Alps, Indianapolis, Infineon as DLC venues** (8 import venues now; IMPORT-INGAME.md): named with
+  flags and pictures, all race. The "player stays on the grid" of the first runs was the test lacking `FM3_AI_PLAYER=1`.
+  FM4's cars wait for the user's decision (EVO or our own converter).
 
 **2026-12-18 night (the user's "work on what you can for 8 hours"):** car interiors seen through the windows darker
 (`CABIN_K` 0.5 -> 0.3: Road Atlanta, Sebring, the CR-X grid); the cockpit roof right with our build, dark only in the

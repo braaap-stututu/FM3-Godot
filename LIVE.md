@@ -4015,3 +4015,12 @@ Since then `live_track.ps1` and `live_compare.ps1` start the viewer with `Godot_
 (`FM3_STOCK_GODOT=1`: the stock exe) and run compare.gd on the stock console exe. Numbers from before 2026-12-18 with the
 stock exe (most chase / bumper tests) differ in the cockpit's light; outside it the two builds were not compared in one boot. (`live_compare.ps1` alone defaults to the
 capture scene ladera.gltf; `live_ab.ps1` passes crownjewel.gltf: compare like with like.) CABIN_K 0.3 on the CR-X career grid (live_ab, our build): bumper 12.8 -> 12.7, chase 12.8 -> 12.7 (g), in-car 7.7 both.
+
+**2026-12-18 (day): the cockpit's digital dash and the paint booth in the live viewer.** A cockpit surface
+`cockpit_<car>_cockpit_digital_gauge-*` takes the car's Anark dash (menus/anark_dash.gd: a 512 x 288 SubViewport, fed
+each frame like the HUD: speed, rpm, redline, gear, place, laps, lap times) through its own UV0, x 0.73 (FM3_DASH_K);
+only the player's is drawn (FM3_DASH_ALL=1 all, FM3_DASH=0 none). In-car test of a dash car:
+`live_steer.ps1 -Index 23 -Gltf <abs>\roadatlanta.gltf -Steps 0 -CarSteps 12 -Views 5` (the ARX-02a; Free Play's index
+23 = Road Atlanta since three FM4 venues joined the list; 5 presses of RB reach its in-car view). Booth files
+(`user://booth/<car>.json`) paint the library car's parts (`_apply_booth`; they stay out of the body merge and the
+livery step); FM3_BOOTH=0 off. DLC race tests that should race the player's car need `FM3_AI_PLAYER=1`.
