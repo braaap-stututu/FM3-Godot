@@ -29,8 +29,21 @@ def meshes(b):
                 two, nv, st = struct.unpack_from('>III', b, p + 4 + L)
                 if two == 2 and 3 <= nv <= 200000 and st % 4 == 0 and 20 <= st <= 128 and p + 16 + L + nv * st <= len(b):
                     o = p + 16 + L
-                    P = np.array([struct.unpack_from('>2f', b, o + k * st) for k in range(nv)], dtype=np.float64)
-                    o += nv * st
+                    # (2026-12-18) the header's stride is the vertex size for plain shapes (A_01: 36), but text meshes
+                    # (K_03 "Text01") hold 40-byte vertices starting 4 bytes on (a u32 1 first): read with 36 their
+                    # positions came out NaN / 6e36 and the rasteriser filled the whole square. Take the first layout
+                    # whose positions are all finite and sane.
+                    P = None
+                    for skip, st2 in ((0, st), (4, st + 4), (0, st + 4), (4, st)):
+                        if o + skip + nv * st2 > len(b):
+                            continue
+                        Q = np.array([struct.unpack_from('>2f', b, o + skip + k * st2) for k in range(nv)], dtype=np.float64)
+                        if np.isfinite(Q).all() and np.abs(Q).max() < 100.0:
+                            P, o = Q, o + skip + nv * st2
+                            break
+                    if P is None:
+                        p += 1
+                        continue
                     tris = []
                     q = o
                     # the mesh's index blocks: until the next mesh's name record or the end
