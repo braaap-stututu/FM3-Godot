@@ -105,6 +105,12 @@ unveiled. What it took:
 - **Open:** the game's pink tint on the title, the header's bottom line and the grey bar (a theme colour the game sets
   at run time), disc 2 / DLC venues in the list.
 
+**Game-driven mode (2026-12-18, found):** the queue's command targets are runtime object pointers (objects of varying
+size: 48-1864 bytes apart), not record indices, and the screens' texts (venue names, layout counts) never pass the
+queue (no string argument in a whole menu run). Mirroring the running game's menus therefore needs a hook on the
+runtime's evaluated objects (per drawn object: its record, world matrix, opacity, text, texture) or on its text / image
+setters, streamed like the live mirror: next step for (a).
+
 ## The pure-Godot environment select (2026-12-18, `pure-menus.cmd`)
 `godot/menus/pure_frontend.gd`: the same screen built from Godot drawing calls instead of the game's Anark scene, from
 the same data (frontend.json: venues, logos, flags, pictures, layouts), laid out in the game's 1280 x 720 units
@@ -139,11 +145,13 @@ driven from the stream (speed, rpm, gear, place, lap), as that part's texture.
 **In the live viewer (2026-12-18 afternoon):** `world_view.gd` `_dash_attach` gives a cockpit's
 `cockpit_<car>_cockpit_digital_gauge-*` surface the car's dash SubViewport (menus/anark_dash.gd) through its own UV0
 (the 14 vertices' half2 UV0 at byte 8 are exactly the capture's u 0.214-0.790, v 0.295-0.683: no transform), unshaded,
-times 0.73 (the game's LCD (29, 152, 162) against ours (45, 206, 221), FM3_DASH_K); `_dash_tick` feeds it each frame
+times 0.7 (the game's pixel shader: the dash x c116.x 0.7 x c197.x 1.0, capture draw 1235; measured in-car 0.73:
+the game's LCD (29, 152, 162) against ours (45, 206, 221); FM3_DASH_K); `_dash_tick` feeds it each frame
 like the HUD (speed, rpm, redline, gear, place, laps, lap times). Only the player's dash is drawn (FM3_DASH_ALL=1 every
 car's; FM3_DASH=0 none). Checked live (ARX-02a, Road Atlanta in-car, `live_steer.ps1 -Index 23 -CarSteps 12 -Views 5`,
 `out/live/steer/dash_pair.png`): speed, gear, LAP 0/2, PLACE 8/8, TCS / ABS / STM and the colour as the game's. Open:
-the picture sits ~10 dash px higher than the game's, the tach's yellow idle segments and its rpm marker are missing.
+the picture sits ~8 dash px higher than the game's (not the UVs: they and the shader's constants have no offset;
+the dash's own content, e.g. its texts' vertical alignment), the tach's yellow idle segments and its rpm marker are missing.
 
 ## State (2026-12-18)
 - Parsing complete for all three files of all 115 screens (only one rare command kind and some unknown property

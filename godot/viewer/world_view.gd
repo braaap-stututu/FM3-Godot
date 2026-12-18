@@ -5376,8 +5376,9 @@ func _dash_attach(m: MeshInstance3D, car) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_texture = _dashes[car].texture()
-	# (the game's LCD at Road Atlanta in-car (29, 152, 162) against ours unscaled (45, 206, 221): 0.73; FM3_DASH_K)
-	var k_ := float(_ev("FM3_DASH_K")) if _ev("FM3_DASH_K") != "" else 0.73
+	# (the game's dash pixel shader: the picture x c116.x (0.7) x c197.x (1.0), work/fir/dash-arx02a.fir draw 1235; the
+	# LCD measured in-car (29, 152, 162) against ours unscaled (45, 206, 221): 0.73; FM3_DASH_K)
+	var k_ := float(_ev("FM3_DASH_K")) if _ev("FM3_DASH_K") != "" else 0.7
 	mat.albedo_color = Color(k_, k_, k_)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	m.material_override = mat
