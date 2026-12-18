@@ -70,6 +70,11 @@ the disc files directly. Check pictures (bg_run.ps1, `world_view.gd --lit`, glTF
   first, as DXN (fmt 10) or as DXT (fmt 4) with G = 0, B = 0.5, and the whole road came out magenta. The exporter now
   takes the first texture over all layers that is not DXN and does not decode like a normal map (the asphalt: set 21502
   slot 6, fmt 7, grey 68). Tokyo 2,168 -> 2,170 textured materials; London had no magenta texture (not re-exported).
+- **Open: Tokyo's tilted object at the route start** (the `t0300` view, ~8 m ahead on the right: a windscreen-like
+  panel on a slanted roof, wheel-arch shapes, a leaning post with a yellow top). The instances around it (PGR3 x
+  884-906, z 178-196) all stand upright (up row ~(0, 1, 0)); many carry an x scale of 0.5 with a translation ~50 m up
+  and still fit their boxes (models 550 / 568 / 854 / 2692 ...): either that is PGR3's own (mirrored, offset) placement
+  convention or a misread. Settle it with PGR3's own picture of that spot (`work/pics/probe_obj.py` lists them).
 - Donor: suzuka (Japan). London: silverstone.
 
 ## Results
