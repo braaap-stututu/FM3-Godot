@@ -4011,3 +4011,7 @@ class, so COCKPIT_MODE 3); the CR-X's flat lining fits there (15.7 / 16.1), and 
 <abs>\Godot_libhost.exe`, mode 6, as play-godot.cmd) the RSX's roof is 13.8 / 13.7 and the dash 73 / 73. **Cabin
 comparisons need `-GodotExe ...Godot_libhost.exe`.** (`FM3_HEADLINER_FLAT=0`, the textured lining, is wrong on the CR-X:
 roof 73 vs 16.) Left with our build: the centre vents 75 vs 102, the left pillar 26.5 vs 33.3.
+Since then `live_track.ps1` and `live_compare.ps1` start the viewer with `Godot_libhost.exe` when it is there
+(`FM3_STOCK_GODOT=1`: the stock exe) and run compare.gd on the stock console exe. Numbers from before 2026-12-18 with the
+stock exe (most chase / bumper tests) are not affected outside the cockpit. (`live_compare.ps1` alone defaults to the
+capture scene ladera.gltf; `live_ab.ps1` passes crownjewel.gltf: compare like with like.)
