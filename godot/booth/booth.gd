@@ -15,6 +15,7 @@ extends Node3D
 
 const FINISHES := ["original", "gloss", "matte", "metallic", "chrome"]
 const FM4 := preload("res://viewer/fm4_material.gd")
+const VB := preload("res://viewer/vinyl_bake.gd")
 const DECAL_DEPTH := 0.12
 
 var car_name := ""
@@ -30,6 +31,13 @@ var fm4_tech := ""      # an FM4 material to paint with (fm4_material.gd), "" = 
 var fm4_tint := true     # an FM4 material takes the picker's colour (off: its own)
 var fm4_car := false     # the car was built from FM4's files (<car>_fm4.json): its parts start with FM4's materials
 var fm4_menu: OptionButton
+var baked := []          # the baked vinyl layers shown: [{"key", "image", "meshes"}] (vinyl_bake.gd)
+var baking := false
+var sun_light: DirectionalLight3D
+var sky_mat: ProceduralSkyMaterial
+var world_env: Environment
+var lightings := {}       # track -> its lighting (out/booth/lighting.json, tools/booth_lighting.py)
+var light_menu: OptionButton
 var originals := {}      # MeshInstance3D -> its original materials (per surface)
 var parts := {}          # node name -> {"color": [r, g, b], "finish": name}
 var decals := []         # [{vinyl, pos, normal, size, rot, color, node}]
@@ -100,6 +108,8 @@ func _ready() -> void:
 			_demo()
 		if args.has("--view"):
 			_view(_arg(args, "--view", "S"))
+		if args.has("--light"):
+			set_lighting(_arg(args, "--light", "Studio"))
 		_update_cam()
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -118,7 +128,9 @@ func _world() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
+	sky_mat = ProceduralSkyMaterial.new()
+	sky.sky_material = sky_mat
+	world_env = e
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -130,6 +142,12 @@ func _world() -> void:
 	sun.rotation_degrees = Vector3(-50, 30, 0)
 	sun.shadow_enabled = true
 	add_child(sun)
+	sun_light = sun
+	var lp := ProjectSettings.globalize_path("res://").path_join("../out/booth/lighting.json").simplify_path()
+	if FileAccess.file_exists(lp):
+		var lj = JSON.parse_string(FileAccess.get_file_as_string(lp))
+		if typeof(lj) == TYPE_DICTIONARY:
+			lightings = lj
 	var floor_ := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(30, 30)
@@ -432,6 +450,21 @@ func _ui() -> void:
 	_button(cr, "Undo", undo)
 	_button(cr, "Redo", redo)
 	_button(cr, "Save", save)
+	var lr := HBoxContainer.new()
+	col.add_child(lr)
+	var ll := Label.new()
+	ll.text = "Light"
+	lr.add_child(ll)
+	light_menu = OptionButton.new()
+	light_menu.focus_mode = Control.FOCUS_NONE
+	light_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	light_menu.add_item("Studio")
+	var tracks: Array = lightings.keys()
+	tracks.sort()
+	for t in tracks:
+		light_menu.add_item(String(t))
+	light_menu.item_selected.connect(func(i): set_lighting(light_menu.get_item_text(i)))
+	lr.add_child(light_menu)
 	var vw := HBoxContainer.new()
 	col.add_child(vw)
 	for v in [["Front", "F"], ["Side", "S"], ["Rear", "B"], ["Top", "T"], ["Cabin", "I"]]:
@@ -538,6 +571,9 @@ func _set_mode(v: bool) -> void:
 	if not v:
 		_select(-1)
 		ghost.visible = false
+		bake_vinyls()   # (the vinyls as they will race: baked into the parts' textures)
+	else:
+		_show_baked(false)
 	_status()
 
 
@@ -601,6 +637,41 @@ func _status() -> void:
 		s += "   vinyl %s %.2f m %d deg%s" % [vn, vinyl_size, int(vinyl_rot), "   (selected #%d: drag it, wheel size, Shift+wheel turn, Del)" % sel if sel >= 0 else ""]
 	s += "     undo %d   Ctrl+S save" % undo_stack.size()
 	status_lbl.text = s
+
+
+## The booth lit as a track of the game (its sun's direction and colour, the sky's light from above and below, the
+## fog's colour at the horizon: tools/booth_lighting.py from the exported tracks), or "Studio" (the booth's own).
+func set_lighting(track: String) -> void:
+	var L: Dictionary = lightings.get(track, {})
+	if L.is_empty():
+		sun_light.rotation_degrees = Vector3(-50, 30, 0)
+		sun_light.light_color = Color(1, 1, 1)
+		sun_light.light_energy = 1.0
+		var d := ProceduralSkyMaterial.new()
+		sky_mat.sky_top_color = d.sky_top_color
+		sky_mat.sky_horizon_color = d.sky_horizon_color
+		sky_mat.ground_bottom_color = d.ground_bottom_color
+		sky_mat.ground_horizon_color = d.ground_horizon_color
+		world_env.ambient_light_energy = 1.0
+		return
+	var f: Array = L["sun_forward"]
+	var fwd := Vector3(float(f[0]), float(f[1]), float(f[2])).normalized()
+	sun_light.global_basis = Basis.looking_at(fwd, Vector3.UP if absf(fwd.y) < 0.98 else Vector3.FORWARD)
+	var sc: Array = L.get("sun", [1, 1, 1]) if L.get("sun") != null else [1, 1, 1]
+	var mx := maxf(float(sc[0]), maxf(float(sc[1]), float(sc[2])))
+	sun_light.light_color = Color(float(sc[0]) / mx, float(sc[1]) / mx, float(sc[2]) / mx)
+	sun_light.light_energy = mx * 0.8
+	var lin := func(a, d_: Color) -> Color:
+		if a == null:
+			return d_
+		return Color(maxf(float(a[0]), 0.0), maxf(float(a[1]), 0.0), maxf(float(a[2]), 0.0)).linear_to_srgb()
+	var fog: Color = lin.call(L.get("fog"), Color(0.65, 0.7, 0.8))
+	sky_mat.sky_top_color = lin.call(L.get("sky_top"), Color(0.38, 0.45, 0.55))
+	sky_mat.sky_horizon_color = fog
+	sky_mat.ground_horizon_color = fog.darkened(0.3)
+	var sh: Color = lin.call(L.get("shadow"), Color(0.3, 0.3, 0.3))
+	sky_mat.ground_bottom_color = sh.darkened(0.5)
+	world_env.ambient_light_energy = 1.0
 
 
 func _view(k: String) -> void:
@@ -733,7 +804,7 @@ func _hover(p: Vector2) -> void:
 	var mi: MeshInstance3D = null if hit.is_empty() else _mesh_of(hit)
 	if mi != hover_mi:
 		if hover_mi and is_instance_valid(hover_mi):
-			hover_mi.material_overlay = null
+			hover_mi.material_overlay = hover_mi.get_meta("vinyl_overlay") if hover_mi.has_meta("vinyl_overlay") else null
 		hover_mi = mi
 		if hover_mi and not vinyl_mode and drag != "orbit":
 			hover_mi.material_overlay = hover_mat
@@ -1068,11 +1139,74 @@ func add_vinyl(name_: String, pos: Vector3, normal: Vector3, size_: float, rot: 
 	_place_decal(decals.size() - 1)
 
 
+## The texture group a part's vinyls bake into: the texture atlas its own material reads (parts on one atlas share its
+## UV space), or "" (its own).
+func _group_of(mi: MeshInstance3D) -> String:
+	var o = originals.get(mi, [null])[0]
+	var t: Texture2D = null
+	if o is BaseMaterial3D:
+		t = (o as BaseMaterial3D).albedo_texture
+	elif o is ShaderMaterial:
+		var v = (o as ShaderMaterial).get_shader_parameter("base_tex")
+		if v is Texture2D and bool((o as ShaderMaterial).get_shader_parameter("use_base")):
+			t = v
+	return "tex:%d" % t.get_instance_id() if t else ""
+
+
+## Bakes the vinyls into the parts' textures and shows them that way (the decals hidden). Returns the layers.
+func bake_vinyls() -> Array:
+	while baking:
+		await get_tree().process_frame
+	baking = true
+	var vs: Array = _state()["vinyls"]
+	_show_baked(false)
+	baked.clear()
+	if not vs.is_empty():
+		for d in decals:
+			(d["node"] as Decal).visible = false
+		var groups := VB.targets(car_root, _meshes(car_root), vs, _group_of)
+		baked = await VB.bake(self, car_root, groups, vs, vinyl_dir, 2048)
+		for d in decals:
+			(d["node"] as Decal).visible = true
+	_show_baked(true)
+	baking = false
+	return baked
+
+
+## The baked layers on their parts (material_overlay) and the decals off, or the other way round (editing vinyls).
+func _show_baked(on: bool) -> void:
+	var by_name := {}
+	for mi in _meshes(car_root):
+		by_name[String(mi.name)] = mi
+		(mi as MeshInstance3D).material_overlay = null
+		(mi as MeshInstance3D).remove_meta("vinyl_overlay")
+	for d in decals:
+		(d["node"] as Decal).visible = not (on and not baked.is_empty())
+	if not on:
+		return
+	for L in baked:
+		var m := VB.layer_material(L["image"])
+		for n in L["meshes"]:
+			if by_name.has(n):
+				(by_name[n] as MeshInstance3D).material_overlay = m
+				(by_name[n] as MeshInstance3D).set_meta("vinyl_overlay", m)
+
+
 func save() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(save_dir))
 	var s := _state()
+	var layers := await bake_vinyls()
+	if vinyl_mode:
+		_show_baked(false)
+	# the baked layers beside the file (the race viewer lays them over the parts: world_view.gd _apply_booth)
+	var lj := []
+	for i in layers.size():
+		var png := "%s_vinyl_%d.png" % [car_name, i]
+		(layers[i]["image"] as Image).save_png(ProjectSettings.globalize_path(save_dir.path_join(png)))
+		lj.append({"png": png, "meshes": layers[i]["meshes"]})
 	var f := FileAccess.open(save_dir.path_join(car_name + ".json"), FileAccess.WRITE)
-	f.store_string(JSON.stringify({"car": car_name, "version": 1, "parts": s["parts"], "vinyls": s["vinyls"]}, " "))
+	f.store_string(JSON.stringify({"car": car_name, "version": 2, "parts": s["parts"], "vinyls": s["vinyls"], "vinyl_layers": lj}, " "))
+	f.close()
 	print("booth: saved ", ProjectSettings.globalize_path(save_dir.path_join(car_name + ".json")))
 	if status_lbl:
 		status_lbl.text = "saved " + ProjectSettings.globalize_path(save_dir.path_join(car_name + ".json"))
@@ -1156,7 +1290,9 @@ func _frames(n := 2) -> void:
 
 
 func _selftest(shot: String) -> void:
-	save_dir = "user://booth_selftest"
+	var keep := OS.get_cmdline_user_args().has("--keep")   # (tests of the race view: the result stays in user://booth)
+	if not keep:
+		save_dir = "user://booth_selftest"
 	_view("S")
 	_update_cam()
 	await _frames(4)
@@ -1248,9 +1384,21 @@ func _selftest(shot: String) -> void:
 	ok["Delete removes it"] = decals.size() == 1
 	undo()
 	ok["undo brings it back"] = decals.size() == 2
-	save()
+	await save()
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(save_dir.path_join(car_name + ".json")))
 	ok["saved file"] = typeof(saved) == TYPE_DICTIONARY and saved["vinyls"].size() == 2
+	ok["vinyls baked into layers"] = typeof(saved) == TYPE_DICTIONARY and saved.get("vinyl_layers", []).size() >= 1
+	var baked_px := 0
+	for L in baked:
+		baked_px += int((L["image"] as Image).get_used_rect().get_area())
+	ok["baked layer has pixels"] = baked_px > 100
+	var ov := 0
+	for mi in _meshes(car_root):
+		if mi.has_meta("vinyl_overlay"):
+			ov += 1
+	print("booth selftest: %d baked layers, %d parts carry them, used area %d texels" % [baked.size(), ov, baked_px])
+	for L in saved.get("vinyl_layers", []) if typeof(saved) == TYPE_DICTIONARY and not keep else []:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_dir.path_join(String(L["png"]))))
 	# FM4 material by click (carbon fibre, in its own colour)
 	tab_paint.button_pressed = true
 	_set_mode(false)
@@ -1262,14 +1410,42 @@ func _selftest(shot: String) -> void:
 	var pm := _mesh_of(_ray(on_car))
 	ok["FM4 carbon fibre by click"] = pm != null and pm.material_override is ShaderMaterial and String((pm.material_override as ShaderMaterial).get_meta("fm4", "")) == "carbon_fiber" and String(parts.get(String(pm.name), {}).get("finish", "")) == "fm4:carbon_fiber"
 	ok["FM4 materials listed"] = fm4_menu.item_count > 100
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_dir.path_join(car_name + ".json")))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_dir))
+	if not keep:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_dir.path_join(car_name + ".json")))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_dir))
 	var fails := 0
 	for k in ok:
 		print("booth selftest: %-26s %s" % [k, "ok" if ok[k] else "FAIL"])
 		if not ok[k]:
 			fails += 1
 	print("booth selftest: %d of %d ok (part %s)" % [ok.size() - fails, ok.size(), part_name])
+	# decal vs baked: an asymmetric vinyl on the side, big, both ways (orientation and place must match)
+	if shot != "":
+		_view("S")
+		_update_cam()
+		await _frames(2)
+		var asym: String = "f_05" if vinyls.has("f_05") else String(vinyls[min(3, vinyls.size() - 1)])
+		var hit2 := _ray(cam.unproject_position(b.get_center() + Vector3(0, 0.05, -b.size.z * 0.12)))
+		if not hit2.is_empty():
+			_snapshot()
+			add_vinyl(asym, car_root.to_local(hit2["position"]), _local_normal(hit2), 0.7, 20.0, Color(0.05, 0.05, 0.05))
+		tab_vinyl.button_pressed = true
+		_set_mode(true)
+		_ev_move(Vector2(5, 5), Vector2.ZERO)
+		await _frames(3)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(shot.get_basename() + "_decal.png")
+		tab_paint.button_pressed = true
+		_set_mode(false)
+		await _frames(1)
+		while baking:
+			await get_tree().process_frame
+		await _frames(3)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(shot.get_basename() + "_baked.png")
+		print("booth: wrote %s_decal.png / _baked.png (%d baked layers)" % [shot.get_basename(), baked.size()])
+	if keep:
+		await save()
 	if shot != "":
 		_ev_move(on_car + Vector2(-120, 30), Vector2.ZERO)
 		await _frames(3)

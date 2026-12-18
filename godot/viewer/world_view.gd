@@ -323,6 +323,7 @@ const GLASS_SHADER = preload("res://viewer/fm3_glass.gdshader")
 const GLASS_OPAC_SHADER = preload("res://viewer/fm3_glass_opac.gdshader")
 const SKY_SHADER = preload("res://viewer/fm3_sky.gdshader")  # (the game's sky formula, 2026-12-02)  # (diff_spec_opac_refl_3: see-through glass)
 const FM4MAT := preload("res://viewer/fm4_material.gd")
+const VINYL_BAKE := preload("res://viewer/vinyl_bake.gd")
 const CARPAINT_SHADER = preload("res://viewer/fm3_carpaint.gdshader")
 const CARGLASS_SHADER = preload("res://viewer/fm3_carglass.gdshader")
 const CARLENS_SHADER = preload("res://viewer/fm3_carlens.gdshader")
@@ -8035,7 +8036,15 @@ func _booth_parts(media: String) -> Dictionary:
 	if not FileAccess.file_exists(p):
 		return {}
 	var j = JSON.parse_string(FileAccess.get_file_as_string(p))
-	return j.get("parts", {}) if typeof(j) == TYPE_DICTIONARY else {}
+	if typeof(j) != TYPE_DICTIONARY:
+		return {}
+	var out: Dictionary = (j.get("parts", {}) as Dictionary).duplicate()
+	# (the parts a baked vinyl layer lies over stay apart too: the layer finds them by name, _apply_booth)
+	for L in j.get("vinyl_layers", []):
+		for n in L.get("meshes", []):
+			if not out.has(n):
+				out[n] = {}
+	return out
 
 
 func _apply_booth(car, scene_: Node, media: String) -> void:
@@ -8048,7 +8057,10 @@ func _apply_booth(car, scene_: Node, media: String) -> void:
 	if typeof(j) != TYPE_DICTIONARY or ((j.get("parts", {}) as Dictionary).is_empty() and (j.get("vinyls", []) as Array).is_empty()):
 		return
 	var parts: Dictionary = j.get("parts", {})
-	_booth_vinyls(car, scene_, j.get("vinyls", []), media)
+	if (j.get("vinyl_layers", []) as Array).is_empty():
+		_booth_vinyls(car, scene_, j.get("vinyls", []), media)  # (an older file: the vinyls as decals)
+	else:
+		_booth_vinyl_layers(scene_, j["vinyl_layers"], media)
 	var meshes := []
 	var stack: Array = [scene_]
 	while not stack.is_empty():
@@ -8130,6 +8142,26 @@ func _apply_booth(car, scene_: Node, media: String) -> void:
 					var mm = m3.get_surface_override_material(0)
 					print("booth debug: %s visible %s override %s mat_override %s colour %s" % [m3.name, m3.is_visible_in_tree(),
 						mm, m3.material_override, mm.get_shader_parameter("albedo_color") if mm is ShaderMaterial else (mm.albedo_color if mm is BaseMaterial3D else null)]))
+
+
+# The booth's vinyls baked into the parts' own textures (BOOTH.md, vinyl_bake.gd): each layer (user://booth/<png>) lies
+# over its parts as their material_overlay, so a vinyl marks only the parts it was put on (no other car, no road).
+func _booth_vinyl_layers(scene_: Node, layers: Array, media: String) -> void:
+	var by_name := {}
+	for mi in scene_.find_children("*", "MeshInstance3D", true, false):
+		by_name[String(mi.name)] = mi
+	var n_parts := 0
+	for L in layers:
+		var img := Image.load_from_file(ProjectSettings.globalize_path("user://booth").path_join(String(L["png"])))
+		if img == null:
+			continue
+		img.generate_mipmaps()
+		var m := VINYL_BAKE.layer_material(img)
+		for n in L.get("meshes", []):
+			if by_name.has(n):
+				(by_name[n] as MeshInstance3D).material_overlay = m
+				n_parts += 1
+	print("world_view: %s: %d baked vinyl layers on %d parts" % [media, layers.size(), n_parts])
 
 
 # The booth's vinyls on a raced car: decals in car space (as the booth saved them: its car root = the library model's
