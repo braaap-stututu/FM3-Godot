@@ -105,6 +105,16 @@ unveiled. What it took:
 - **Open:** the game's pink tint on the title, the header's bottom line and the grey bar (a theme colour the game sets
   at run time), disc 2 / DLC venues in the list.
 
+## The pure-Godot environment select (2026-12-18, `pure-menus.cmd`)
+`godot/menus/pure_frontend.gd`: the same screen built from Godot drawing calls instead of the game's Anark scene, from
+the same data (frontend.json: venues, logos, flags, pictures, layouts), laid out in the game's 1280 x 720 units
+(measured on its picture) scaled by the window's height: texts (system Helvetica / Arial, condensed for the title and
+help bar) and lines drawn at the window's resolution, sharp at any size (`out/menus/pure_1440.png`); wider screens get
+more of the list. The list slides under the fixed yellow reticle (0.3 s, as the game's NEXT_SEL), the arrows fade at
+the ends, and the layouts' names, lengths and laps stand beside the picture (the game shows them on the next screen).
+Left / Right browse, Enter picks, Esc quits; `-- --shot <png> --steps N` renders offline. The two versions side by side:
+`menus.cmd` (the game's own scene, its bitmap fonts and 720p layout scaled) and `pure-menus.cmd` (Godot's).
+
 ## Digital dashboards (the same format, 2026-12-18)
 `Media/DigitalGauges/Dash_<car>/dash_<car>.{fbf,bsg,bgf}` (263 with disc 2 and the DLC; all parse). A text object
 carries two strings: the literal text ("228") and a string-table reference (`main:IDS_...`); one is usually empty.
