@@ -322,6 +322,7 @@ const BAKED_BLEND_SHADER = preload("res://viewer/fm3_baked_blend.gdshader")
 const GLASS_SHADER = preload("res://viewer/fm3_glass.gdshader")
 const GLASS_OPAC_SHADER = preload("res://viewer/fm3_glass_opac.gdshader")
 const SKY_SHADER = preload("res://viewer/fm3_sky.gdshader")  # (the game's sky formula, 2026-12-02)  # (diff_spec_opac_refl_3: see-through glass)
+const FM4MAT := preload("res://viewer/fm4_material.gd")
 const CARPAINT_SHADER = preload("res://viewer/fm3_carpaint.gdshader")
 const CARGLASS_SHADER = preload("res://viewer/fm3_carglass.gdshader")
 const CARLENS_SHADER = preload("res://viewer/fm3_carlens.gdshader")
@@ -8000,6 +8001,10 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 				var sm_ := (p_[0] as MeshInstance3D).get_surface_override_material(si) as ShaderMaterial
 				if sm_ != null and sm_.shader == CARPAINT_SHADER:
 					sm_.set_shader_parameter("force_amt", float(_ev("FM3_SCUFF_TEST")))
+	if FileAccess.file_exists(base + "_fm4.json") and _ev("FM3_FM4_MATS") != "0":
+		# (2026-12-18) a car built from FM4's own files (tools/fm4_car.py --name <FM3N> --out out/cars, e.g. an EVO port):
+		# its parts take FM4's materials (fm4_material.gd; the paint, glass, lamps, gauges and tyres stay the viewer's)
+		print("world_view: car %08X %s: FM4 materials on %d parts" % [car, String(info["name"]), FM4MAT.apply_car(scene_, String(info["name"]))])
 	_apply_booth(car, scene_, String(info["name"]))
 	_live_player = -2  # (re-evaluate has_live: this car's new paint / glass materials may be the player's)
 	_library_cars[car] = true
@@ -8070,6 +8075,19 @@ func _apply_booth(car, scene_: Node, media: String) -> void:
 		var c: Array = e["color"]
 		var col := Color(float(c[0]), float(c[1]), float(c[2]))
 		var fin := String(e.get("finish", "gloss"))
+		if fin.begins_with("fm4:"):
+			# an FM4 material from the booth (fm4_material.gd), tinted with the booth colour when it says so
+			var bits := fin.split(":")
+			var fm := FM4MAT.make(bits[1], FM4MAT.base_of(m3), FM4MAT.cut_of(m3))
+			if fm:
+				if bits.size() > 2 and bits[2] == "tint":
+					fm.set_shader_parameter("use_tint", true)
+					fm.set_shader_parameter("tint", Vector3(col.r, col.g, col.b))
+				fm.set_meta("booth", true)
+				for si in m3.get_surface_override_material_count():
+					m3.set_surface_override_material(si, fm)
+				done += 1
+				continue
 		for si in m3.get_surface_override_material_count():
 			var cur := m3.get_surface_override_material(si)
 			if cur is BaseMaterial3D and (cur as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:

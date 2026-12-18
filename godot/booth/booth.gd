@@ -14,6 +14,7 @@ extends Node3D
 ## Offline: --shot <png> [--demo [--side]] renders one picture; --selftest drives the mouse through every action.
 
 const FINISHES := ["original", "gloss", "matte", "metallic", "chrome"]
+const FM4 := preload("res://viewer/fm4_material.gd")
 const DECAL_DEPTH := 0.12
 
 var car_name := ""
@@ -25,6 +26,10 @@ var dist := 5.5
 var target := Vector3(0, 0.6, 0)
 var colour := Color(0.85, 0.1, 0.1)
 var finish := 1
+var fm4_tech := ""      # an FM4 material to paint with (fm4_material.gd), "" = the finish buttons
+var fm4_tint := true     # an FM4 material takes the picker's colour (off: its own)
+var fm4_car := false     # the car was built from FM4's files (<car>_fm4.json): its parts start with FM4's materials
+var fm4_menu: OptionButton
 var originals := {}      # MeshInstance3D -> its original materials (per surface)
 var parts := {}          # node name -> {"color": [r, g, b], "finish": name}
 var decals := []         # [{vinyl, pos, normal, size, rot, color, node}]
@@ -93,6 +98,8 @@ func _ready() -> void:
 	if shot != "":
 		if args.has("--demo"):
 			_demo()
+		if args.has("--view"):
+			_view(_arg(args, "--view", "S"))
 		_update_cam()
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -166,7 +173,15 @@ func _load_car(path: String) -> void:
 		keys.sort_custom(func(a, b): return int(a) < int(b))
 		var c0: Array = cols[keys[0]]
 		body_col = Color(c0[0], c0[1], c0[2])
+	if FileAccess.file_exists(path.get_basename() + "_fm4.json"):
+		fm4_car = true
+		print("booth: FM4 materials on %d parts" % FM4.apply_car(car_root, car_name))
 	for mi in _meshes(car_root):
+		# the wheels' motion-blur discs (blur_rim / blur_lip): the game fades them in with speed; a car standing still
+		# shows its spokes (as world_view.gd _is_blur_wheel)
+		if String(mi.name).begins_with("wheel_") and String(mi.name).contains("blur_"):
+			mi.visible = false
+			continue
 		var mats := []
 		for s in mi.mesh.get_surface_count():
 			var m: Material = mi.get_active_material(s)
@@ -363,6 +378,22 @@ func _ui() -> void:
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.modulate = Color(1, 1, 1, 0.7)
 	pb.add_child(hint)
+	var ml := Label.new()
+	ml.text = "FM4 material (%d)" % FM4.pickable().size()
+	pb.add_child(ml)
+	fm4_menu = OptionButton.new()
+	fm4_menu.focus_mode = Control.FOCUS_NONE
+	fm4_menu.add_item("(the finish above)")
+	for t in FM4.pickable():
+		fm4_menu.add_item(String(t))
+	fm4_menu.item_selected.connect(func(i): _set_fm4(fm4_menu.get_item_text(i) if i > 0 else ""))
+	pb.add_child(fm4_menu)
+	var tint := CheckBox.new()
+	tint.text = "in the picker's colour"
+	tint.button_pressed = fm4_tint
+	tint.focus_mode = Control.FOCUS_NONE
+	tint.toggled.connect(func(v): fm4_tint = v)
+	pb.add_child(tint)
 	var pr := HBoxContainer.new()
 	pb.add_child(pr)
 	_button(pr, "Whole body", _paint_body)
@@ -512,6 +543,14 @@ func _set_mode(v: bool) -> void:
 
 func _set_finish(i: int) -> void:
 	finish = i
+	fm4_tech = ""
+	if fm4_menu:
+		fm4_menu.select(0)
+	_status()
+
+
+func _set_fm4(t: String) -> void:
+	fm4_tech = t
 	_status()
 
 
@@ -557,7 +596,7 @@ func _status() -> void:
 	if status_lbl == null:
 		return
 	var vn: String = vinyls[vinyl_i] if not vinyls.is_empty() else "(no vinyls: run tools/fm3_vinyl.py)"
-	var s := "%s   finish %s   %d parts painted, %d vinyls" % ["VINYLS" if vinyl_mode else "PAINT", FINISHES[finish], parts.size(), decals.size()]
+	var s := "%s   %s   %d parts painted, %d vinyls" % ["VINYLS" if vinyl_mode else "PAINT", ("FM4 " + fm4_tech + (" (tinted)" if fm4_tint else "")) if fm4_tech != "" else "finish " + FINISHES[finish], parts.size(), decals.size()]
 	if vinyl_mode:
 		s += "   vinyl %s %.2f m %d deg%s" % [vn, vinyl_size, int(vinyl_rot), "   (selected #%d: drag it, wheel size, Shift+wheel turn, Del)" % sel if sel >= 0 else ""]
 	s += "     undo %d   Ctrl+S save" % undo_stack.size()
@@ -792,9 +831,9 @@ func _paint_hit(hit: Dictionary) -> void:
 	if mi == null:
 		return
 	var cur = parts.get(String(mi.name))
-	if cur != null and String(cur["finish"]) == FINISHES[finish] and Color(cur["color"][0], cur["color"][1], cur["color"][2]).is_equal_approx(colour):
+	if cur != null and String(cur["finish"]) == _finish_key() and Color(cur["color"][0], cur["color"][1], cur["color"][2]).is_equal_approx(colour):
 		return
-	paint(mi, colour, finish)
+	paint(mi, colour, finish, fm4_tech, fm4_tint)
 	stroke_changed = true
 	_status()
 
@@ -822,7 +861,7 @@ func _paint_body() -> void:
 		var o: Array = originals.get(mi, [])
 		for m in o:
 			if m is BaseMaterial3D and String((m as BaseMaterial3D).resource_name) == "paint":
-				paint(mi, colour, finish)
+				paint(mi, colour, finish, fm4_tech, fm4_tint)
 				break
 	_status()
 
@@ -960,7 +999,23 @@ func redo() -> void:
 
 ## Paint a part: its every surface takes the colour with the finish's look (the original's textures kept as the
 ## colour's detail for "original"; the others are flat car paint, like a wrap).
-func paint(mi: MeshInstance3D, c: Color, f: int) -> void:
+func _finish_key() -> String:
+	return ("fm4:" + fm4_tech + (":tint" if fm4_tint else "")) if fm4_tech != "" else String(FINISHES[finish])
+
+
+func paint(mi: MeshInstance3D, c: Color, f: int, tech := "", tint := true) -> void:
+	if tech != "":
+		# an FM4 material: its own look (texture, grain, gloss), in the picker's colour when tinted
+		var o = originals.get(mi, [null])[0]
+		var base: Texture2D = (o as BaseMaterial3D).albedo_texture if o is BaseMaterial3D else FM4.base_of(mi)
+		var fm := FM4.make(tech, base, o is BaseMaterial3D and (o as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED)
+		if fm:
+			if tint:
+				fm.set_shader_parameter("use_tint", true)
+				fm.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+			mi.material_override = fm
+			parts[String(mi.name)] = {"color": [c.r, c.g, c.b], "finish": "fm4:" + tech + (":tint" if tint else "")}
+			return
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	match FINISHES[f]:
@@ -1031,7 +1086,12 @@ func _apply_state(j: Dictionary) -> void:
 		if by_name.has(nm):
 			var e: Dictionary = j["parts"][nm]
 			var c: Array = e["color"]
-			paint(by_name[nm], Color(c[0], c[1], c[2]), maxi(FINISHES.find(String(e["finish"])), 0))
+			var fk := String(e["finish"])
+			if fk.begins_with("fm4:"):
+				var bits := fk.split(":")
+				paint(by_name[nm], Color(c[0], c[1], c[2]), 0, bits[1], bits.size() > 2 and bits[2] == "tint")
+			else:
+				paint(by_name[nm], Color(c[0], c[1], c[2]), maxi(FINISHES.find(fk), 0))
 	for v in j.get("vinyls", []):
 		var p_: Array = v["pos"]
 		var n_: Array = v["normal"]
@@ -1191,6 +1251,17 @@ func _selftest(shot: String) -> void:
 	save()
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(save_dir.path_join(car_name + ".json")))
 	ok["saved file"] = typeof(saved) == TYPE_DICTIONARY and saved["vinyls"].size() == 2
+	# FM4 material by click (carbon fibre, in its own colour)
+	tab_paint.button_pressed = true
+	_set_mode(false)
+	_set_fm4("carbon_fiber")
+	fm4_tint = false
+	_ev_button(on_car, MOUSE_BUTTON_LEFT, true)
+	_ev_button(on_car, MOUSE_BUTTON_LEFT, false)
+	await _frames()
+	var pm := _mesh_of(_ray(on_car))
+	ok["FM4 carbon fibre by click"] = pm != null and pm.material_override is ShaderMaterial and String((pm.material_override as ShaderMaterial).get_meta("fm4", "")) == "carbon_fiber" and String(parts.get(String(pm.name), {}).get("finish", "")) == "fm4:carbon_fiber"
+	ok["FM4 materials listed"] = fm4_menu.item_count > 100
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_dir.path_join(car_name + ".json")))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_dir))
 	var fails := 0

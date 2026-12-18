@@ -70,7 +70,9 @@ def main():
     a = sys.argv[1:]
     media = a[a.index('--media') + 1] if '--media' in a else MEDIA
     car = a[a.index('--car') + 1] if '--car' in a else 'aud_r8v10_10'
-    name = 'fm4_' + car.lower()
+    # --name: the library name (default fm4_<car>); the stream's FM3N name (e.g. FER_599GTO_11 for an EVO port) with
+    # --out out/cars puts FM4's own model (and its FM4 material names) where the live viewer loads that car
+    name = a[a.index('--name') + 1] if '--name' in a else 'fm4_' + car.lower()
     work = os.path.join(REPO, 'work', 'fm4')
     raw_c, raw_w = os.path.join(work, 'cars', car), os.path.join(work, 'wheelzips', car)
     unpack(os.path.join(media, 'cars', car + '.zip'), raw_c)
@@ -81,7 +83,7 @@ def main():
     stage(raw_c, os.path.join(cdir, name), car, name)
     if os.path.isdir(raw_w):
         stage(raw_w, os.path.join(wdir, name), car, name)
-    out = os.path.join(REPO, 'out', 'imports', 'cars')
+    out = a[a.index('--out') + 1] if '--out' in a else os.path.join(REPO, 'out', 'imports', 'cars')
     os.makedirs(out, exist_ok=True)
     lib.fm3_carbin = _Carbin()
     lib.fm3_tex.enable_fm4()  # (the cars' .xds formats 51-53)
@@ -92,6 +94,9 @@ def main():
     with open(os.path.join(out, name + '_colors.json'), 'w', newline='\n') as f:
         json.dump(cols, f, indent=1)
     print(f'{len(cols)} colours from {db}')
+    # the marker the viewer and the booth read: this model's material names are FM4's (godot/viewer/fm4_material.gd)
+    with open(os.path.join(out, name + '_fm4.json'), 'w', newline='\n') as f:
+        json.dump({'fm4_car': car, 'materials': 'fm4'}, f)
     body_only(os.path.join(out, name + '.gltf'))
 
 

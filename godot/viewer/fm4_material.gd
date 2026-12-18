@@ -1,0 +1,171 @@
+extends RefCounted
+## FM4's car materials in Godot (2026-12-18). tools/fm4_materials.py reads FM4's car effects (one technique per
+## material name: shaders_v16.fxobj's 196 and the 145 one-material files) into out/fm4mat/fm4_materials.json + the
+## shared textures (carbon weave, leather / plastic grain, stitches, suede's clouds); fm4_car.gdshader draws them.
+## Used by the booth (any part can take any FM4 material) and the race viewer (a car built from FM4's own files,
+## <car>_fm4.json beside its glTF, draws its parts with FM4's materials). Load with preload(); everything is static.
+
+const SHADER := preload("res://viewer/fm4_car.gdshader")
+# drawn as before by their own paths (the paint, glass, lamps, gauges, tyres: the viewer's shaders and lamp code)
+const KEEP := ["body", "body_2", "window", "glass", "mirror", "detail_glass", "head_light", "tail_light", "reverse_light",
+	"lights_", "gauge", "digital_gauge", "tire", "blur_", "defrost", "emblem", "badge", "reflector", "textured_reflector"]
+
+static var _table := {}
+static var _tex := {}
+static var _dir := ""
+
+
+static func table() -> Dictionary:
+	if _table.is_empty():
+		_dir = ProjectSettings.globalize_path("res://").path_join("../out/fm4mat").simplify_path()
+		var p := _dir.path_join("fm4_materials.json")
+		if FileAccess.file_exists(p):
+			var j = JSON.parse_string(FileAccess.get_file_as_string(p))
+			if typeof(j) == TYPE_DICTIONARY:
+				_table = j
+	return _table
+
+
+## The materials a person would pick in the booth: FM4's own families, sorted (engine / debug ones left out).
+static func pickable() -> Array:
+	var out := []
+	for k in table():
+		var s := String(k)
+		if s.begins_with("engine_") or s.contains("debug") or s.begins_with("shaders") or s.contains("lights_") or s == "body":
+			continue
+		out.append(s)
+	out.sort()
+	return out
+
+
+static func _texture(name_: String) -> Texture2D:
+	if name_ == "":
+		return null
+	if _tex.has(name_):
+		return _tex[name_]
+	var img := Image.load_from_file(_dir.path_join("tex").path_join(name_))
+	var t: Texture2D = null
+	if img != null:
+		img.generate_mipmaps()
+		t = ImageTexture.create_from_image(img)
+	_tex[name_] = t
+	return t
+
+
+## The material name a library node draws with (carbin_<car>_<material>_<n>, cockpit_<car>_cockpit_<material>[-<part>]_<n>,
+## wheel_<car>_<k>_<material>_<n>, brake_<car>_<k>_rotor_<material>_<n>) and its FM4 technique ("" when FM4 has none).
+static func technique_of(node_name: String, car: String) -> String:
+	var t := table()
+	var n := node_name
+	var kind := ""
+	for pre in ["carbin_", "cockpit_", "wheel_", "brake_"]:
+		if n.begins_with(pre):
+			kind = pre.trim_suffix("_")
+			n = n.substr(pre.length())
+			break
+	if n.to_lower().begins_with(car.to_lower() + "_"):
+		n = n.substr(car.length() + 1)
+	n = n.trim_prefix("cockpit_")
+	var re := RegEx.create_from_string("^(?:\\d_)?(?:rotor_)?(.*?)(?:-[A-Za-z_]+)?_\\d+$")
+	var m := re.search(n)
+	if m:
+		n = m.get_string(1)
+	n = n.trim_suffix("_lod0")
+	var cands := []
+	match kind:
+		"cockpit":
+			cands = ["cockpit_" + n, n]
+		"wheel":
+			cands = ["rim_" + n, n]
+		"brake":
+			cands = ["brake_" + n, n]
+		_:
+			cands = [n]
+	for c in cands:
+		if t.has(c):
+			return c
+	return ""
+
+
+static func is_kept(tech: String) -> bool:
+	for k in KEEP:
+		if tech == k or tech.begins_with(k) or tech.trim_prefix("cockpit_").begins_with(k):
+			return true
+	return false
+
+
+## A ShaderMaterial for an FM4 technique; base: the car's own texture the part sits on (its glTF material's albedo).
+static func make(tech: String, base: Texture2D = null, cutout := false) -> ShaderMaterial:
+	var e: Dictionary = table().get(tech, {})
+	if e.is_empty():
+		return null
+	var g: Dictionary = e["godot"]
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	var a: Array = g["albedo"]
+	m.set_shader_parameter("albedo", Vector3(a[0], a[1], a[2]))
+	var use_base := String(g.get("base", "")) != "" and base != null
+	m.set_shader_parameter("use_base", use_base)
+	if use_base:
+		m.set_shader_parameter("base_tex", base)
+	var dt := _texture(String(g.get("detail", "")))
+	m.set_shader_parameter("use_detail", dt != null)
+	if dt:
+		m.set_shader_parameter("detail_tex", dt)
+		m.set_shader_parameter("detail_gain", float(g.get("detail_gain", 1.0)))
+	var nt := _texture(String(g.get("normal", "")))
+	m.set_shader_parameter("use_normal", nt != null)
+	if nt:
+		m.set_shader_parameter("normal_tex", nt)
+		m.set_shader_parameter("normal_scale", float(g.get("normal_scale", 1.0)))
+	m.set_shader_parameter("tile", float(g.get("tile", 1.0)))
+	m.set_shader_parameter("cutout", cutout and use_base)
+	m.set_shader_parameter("metallic_v", float(g["metallic"]))
+	m.set_shader_parameter("roughness_v", float(g["roughness"]))
+	m.set_shader_parameter("specular_v", float(g["specular"]))
+	m.set_shader_parameter("coat", float(g["coat"]))
+	m.set_meta("fm4", tech)
+	return m
+
+
+## The albedo texture a mesh's current material shows (the car's own atlas), for make()'s base.
+static func base_of(mi: MeshInstance3D) -> Texture2D:
+	var cur := mi.get_active_material(0)
+	if cur is BaseMaterial3D:
+		return (cur as BaseMaterial3D).albedo_texture
+	if cur is ShaderMaterial:
+		for p in ["base_tex", "albedo_tex", "texture_albedo"]:
+			var v = (cur as ShaderMaterial).get_shader_parameter(p)
+			if v is Texture2D:
+				return v
+	return null
+
+
+## Whether a mesh's current material cuts its texture out by alpha (rim spokes, grilles, badges).
+static func cut_of(mi: MeshInstance3D) -> bool:
+	var cur := mi.get_active_material(0)
+	return cur is BaseMaterial3D and (cur as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+
+
+## Every part of a car built from FM4's files takes its FM4 technique (the KEEP ones stay). Returns the count.
+static func apply_car(root: Node, car: String) -> int:
+	var n := 0
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var nd: Node = stack.pop_back()
+		for c in nd.get_children():
+			stack.append(c)
+		if not (nd is MeshInstance3D) or (nd as MeshInstance3D).mesh == null:
+			continue
+		var mi := nd as MeshInstance3D
+		var tech := technique_of(String(mi.name), car)
+		if tech == "" or is_kept(tech):
+			continue
+		var m := make(tech, base_of(mi), cut_of(mi))
+		if m == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			mi.set_surface_override_material(s, m)
+		mi.set_meta("fm4", tech)
+		n += 1
+	return n
