@@ -1309,9 +1309,15 @@ def main():
         if mr0_ and os.environ.get('FM3_LAYOUTS') != '0':
             for f_ in sorted(glob.glob(os.path.join(os.path.dirname(os.path.dirname(pvs_path_)), 'Ribbon_*', '*.pvs'))):
                 n_ = int(re.search(r'Ribbon_(\d+)', f_).group(1))
+                try:
+                    lp_ = pv if os.path.normcase(os.path.abspath(f_)) == os.path.normcase(pvs_path_) \
+                        else fm3_pvs.parse(open(f_, 'rb').read())
+                except (struct.error, ValueError) as e_:
+                    # (2026-12-18: FM4 Alps' reverse layouts 03-05 do not parse yet: left out, the others kept)
+                    print('layout %d left out: %s does not parse (%s)' % (n_, os.path.basename(f_), str(e_)[:60]))
+                    continue
                 LAYOUT_DIRS[n_] = os.path.dirname(os.path.abspath(f_))
-                LAYOUTS[n_] = pv if os.path.normcase(os.path.abspath(f_)) == os.path.normcase(pvs_path_) \
-                    else fm3_pvs.parse(open(f_, 'rb').read())
+                LAYOUTS[n_] = lp_
         if len(LAYOUTS) < 2:
             LAYOUTS, LAYOUT_DIRS = {DEFAULT_LAYOUT: pv}, {DEFAULT_LAYOUT: os.path.dirname(pvs_path_)}
         ALL_MASK = sum(1 << n_ for n_ in LAYOUTS)

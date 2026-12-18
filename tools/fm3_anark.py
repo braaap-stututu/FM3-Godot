@@ -63,7 +63,10 @@ def parse_fbf(path):
         elif t == 7:    # image
             o['owner'] = r.u32(); o['path'] = r.str(); o['raw'] = r.f32(24); o['raw2'] = [r.u32() for _ in range(5)]
         elif t == 1:    # text
-            o['a'] = r.u32(); o['b'] = r.u32(); o['text'] = r.str(); o['wh'] = r.f32(2); o['font'] = r.str()
+            # u32, the literal text, a string-table reference ('main:IDS_...'; one of the two usually empty)
+            o['a'] = r.u32(); o['literal'] = r.str(); o['ref'] = r.str()
+            o['text'] = o['ref'] or o['literal']; o['b'] = 0
+            o['wh'] = r.f32(2); o['font'] = r.str()
             o['size'] = r.u32(); o['raw2'] = [r.u32() for _ in range(7)]; o['last'] = r.u8()
         elif t == 0:    # group / frame / scene: no payload
             pass

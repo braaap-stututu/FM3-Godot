@@ -74,6 +74,27 @@ at Sega GT Course 13: `work/fir/menu-envselect.fir`, 220 draws, 12 textures). Fo
 - Events on a component run the commands of its contract record (kind 8, the record after it); scene events the
   Scene's UIContract. anark_render.gd: `--event scene:EVENT` or `scene:COMPONENT.EVENT`.
 
+## Digital dashboards (the same format, 2026-12-18)
+`Media/DigitalGauges/Dash_<car>/dash_<car>.{fbf,bsg,bgf}` (263 with disc 2 and the DLC; all parse). A text object
+carries two strings: the literal text ("228") and a string-table reference (`main:IDS_...`); one is usually empty.
+The UIContract lists the dash's slots (names from the executable): `BOOLEAN_<X>_EXISTS`, `TEXT_<X>` /
+`CONTROL_PROGRESS_BAR_<X>` = the object's path (`parent.Layer.MFD_SQUARE.Group.TEXT.TEXT_SPEED_DATA`), ranges
+(`LONG_MAX_TACH` 12000, `LONG_MAX_SPEED`, `FLOAT_MAX_FUEL`, ...), units (`LIST_SPEED_UNIT`); X = SPEED, TACH, GEAR, FUEL,
+BOOST, lap times, RACE_POSITION, CURRENT_LAP, ABS / STM / TCS lights, SHIFT_LIGHTS, CLOCK, oil, water, G. A bar is a
+component with a PROGRESS slide (METER_TACH 2000 ms: the value is the slide time), the lights ON / OFF slides, the
+shift lights PROGRESS + FLASH. 113 of the 165 cars without needles have a dash. **Open:** the cockpit's
+`digital_gauge` part (ARX-01b: 24,185 vertices, UVs -417..12 x 0..488) takes the dash picture through a mapping not in
+the car's files (shader constants): an in-car capture of a dash car shows it. **Measured (2026-12-18,
+`work/fir/dash-arx02a.fir`, `work/dash_fir_run.ps1`: ARX-02a in-car at Road Atlanta):** the dash scene is drawn
+first (draws 24-61, the menu shaders) into a 512 x 288 target (the whole 1280 x 720 scene scaled), resolved (event 62),
+and sampled by one cockpit draw (seq 1235, vs 618013738ec64643 / ps 0bee33bf9e5b3e3c: tfetch t2 x c116.x x c197.x),
+14 vertices (9354-9367 of the part's stream), texture coordinates u 0.214-0.790, v 0.295-0.683 = dash pixels
+x -365..365, y +148..-131 (the LCD shows the middle of the scene). The vertex shader takes the UV as a 16-bit signed
+normalised fetch (fmt 26, offset 5) through c254 = (0.5, 0, 1, 3). The library's `digital_gauge` part mixes 0..1 UVs with
+values like 865 / -644 (part of its UV stream mis-decoded): match those 14 vertices to the library mesh, then use the
+game's transform. 23 of this frame's dash draws are its texts, bars and lights. Then: the dash scene in a SubViewport,
+driven from the stream (speed, rpm, gear, place, lap), as that part's texture.
+
 ## State (2026-12-18)
 - Parsing complete for all three files of all 115 screens (only one rare command kind and some unknown property
   names left).
