@@ -86,17 +86,39 @@ func build(scene: Dictionary, tex_dir: String) -> void:
 ## that event runs when its index is live: listed by the current slide of some component (the slide's own list, or
 ## an entry's). gotoslidename sends the target component to a slide (time 0); setproperty overrides a property
 ## until the next slide change of the target's component. advance(ms) plays every component's slide by its flags:
-## 0x1 plays (else it stays at time 0), at the end 0x8 holds (else it loops), 0x10 fires onSlideExit.
+## 0x1 plays (else it stays at time 0); at the end 0x10 plays through to the next slide (after onSlideExit's
+## commands), else 0x8 stops, else it loops.
 var overrides := {}        # record index -> {prop: value}
 var events_fired := []
 
-func fire_event(ev: String) -> int:
+## owner: the component (name or record) the event is fired on; "" = the screen's contract (UIContract).
+func fire_event(ev: String, owner = "") -> int:
 	var cmds: Array = logic.get("commands", [])
+	var recs: Array = logic.get("records", [])
 	var live := _live_commands()
+	var own := -1
+	if owner is int:
+		own = owner
+	elif owner != "":
+		own = _comp_index(owner)
+		if own < 0:
+			for i in recs.size():
+				if recs[i]["name"] == owner:
+					own = i
+					break
 	var ran := 0
 	for k in cmds.size():
 		var c: Dictionary = cmds[k]
 		if c["event"] != ev or not live.has(k):
+			continue
+		var o := int(c["owner"])
+		# a component's events live on its contract record (kind 8, a child of it)
+		var oc := o
+		if int(recs[o]["kind"]) == 8:
+			oc = int(recs[o]["parent"])
+		if own >= 0 and o != own and oc != own:
+			continue
+		if own < 0 and not (int(recs[o]["kind"]) == 8 and oc == 0):
 			continue
 		_run(c)
 		ran += 1
@@ -139,15 +161,24 @@ func advance(ms: float) -> void:
 		var end := float(sl["end"])
 		var t: float = st[1] + ms
 		if t >= end:
-			if fl & 0x10 and st[1] < end:
-				exits.append(c)
-			if fl & 8:
+			if fl & 0x10:
+				exits.append([c, t - end])
+				t = end
+			elif fl & 8:
 				t = end
 			elif end > 0.0:
 				t = fmod(t, end)
 		st[1] = t
-	for c in exits:
+	for e in exits:
+		var c: int = e[0]
+		var before: int = comp_state[c][0]
 		_slide_exit(c)
+		if comp_state[c][0] == before:
+			# play through to the next slide of the component
+			var l: Array = comp_slides[c]
+			var k := l.find(before)
+			if k >= 0 and k + 1 < l.size():
+				comp_state[c] = [l[k + 1], e[1]]
 
 
 func _slide_exit(comp: int) -> void:
@@ -186,6 +217,39 @@ func _comp_index(comp) -> int:
 	return -1
 
 
+func dump_state() -> String:
+	var out := []
+	var recs: Array = logic.get("records", [])
+	for c in comp_state:
+		var st: Array = comp_state[c]
+		out.append("%s=%s@%d" % [recs[c]["name"], logic["slides"][st[0]]["name"], int(st[1])])
+	return ", ".join(out)
+
+
+func list_visible() -> String:
+	var items := []
+	_collect(self, items)
+	var out := []
+	for it in items:
+		if it is MeshInstance3D:
+			var bb: AABB = _world(it) * it.get_aabb()
+			var m: StandardMaterial3D = it.material_override
+			out.append("%-28s x %5d..%5d y %5d..%5d z %6.1f a %.2f rgb %.2f,%.2f,%.2f %s" % [String(it.name).left(28),
+				int(bb.position.x + 640), int(bb.end.x + 640), int(360 - bb.end.y), int(360 - bb.position.y), bb.position.z,
+				m.albedo_color.a, m.albedo_color.r, m.albedo_color.g, m.albedo_color.b,
+				m.albedo_texture.resource_path if m.albedo_texture else ""])
+	return "\n".join(out)
+
+
+func _world(n: Node3D) -> Transform3D:
+	var t := n.transform
+	var p := n.get_parent()
+	while p is Node3D and p != self:
+		t = p.transform * t
+		p = p.get_parent()
+	return t
+
+
 func slide_names(comp) -> Array:
 	var c := _comp_index(comp)
 	var out := []
@@ -210,6 +274,9 @@ func evaluate() -> void:
 			if e:
 				p.merge(e["props"], true)
 			var e2 = slides[st[0]]["entries"].get(str(i))
+			# an object exists only on the slides that list it (the Master Slide's on every slide)
+			if e == null and e2 == null:
+				p["__inactive"] = true
 			if e2:
 				p.merge(e2["props"], true)
 				for ti in e2["tracks"]:
@@ -269,7 +336,7 @@ func _apply(i: int, p: Dictionary) -> void:
 	var b := Basis.from_euler(Vector3(deg_to_rad(-rot.x), deg_to_rad(-rot.y), deg_to_rad(rot.z)), EULER_ORDER_ZXY)
 	b = b * Basis.from_scale(sc)
 	n.transform = Transform3D(b, pos - b * piv)
-	n.set_meta("anark_opacity", _f(p, "opacity", float(d0[3]) * 100.0) / 100.0)
+	n.set_meta("anark_opacity", 0.0 if p.has("__inactive") else _f(p, "opacity", float(d0[3]) * 100.0) / 100.0)
 	if n is Label3D:
 		var l: Label3D = n
 		if p.has("textstring"):
@@ -388,8 +455,13 @@ func sort_draw_order() -> void:
 	var items := []
 	_collect(self, items)
 	var k := 0
+	var tree_order := OS.get_environment("ANARK_ORDER") != "depth"
 	for it in items:
-		it.sorting_offset = layer_base + k * 0.0005
+		if tree_order:
+			# painter's order, Anark's list order: the first in the tree is in front (depth ignored)
+			it.sorting_offset = layer_base + (items.size() - k) * 10.0 - _world(it).origin.z
+		else:
+			it.sorting_offset = layer_base + k * 0.0005
 		k += 1
 
 

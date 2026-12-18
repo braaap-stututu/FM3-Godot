@@ -57,12 +57,34 @@ Slide entry < current slide entry < its tracks at the slide time < setproperty o
 0x8 holds at the end (else loops), 0x10 fires onSlideExit at the end. The game drives a screen by firing contract
 events (FOCUS, BLUR, SHOW, HIDE, INTRO, ... ~1400 kinds of use) and setting contract properties (texts, images).
 
+## What the game does (the probe, 2026-12-18)
+`FM3-ReGPU recomp/src/hooks/anark_probe.cpp` (FM3_ANARK_LOG=<file>, FM3_ANARK_NAMES=1) logs every queued event and
+every command the runtime runs, per presentation (one per loaded screen); decode the hashes with
+`out/menus/names.json` (all scenes' names; written by the export check in this session). Runs: `work/anark_probe_run.ps1`
+(boot to environment select, step, track select), `work/anark_fir_run.ps1` (+ a fir capture of the environment select
+at Sega GT Course 13: `work/fir/menu-envselect.fir`, 220 draws, 12 textures). Found:
+- The runtime: command executor sub_82722598 (r3 presentation, r4 = 20-byte entry: target object, command hash, arg,
+  value, types, flags), queue drain sub_827231A8 / sub_827232A0, name hash sub_826FD0C0. Targets are object pointers.
+- The background (100) is never sent to another Scene slide: it stays on MAIN_MENU. Its events before environment
+  select: HIDE_CAREER_BAR, HIDE_HOME_BUTTON, RESET_FADE, HIDE_MESSAGE_BUTTON, the help buttons SHOWN / HIDDEN one by
+  one, SCREEN_INTRO, TITLE_INTRO, HIDE_FOOTER, FADE_IN, SHOW_FOOTER, TITLE_INTRO.
+- Environment select (122): each ENVIRONMENT_LIST_ITEM gets FOCUS / BLURRED and SHOWN / HIDDEN (at the list's first
+  entry items 1-3 are HIDDEN), the list FIRST_ITEM_FOCUSED; a step right: NEXT_SEL, NEXT_SEL_FOCUSED,
+  FIRST_ITEM_UNFOCUSED. The runtime issues COMMAND_GOTONEXTSLIDE at a play-through slide's end (flag 0x10).
+- Events on a component run the commands of its contract record (kind 8, the record after it); scene events the
+  Scene's UIContract. anark_render.gd: `--event scene:EVENT` or `scene:COMPONENT.EVENT`.
+
 ## State (2026-12-18)
 - Parsing complete for all three files of all 115 screens (only one rare command kind and some unknown property
   names left).
 - Godot: environment select (122) over the background (100) renders in the right layout (lines, columns, logo box,
   title texts, track picture, help button at the game's pixels); compared with the game's screenshot
   `FM3-ReGPU recomp/out/perf/tour/dlcscan/pick-env.png`.
+- Draw order: Anark lists front first (reverse tree order is the default in anark_scene.gd; ANARK_ORDER=depth
+  sorts by z). Slide membership: an object exists only on the slides that list it (and the Master Slide's).
+- **Open (next for the menus):** the background still draws PRESENTATION_VIEW / FADE_IN's white panels and big Forza
+  logo over its header: read the order, blending and which of them the game really draws from the fir capture
+  (per draw: textures, RB_BLENDCONTROL, screen box; the register events are separate from the draw records).
 - Open: intro masks drawn as white veils (material blend fields not decoded), the header bar (100's HEADER
   component) not shown, the game's fonts (Label3D placeholder: next, the vector glyphs from fm3_vfont), text box
   units, image UV transforms, data from the game (texts, logos).

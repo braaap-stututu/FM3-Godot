@@ -89,12 +89,20 @@ func _init() -> void:
 		for ev in events:
 			var ep: PackedStringArray = ev.split(":")
 			if ep[0] == s:
-				print(s, " ", ep[1], ": ", sc.fire_event(ep[1]), " commands")
+				var en: String = ep[1]
+				var owner := ""
+				if en.contains("."):
+					owner = en.get_slice(".", 0)
+					en = en.get_slice(".", 1)
+				print(s, " ", ep[1], ": ", sc.fire_event(en, owner), " commands")
 		var left := play_ms
 		while left > 0.0:
 			sc.advance(minf(16.0, left))
 			left -= 16.0
 		sc.evaluate()
+		print(s, ": ", sc.dump_state())
+		if OS.get_environment("ANARK_LIST") == "1":
+			print(sc.list_visible())
 		sc.apply_opacity()
 		sc.sort_draw_order()
 		k += 1

@@ -239,12 +239,27 @@ def parse_bgf(path, names=()):
     assert r.o == s20 + sb2, (path, 'slides', r.o, s20 + sb2)
     # a component's slides: its Master Slide and the ones after it; the component is the record just before the
     # lowest record index its entries name
-    comp = None
+    # each record's nearest component above it
+    up = []
+    for i, o in enumerate(objs):
+        j = o['parent']
+        while j >= 0 and objs[j]['kind'] != 7:
+            j = objs[j]['parent']
+        up.append(j)
+    groups = []
     for sl in slides:
-        if sl['name'] == 'Master Slide' or comp is None:
-            ixs = [i for i in sl['entries']]
-            comp = (min(ixs) - 1) if ixs else None
-        sl['comp'] = comp
+        if sl['name'] == 'Master Slide' or not groups:
+            groups.append([])
+        groups[-1].append(sl)
+    for gr in groups:
+        votes = {}
+        for sl in gr:
+            for ix in sl['entries']:
+                if 0 <= ix < len(up) and up[ix] >= 0:
+                    votes[up[ix]] = votes.get(up[ix], 0) + 1
+        comp = max(votes, key=votes.get) if votes else None
+        for sl in gr:
+            sl['comp'] = comp
     sn = {akhash(sl['name']) & 0x7ffffff: sl['name'] for sl in slides}
     for c in commands:
         for k in ('arg', 'event'):
