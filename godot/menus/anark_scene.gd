@@ -21,6 +21,41 @@ var comp_state := {}      # component record -> [slide index, time ms]
 var _tex_cache := {}
 var _meshes := []
 var text_scale := 1.0
+static var _fonts := {}   # atlas name -> FontFile (or null)
+
+
+## The game's own face for a scene font name ('e_helvetica67-condensedmedium medium', 'dg5_quartzms'): the vector font
+## of the letter(s) before the first '_' (Media/UI/Fonts/fontmap.xml), as tools/fm3_vfont.py's atlas in out/hud_fonts.
+static func game_font(scene_font: String) -> Font:
+	var key := scene_font.get_slice("_", 0).to_lower()
+	if _fonts.has(key):
+		return _fonts[key]
+	var dir := ProjectSettings.globalize_path("res://").path_join("../out/hud_fonts")
+	var f: FontFile = null
+	if FileAccess.file_exists(dir.path_join(key + ".json")) and FileAccess.file_exists(dir.path_join(key + ".png")):
+		var meta = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join(key + ".json")))
+		var img := Image.load_from_file(dir.path_join(key + ".png"))
+		if meta is Dictionary and img != null:
+			var ppe := int(round(float(meta["px_per_em"])))
+			var size := Vector2i(ppe, 0)
+			f = FontFile.new()
+			f.fixed_size = ppe
+			f.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
+			f.set_texture_image(0, size, 0, img)
+			f.set_cache_ascent(0, ppe, float(meta["ascent"]))
+			f.set_cache_descent(0, ppe, float(meta["descent"]))
+			for k in meta["glyphs"]:
+				var g: Array = meta["glyphs"][k]
+				var code := int(k)
+				f.set_glyph_advance(0, ppe, code, Vector2(float(g[6]), 0.0))
+				f.set_glyph_offset(0, size, code, Vector2(float(g[4]), -float(g[5])))
+				f.set_glyph_size(0, size, code, Vector2(float(g[2]), float(g[3])))
+				f.set_glyph_uv_rect(0, size, code, Rect2(float(g[0]), float(g[1]), float(g[2]), float(g[3])))
+				f.set_glyph_texture_idx(0, size, code, 0)
+			if not meta["glyphs"].has("32"):
+				f.set_glyph_advance(0, ppe, 32, Vector2(float(meta.get("space", ppe * 0.25)), 0.0))
+	_fonts[key] = f
+	return f
 
 static func load_json(path: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -341,6 +376,10 @@ func _apply(i: int, p: Dictionary) -> void:
 		var l: Label3D = n
 		if p.has("textstring"):
 			l.text = str(p["textstring"])
+		if p.has("font") and p["font"] is String:
+			var gf2 := game_font(String(p["font"]))
+			if gf2 != null:
+				l.font = gf2
 		var sz := _f(p, "size", 12.0)
 		l.font_size = int(round(sz * 4.0 * text_scale))
 		l.pixel_size = 0.25
@@ -361,6 +400,9 @@ func _node(nd: Dictionary) -> Node3D:
 	elif t == "text":
 		var l := Label3D.new()
 		l.text = nd.get("text", "")
+		var gf := game_font(String(nd.get("font", "")))
+		if gf != null:
+			l.font = gf
 		l.shaded = false
 		l.double_sided = true
 		l.no_depth_test = true

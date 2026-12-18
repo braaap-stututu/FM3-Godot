@@ -7935,6 +7935,7 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 				var sm_ := (p_[0] as MeshInstance3D).get_surface_override_material(si) as ShaderMaterial
 				if sm_ != null and sm_.shader == CARPAINT_SHADER:
 					sm_.set_shader_parameter("force_amt", float(_ev("FM3_SCUFF_TEST")))
+	_apply_booth(car, scene_, String(info["name"]))
 	_live_player = -2  # (re-evaluate has_live: this car's new paint / glass materials may be the player's)
 	_library_cars[car] = true
 	if slice_:
@@ -7950,6 +7951,82 @@ func _attach_library_car(car, loaded: Node = null) -> void:
 			ds.append("%d" % ((int(tt_[k]) - int(tt_[k - 1])) / 1000))
 		print("world_view: car %08X attach ms: load %s, textures %s, scene %s, set-up %s, merge %s, driver %s, meshes %s (of it: materials %d (paint %d, glass %d, lamp / solid %d, reflector %d), register %d)" % ([car] + ds + [_mt_[0] / 1000, _smt[0] / 1000, _smt[1] / 1000, _smt[2] / 1000, _smt[3] / 1000, _mt_[1] / 1000]))
 		_smt = [0, 0, 0, 0]
+
+
+# The paint booth's parts (BOOTH.md, 2026-12-18): user://booth/<car>.json, written by godot/booth, paints any part of the
+# car (bumpers, mirrors, chrome, badges, the cockpit; FM3 paints only the body). A painted part takes a copy of the car's
+# own paint material (fm3_carpaint: lit as the body is) in the booth's colour without its texture; matte lowers the
+# reflection and highlight, metallic / chrome raise them; glass keeps its material (tinted). The vinyls are not drawn
+# here yet (the booth's decals would have to follow the body part; BOOTH.md "Open"). FM3_BOOTH=0: off.
+func _apply_booth(car, scene_: Node, media: String) -> void:
+	if _ev("FM3_BOOTH") == "0":
+		return
+	var p := "user://booth/%s.json" % media
+	if not FileAccess.file_exists(p):
+		return
+	var j = JSON.parse_string(FileAccess.get_file_as_string(p))
+	if typeof(j) != TYPE_DICTIONARY or (j.get("parts", {}) as Dictionary).is_empty():
+		return
+	var parts: Dictionary = j["parts"]
+	var meshes := []
+	var stack: Array = [scene_]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+			if c is MeshInstance3D:
+				meshes.append(c)
+	var template: ShaderMaterial = null
+	for mi in meshes:
+		for si in (mi as MeshInstance3D).get_surface_override_material_count():
+			var sm := (mi as MeshInstance3D).get_surface_override_material(si) as ShaderMaterial
+			if sm != null and sm.shader == CARPAINT_SHADER:
+				template = sm
+				break
+		if template != null:
+			break
+	var done := 0
+	for mi in meshes:
+		var m3 := mi as MeshInstance3D
+		if not parts.has(String(m3.name)):
+			continue
+		var e: Dictionary = parts[String(m3.name)]
+		var c: Array = e["color"]
+		var col := Color(float(c[0]), float(c[1]), float(c[2]))
+		var fin := String(e.get("finish", "gloss"))
+		for si in m3.get_surface_override_material_count():
+			var cur := m3.get_surface_override_material(si)
+			if cur is BaseMaterial3D and (cur as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
+				var g := (cur as BaseMaterial3D).duplicate() as BaseMaterial3D
+				g.albedo_color = Color(col.r, col.g, col.b, g.albedo_color.a)
+				m3.set_surface_override_material(si, g)
+				continue
+			if template == null:
+				var sm2 := StandardMaterial3D.new()
+				sm2.albedo_color = col
+				sm2.metallic = 1.0 if fin in ["metallic", "chrome"] else 0.0
+				sm2.roughness = 0.05 if fin == "chrome" else (0.85 if fin == "matte" else 0.2)
+				m3.set_surface_override_material(si, sm2)
+				continue
+			var pm := template.duplicate() as ShaderMaterial
+			pm.set_shader_parameter("albedo_tex", null)
+			pm.set_shader_parameter("albedo_color", col)
+			pm.set_shader_parameter("livery", false)
+			pm.set_shader_parameter("metallic", 1.0 if fin in ["metallic", "chrome"] else 0.0)
+			# (updated each frame as the body's paint: the cube, the shade, the sun)
+			if _car_mats.has(template):
+				_car_mats.append(pm)
+				if _car_shader_mats.has(car) and (_car_shader_mats[car] as Array).has(template):
+					_car_shader_mats[car].append(pm)
+			if fin == "matte":
+				pm.set_shader_parameter("refl_gain", 0.1)
+				pm.set_shader_parameter("spec_gain", 0.15)
+			elif fin == "chrome":
+				pm.set_shader_parameter("refl_gain", 2.0)
+				pm.set_shader_parameter("refl_f0", 0.6)
+			m3.set_surface_override_material(si, pm)
+		done += 1
+	print("world_view: car %08X (%s): %d parts from the paint booth" % [car, media, done])
 
 
 # Debug (offline, the grid scene): --library-swap <car>:<colour>:<metallic 0|1> hides the scene's (captured) copy of a
