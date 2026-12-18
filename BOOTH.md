@@ -84,8 +84,19 @@ Save format (`version` 1): `{"car", "parts": {node name: {"color": [r, g, b], "f
   --out out/cars --cockpit-from work/assets/cars/<FM3N>` (FM4's model and materials, EVO's FM3 cockpit), then
   `python tools/fm3_car_bump.py work/assets/cars out/cars <FM3N>` (again after every fm4_car.py run: it rewrites the
   glTF) and `python tools/fm3_cabin.py <FM3-files> work/assets/cars out/cars` (or add the car's entry).
-- Open: FM4's carbon fibre on a paint atlas tiles once over the whole atlas (a huge weave): FM4 parts that use it
-  probably carry their own UV scale.
+- Carbon aero parts (2026-12-18 night, the user: "fix the carbon aero parts"): the 599 GTO's diffuser, front splitter,
+  side skirts and front corner pieces (carbon_fiber_28 / 92 / 46 / 51 / 56 / 63) took FM4's carbon (DiffuseColor 0.2
+  read as linear, a clear coat): light grey where the game draws near black. The game draws the EVO port with FM3's
+  carbon (CarbonFiberDiffuseColor 0.2, gamma): `fm4_material.gd GAME_LOOK` gives a car's own carbon parts 0.033 linear
+  with FM4's dark weave colour (Shared carbonFiber.xds) and its weave normal map; their UVs are already weave-scale
+  (~200 units a metre, tile 1). Live: the diffuser near black in both. Carbon painted in the booth on another part
+  takes the same look, its weave tiled to keep the size (`weave_tile_k`: 200 / the part's UV units per metre; a body
+  panel ~0.18 -> x1126). Booth: `--paint-part <node>:<technique>[:tint]` for stills.
+- Open (not carbon): the lower rear under the bumper (misc / matte_colors around the exhausts) is lighter in the race
+  view than in the game: both games draw them as paint mixed by the texture's alpha with the car's baked light; the race
+  view's paint has no baked occlusion (a general lighting difference). The body's paint shows red patches through a
+  part painted another colour in the booth (two overlapping meshes; seen before these changes).
+- (Done: FM4's carbon on a paint atlas keeps its weave size: weave_tile_k.)
 
 ## Vinyls baked into the textures (2026-12-18 evening; the user: "do the vinyl baked into texture thing")
 - Decals projected a box: they also marked whatever passed through it (another car, the road, an inner panel).

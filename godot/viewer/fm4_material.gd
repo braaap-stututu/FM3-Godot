@@ -13,6 +13,13 @@ const KEEP := ["body", "body_2", "window", "glass", "mirror", "detail_glass", "h
 	"lights_", "gauge", "digital_gauge", "tire", "blur_", "defrost", "emblem", "badge", "reflector", "textured_reflector",
 	"interior", "seat", "steering_wheel", "dash", "console"]
 
+# (2026-12-18, live) a car's own parts drawn as the game draws the EVO port: FM3's techniques where FM4's colour reads
+# differently. carbon_fiber: FM3's cockpit / exterior carbon is CarbonFiberDiffuseColor 0.2 (/ 0.3), a gamma-space
+# constant (shaders_v11), 0.033 linear; FM4's DiffuseColor 0.2 taken as linear drew the diffuser, splitter and skirts
+# light grey (the game's near black). FM4's weave (its normal map on the parts' own weave-scale UVs) and clear coat kept;
+# FM4's dark weave colour (Shared carbonFiber.xds, as sRGB) over it.
+const GAME_LOOK := {"carbon_fiber": {"albedo": [0.0331, 0.0331, 0.0331], "detail": "carbonFiber.png", "detail_gain": 10.2, "roughness": 0.3}}
+
 static var _table := {}
 static var _tex := {}
 static var _dir := ""
@@ -105,11 +112,14 @@ static func is_kept(tech: String) -> bool:
 
 
 ## A ShaderMaterial for an FM4 technique; base: the car's own texture the part sits on (its glTF material's albedo).
-static func make(tech: String, base: Texture2D = null, cutout := false, paint := Color(-1, -1, -1)) -> ShaderMaterial:
+static func make(tech: String, base: Texture2D = null, cutout := false, paint := Color(-1, -1, -1), game := false, tile_k := 1.0) -> ShaderMaterial:
 	var e: Dictionary = table().get(tech, {})
 	if e.is_empty():
 		return null
 	var g: Dictionary = e["godot"]
+	if game and GAME_LOOK.has(tech):
+		g = g.duplicate()
+		g.merge(GAME_LOOK[tech], true)
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
 	var a: Array = g["albedo"]
@@ -128,7 +138,7 @@ static func make(tech: String, base: Texture2D = null, cutout := false, paint :=
 	if nt:
 		m.set_shader_parameter("normal_tex", nt)
 		m.set_shader_parameter("normal_scale", float(g.get("normal_scale", 1.0)))
-	m.set_shader_parameter("tile", float(g.get("tile", 1.0)))
+	m.set_shader_parameter("tile", float(g.get("tile", 1.0)) * tile_k)
 	m.set_shader_parameter("cutout", cutout and use_base)
 	# (2026-12-18, live: the parts on the car's nodamage drew its white where FM4 shows the paint: the rear window's frame)
 	if use_base and paint.r >= 0.0 and String(g.get("base", "")) == "nodamage":
@@ -141,6 +151,40 @@ static func make(tech: String, base: Texture2D = null, cutout := false, paint :=
 	m.set_shader_parameter("coat", float(g["coat"]))
 	m.set_meta("fm4", tech)
 	return m
+
+
+## A mesh's texture units per metre (the median over up to 400 triangles of its first surface). FM4's carbon parts carry
+## weave-scale UVs (~200 a metre on the 599 GTO's diffuser, splitter, skirts); a body panel's are the paint atlas's
+## (~0.3): a weave material painted there tiles by weave_tile_k() to keep the weave's size.
+static func uv_per_metre(mi: MeshInstance3D) -> float:
+	if mi.mesh == null or mi.mesh.get_surface_count() == 0:
+		return 0.0
+	var a := mi.mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var u = a[Mesh.ARRAY_TEX_UV]
+	var ix = a[Mesh.ARRAY_INDEX]
+	if u == null or (u as PackedVector2Array).is_empty():
+		return 0.0
+	var uv := u as PackedVector2Array
+	var r := []
+	var n: int = (ix as PackedInt32Array).size() / 3 if ix != null else v.size() / 3
+	var step := maxi(1, n / 400)
+	for t in range(0, n, step):
+		var i0: int = ix[3 * t] if ix != null else 3 * t
+		var i1: int = ix[3 * t + 1] if ix != null else 3 * t + 1
+		var e3 := v[i0].distance_to(v[i1])
+		if e3 > 1e-4:
+			r.append(uv[i0].distance_to(uv[i1]) / e3)
+	if r.is_empty():
+		return 0.0
+	r.sort()
+	return float(r[r.size() / 2])
+
+
+const WEAVE_UV_PER_M := 200.0
+static func weave_tile_k(mi: MeshInstance3D) -> float:
+	var k := uv_per_metre(mi)
+	return clampf(WEAVE_UV_PER_M / k, 1.0, 4000.0) if k > 1e-3 else 1.0
 
 
 ## The albedo texture a mesh's current material shows (the car's own atlas), for make()'s base.
@@ -189,7 +233,7 @@ static func apply_car(root: Node, car: String, cockpit := true, paint := Color(-
 			tech = "black"  # (FM4's grille: a shared alpha grille over black; the vents read dark in the game)
 		if tech == "" or is_kept(tech) or is_paint(tech):
 			continue
-		var m := make(tech, base_of(mi), cut_of(mi), paint)
+		var m := make(tech, base_of(mi), cut_of(mi), paint, true)
 		if m == null:
 			continue
 		for s in mi.mesh.get_surface_count():

@@ -8092,7 +8092,7 @@ func _apply_booth(car, scene_: Node, media: String) -> void:
 		if fin.begins_with("fm4:"):
 			# an FM4 material from the booth (fm4_material.gd), tinted with the booth colour when it says so
 			var bits := fin.split(":")
-			var fm := FM4MAT.make(bits[1], FM4MAT.base_of(m3), FM4MAT.cut_of(m3))
+			var fm := FM4MAT.make(bits[1], FM4MAT.base_of(m3), FM4MAT.cut_of(m3), Color(-1, -1, -1), true, FM4MAT.weave_tile_k(m3) if bits[1].contains("carbon") else 1.0)
 			if fm:
 				if bits.size() > 2 and bits[2] == "tint":
 					fm.set_shader_parameter("use_tint", true)

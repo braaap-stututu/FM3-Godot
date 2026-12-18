@@ -110,6 +110,13 @@ func _ready() -> void:
 			_view(_arg(args, "--view", "S"))
 		if args.has("--light"):
 			set_lighting(_arg(args, "--light", "Studio"))
+		if args.has("--paint-part"):
+			# --paint-part <node name>:<fm4 technique>[:tint] (stills of a material on a part)
+			var pp_ := _arg(args, "--paint-part", "").split(":")
+			for mi in _meshes(car_root):
+				if String(mi.name) == pp_[0]:
+					paint(mi, colour, finish, pp_[1], pp_.size() > 2 and pp_[2] == "tint")
+					print("booth: painted %s with %s, tile x%.1f (uv/m %.3f)" % [pp_[0], pp_[1], FM4.weave_tile_k(mi), FM4.uv_per_metre(mi)])
 		if args.has("--eye"):
 			# a camera at a car-space point looking at another (e.g. the driver's eye): stills and --probe
 			var e_ := _arg(args, "--eye", "0,1,0").split(",")
@@ -1093,7 +1100,9 @@ func paint(mi: MeshInstance3D, c: Color, f: int, tech := "", tint := true) -> vo
 		# an FM4 material: its own look (texture, grain, gloss), in the picker's colour when tinted
 		var o = originals.get(mi, [null])[0]
 		var base: Texture2D = (o as BaseMaterial3D).albedo_texture if o is BaseMaterial3D else FM4.base_of(mi)
-		var fm := FM4.make(tech, base, o is BaseMaterial3D and (o as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED)
+		# (FM4's woven materials keep their weave's size on any part; carbon as the game draws it: FM4.GAME_LOOK)
+		var fm := FM4.make(tech, base, o is BaseMaterial3D and (o as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED,
+			Color(-1, -1, -1), true, FM4.weave_tile_k(mi) if tech.contains("carbon") else 1.0)
 		if fm:
 			if tint:
 				fm.set_shader_parameter("use_tint", true)
