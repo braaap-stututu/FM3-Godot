@@ -4014,4 +4014,4 @@ roof 73 vs 16.) Left with our build: the centre vents 75 vs 102, the left pillar
 Since then `live_track.ps1` and `live_compare.ps1` start the viewer with `Godot_libhost.exe` when it is there
 (`FM3_STOCK_GODOT=1`: the stock exe) and run compare.gd on the stock console exe. Numbers from before 2026-12-18 with the
 stock exe (most chase / bumper tests) differ in the cockpit's light; outside it the two builds were not compared in one boot. (`live_compare.ps1` alone defaults to the
-capture scene ladera.gltf; `live_ab.ps1` passes crownjewel.gltf: compare like with like.)
+capture scene ladera.gltf; `live_ab.ps1` passes crownjewel.gltf: compare like with like.) CABIN_K 0.3 on the CR-X career grid (live_ab, our build): bumper 12.8 -> 12.7, chase 12.8 -> 12.7 (g), in-car 7.7 both.
