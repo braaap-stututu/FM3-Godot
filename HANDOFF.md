@@ -1,11 +1,14 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-05, ~17:15)
 
 **2026-12-18 night (the user's "work on what you can for 8 hours"):** car interiors seen through the windows darker
-(`CABIN_K` 0.5 -> 0.3, measured on Road Atlanta and Sebring); the cockpit roof measured: right with our build, dark only
-in the stock-Godot fallback, so **cabin comparisons need `live_track.ps1 -GodotExe <abs>\Godot_libhost.exe`** (LIVE.md's
-last entry); Tokyo's road no longer magenta (PGR3 exporter: layered materials' colour map, PGR3-IMPORT.md; scene
-re-exported and finished). Open: Tokyo's tilted object at the route start (a placed vehicle / rig, ~300 m view), slip
-telemetry (two rounds inconclusive; the viewer computes its own).
+(`CABIN_K` 0.5 -> 0.3: Road Atlanta, Sebring, the CR-X grid); the cockpit roof right with our build, dark only in the
+stock-Godot fallback, so **`live_track.ps1` / `live_compare.ps1` now start the viewer with `Godot_libhost.exe`**
+(`FM3_STOCK_GODOT=1`: the stock exe; LIVE.md's last entry); Tokyo's road no longer magenta (PGR3 exporter: the colour map
+past a layered material's normal map, PGR3-IMPORT.md; Tokyo re-exported and finished, London's export unchanged).
+Checked and matching now: New York's rear window, the exhaust tip, Maple Valley's maples (chase view). New test recipe:
+live_compare / live_ab steps carry debug-pad commands (`-Steps "go:5:trigger R 1.0,brake:1:trigger R 0;trigger L 1.0"`):
+the CR-X braking, lamps 0.81-0.87 of the game's red at BRAKE_ENERGY 7, left as is (PLAN-NEXT). Open: Tokyo's tilted
+object at the route start (PGR3-IMPORT.md), slip telemetry (two rounds inconclusive; the viewer computes its own).
 
 **Pitfall (found 2026-12-17 night): a file named `G:\claude` breaks every picture comparison.** Godot's console wrapper
 (`Godot_v4.7.2-stable_win64_console.exe`, used by live_track / live_compare for compare.gd) starts the main exe with an
