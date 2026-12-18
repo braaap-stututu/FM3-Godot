@@ -202,8 +202,42 @@ picture; each raced 120 s (`work/dlc_race_new.ps1`, FM3_LIVE=1 to record; `ingam
   line"), which also muddles its start offsets and line crossings for Alps.
 - Alps' flag is the host's (Italy): FM3 has flag pictures for 12 countries and no Switzerland.
 - Exporter: Alps' reverse layouts 03-05 `.pvs` do not parse (left out, `fm3_track_export.py`).
-- FM4's cars (85 FM3 lacks, ~81 without the `_slod` duplicates) need a car converter: the user's decision (EVO or our
-  own, FM3 repo RESEARCH.md "FM4 / FH cars").
+- FM4's cars (85 FM3 lacks, ~81 without the `_slod` duplicates): through EVO (below; the 599 GTO done).
+
+## FM4's cars through ForzaStudio EVO (2026-12-18 afternoon; the user: "Try evo")
+EVO (github gandaina/ForzaStudio-EVO, GPL-3.0, v0.0.9; source cloned to `..\..\ForzaStudio-EVO`, the release to
+`..\..\ForzaStudio-EVO-bin`, neither in git) ports FM4 cars to FM3 and writes FM3 DLC packages. It is a WinForms app;
+`tools/evo/evoport.cs` calls its port and package code without the window (compile with the .NET Framework 4
+`csc.exe /platform:x86 /r:ForzaStudioEVO.exe`, next to ForzaStudioEVO.exe and its config):
+
+    evoport.exe port <FM4 game> <FM3 disc1> <trial out> <FM4 car> <FM3 donor car>
+    evoport.exe pack <FM3 disc1> <trial> <content out> <installed dlc folder> free "<pack name>"
+
+Needs, beside the exe: **XNA Framework 3.1** (`Microsoft.Xna.Framework.dll` + `XnaNative.dll` + `msvc*90.dll`, unpacked
+from Microsoft's signed `xnafx31_redist.msi` with `msiexec /a`, no install; EVO's maths is XNA's Vector3 / Matrix /
+Quaternion) with `useLegacyV2RuntimeActivationPolicy` in `evoport.exe.config`, and **`xcompress.dll`** (Xbox LZX; the
+user's own copy from `G:\claude code projects\forza studio`). The FM3 folder must be the disc with zips
+(`hl360-forza3\game\disc1`; `FM3-files\game` holds the cars unpacked and is refused). The donor (an FM3 car whose rows
+and zip headers are the templates) has to be named. Material issues EVO reports are re-run with its first
+recommended choice (599 GTO: `body_3` -> black, `suede` -> metal; the GUI's review would let a person choose).
+
+**Ferrari 599 GTO (FER_599GTO_11, donor FER_599_06), done end to end:**
+- Port: 11 models, 20 textures, its dash (gauge 284), sound (engine tuning, 3 harmonic tunings, one FM4 bank), its wheels,
+  85 database rows (engine, drivetrain, aero, torque curves; FM4's drag tyre compound left out), PI 0.602 (FM4) ->
+  FM3's own calculation S 671, FM3 car id 1313.
+- Package: offer 100 = `4D53084D0CCF0064`, files loose in `Media\DLCZips\0064_pri_65` (the layout the recomp reads),
+  the merge database `100005_merge.slt`, the 4 aero ids below FM3's largest moved by the packer (1315304-7), string
+  table zip priority 250. Installed as `out\user\dlc\4D53084D0CCF0064` + `.license` (`00000000`) + `.title`.
+- In FM3 (hidden boot, `tools/evo/fm3_race_599gto.ps1`: Free Play > Ferrari > the 599 GTO; FM3_AI_PLAYER=1,
+  FM3_LIVE=1): listed as "2011 Ferrari 599 GTO", S 671, speed 7.8 handling 6.1 acceleration 7.8 launch 7.1 braking
+  6.3; raced New York (environment 16 with the DLC venues in the list) 90 s, the player's car leading (1st of 8, lap 2
+  of 3), all 8 cars 123-135 km/h average; chase and in-car views correct, its digital dash and needles working
+  (`work\evo\race\sheet.png`). Car select shows a second small copy of the car turned on its side (not looked into).
+- In Godot: `fm3_car_library.py` reads the ported files as any FM3 car (copied to `work\assets\cars` and
+  `work\assets\wheelzips`, the package's merge database as gamedb): 230 meshes, 13 needles, 18 colours ->
+  `out/cars/FER_599GTO_11.gltf` (the live mirror's name for it is the stream's FM3N "FER_599GTO_11"). Not yet
+  watched live in Godot.
+- Left: the other ~80 FM4 cars (each needs a donor and the material review), one pack or several.
 
 ## Per game
 

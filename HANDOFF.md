@@ -20,7 +20,13 @@
   flags and pictures; all 8 cars race on each (the "player stays on the grid" of the first runs was the test lacking
   `FM3_AI_PLAYER=1`). 83 library cars rebuilt in the morning had lost their wheels (wrong wheel folder): rebuilt with
   `work/assets/wheelzips` (every car has wheels again).
-  FM4's cars wait for the user's decision (EVO or our own converter).
+  FM4's cars: through ForzaStudio EVO (the user's choice; `tools/evo/evoport.cs` runs its port without the window,
+  IMPORT-INGAME.md): the **Ferrari 599 GTO** is ported, packaged as DLC offer 100, listed in Free Play, raced 90 s in
+  the lead (all 8 cars 123-135 km/h) with its dash and needles working, and built into `out/cars` for Godot. The
+  other ~80 next.
+- **Paint booth, mouse editor** (afternoon, the user's request; BOOTH.md "Controls"): a panel (colour, finish, vinyl
+  palette with thumbnails, sliders, undo / redo / save, views), click / drag to paint parts, drag off the car to orbit,
+  vinyls placed with a ghost preview, selected, dragged, resized and turned with the mouse; `--selftest` 18 of 18 ok.
 
 **2026-12-18 night (the user's "work on what you can for 8 hours"):** car interiors seen through the windows darker
 (`CABIN_K` 0.5 -> 0.3: Road Atlanta, Sebring, the CR-X grid); the cockpit roof right with our build, dark only in the

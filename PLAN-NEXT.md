@@ -18,10 +18,12 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 2. **Digital dashes:** live on the cockpit; open: the picture ~10 dash px higher than the game's, the tach's yellow idle
    segments and rpm marker, other cars' dash layouts unchecked (one checked: ARX-02a).
 3. **Needles:** NIS_510_70's fuel needle (no fit); cars with neither needles nor a dash: none known.
-4. **Paint booth** (BOOTH.md): vinyls in the race view (decals following the part, or baked per part); the booth's
-   own UI is minimal (keys); the user may want a real editor.
-5. **FM4:** the cars (85 FM3 lacks): the user's decision, EVO's converter or our own (our carbin reader fails on FM4's
-   at the header: type word 2, 0 of 11 files of the TSX read). The three new venues race with all 8 cars
+4. **Paint booth** (BOOTH.md): done 2026-12-18: vinyls in the race view, and the mouse editor the user asked for
+   (click parts to paint, drag the sky to orbit, vinyls placed / dragged / sized with the mouse, undo, a palette).
+   Left: hand drawing, image stickers, FM3's decals.
+5. **FM4:** the cars (85 FM3 lacks): through EVO (the user's choice; IMPORT-INGAME.md "FM4's cars through ForzaStudio
+   EVO"): the 599 GTO is ported, packaged, races in FM3 and builds for Godot; next the other ~80 (donor + material
+   review each), then a live check in Godot. The three new venues race with all 8 cars
    (IMPORT-INGAME.md); ingame_check.py could take the line's height into its projection (Alps' bridge).
 6. Older open items: Tokyo's tilted object (PGR3-IMPORT.md), slip telemetry, the items of "Start here (2026-12-12)".
 
