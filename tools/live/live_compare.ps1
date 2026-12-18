@@ -4,6 +4,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File frame-ir\tools\live\live_compare.ps1 [-AiPlayer] [-Steps 'race6:6,race15:9']
 #       [-Cameras 2]
+# A step may carry debug-pad commands: 'go:5:trigger R 1.0,brake:1.2:trigger R 0;trigger L 1.0' (accelerate 5 s, then brake).
 #
 # -Steps name:seconds,...: let the race run that long, freeze (FM3_FREEZE_TIME), compare. -Cameras N: on the grid, press
 # RB N times (the next camera view each) and compare each view. Output: frame-ir\out\live\compare\<name>-{game,godot,cmp}.png
@@ -68,7 +69,10 @@ try {
         Compare-View "cam$($k + 1)"
     }
     foreach ($s in ($Steps -split ',' | Where-Object { $_ })) {
-        $name, $sec = $s -split ':'
+        $name, $sec, $pad = $s -split ':', 3
+        # (2026-12-18) a step's third part: debug-pad commands sent as it starts, ';' between them (e.g. 'trigger R 0;trigger L 1.0':
+        # the player braking on the grid test, where no AI drives it)
+        foreach ($c in ($pad -split ';' | Where-Object { $_ })) { Fm3 $c | Out-Null }
         Fm3 'env FM3_FREEZE_TIME 0' | Out-Null
         Start-Sleep ([int]$sec)
         if ($NoFreeze) {
