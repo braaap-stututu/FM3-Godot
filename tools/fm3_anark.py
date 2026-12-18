@@ -124,6 +124,27 @@ backcolor.b backcolor.a vertscroll texttype usebackcolor wordwrap horzscroll hor
 emissive.r emissive.g emissive.b _AKContractClass name visible""".split()
 
 
+# The dashboards' contract slots (names from the executable; MENUS.md "Digital dashboards")
+DASH_SLOTS = []
+for _g in ('SPEED', 'TACH', 'GEAR', 'FUEL', 'BOOST', 'OIL_PRESSURE', 'OIL_TEMP', 'WATER_TEMP', 'G_ACCEL_X', 'G_ACCEL_Y',
+           'GEARED_RPM'):
+    DASH_SLOTS += ['BOOLEAN_ANALOG_%s_EXISTS' % _g, 'BOOLEAN_TEXT_%s_EXISTS' % _g, 'CONTROL_PROGRESS_BAR_%s' % _g,
+                   'TEXT_%s' % _g, 'LONG_MAX_%s' % _g, 'LONG_MIN_%s' % _g, 'FLOAT_MAX_%s' % _g, 'FLOAT_MIN_%s' % _g,
+                   'LIST_%s_UNIT' % _g]
+DASH_SLOTS += ['BOOLEAN_ANALOG_GEARED_RPM_TACH_EXISTS', 'CONTROL_GEARED_RPM_PROGRESS_BAR', 'BOOLEAN_PROGRESS_BAR_GEAR_EXISTS',
+               'CONTROL_PROGRESS_BAR_GEAR', 'BOOLEAN_ODOMETER_EXISTS', 'TEXT_ODOMETER', 'BOOLEAN_TRIPMETER_EXISTS',
+               'TEXT_TRIPMETER', 'BOOLEAN_TEXT_CURRENT_LAP_TIME_EXISTS', 'TEXT_CURRENT_LAP_TIME',
+               'BOOLEAN_TEXT_LAST_LAP_TIME_EXISTS', 'TEXT_LAST_LAP_TIME', 'BOOLEAN_TEXT_BEST_LAP_TIME_EXISTS',
+               'TEXT_BEST_LAP_TIME', 'BOOLEAN_TEXT_RACE_POSITION_EXISTS', 'TEXT_RACE_POSITION', 'TEXT_MAX_RACE_POSITION',
+               'BOOLEAN_TEXT_CURRENT_LAP_EXISTS', 'TEXT_CURRENT_LAP', 'TEXT_MAX_LAPS', 'BOOLEAN_ABS_EXISTS',
+               'CONTROL_COCKPIT_LIGHT_ABS', 'BOOLEAN_STM_EXISTS', 'CONTROL_COCKPIT_LIGHT_STM', 'BOOLEAN_TCS_EXISTS',
+               'CONTROL_COCKPIT_LIGHT_TCS', 'BOOLEAN_SHIFT_EXISTS', 'CONTROL_SHIFT_LIGHTS', 'BOOLEAN_CLOCK_EXISTS',
+               'TEXT_CLOCK', 'BOOLEAN_TEXT_EXTERNAL_TEMP_EXISTS', 'TEXT_EXTERNAL_TEMP', 'LIST_EXTERNAL_TEMP_UNITS',
+               'BOOLEAN_TEXT_G_ACCEL_EXISTS', 'TEXT_G_ACCEL', 'LIST_TACH_UNIT', 'LIST_SPEED_UNIT', 'LIST_BOOST_UNIT',
+               'FLOAT_MAX_FUEL', 'FLOAT_MIN_BOOST', 'FLOAT_MAX_BOOST', 'LONG_MAX_SPEED', 'LONG_MAX_TACH', 'LONG_MIN_GEAR',
+               'LONG_MAX_GEAR']
+
+
 def akhash(s):
     h = 0
     for c in s.encode('latin-1'):
@@ -131,7 +152,7 @@ def akhash(s):
     return h
 
 
-_PN = {akhash(n) & 0x7ffffff: n for n in PROP_NAMES}
+_PN = {akhash(n) & 0x7ffffff: n for n in PROP_NAMES + DASH_SLOTS}
 
 
 def keyname(k, extra=None):
@@ -170,10 +191,12 @@ def parse_bgf(path, names=()):
             o['comp'] = [r.u8(), r.u32()]
         n = r.u32()
         o['props'] = {}
+        o['raw_props'] = {}
         if True:
             for _ in range(n):
                 k = r.u32(); v = r.u32()
                 o['props'][keyname(k, extra)] = _val(k, v, strs)
+                o['raw_props'][keyname(k, extra)] = v
         objs.append(o)
     assert r.o == e1, (path, r.o, e1)
     # animation tracks: u32 ntracks, u32 ngroups?, u32 nids, ids, u32 bytes, tracks
@@ -458,6 +481,19 @@ def export(fbf, media, out_dir):
                      for c in lg['commands']],
         'strings': lg['strings'], 'size': [lg['header']['w'], lg['header']['h']],
     }
+    # the screen's contract (its first UIContract): slot -> value; TEXT_ / CONTROL_ slots name an object path
+    for o in lg['objects']:
+        if o['kind'] == 8 and o['parent'] == 0:
+            ct = {}
+            for k, v in o['raw_props'].items():
+                if k.startswith(('TEXT_', 'CONTROL_')):
+                    ct[k] = lg['strings'][v] if v < len(lg['strings']) else v
+                elif k.startswith('FLOAT_'):
+                    ct[k] = struct.unpack('>f', struct.pack('>I', v))[0]
+                elif k.startswith(('LONG_', 'LIST_', 'BOOLEAN_')):
+                    ct[k] = v
+            logic['contract'] = ct
+            break
     os.makedirs(os.path.join(out_dir, 'scenes'), exist_ok=True)
     with open(os.path.join(out_dir, 'scenes', name + '.json'), 'w', newline='\n') as f:
         json.dump({'name': name, 'nodes': nodes, 'meshes': meshes, 'logic': logic}, f)
@@ -466,6 +502,20 @@ def export(fbf, media, out_dir):
 
 def main():
     a = sys.argv[1:]
+    if a and a[0] == '--export-dashes':
+        # --export-dashes <Media> <out dir> <DigitalGauges dir> [...more dirs]: every Dash_<car>/dash_<car>.fbf ->
+        # <out>/scenes/dash_<car>.json (+ textures in <out>/tex)
+        media, out = a[1], a[2]
+        n = 0
+        for d in a[3:]:
+            for f in sorted(glob.glob(os.path.join(d, 'Dash_*', '*.fbf'))):
+                try:
+                    export(f, media, out)
+                    n += 1
+                except Exception as e:
+                    print('%s: not exported (%s)' % (f, e))
+        print('%d dashes -> %s' % (n, out))
+        return
     if a and a[0] == '--export':
         # --export <Media> <out dir> [scene names...]  (all scenes when none given)
         media, out = a[1], a[2]

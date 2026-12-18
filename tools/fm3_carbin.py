@@ -253,7 +253,7 @@ def sections(car, lod):
         if not subs or v is None:
             continue
         out.append({'name': p['name'], 'offset': p['origin'], 'local': v['xyzw'][:, :3] * v['xyzw'][:, 3:4],
-                    'uv0': v['uv0'], 'normal': v.get('normal'), 'light': v.get('light'), 'subs': subs,
+                    'uv0': v['uv0'], 'normal': v.get('normal'), 'light': v.get('light'), 'subs': subs, 'raw40': v.get('raw40'),
                     'env_sh': env_sh(v['raw40'], car['sh_factors']) if 'raw40' in v else None,
                     'sh4': sh_transfer(v['raw40'], car['sh_factors']) if 'raw40' in v else None,
                     'damage_dir': damage_dir(v['damage']) if 'damage' in v else None})
