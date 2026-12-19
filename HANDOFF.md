@@ -1,5 +1,16 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-18)
 
+**2026-12-19 (the user: reduce the project's size on disk):** G: went from 19 to 122 GB free, nothing deleted.
+- **Disk space:** `tools/shrink.ps1` (through bg_run; again after live tests or new builds). (1) ReGPU's `png.cpp` wrote
+  PNGs uncompressed: 27,404 files 81.4 -> 12.9 GB (`tools/png_repack.py`: the decompressed stream unchanged, filter 0 rows
+  kept for fm3_shaders.py / fm3_track_export.py, checked file by file). (2) `out/cars`, `out/world`, `out/imports` (.bin
+  .gltf .json .bct) under Windows LZX (`compact /exe:lzx`): 63.6 -> 26 GB; Ladera renders the same picture, loads in
+  19.2 s (uncompressed 18.2 / 21.9), a car's file reads ~30 ms slower.
+- `thirdparty/ReGPU/src/png.cpp` now compresses as it writes (its own small deflate; a 1440p shot 14-127 ms, before 150;
+  5-69 % of the old size). **Uncommitted in ReGPU**, beside the fir tap; built into build/rel/fm3.exe and checked.
+- `work/assets/cars` and `wheelzips` are links into `FM3-files/game/Media`: the EVO port FER_599GTO_11 lies there too
+  (Cars and Wheels, 2026-12-18), not one of the game's own cars.
+
 **2026-12-18 (day, the user's queue: menus, FM4 imports, cockpit gauges, the paint booth; PLAN-NEXT "Start here
 (2026-12-18)"):**
 - **The game's menus in Godot** (MENUS.md): FM3's Anark Gameface scenes (`Media/UI/scenes/ui4`, 115 screens, and the
