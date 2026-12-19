@@ -7,7 +7,8 @@
   .gltf .json .bct) under Windows LZX (`compact /exe:lzx`): 63.6 -> 26 GB; Ladera renders the same picture, loads in
   19.2 s (uncompressed 18.2 / 21.9), a car's file reads ~30 ms slower.
 - `thirdparty/ReGPU/src/png.cpp` now compresses as it writes (its own small deflate; a 1440p shot 14-127 ms, before 150;
-  5-69 % of the old size). **Uncommitted in ReGPU**, beside the fir tap; built into build/rel/fm3.exe and checked.
+  5-69 % of the old size). Pushed: ReGPU `41fa2ca` on `fm3deck`, the recomp's
+  pin moved to it (from 921046b); the fir tap stays uncommitted on top. Built into build/rel/fm3.exe and checked.
 - `work/assets/cars` and `wheelzips` are links into `FM3-files/game/Media`: the EVO port FER_599GTO_11 lies there too
   (Cars and Wheels, 2026-12-18), not one of the game's own cars.
 
