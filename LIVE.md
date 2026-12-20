@@ -17,9 +17,9 @@ Three stages, each usable on its own:
    player view, the rear-view mirror), Esc quits. Creating `out\world\live.png.shot` saves the next frame to
    `out\world\live.png`. **F7** cycles the cockpit steering wheel (2026-11-24; start with `--steering-wheel
    game|input|off`):
-   - `game` (default): as FM3 turns it. Steering input Ã— the car's `SteeringWheelAngleOverride` turns (CR-X 0.206 =
-     74Â°; its in-car pictures show ~73Â°); cars without one get 90Â°, a guess (the game's default is not measured).
-   - `input`: 1:1 with a real racing wheel. Steering input Ã— half the wheel's lock (`wheel_lock` in FM3's settings,
+   - `game` (default): as FM3 turns it. Steering input × the car's `SteeringWheelAngleOverride` turns (CR-X 0.206 =
+     74°; its in-car pictures show ~73°); cars without one get 90°, a guess (the game's default is not measured).
+   - `input`: 1:1 with a real racing wheel. Steering input × half the wheel's lock (`wheel_lock` in FM3's settings,
      streamed); with a pad, `--wheel-lock DEG` (default 900).
    - `off`: no steering wheel.
    The steering input comes in "FM3E" v2 (player 1's `lx` as the game reads it, from `ReadPad`).
@@ -2501,7 +2501,7 @@ perf_run8, cockpit3, ... .ps1 / .log).
   14.8 / 14.3, LeMans 13.9 / 13.2 / 12.1, Catalunya 9.9 / 10.0 / 10.0, MapleValley 21.5 / 20.6 / 20.0, the GP 16.0 / 17.4 /
   16.4, the Nordschleife 15.5 / 15.0 / 14.8, RoadAtlanta 16.4 / 15.3 / 13.4, Sebring 17.9 / 17.7 / 16.3, Silverstone 14.2 /
   15.3 / 15.4, Suzuka 13.6 / 14.2 / 13.5; **CrownJewel (live_ab) grid 13.3 / 13.2 / 13.0, chase 13.8 / 13.6 / 13.2, in-car
-  10.4 / 10.1 / 9.8** (12-01: 13.8 / 14.2 / 10.5). Free Play scores move ~Â±2 with the grid slot between boots.
+  10.4 / 10.1 / 9.8** (12-01: 13.8 / 14.2 / 10.5). Free Play scores move ~±2 with the grid slot between boots.
 - **The cockpit's sun on Free Play (the RSX), one boot each, in-car (live_track -Cameras 2), FM3_COCKPIT_SUN_K 1 /
   1.5 / 2:** Sebring 16.4 / 19.1 / 23.0, the GP 18.1 / **15.5** / 16.7; the cabin's lower half game 77 / 68 vs ours
   60 / 49 at x1 (darker), but on Sebring more sun lights the wrong faces (error 26 -> 30 -> 36). Track by track, not a
