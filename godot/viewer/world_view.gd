@@ -10150,6 +10150,42 @@ var _fl_packets := 0
 const FL_COLS := 34
 
 
+# (the recording written: when its time is up, or when the viewer closes first: a race closed early lost it all, 2026-12-20)
+func _fl_write() -> void:
+	if _fl_path == "" or _fl_t0 == 0:
+		return
+	var f := FileAccess.open(_fl_path, FileAccess.WRITE)
+	for i in range(0, _fl.size(), FL_COLS):
+		var r := PackedStringArray()
+		for k in FL_COLS:
+			r.append("%.7f" % _fl[i + k])
+		f.store_line(",".join(r))
+	f.close()
+	f = FileAccess.open(_fl_path + ".steps.csv", FileAccess.WRITE)
+	for i in range(0, _fl_steps.size(), 16):
+		var r := PackedStringArray()
+		for k in 16:
+			r.append("%.8f" % _fl_steps[i + k])
+		f.store_line(",".join(r))
+	f.close()
+	f = FileAccess.open(_fl_path + ".mount.csv", FileAccess.WRITE)
+	for i in range(0, _fl_mount.size(), 19):
+		var r := PackedStringArray()
+		for k in 19:
+			r.append("%.8f" % _fl_mount[i + k])
+		f.store_line(",".join(r))
+	f.close()
+	f = FileAccess.open(_fl_path + ".slow.txt", FileAccess.WRITE)
+	f.store_string("\n".join(_fl_slow) + "\n")
+	f.close()
+	print("world_view: frame log: %d frames -> %s" % [_fl.size() / FL_COLS, _fl_path])
+	_fl_path = ""
+
+
+func _finalize() -> void:
+	_fl_write()
+
+
 func _fl_begin(tw: int) -> void:
 	if _fl_t0 == 0:
 		if not _race_running() or _race_clock < (float(_ev("FM3_FRAME_LOG_AT")) if _ev("FM3_FRAME_LOG_AT") != "" else 5.0):
@@ -10159,31 +10195,7 @@ func _fl_begin(tw: int) -> void:
 		RenderingServer.frame_post_draw.connect(func(): _fl_post = Time.get_ticks_usec())
 		print("world_view: frame log: recording")
 	if tw - _fl_t0 > 1e6 * (float(_ev("FM3_FRAME_LOG_S")) if _ev("FM3_FRAME_LOG_S") != "" else 40.0):
-		var f := FileAccess.open(_fl_path, FileAccess.WRITE)
-		for i in range(0, _fl.size(), FL_COLS):
-			var r := PackedStringArray()
-			for k in FL_COLS:
-				r.append("%.7f" % _fl[i + k])
-			f.store_line(",".join(r))
-		f.close()
-		f = FileAccess.open(_fl_path + ".steps.csv", FileAccess.WRITE)
-		for i in range(0, _fl_steps.size(), 16):
-			var r := PackedStringArray()
-			for k in 16:
-				r.append("%.8f" % _fl_steps[i + k])
-			f.store_line(",".join(r))
-		f.close()
-		f = FileAccess.open(_fl_path + ".mount.csv", FileAccess.WRITE)
-		for i in range(0, _fl_mount.size(), 19):
-			var r := PackedStringArray()
-			for k in 19:
-				r.append("%.8f" % _fl_mount[i + k])
-			f.store_line(",".join(r))
-		f.close()
-		f = FileAccess.open(_fl_path + ".slow.txt", FileAccess.WRITE)
-		f.store_string("\n".join(_fl_slow) + "\n")
-		f.close()
-		print("world_view: frame log: %d frames -> %s" % [_fl.size() / FL_COLS, _fl_path])
+		_fl_write()
 		_fl_path = ""
 		return
 	_fl_row.resize(0)
