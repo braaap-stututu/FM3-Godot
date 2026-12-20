@@ -9,6 +9,7 @@ $r = (Resolve-Path "$g\..\FM3-ReGPU recomp").Path
 if (-not $Gltf) { $Gltf = "$g\frame-ir\out\world\crownjewel.gltf" }
 if (Get-Process fm3 -ErrorAction SilentlyContinue) { throw 'fm3 is running' }
 New-Item -ItemType Directory -Force $Out | Out-Null
+$Out = (Resolve-Path $Out).Path  # (absolute: the viewer runs in FM3's folder, a relative --log-file was lost, 2026-12-20)
 $env:Path = "$env:LOCALAPPDATA\Programs\Python\Python312;$env:Path"
 Push-Location $r; . "$r\tools\tour.ps1" -Run 'stageb_race'; Pop-Location
 $env:FM3_FPS_LOG = '1'; $env:FM3_AI_PLAYER = '1'; $env:FM3_MOD_PFP3 = 'off'; $env:FM3_GODOT_INPROC = '1'

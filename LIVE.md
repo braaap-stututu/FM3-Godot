@@ -142,7 +142,9 @@ script's 0.7 ms and the wait inside the draw would.
 0.35-0.45 ms a frame (fence 0.05, acquire 0.05, submit 0.04); the card busy 0.8-1.1 ms, then idle ~1 ms until the next frame. The
 present on a thread of its own (our build's `FM3_GD_PRESENT_THREAD`, on for the triple only until now): 0.17-0.20 ms, 7 alternating
 pairs over every view 505 -> 626 fps (frame median 1.63 -> 1.37 ms), every pair faster. On by default for one screen too now
-(`FM3_GD_PRESENT_THREAD=0` off). Measured hidden (its present copies to the hidden desktop); the real screen not yet.
+(`FM3_GD_PRESENT_THREAD=0` off). On the real screen (`out/live/real_pt`, the same race, the switch flipping every 5 s, read from the
+frame recording's draw time, which steps by 0.24 ms with it): on 626 fps against off 534 (+17 %), frame median 1.55 against 1.79 ms,
+each of the 6 periods on faster than the ones beside it.
 
 ## Smoothness (2026-11-23: "the cars/camera is stuttering a lot")
 
