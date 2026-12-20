@@ -818,6 +818,7 @@ void FM3Static::_cull(RenderDataRD *p_rd) {
 	if (!ready || !enabled) {
 		return;
 	}
+	_flush_uploads();
 	RD *rd = RD::get_singleton();
 	const uint64_t frame = RSG::rasterizer->get_frame_number();
 	const ObjectID owner = p_rd->render_buffers->get_instance_id();
@@ -1324,10 +1325,24 @@ void FM3Static::people_set_far(double p_px_low, double p_px_tiny) {
 }
 
 void FM3Static::people_time(double p_frame) {
+	MutexLock lock(upload_mutex);
 	pblock.dark[3] = Math::fmod(p_frame, 100000.0);
-	if (people_ready) {
-		RD::get_singleton()->buffer_update(pblock_ub, 0, sizeof(PeopleBlock), &pblock);
+	upload_people = people_ready;
+}
+
+void FM3Static::_flush_uploads() {
+	MutexLock lock(upload_mutex);
+	RD *rd = RD::get_singleton();
+	if (upload_people && pblock_ub.is_valid()) {
+		rd->buffer_update(pblock_ub, 0, sizeof(PeopleBlock), &pblock);
 	}
+	if (upload_hidden && hidden_buf.is_valid() && hidden.size()) {
+		rd->buffer_update(hidden_buf, 0, hidden.size() * 4, hidden.ptr());
+	}
+	if (upload_mats && mat_buf.is_valid() && mats.size()) {
+		rd->buffer_update(mat_buf, 0, mats.size() * sizeof(Mat), mats.ptr());
+	}
+	upload_people = upload_hidden = upload_mats = false;
 }
 
 // (after the view's uniform buffer is written: the people this view sees)
@@ -1417,6 +1432,7 @@ void FM3Static::set_hidden(const PackedByteArray &p_hidden) {
 	if (!ready) {
 		return;
 	}
+	MutexLock lock(upload_mutex);
 	memset(hidden.ptr(), 0, hidden.size() * 4);
 	const int n = MIN((int)p_hidden.size(), (int)node_total);
 	for (int i = 0; i < n; i++) {
@@ -1424,7 +1440,7 @@ void FM3Static::set_hidden(const PackedByteArray &p_hidden) {
 			hidden[i >> 5] |= 1u << (i & 31);
 		}
 	}
-	RD::get_singleton()->buffer_update(hidden_buf, 0, hidden.size() * 4, hidden.ptr());
+	upload_hidden = true;
 }
 
 void FM3Static::set_globals(const Dictionary &p_g) {
@@ -1493,7 +1509,8 @@ void FM3Static::sync_materials() {
 		}
 		textures.resize(tn);
 	}
-	RD::get_singleton()->buffer_update(mat_buf, 0, mats.size() * sizeof(Mat), mats.ptr());
+	MutexLock lock(upload_mutex);
+	upload_mats = true;
 }
 
 Dictionary FM3Static::stats() {

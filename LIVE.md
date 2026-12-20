@@ -159,6 +159,15 @@ work in each vkQueuePresentKHR, the price of the +17 %, growing with the frame r
 guest 14 9 %, the XMA decoder 7-8 %, ReGPU's draw worker 7-8 %, guest 7 (the game's render thread, little to do in stage B) 6 %, guest 19
 5 %, the rest under 4 % each. Nothing more spins: what is left is work.
 
+**More cores** ("any way we can use the available cores of our cpu better"): Godot's separate render thread once more
+(`FM3_GODOT_PRE=--render-thread separate`, now also in `stageb_race.ps1`). First it failed ~4,000 times a second: our module wrote GPU
+buffers from the main thread (`FM3Static::people_time`, `set_hidden`, `sync_materials`) and `FM3Cabin::render` drew there. Now those
+uploads are made in `_cull` (render thread, under a mutex) and the cockpit shadow goes through `call_on_render_thread` (DLL rebuilt; the one
+before: `godot.windows.template_release.x86_64.pre-rtfix.dll`); 9 `free_rid` messages left. Alternating boots, hidden race: separate 576 /
+568 fps against 577 / 556; without the frame recorder (its per-frame render statistics sync the threads) 552 against 533 (race medians of
+the fps log). Identical boots differ by up to 525-587: **no gain**. The main thread then waits ~0.9 ms a frame for the render thread
+(script 1.6 ms there): script and rendering still take turns. Stays off; the parallel draw recording (`FM3_RD_THREADS`) gave nothing before.
+
 ## Smoothness (2026-11-23: "the cars/camera is stuttering a lot")
 
 Two causes, both measured and fixed:

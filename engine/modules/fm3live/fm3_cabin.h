@@ -31,6 +31,7 @@ public:
 	void set_part(int p_part, const PackedVector3Array &p_verts, const PackedInt32Array &p_indices);
 	void set_cull(int p_cull) { cull = CLAMP(p_cull, 0, 2); } // (0 none, 1 front, 2 back)
 	void render(const Array &p_to_clip); // (a Transform3D a part: its vertices to x, y -1..1 and z 0..1; null = not drawn)
+	void _render_now(const Array &p_to_clip); // (render() on the render thread: called there at once, or queued with --render-thread separate)
 	RID get_texture() const { return color; }
 	String get_error() const { return last_error; }
 	void stop();

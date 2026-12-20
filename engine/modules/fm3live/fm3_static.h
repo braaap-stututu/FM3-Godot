@@ -12,6 +12,7 @@
 #include "scene/resources/mesh.h"
 #include "scene/resources/texture.h"
 #include "servers/rendering/rendering_device.h"
+#include "core/os/mutex.h"
 
 class RenderDataRD;
 
@@ -83,6 +84,11 @@ class FM3Static : public RefCounted {
 	uint32_t vertex_total = 0, index_total = 0, node_total = 0;
 
 	RID vbuf_pos, vbuf_attr, varray, ibuf, iarray, chunk_buf, mat_buf, hidden_buf;
+	// (2026-12-20: the uploads the script asks for (people_time, set_hidden, sync_materials) are made in _cull, on the render
+	// thread, so --render-thread separate works: from the main thread RD's buffer_update fails there, ~4,000 errors a second)
+	Mutex upload_mutex;
+	bool upload_people = false, upload_hidden = false, upload_mats = false;
+	void _flush_uploads();
 	RID sampler, shadow_sampler;
 	RID cull_shader, cull_pipeline, draw_shader, mask_shader, depth_shader, tex_set;
 	RID compact_shader, compact_pipeline, class_tab, range_buf;

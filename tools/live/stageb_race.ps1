@@ -16,7 +16,8 @@ $env:FM3_FPS_LOG = '1'; $env:FM3_AI_PLAYER = '1'; $env:FM3_MOD_PFP3 = 'off'; $en
 if (-not $env:FM3_LIBGODOT) { $env:FM3_LIBGODOT = "$g\godot.windows.template_release.x86_64.dll" }
 $liveOut = "$Out\viewer.png"
 Remove-Item "$liveOut.view" -ErrorAction SilentlyContinue
-$env:FM3_GODOT_ARGS = "--log-file `"$Out\godot.log`" --path `"$g\frame-ir\godot`" -s res://viewer/world_view.gd -- --gltf `"$Gltf`" --lit --live 7342 --out `"$liveOut`" $ViewerArgs"
+# (FM3_GODOT_PRE: Godot's own options before the project's, e.g. '--render-thread separate', as stageb_exit.ps1; 2026-12-20)
+$env:FM3_GODOT_ARGS = "--log-file `"$Out\godot.log`" $(if ($env:FM3_GODOT_PRE) { "$env:FM3_GODOT_PRE " } else { '' })--path `"$g\frame-ir\godot`" -s res://viewer/world_view.gd -- --gltf `"$Gltf`" --lit --live 7342 --out `"$liveOut`" $ViewerArgs"
 if (-not (Start-TourBoot @{ FM3_LIVE = '1'; FM3_STAGE_B = '1' })) { Get-Process fm3 -ErrorAction SilentlyContinue | Stop-Process -Force; throw 'boot route failed' }
 Start-Sleep 10
 for ($i = 0; $i -lt $Index; $i++) { Tour-Press RIGHT 0.9 }

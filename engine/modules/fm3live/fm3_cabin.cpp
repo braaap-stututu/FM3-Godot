@@ -1,6 +1,8 @@
 #include "fm3_cabin.h"
 
 #include "core/io/file_access.h"
+#include "core/object/callable_mp.h"
+#include "servers/rendering/rendering_server.h"
 #include "core/object/class_db.h"
 
 bool FM3Cabin::setup(const String &p_dir, int p_size) {
@@ -87,6 +89,11 @@ void FM3Cabin::set_part(int p_part, const PackedVector3Array &p_verts, const Pac
 }
 
 void FM3Cabin::render(const Array &p_to_clip) {
+	// (2026-12-20: drawn on the render thread; from the main thread it failed with --render-thread separate)
+	RenderingServer::get_singleton()->call_on_render_thread(callable_mp(this, &FM3Cabin::_render_now).bind(p_to_clip.duplicate()));
+}
+
+void FM3Cabin::_render_now(const Array &p_to_clip) {
 	RD *rd = RD::get_singleton();
 	if (pipe[cull].is_null()) {
 		return;
