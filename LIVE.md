@@ -132,6 +132,13 @@ stalls of the first contacts are gone). A backup or compression on the same disk
 car's parts set again (`cp_setparts` 3.4 ms after `cp_merge` 1.6). Placement against the game's camera: mean under 1 mm, every view;
 the car in the picture p95 0.07-0.27 mm a frame (bumper p99 1.5 once).
 
+**The bottleneck** ("whats the bottleneck?"; `<csv>.gpu.csv`, Godot's own render times; `out/live/gpu_1`, hidden, the same race and views,
+536 fps): the frame (1.87 ms) is the main thread's script (0.70) then its draw (1.07), one after the other. Of the draw only ~0.42 ms is
+rendering work on the processor (setup 0.11, the main view 0.19, the 7 other views 0.11); the rest is waiting. The graphics card needs
+0.87 ms a frame (main view 0.74, mirrors / cube 0.21): busy 47 % of the time. 620 draw calls, 680 objects, 1.3 M primitives (median).
+So the processor's single main thread limits, not the card; cutting draw calls or shader cost would not raise the rate much, the
+script's 0.7 ms and the wait inside the draw would.
+
 ## Smoothness (2026-11-23: "the cars/camera is stuttering a lot")
 
 Two causes, both measured and fixed:

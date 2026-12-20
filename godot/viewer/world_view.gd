@@ -10148,6 +10148,45 @@ var _fl_pre := 0
 var _fl_post := 0
 var _fl_packets := 0
 const FL_COLS := 34
+# (<csv>.gpu.csv, 2026-12-20 "whats the bottleneck?": where the draw's time goes. Per frame: its start (s), the render setup on the
+# processor (ms, RenderingServer.get_frame_setup_time_cpu), the main viewport's render on the processor and on the graphics card (ms),
+# the other viewports' (mirrors, cube, ...) summed, the draw calls, objects and primitives of the frame, and how many other viewports are drawing. The
+# render times are Godot's own measurements, some frames old on the card: read them as distributions, not frame by frame.)
+const FL_GPU_COLS := 10
+var _fl_gpu := PackedFloat64Array()
+var _fl_gpu_vps: Array = []  # (the SubViewports: a freed one is skipped)
+
+
+func _fl_gpu_vps_find() -> void:
+	_fl_gpu_vps.clear()
+	var vp_root := root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp_root, true)
+	for n in root.find_children("*", "SubViewport", true, false):
+		RenderingServer.viewport_set_measure_render_time((n as SubViewport).get_viewport_rid(), true)
+		_fl_gpu_vps.append(n)
+	# (viewports made later, the mirrors of the cockpit views: as they come, not by searching the scene again)
+	node_added.connect(func(n: Node):
+		if n is SubViewport:
+			RenderingServer.viewport_set_measure_render_time((n as SubViewport).get_viewport_rid(), true)
+			_fl_gpu_vps.append(n))
+
+
+func _fl_gpu_row(tw: int) -> void:
+	var vp_root := root.get_viewport_rid()
+	var sc := 0.0
+	var sg := 0.0
+	var nv := 0
+	for v in _fl_gpu_vps:
+		if is_instance_valid(v) and (v as SubViewport).is_inside_tree() and (v as SubViewport).render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			var rid: RID = (v as SubViewport).get_viewport_rid()
+			sc += RenderingServer.viewport_get_measured_render_time_cpu(rid)
+			sg += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+			nv += 1
+	_fl_gpu.append_array(PackedFloat64Array([tw / 1e6, RenderingServer.get_frame_setup_time_cpu(),
+		RenderingServer.viewport_get_measured_render_time_cpu(vp_root), RenderingServer.viewport_get_measured_render_time_gpu(vp_root), sc, sg,
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), nv]))
 
 
 # (the recording written: when its time is up, or when the viewer closes first: a race closed early lost it all, 2026-12-20)
@@ -10175,6 +10214,13 @@ func _fl_write() -> void:
 			r.append("%.8f" % _fl_mount[i + k])
 		f.store_line(",".join(r))
 	f.close()
+	f = FileAccess.open(_fl_path + ".gpu.csv", FileAccess.WRITE)
+	for i in range(0, _fl_gpu.size(), FL_GPU_COLS):
+		var r := PackedStringArray()
+		for k in FL_GPU_COLS:
+			r.append("%.5f" % _fl_gpu[i + k])
+		f.store_line(",".join(r))
+	f.close()
 	f = FileAccess.open(_fl_path + ".slow.txt", FileAccess.WRITE)
 	f.store_string("\n".join(_fl_slow) + "\n")
 	f.close()
@@ -10193,6 +10239,7 @@ func _fl_begin(tw: int) -> void:
 		_fl_t0 = tw
 		RenderingServer.frame_pre_draw.connect(func(): _fl_pre = Time.get_ticks_usec())
 		RenderingServer.frame_post_draw.connect(func(): _fl_post = Time.get_ticks_usec())
+		_fl_gpu_vps_find()
 		print("world_view: frame log: recording")
 	if tw - _fl_t0 > 1e6 * (float(_ev("FM3_FRAME_LOG_S")) if _ev("FM3_FRAME_LOG_S") != "" else 40.0):
 		_fl_write()
@@ -10208,6 +10255,7 @@ func _fl_end(tw: int, before: Dictionary) -> void:
 	# (the draw's times are the frame before's: its pre / post draw came after its script)
 	_fl.append_array(PackedFloat64Array([tw / 1e6, (te - tw) / 1000.0, _fl_pre / 1e6, _fl_post / 1e6, _fl_packets]))
 	_fl.append_array(_fl_row)
+	_fl_gpu_row(tw)
 	if te - tw > 2500:
 		var parts := []
 		for k in _pf_sum:

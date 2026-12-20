@@ -50,6 +50,16 @@ def main():
             gaps = np.diff(t[s]) * 1000
             h, e = np.histogram(gaps, bins=np.arange(0, 1050, 10))
             print('  gaps between them, ms:', ', '.join(f'{e[k]:.0f}+ x{h[k]}' for k in np.argsort(-h)[:5] if h[k]))
+        if os.path.exists(f + '.gpu.csv'):
+            # (<csv>.gpu.csv: Godot's own render times, the card's some frames late, so as distributions)
+            g = np.loadtxt(f + '.gpu.csv', delimiter=',', ndmin=2)
+            if len(g):
+                setup, mcpu, mgpu, ocpu, ogpu, dc, ob, pr, nv = (g[:, k] for k in range(1, 10))
+                print(f'render ms p50/95/99: setup {pct(setup, (50, 95, 99))}; main view cpu {pct(mcpu, (50, 95, 99))} gpu {pct(mgpu, (50, 95, 99))}; '
+                      f'other views ({np.median(nv):.0f}) cpu {pct(ocpu, (50, 95, 99))} gpu {pct(ogpu, (50, 95, 99))}')
+                gpu = mgpu + ogpu
+                print(f'  the card {np.median(gpu):.2f} ms a frame against a frame of {med:.2f} = {np.median(gpu) / med:.0%} busy; '
+                      f'draw calls {pct(dc, (50, 95))}, objects {pct(ob, (50, 95))}, primitives {np.median(pr) / 1e6:.2f} M')
         notes = {}
         if os.path.exists(f + '.slow.txt'):
             for l in open(f + '.slow.txt'):
