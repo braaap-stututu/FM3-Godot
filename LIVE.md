@@ -146,6 +146,14 @@ pairs over every view 505 -> 626 fps (frame median 1.63 -> 1.37 ms), every pair 
 frame recording's draw time, which steps by 0.24 ms with it): on 626 fps against off 534 (+17 %), frame median 1.55 against 1.79 ms,
 each of the 6 periods on faster than the ones beside it.
 
+**CPU load** ("can you look at reducing CPU load?"; `work\cpu_threads.ps1 -Log <godot.log>`: fm3.exe's threads, by name, over 30 s of a
+race; hidden, CrownJewel, every view, 1440p uncapped): the process used **3.0 cores**: Godot's main thread 95 % (uncapped, by design), **"guest 9
+gpu command processor" 98 %**, guest 3 27 %, an unnamed one 25 %, the rest under 10 % each. The command processor spun: ReGPU's idle sleep
+(`REGPU_CP_IDLE_SLEEP_US`, FM3 session 27) was turned on only for a settings.ini cap of 144 or less, decided before stage B holds the game
+at 60. FM3 (c534739, `gpu_host.cpp` `CpIdleForCap`, from `frontend_rate.cpp` at every cap change; stage B on at start counts too;
+`FM3_CP_SPIN=1` as before): **3.4 %**, the process **2.0 cores**. The game's 360 steps a second as even as before (2.78 ms each), their
+arrival the same; Godot 636 fps, the old spinning in another boot 631 and 667 (boots differ): no cost.
+
 ## Smoothness (2026-11-23: "the cars/camera is stuttering a lot")
 
 Two causes, both measured and fixed:
