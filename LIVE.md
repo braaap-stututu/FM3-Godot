@@ -153,6 +153,11 @@ gpu command processor" 98 %**, guest 3 27 %, an unnamed one 25 %, the rest under
 at 60. FM3 (c534739, `gpu_host.cpp` `CpIdleForCap`, from `frontend_rate.cpp` at every cap change; stage B on at start counts too;
 `FM3_CP_SPIN=1` as before): **3.4 %**, the process **2.0 cores**. The game's 360 steps a second as even as before (2.78 ms each), their
 arrival the same; Godot 636 fps, the old spinning in another boot 631 and 667 (boots differ): no cost.
+What is left (2.1 cores; the sampler now names each thread's start module): Godot's main thread 96 % (uncapped: the user keeps it so);
+**the present thread 27 %** (Godot DLL; with `FM3_GD_PRESENT_THREAD=0` it is gone, the process 1.77 cores, but Godot 567 fps: the driver's
+work in each vkQueuePresentKHR, the price of the +17 %, growing with the frame rate); guest 3 27 % (the game's simulation, flat, GAME-LOGIC.md);
+guest 14 9 %, the XMA decoder 7-8 %, ReGPU's draw worker 7-8 %, guest 7 (the game's render thread, little to do in stage B) 6 %, guest 19
+5 %, the rest under 4 % each. Nothing more spins: what is left is work.
 
 ## Smoothness (2026-11-23: "the cars/camera is stuttering a lot")
 
