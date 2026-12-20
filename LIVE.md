@@ -87,6 +87,46 @@ Vulkan -2) and peaks at ~2.8 GB. **Monitor off:** with only a virtual display (S
 Godot fail at start with Vulkan -13 (surface lost) on this PC (2026-11-24): keep the physical monitor on (or set the
 virtual display's render GPU; untested).
 
+## The camera and the hitches (2026-12-20: "find the hitches, framespikes and why the camera wasn't particularly smooth")
+
+Measured with every frame and game step recorded: `FM3_FRAME_LOG=<csv>` (with `FM3_FPS_LOG=1`; `_S`, `_AT`), races without
+screenshots (`tools/live/stageb_race.ps1`, `-Cycle` = a new view every 7 s), read by `tools/frame_log.py`, `camera_views.py`
+(against the game's camera, per view), `camera_replay.py` (the recorded steps through other smoothing). Montserrat, 8 cars, 1440p capped
+at 360 fps, hidden. On the real screen: not checked yet.
+
+**The camera was the game's**, and three things made it uneven:
+1. The game's cockpit camera shakes by itself: up to ~4 px from one 360 Hz step to the next (p99.9), seen at 360 fps as jitter.
+2. The car sent jumped: FM3 (`live_camera.cpp` PhysPose) learnt the drawn body's offset from the physics position as a running
+   median that flipped by half or a whole step: up to 129 mm and back, 106 times in 45 s. Learnt standing on the grid now and kept (every
+   car's equals the moving value to 0.1 mm): 3 left, one of them a contact. Matching the body to a step by its exact rotation does NOT work
+   (it never equals one).
+3. Cars and wheels were blended as moves since the attach pose, so turned about the world's origin: 8 mm (p95), 14 mm off the line in
+   corners; and the physics rotation slowly stops being an exact one (5 cm after 45 s there). `move_at` (fm3_live.cpp, `_move_at`):
+   about the body's own centre. The engine DLL rebuilt (the one before: `godot.windows.template_release.x86_64.pre-pivot.dll`;
+   `build.cmd` installs it only with the argument `dll`).
+
+**Now the driving cameras are Godot's** (the user: "i'd recommend making the camera pure godot"; `_own_cam`): cockpit, hood, bumper, chase
+near / far ride on the car as shown; the game gives only the mount (where the camera sits on the car, looking round, FOV), smoothed (cockpit
+0.8 Hz, hood / bumper 4, chase 8; quick moves pass, cuts stay cuts) and carried on between steps. Replays, fly-over, menus: the game's
+camera. **F3** or `FM3_OWN_CAM=0`: the game's everywhere. The player's car comes from the game (`FM3B` v4): the nearest to the camera,
+used before, was a rival alongside in the chase views (also for the live cube and the engine sound).
+
+| p95 (p99) | before | after |
+|---|---|---|
+| picture's pitch unevenness, cockpit, px a frame | 0.08 (0.78) | 0.02-0.04 (0.05-0.14) |
+| the car's unevenness in the steps, mm | 0.5 (61) | 0.5 (0.6) |
+| the car in the chase picture, mm a frame | 2.1 (2.8-2.9; the game's camera, replayed) | 0.3 (0.4) |
+| placement against the game's camera, mean, all views | | under 2 mm |
+| slow frames (> 1.6 x median) a second / worst frame | 6.3 / 45 ms | 0.5 / 14 ms (before the tyre effects' fix) |
+
+The prediction past the newest step: the last two steps stay (8 steps: turn error 0.81 px against 0.29).
+
+**Hitches:** every 120 frames `_sun_layers` searched the whole scene for cameras (twice); the PVS shown and hidden whole at each new cell
+(only the difference now); damage data, its lattice, sparks and the tyres' smoke / dust made at the first contact or slide (now before the start,
+`_damage_ahead`, `FM3_DMG_AHEAD=0` off); the body merge's scan every 600 frames. Left: a view switch 13-30 ms once; a damaged car's parts
+merged again 3-4 ms; parts coming off 9 ms. The race's first 25 s (`FM3_FRAME_LOG_AT=0`): worst frame 9 ms (the 30-45 ms
+stalls of the first contacts are gone). A backup or compression on the same disk: freezes up to 0.9 s, also outside our code.
+
 ## Smoothness (2026-11-23: "the cars/camera is stuttering a lot")
 
 Two causes, both measured and fixed:

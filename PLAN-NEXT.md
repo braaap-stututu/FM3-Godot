@@ -8,6 +8,13 @@ details of everything done; HANDOFF.md the overall state. Updated 2026-11-27 ~01
 (c) the driver's hands (3: dump the Granny files through the recomp); (d) done 2026-11-27: RoadAtlanta's exposure;
 (e) done: lamps / lenses on the live cube; (f) slip telemetry (8); (g) the menus (6, 7). Ask the user which first.
 
+## 2026-12-20 evening: the camera and the hitches (LIVE.md "The camera and the hitches")
+
+The driving cameras are Godot's own now (F3: the game's); the car jumps, the corner drift and most hitches fixed, measured hidden at
+360 fps. Open: a check on the real screen (the user's eyes; no vsync switching during it), the 13-30 ms view switch, a damaged car's
+merge again (3-4 ms), the game's shake as an option (some may want it in the cockpit), look-round with the stick on Godot's camera
+(cuts kept as cuts; not tested by hand).
+
 ## Start here (2026-12-18): what is left of the user's queue of 2026-12-18
 
 1. **Menus** (MENUS.md): the user wants both kinds and will choose after testing. (a) The game's own menus by Godot:

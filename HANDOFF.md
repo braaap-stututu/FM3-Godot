@@ -1,5 +1,11 @@
 # HANDOFF: the FM3 renderer-replacement project, where it stands (2026-12-18)
 
+**2026-12-20 (the user: "find the hitches, framespikes and why the camera wasn't particularly smooth"; "making the camera pure
+godot"):** LIVE.md "The camera and the hitches". The driving cameras ride on Godot's car (F3 / `FM3_OWN_CAM=0` the game's);
+FM3 learns the car's offset standing and sends the player's car (`FM3B` v4: FM3 rebuilt); cars blended about their own centre
+(engine DLL rebuilt, the old one kept as `...pre-pivot.dll`); slow frames 6.3 -> 0.5-1 a second, worst 45 -> 13 ms. Frame recorder
+`FM3_FRAME_LOG`, `tools/frame_log.py`, `camera_views.py`, `camera_replay.py`. Committed locally (frame-ir, FM3-ReGPU), not pushed.
+
 **2026-12-19 (the user: reduce the project's size on disk):** G: went from 19 to 122 GB free, nothing deleted.
 - **Disk space:** `tools/shrink.ps1` (through bg_run; again after live tests or new builds). (1) ReGPU's `png.cpp` wrote
   PNGs uncompressed: 27,404 files 81.4 -> 12.9 GB (`tools/png_repack.py`: the decompressed stream unchanged, filter 0 rows
