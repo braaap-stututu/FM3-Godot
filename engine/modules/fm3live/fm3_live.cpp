@@ -163,6 +163,14 @@ const Variant *in_frame(const Array &p_frames, const StringName &p_field, const 
 	}
 	return nullptr;
 }
+
+// A body between two steps (or past the last), as its move since the attach pose. (2026-12-20) Turned about its own origin: the
+// moves blended as they are turn about the world's origin (the rotation along an arc, the place along a line), and a car
+// hundreds of metres from it drifted 8 mm (p95), 14 mm at most, off its line in corners.
+Transform3D move_at(const Transform3D &p_a0, const Transform3D &p_a1, const Transform3D &p_inv, double p_alpha) {
+	const Basis b = (p_a0.basis * p_inv.basis).orthonormalized().slerp((p_a1.basis * p_inv.basis).orthonormalized(), p_alpha);
+	return Transform3D(b, p_a0.origin.lerp(p_a1.origin, p_alpha) - b.xform(p_inv.affine_inverse().origin));
+}
 } // namespace
 
 Dictionary FM3Live::sample(const Array &p_frames, double p_t, double p_car_lead, const Dictionary &p_car_inv, const Dictionary &p_wheel_inv,
@@ -189,12 +197,7 @@ Dictionary FM3Live::sample(const Array &p_frames, double p_t, double p_car_lead,
 			if (!a0 || !a1) {
 				continue;
 			}
-			const Transform3D inv = kv.value;
-			Transform3D d0 = Transform3D(*a0) * inv;
-			Transform3D d1 = Transform3D(*a1) * inv;
-			d0.basis = d0.basis.orthonormalized();
-			d1.basis = d1.basis.orthonormalized();
-			moves[kv.key] = d0.interpolate_with(d1, alphac);
+			moves[kv.key] = move_at(Transform3D(*a0), Transform3D(*a1), Transform3D(kv.value), alphac);
 		}
 		for (const KeyValue<Variant, Variant> &kv : p_wheel_inv) {
 			const Variant *w0v = in_frame(p_frames, s_wheels, kv.key, kc0);
@@ -205,11 +208,7 @@ Dictionary FM3Live::sample(const Array &p_frames, double p_t, double p_car_lead,
 			const Array w0 = *w0v, w1 = *w1v, inv = kv.value;
 			Array ws;
 			for (int k = 0; k < 4; k++) {
-				Transform3D e0 = Transform3D(w0[k]) * Transform3D(inv[k]);
-				Transform3D e1 = Transform3D(w1[k]) * Transform3D(inv[k]);
-				e0.basis = e0.basis.orthonormalized();
-				e1.basis = e1.basis.orthonormalized();
-				ws.push_back(e0.interpolate_with(e1, alphac));
+				ws.push_back(move_at(Transform3D(w0[k]), Transform3D(w1[k]), Transform3D(inv[k]), alphac));
 			}
 			wmoves[kv.key] = ws;
 		}

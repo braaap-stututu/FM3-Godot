@@ -135,6 +135,7 @@ var _car_speed := {}  # car -> speed, m/s (smoothed)
 var _car_accel := {}  # car -> acceleration along its path, m/s2 (smoothed)
 var _car_back := {}  # car -> true while it moves backwards
 var _car_lit := {}  # car -> brake light amount shown (0..1)
+var _player_car := 0  # the player's car ("FM3B" v4; 0: not known)
 var _player_brake := -1.0  # the player's brake input ("FM3E" v3; -1 = none)
 var _car_steer := {}  # car -> its own steering, -1..1 ("FM3B" v2)
 var _car_loose := {}  # car -> per wheel (FL FR RR RL) 0 on asphalt .. 1 on gravel ("FM3B" v3: dust)
@@ -187,15 +188,29 @@ var _sun_layers_on := false
 
 
 # Every camera's mask for the two suns: the side views see the shadowless one, all others the shadowed one.
+var _sun_cams: Array = []
+var _sun_cams_on := false
+
+
 func _sun_layers() -> void:
 	if not _sun_layers_on:
 		return
-	for c in root.find_children("*", "Camera3D", true, false):
-		var cam_ := c as Camera3D
-		if cam_.is_in_group("fm3_side_view"):
-			cam_.cull_mask = (cam_.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER
-		else:
-			cam_.cull_mask = (cam_.cull_mask & ~SUN_AUX_LAYER) | SUN_MAIN_LAYER
+	# (2026-12-20: the cameras listed once and as they are made; searching the whole scene for them every 120 frames, twice, was a
+	# 4-5 ms script frame three times a second at 360 fps)
+	if not _sun_cams_on:
+		_sun_cams_on = true
+		_sun_cams = root.find_children("*", "Camera3D", true, false)
+		node_added.connect(func(n: Node):
+			if n is Camera3D:
+				_sun_cams.append(n))
+	for i in range(_sun_cams.size() - 1, -1, -1):
+		if not is_instance_valid(_sun_cams[i]):
+			_sun_cams.remove_at(i)
+			continue
+		var cam_ := _sun_cams[i] as Camera3D
+		var m_ := (cam_.cull_mask & ~SUN_MAIN_LAYER) | SUN_AUX_LAYER if cam_.is_in_group("fm3_side_view") else (cam_.cull_mask & ~SUN_AUX_LAYER) | SUN_MAIN_LAYER
+		if m_ != cam_.cull_mask:
+			cam_.cull_mask = m_
 # fm3_dynlit for the track's unlightmapped surfaces with static shadows from a second sun: opt-in (FM3_DYNLIT=1). Measured
 # 2026-11-24: offline grid 19.5/18.6/17.6 -> 18.7/18.4/18.2, live 19.9/18.4/18.1 -> 19.1/18.2/18.7 (sunlit walls right,
 # blue up), but the viewer 29 -> 23 fps (the static track in the second shadow map); the shader alone without the second
@@ -2538,14 +2553,19 @@ func _beyond_update() -> void:
 
 
 # The nodes the layout or the game's PVS hides, handed to FM3Static (after either changed).
-func _static_hidden() -> void:
+# (2026-12-20) again: the nodes' own visibility looked at again (a layout change, the build), not at each new PVS cell
+var _sw_base := PackedByteArray()
+
+
+func _static_hidden(again := true) -> void:
 	if _sw == null:
 		return
-	var h := PackedByteArray()
-	h.resize(_sw_nodes.size())
-	for i in _sw_nodes.size():
-		var mi = _sw_nodes[i]
-		h[i] = 0 if is_instance_valid(mi) and (mi as MeshInstance3D).is_visible_in_tree() else 1
+	if again or _sw_base.size() != _sw_nodes.size():
+		_sw_base.resize(_sw_nodes.size())
+		for i in _sw_nodes.size():
+			var mi = _sw_nodes[i]
+			_sw_base[i] = 0 if is_instance_valid(mi) and (mi as MeshInstance3D).is_visible_in_tree() else 1
+	var h := _sw_base.duplicate()
 	for mi in _pvs_hidden:
 		if is_instance_valid(mi) and (mi as Node).has_meta("fm3_sw"):
 			h[int((mi as Node).get_meta("fm3_sw"))] = 1
@@ -3861,6 +3881,68 @@ var _dmg_zero := PackedByteArray()  # (32,000 zero bytes: an undamaged table)
 
 # The car's damage directions and parts, loaded the first time they are needed (a damaged table or a parts report for a
 # damaged car): at attach they cost ~0.27 s a car, for cars that mostly never crash.
+# (2026-12-20) Every car's damage data made ready before the start (on the grid, in the pre-race menu), one car every few
+# frames: at its first contact it was a 10-45 ms frame in the race (parse and the parts' vertices, then the texture).
+# FM3_DMG_AHEAD=0: at the first contact, as before.
+func _damage_ahead() -> void:
+	if not _dmg_on or _frames % 2 != 1 or _lib_attaching or _ev("FM3_DMG_AHEAD") == "0" or _race_running():
+		return
+	if _frames % 12 == 5:
+		for car in _dmg_match:
+			_damage_ensure(car)
+			return
+		for car in _dmg_pending:
+			_damage_ensure(car)
+			return
+	if not _dmg_job.is_empty():
+		return
+	# each part's place in the damage lattice, one part at a time (the job did them at the first contact, ~20 ms a car)
+	for car in _dmg_parts:
+		if not _dmg_lat.has(car) or _dmg_ahead_done.has(car):
+			continue
+		var lat: Array = _dmg_lat[car]
+		var key := str([lat[0], lat[1]])
+		if not _dmg_pre.has(car) or String(_dmg_pre[car][0]) != key:
+			_dmg_pre[car] = [key, []]
+		var pre_all: Array = _dmg_pre[car][1]
+		var parts: Array = _dmg_parts[car]
+		pre_all.resize(maxi(pre_all.size(), parts.size()))
+		for i in parts.size():
+			if pre_all[i] != null or not is_instance_valid(parts[i][0]):
+				continue
+			var mi := parts[i][0] as MeshInstance3D
+			var am = mi.get_meta("fm3_bmerge_mesh") if mi.has_meta("fm3_bmerge_mesh") else mi.mesh
+			if not (am is ArrayMesh):
+				continue
+			pre_all[i] = _damage_prepare(car, parts[i])
+			pre_all[i].append_array([_surface_arrays(am, 0).duplicate(), am.surface_get_material(0), am.surface_get_primitive_type(0)])
+			return
+		_dmg_ahead_done[car] = true
+		print("world_view: car %08X damage: its %d parts made ready before the start" % [car, parts.size()])
+		return
+	if _spark_pool.is_empty() and not _dmg_parts.is_empty() and _ev("FM3_SPARKS") != "0":
+		for i in 8:
+			_spark_burst(Vector3(0, -2000, 0), Vector3.UP, 0.3)  # (the sparks' material and emitters, out of sight)
+		return
+	# (one emitter of the tyres' smoke, dust, grass and dirt, out of sight: the first of each in the race was a 10 ms frame)
+	if not _fx_warm and _ev("FM3_FX") != "0" and _fx_setup():
+		_fx_warm = true
+		for pm in [[_fx_proc, _fx_quad]] + _fx_loose.values():
+			var e := GPUParticles3D.new()
+			e.amount = 4
+			e.one_shot = true
+			e.process_material = pm[0]
+			e.draw_pass_1 = pm[1]
+			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			e.position = Vector3(0, -2000, 0)
+			root.add_child(e)
+			e.emitting = true
+
+
+var _dmg_ahead_done := {}
+var _fx_warm := false
+
+
 func _damage_ensure(car) -> bool:
 	if _dmg_parts.has(car):
 		return true
@@ -4121,6 +4203,8 @@ func _damage_parts_finish(st: Dictionary) -> void:
 		parts.append([st["nparts"][k_], st["nverts"][k_], rs_[k_][0]])
 	tq_.append(Time.get_ticks_usec())
 	_dmg_parts[car] = parts
+	_dmg_pre.erase(car)  # (another car at the same address)
+	_dmg_ahead_done.erase(car)
 	_dmg_groups[car] = groups_
 	# the car's damage texture on its paint (tools/fm3_car_damage_tex.py)
 	var dpath := path.get_basename().trim_suffix("_damage") + "_tex/damage_lod0.png"
@@ -4613,8 +4697,10 @@ func _parts_packet(b: PackedByteArray) -> void:
 		for i in mini(int(b.decode_u32(16)), 24):
 			bl[int(b.decode_u32(820 + 4 * i))] = true
 		_parts_base_loose[car] = bl
-	if not _dmg_groups.has(car) and not (_damage_any(car) and _damage_ensure(car)):
-		return  # (an undamaged car: its parts are all on)
+	if not _damage_any(car) and (_parts_hidden.get(car, {}) as Dictionary).is_empty():
+		return  # (an undamaged car: its parts are all on; its damage data may be there already, _damage_ahead)
+	if not _dmg_groups.has(car) and not _damage_ensure(car):
+		return
 	# (v3: header 20 bytes, 200 sizes on the car, 24 loose sizes at 820, their matrices at 916: 12 floats each)
 	var sizes := {}
 	var loose := {}  # size -> [Transform3D, ...]
@@ -8501,6 +8587,12 @@ func _live_step() -> void:
 	if f9 and not _f9:
 		_opt_toggle_hz("cube_step", 5)
 	_f9 = f9
+	# (2026-12-20) F3: the driving cameras on Godot's car / the game's own camera with its shake
+	var f3 := Input.is_key_pressed(KEY_F3)
+	if f3 and not _f3:
+		_own_cam_on = not _own_cam_on
+		print("world_view: driving camera: %s" % ("Godot's" if _own_cam_on else "the game's"))
+	_f3 = f3
 	var f7 := Input.is_key_pressed(KEY_F7)
 	if f7 and not _f7:
 		_steer_mode = STEER_MODES[(STEER_MODES.find(_steer_mode) + 1) % STEER_MODES.size()]
@@ -8544,6 +8636,7 @@ func _live_step() -> void:
 	var pred := _view_t + _view_dt
 	_view_t = raw_now if _view_t == 0.0 or absf(raw_now - pred) > 0.03 else pred + 0.05 * (raw_now - pred)
 	var now := _view_t
+	_fl_packets = _udp.get_available_packet_count()
 	var budget := 4000  # (a frame always ends: after a stall the backlog is caught up over a few frames)
 	var tpk_ := Time.get_ticks_usec()
 	while _udp.get_available_packet_count() > 0 and budget > 0:
@@ -8555,7 +8648,9 @@ func _live_step() -> void:
 			for i in mini(int(b.decode_u32(8)), 16):
 				_car_brake[int(b.decode_u32(12 + 12 * i))] = [b.decode_float(16 + 12 * i), Time.get_ticks_msec()]
 			continue
-		if b.size() == 596 and mg_ == "FM3B" and b.decode_u32(4) == 3:
+		if (b.size() == 596 or b.size() == 600) and mg_ == "FM3B" and b.decode_u32(4) >= 3:
+			if b.size() == 600:
+				_player_car = int(b.decode_u32(596))  # (v4)
 			# v3: + each wheel's loose-surface value (+352 of its block: 1 on the gravel trap) and surface byte
 			for i in mini(int(b.decode_u32(8)), 16):
 				var o3 := 12 + 36 * i
@@ -8733,6 +8828,10 @@ func _live_step() -> void:
 			_game_raw = raw_t
 			# Viewer clock minus game clock: a slow average (the old "smallest seen" crept up and snapped back).
 			_clock_off = now - t if _clock_off == INF or absf((now - t) - _clock_off) > 0.1 else lerpf(_clock_off, now - t, 0.01)
+			if _fl_path != "" and _fl_t0 > 0:
+				var fs_ := live_transform(b, _live_axes)
+				_fl_steps.append_array(PackedFloat64Array([raw_t, t, raw_now, now, fs_.origin.x, fs_.origin.y, fs_.origin.z, fs_.basis.x.x, fs_.basis.x.y,
+					fs_.basis.x.z, fs_.basis.y.x, fs_.basis.y.y, fs_.basis.y.z, fs_.basis.z.x, fs_.basis.z.y, fs_.basis.z.z]))
 			_live_frames.append({"t": t, "cam": live_transform(b, _live_axes), "fov": b.decode_float(80), "cars": {}, "wheels": {}})
 			_live_vtable = int(b.decode_u32(84))  # (the game's active camera: first-person views show the cockpit)
 			if _live_frames.size() > 128:  # (128: ~0.35 s of the game's 360 Hz tick stream, FM3_LIVE_TICK; 32 before)
@@ -8897,18 +8996,168 @@ func _show_drawn(now: float) -> void:
 	var tvw_ := Time.get_ticks_usec()
 	var cam: Transform3D = s["cam"]
 	var moves: Dictionary = s["moves"]
-	var own := _game_cam(cam, moves) if _game_cam_mode != "" else {}
+	var own := _game_cam(cam, moves) if _game_cam_mode != "" else _own_cam(cam, moves, now - _clock_off - _live_delay())
 	if not own.is_empty():
 		cam = own["xf"]
+	if _fl_path != "" and _fl_t0 > 0:
+		var fc_ := cam
+		var fm_: Dictionary = s["moves"]
+		var fo_ := Transform3D()
+		var fd_ := INF
+		for car in fm_:
+			var x_: Transform3D = (fm_[car] as Transform3D) * (_car_inv[car] as Transform3D).affine_inverse()
+			if x_.origin.distance_squared_to(fc_.origin) < fd_ and (car == _player_car or not fm_.has(_player_car)):
+				fd_ = x_.origin.distance_squared_to(fc_.origin)
+				fo_ = x_
+		_fl_row = PackedFloat64Array([_live_last_now, now, _clock_off, _live_delay(), float(_live_frames[-1]["t"]) if not _live_frames.is_empty() else 0.0,
+			fc_.origin.x, fc_.origin.y, fc_.origin.z, fc_.basis.x.x, fc_.basis.x.y, fc_.basis.x.z, fc_.basis.y.x, fc_.basis.y.y, fc_.basis.y.z,
+			fc_.basis.z.x, fc_.basis.z.y, fc_.basis.z.z, fo_.origin.x, fo_.origin.y, fo_.origin.z, fo_.basis.y.x, fo_.basis.y.y, fo_.basis.y.z,
+			fo_.basis.z.x, fo_.basis.z.y, fo_.basis.z.z, float(_merge_in_car), _view_dt, _frame_dt])
 	_set_view(cam)
 	if _screens.is_empty():
-		_cam.fov = float(own["fov"]) if not own.is_empty() else rad_to_deg(float(s["fov"]))
+		_cam.fov = clampf(float(own["fov"]) if not own.is_empty() else rad_to_deg(float(s["fov"])), 2.0, 170.0)  # (carried past a cut it left Godot's range)
 	_pf("set_view", tvw_)
 	if not _car_attached:
 		return
 	var tuc_ := Time.get_ticks_usec()
 	_update_live_cars(cam, moves, s.get("wmoves", {}), now)
 	_pf("update_cars", tuc_)
+
+
+# The driving cameras on Godot's own car (2026-12-20, the user: "i'd recommend making the camera pure godot to make it smoother").
+# The game's camera shakes by itself (its DriverCam / FollowCam noise, slip and bump layers, made for 30-60 fps): its 360 steps a
+# second turn it up to ~4 px from one to the next, jitter at 360 Hz (tools/frame_log.py, LIVE.md). So from the game comes only
+# where the camera sits on the car (every car's own seat, bonnet, chase distance; looking round; the field of view), measured
+# at each step against that step's own car and smoothed; the motion is the shown car's. The smoothing (a one-euro filter per
+# step) lets quick, meant moves through: below OWN_CAM_HZ only, rising with the mount's own steady speed (looking to the side).
+# The smoothing by view (OWN_HZ): the cockpit's camera is the one that shakes; the others barely do, and the chase cameras' swing in
+# corners is meant. Between steps the mount moves on at its own speed (it stood, then stepped: 0.2 px of judder).
+# Replayed over each view's recorded steps (tools/camera_replay.py): the car in the picture moves 0.04-0.19 mm unevenly a frame (p95), with the
+# game's camera shown as it comes 1.2-2.3 mm.
+# First-person views sit on the body; the chase views on the car's place and heading, upright.
+# Not driving (replays, fly-over, menus: other camera classes) the game's camera as before. F3 or FM3_OWN_CAM=0: the game's.
+const OWN_CAMS := {0x8200206C: true, 0x82034FC4: true, 0x82001FF4: true, 0x82001F7C: true, 0x82001C74: false, 0x82001DB4: false}  # class -> on the body
+var _own_cam_on := _ev("FM3_OWN_CAM") != "0"
+const OWN_HZ := {0x8200206C: 0.8, 0x82034FC4: 0.8, 0x82001FF4: 4.0, 0x82001F7C: 4.0, 0x82001C74: 8.0, 0x82001DB4: 8.0}
+var _own_hz := float(_ev("FM3_OWN_CAM_HZ")) if _ev("FM3_OWN_CAM_HZ") != "" else 0.0  # (0: by view)
+var _own_vpos := Vector3.ZERO  # the smoothed mount's motion, per second
+var _own_vrot := Vector3.ZERO
+var _own_beta := float(_ev("FM3_OWN_CAM_BETA")) if _ev("FM3_OWN_CAM_BETA") != "" else 6.0
+var _f3 := false
+var _own_vt := 0
+var _own_car = null
+var _own_t := -INF  # the last step taken in
+var _own_pos := Vector3.ZERO
+var _own_rot := Quaternion.IDENTITY
+var _own_fov := 1.0
+var _own_rq := Quaternion.IDENTITY  # (the last step's mount, as it came)
+var _own_rp := Vector3.ZERO
+var _own_dpos := Vector3.ZERO  # the mount's own steady speed, m/s and rad/s
+var _own_drot := Vector3.ZERO
+
+
+# The car's frame: its place and axes, a proper rotation (the car's matrix may be mirrored: its move from the attach pose is not).
+func _own_frame(move: Transform3D, car) -> Transform3D:
+	return Transform3D(move.basis, move * ((_car_inv[car] as Transform3D).affine_inverse().origin))
+
+
+func _own_level(f: Transform3D, car) -> Transform3D:
+	# heading only, about the world's up: from where the car's own nose points
+	var nose := f.basis * ((_car_inv[car] as Transform3D).affine_inverse().basis.z)
+	return Transform3D(Basis(Vector3.UP, atan2(nose.x, nose.z)), f.origin)
+
+
+func _own_cam(drawn: Transform3D, moves: Dictionary, shown: float) -> Dictionary:
+	if not _own_cam_on or not OWN_CAMS.has(_live_vtable) or _live_frames.size() < 4 or _live_raw:
+		_own_vt = 0
+		return {}
+	var body: bool = OWN_CAMS[_live_vtable]
+	var known := _player_car != 0 and moves.has(_player_car)
+	if known and _own_car != _player_car:
+		_own_car = _player_car
+		_own_vt = 0
+	if not known and (_own_vt == 0 or not moves.has(_own_car)):
+		# the player, when the game has not said: the car nearest the camera when a driving view begins, then kept
+		var pd := INF
+		_own_car = null
+		for car in moves:
+			var d := _own_frame(moves[car], car).origin.distance_squared_to(drawn.origin)
+			if d < pd:
+				pd = d
+				_own_car = car
+		if _own_car == null or pd > 400.0:
+			_own_vt = 0
+			return {}
+		_own_vt = 0
+	var hz: float = _own_hz if _own_hz > 0.0 else OWN_HZ[_live_vtable]
+	var fresh := _own_vt != _live_vtable  # (another view: straight to its mount)
+	_own_vt = _live_vtable
+	# the steps since the last frame (the newest may still miss its cars)
+	var first := _live_frames.size() - 2
+	if not fresh:
+		while first > 0 and float(_live_frames[first - 1]["t"]) > _own_t:
+			first -= 1
+	for i in range(first, _live_frames.size() - 1):
+		var fr: Dictionary = _live_frames[i]
+		var t := float(fr["t"])
+		if not fresh and t <= _own_t or not (fr["cars"] as Dictionary).has(_own_car):
+			continue
+		# (the step's car placed as the sampled one is: the game's rotation slowly stops being an exact one, and set against the
+		# world's origin that was 5 cm after 45 s)
+		var mv := _move_at(fr["cars"][_own_car], fr["cars"][_own_car], _car_inv[_own_car], 0.0)
+		var f := _own_frame(mv, _own_car)
+		if not body:
+			f = _own_level(f, _own_car)
+		var rel: Transform3D = f.affine_inverse() * (fr["cam"] as Transform3D)
+		var rq := rel.basis.get_rotation_quaternion()
+		var fov := float(fr["fov"])
+		if fov < 0.05 or fov > 2.8:
+			continue  # (a step without a picture's field of view)
+		if _fl_path != "" and _fl_t0 > 0:
+			_fl_mount.append_array(PackedFloat64Array([t, rel.origin.x, rel.origin.y, rel.origin.z, rq.x, rq.y, rq.z, rq.w, f.origin.x, f.origin.y, f.origin.z,
+				mv.basis.y.x, mv.basis.y.y, mv.basis.y.z, mv.basis.z.x, mv.basis.z.y, mv.basis.z.z, fov, float(_live_vtable)]))
+		# (the game's camera cutting, e.g. to look back: a cut here too. Its own step to step, so a fast sweep stays a sweep)
+		var cut := rq.angle_to(_own_rq) > 0.2 or rel.origin.distance_to(_own_rp) > 0.5
+		_own_rq = rq
+		_own_rp = rel.origin
+		if fresh or cut or t - _own_t > 0.25:
+			fresh = false
+			_own_pos = rel.origin
+			_own_rot = rq
+			_own_fov = fov
+			_own_dpos = Vector3.ZERO
+			_own_drot = Vector3.ZERO
+			_own_vpos = Vector3.ZERO
+			_own_vrot = Vector3.ZERO
+			_own_t = t
+			continue
+		var dt := maxf(t - _own_t, 1e-4)
+		_own_t = t
+		if rq.dot(_own_rot) < 0.0:
+			rq = -rq
+		var dp := rel.origin - _own_pos
+		var dq := rq * _own_rot.inverse()
+		var dr := Vector3(dq.x, dq.y, dq.z) * 2.0
+		# one-euro: the mount's speed as its distance from the smoothed one shows it, itself smoothed (shake averages out)
+		var kd := 1.0 - exp(-TAU * 1.5 * dt)
+		_own_dpos = _own_dpos.lerp(dp, kd)
+		_own_drot = _own_drot.lerp(dr, kd)
+		var kp := 1.0 - exp(-TAU * (hz + _own_beta * 4.0 * _own_dpos.length()) * dt)
+		var kr := 1.0 - exp(-TAU * (hz + _own_beta * 8.0 * maxf(_own_drot.length() - 0.01, 0.0)) * dt)
+		_own_pos += dp * kp
+		_own_rot = _own_rot.slerp(rq, kr).normalized()
+		_own_vpos = dp * kp / dt
+		_own_vrot = dr * kr / dt
+		_own_fov = lerpf(_own_fov, fov, 1.0 - exp(-TAU * 1.5 * dt))
+	var now_f := _own_frame(moves[_own_car], _own_car)
+	if not body:
+		now_f = _own_level(now_f, _own_car)
+	var on := clampf(shown - _own_t, 0.0, 0.015)
+	var xf := now_f * Transform3D(Basis((Quaternion(0.5 * on * _own_vrot.x, 0.5 * on * _own_vrot.y, 0.5 * on * _own_vrot.z, 1.0) * _own_rot).normalized()), _own_pos + _own_vpos * on)
+	if xf.origin.distance_to(drawn.origin) > 3.0:
+		_own_vt = 0  # (not this car's camera after all: the game's)
+		return {}
+	return {"xf": xf, "fov": rad_to_deg(_own_fov)}
 
 
 # The game's own cameras computed here (2026-11-25), not taken from the stream: FM3_GAME_CAM = chase_near, chase_far,
@@ -9193,6 +9442,10 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 		if o.distance_to(cam.origin) < pdist:
 			pdist = o.distance_to(cam.origin)
 			player = car
+	# (2026-12-20: in the driving views the player's own car as the game says: behind it, a rival alongside was nearer)
+	if _player_car != 0 and moves.has(_player_car) and OWN_CAMS.has(_live_vtable):
+		player = _player_car
+		pdist = (_drawn_car_pos[player] as Vector3).distance_to(cam.origin)
 	# (the drawn view's camera class; 0 on a frozen Free Play race, where the followed director's says in-car: the
 	# RSX's cockpit stayed hidden behind its exterior model's dark cabin, dash 11 against the game's 69, 2026-11-30)
 	var vt_ := _live_vtable if _live_vtable != 0 else _dir_vtable
@@ -9338,8 +9591,8 @@ func _update_live_cars(cam: Transform3D, moves: Dictionary, wmoves: Dictionary, 
 		_bmerge_recheck_ms = 0
 	# (2026-12-09: not while a library car's set-up is spread over frames, _lib_attaching: its parts arrive a slice a frame;
 	# the scans run once it is complete)
-	if not _lib_attaching and (_bmerge_gen != _parts_gen or _bmerge_pending or recheck_ or (_frames % 600 == 7 and _body_merge_on())):
-		# (when the parts change, and once a second: a car whose parts were not mergeable yet, e.g. before its lamps were
+	if not _lib_attaching and (_bmerge_gen != _parts_gen or _bmerge_pending or recheck_ or (_frames % 600 == 7 and _body_merge_on() and not _race_running())):
+		# (when the parts change, and once a second (2026-12-20: not while racing, 3.5 ms of nothing new each time): a car whose parts were not mergeable yet, e.g. before its lamps were
 		# registered, or that a toggle turned back on)
 		_bmerge_gen = _parts_gen
 		_body_merge_update()
@@ -9622,6 +9875,12 @@ func _extrap(t: float) -> Array:
 var _extrap_span := 0
 
 
+# (2026-12-20, as fm3_live.cpp move_at: turned about the body's own origin, not the world's)
+func _move_at(a0: Transform3D, a1: Transform3D, inv: Transform3D, alpha: float) -> Transform3D:
+	var b := (a0.basis * inv.basis).orthonormalized().slerp((a1.basis * inv.basis).orthonormalized(), alpha)
+	return Transform3D(b, a0.origin.lerp(a1.origin, alpha) - b * inv.affine_inverse().origin)
+
+
 func _sample_gd(t: float) -> Dictionary:
 	var k1 := _live_frames.size() - 1
 	var k0 := k1
@@ -9666,11 +9925,7 @@ func _sample_gd(t: float) -> Dictionary:
 			var a1 = _car_in_frame(car, kc1)
 			if a0 == null or a1 == null:
 				continue
-			var d0: Transform3D = (a0 as Transform3D) * (_car_inv[car] as Transform3D)
-			var d1: Transform3D = (a1 as Transform3D) * (_car_inv[car] as Transform3D)
-			d0.basis = d0.basis.orthonormalized()
-			d1.basis = d1.basis.orthonormalized()
-			moves[car] = d0.interpolate_with(d1, alphac)
+			moves[car] = _move_at(a0, a1, _car_inv[car], alphac)
 	# Each wheel's move, the same way (spin between two frames stays under half a turn up to ~200 km/h at 60 fps).
 	var wmoves := {}
 	if _car_attached:
@@ -9681,11 +9936,7 @@ func _sample_gd(t: float) -> Dictionary:
 				continue
 			var ws := []
 			for k in 4:
-				var e0: Transform3D = (w0[k] as Transform3D) * (_wheel_inv[car][k] as Transform3D)
-				var e1: Transform3D = (w1[k] as Transform3D) * (_wheel_inv[car][k] as Transform3D)
-				e0.basis = e0.basis.orthonormalized()
-				e1.basis = e1.basis.orthonormalized()
-				ws.append(e0.interpolate_with(e1, alphac))
+				ws.append(_move_at(w0[k], w1[k], _wheel_inv[car][k], alphac))
 			wmoves[car] = ws
 	return {"cam": (f0["cam"] as Transform3D).interpolate_with(f1["cam"] as Transform3D, alpha),
 		"fov": lerpf(float(f0["fov"]), float(f1["fov"]), alpha), "moves": moves, "wmoves": wmoves}
@@ -9881,11 +10132,88 @@ func _prof_tick() -> void:
 		_prof_n = {}
 
 
+# FM3_FRAME_LOG=<csv> (2026-12-20, "find the hitches ... why the camera wasn't particularly smooth"): every frame of
+# FM3_FRAME_LOG_S seconds (default 40) kept in memory from FM3_FRAME_LOG_AT seconds of race clock on (default 5), written once at
+# the end (writing as it goes would make hitches of its own): when the frame began, the script, the draw and the rest of it, the
+# clock estimate, the moment shown, the newest step, the camera and the followed car with their axes; and the script's sections of
+# the slow frames (<csv>.slow.txt). tools/frame_log.py reads it.
+var _fl_path := _ev("FM3_FRAME_LOG")
+var _fl := PackedFloat64Array()
+var _fl_row := PackedFloat64Array()
+var _fl_mount := PackedFloat64Array()  # (<csv>.mount.csv: the game's camera on its car at each step, _own_cam)
+var _fl_steps := PackedFloat64Array()  # (<csv>.steps.csv: every step's camera as it came: its time, on our timeline, when read)
+var _fl_slow := PackedStringArray()
+var _fl_t0 := 0
+var _fl_pre := 0
+var _fl_post := 0
+var _fl_packets := 0
+const FL_COLS := 34
+
+
+func _fl_begin(tw: int) -> void:
+	if _fl_t0 == 0:
+		if not _race_running() or _race_clock < (float(_ev("FM3_FRAME_LOG_AT")) if _ev("FM3_FRAME_LOG_AT") != "" else 5.0):
+			return
+		_fl_t0 = tw
+		RenderingServer.frame_pre_draw.connect(func(): _fl_pre = Time.get_ticks_usec())
+		RenderingServer.frame_post_draw.connect(func(): _fl_post = Time.get_ticks_usec())
+		print("world_view: frame log: recording")
+	if tw - _fl_t0 > 1e6 * (float(_ev("FM3_FRAME_LOG_S")) if _ev("FM3_FRAME_LOG_S") != "" else 40.0):
+		var f := FileAccess.open(_fl_path, FileAccess.WRITE)
+		for i in range(0, _fl.size(), FL_COLS):
+			var r := PackedStringArray()
+			for k in FL_COLS:
+				r.append("%.7f" % _fl[i + k])
+			f.store_line(",".join(r))
+		f.close()
+		f = FileAccess.open(_fl_path + ".steps.csv", FileAccess.WRITE)
+		for i in range(0, _fl_steps.size(), 16):
+			var r := PackedStringArray()
+			for k in 16:
+				r.append("%.8f" % _fl_steps[i + k])
+			f.store_line(",".join(r))
+		f.close()
+		f = FileAccess.open(_fl_path + ".mount.csv", FileAccess.WRITE)
+		for i in range(0, _fl_mount.size(), 19):
+			var r := PackedStringArray()
+			for k in 19:
+				r.append("%.8f" % _fl_mount[i + k])
+			f.store_line(",".join(r))
+		f.close()
+		f = FileAccess.open(_fl_path + ".slow.txt", FileAccess.WRITE)
+		f.store_string("\n".join(_fl_slow) + "\n")
+		f.close()
+		print("world_view: frame log: %d frames -> %s" % [_fl.size() / FL_COLS, _fl_path])
+		_fl_path = ""
+		return
+	_fl_row.resize(0)
+
+
+func _fl_end(tw: int, before: Dictionary) -> void:
+	if _fl_row.size() != FL_COLS - 5:
+		return
+	var te := Time.get_ticks_usec()
+	# (the draw's times are the frame before's: its pre / post draw came after its script)
+	_fl.append_array(PackedFloat64Array([tw / 1e6, (te - tw) / 1000.0, _fl_pre / 1e6, _fl_post / 1e6, _fl_packets]))
+	_fl.append_array(_fl_row)
+	if te - tw > 2500:
+		var parts := []
+		for k in _pf_sum:
+			var d := int(_pf_sum[k]) - int(before.get(k, 0))
+			if d > 300 and k != "packets_n":
+				parts.append("%s %.1f" % [k, d / 1000.0])
+		_fl_slow.append("%.6f %.1f ms: %s" % [tw / 1e6, (te - tw) / 1000.0, ", ".join(parts)])
+
+
 func _process(_delta: float) -> bool:
 	var tw0_ := Time.get_ticks_usec()
+	if _fl_path != "":
+		_fl_begin(tw0_)
 	var before_ := _pf_sum.duplicate() if _fps_log_on else {}
 	var r_ := _process_frame(_delta)
 	_pf("process_all", tw0_)
+	if _fl_path != "" and _fl_t0 > 0:
+		_fl_end(tw0_, before_)
 	if _prof_on:
 		_prof_tick()
 	if _fps_log_on:
@@ -9912,9 +10240,13 @@ func _process_frame(_delta: float) -> bool:
 		_dash_tick()
 	_mv_sync()
 	_merge_async_poll()  # (the hybrid merge finishing on a worker)
+	var tq0_ := Time.get_ticks_usec()
 	_pvs_tick()
+	tq0_ = _pf("pvs", tq0_)
 	_flare_cull()
 	_expo_sync()
+	_damage_ahead()
+	tq0_ = _pf("dmg_ahead", tq0_)
 	# (2026-12-05) the game's time for the crowd's animations (fm3_crowd.gdshader fm3_game_time): stops while the game is
 	# paused (its race clock standing for 0.3 s), runs otherwise
 	if not (_live_port > 0 and _race_clock >= 0.0 and Time.get_ticks_msec() - _race_clock_ms > 300) and _shot_i < 0:
@@ -9922,8 +10254,6 @@ func _process_frame(_delta: float) -> bool:
 		RenderingServer.global_shader_parameter_set("fm3_game_time", _game_time)
 		if _sw != null and _sw_people:
 			_sw.call("people_time", _game_time * 30.0)
-	if _sun_layers_on and _frames % 120 == 2:
-		_sun_layers()  # (cameras made later: each sees one sun)
 	if _sun_layers_on and _frames % 120 == 2:
 		_sun_layers()  # (cameras made later: each sees one sun)
 	_fps_log_on = _ev("FM3_FPS_LOG") == "1"
@@ -11046,17 +11376,25 @@ func _pvs_tick() -> void:
 			_pvs_pt = bi
 	if cell == _pvs_cell and lay == str(_pvs_lay):
 		return
+	# (2026-12-20: only what differs from the last cell is switched: every hidden node shown and most hidden again was ~4 ms of
+	# script and another ~5 of drawing at each new cell, a 10 ms frame about once a second)
+	var was_ := {}
 	for mi in _pvs_hidden:
-		_pvs_show(mi)
+		was_[mi] = true
 	_pvs_hidden = []
 	_pvs_cell = cell
 	_pvs_lay = int(lay)
 	if cell < 0:
-		_static_hidden()
+		for mi in was_:
+			_pvs_show(mi)
+		_static_hidden(false)
 		return
 	for k in _pvs["layouts"][lay]["hide"][cell]:
 		var mi = _pvs_nodes[int(k)]
 		if mi == null or not is_instance_valid(mi) or not (mi as MeshInstance3D).visible:
+			continue
+		if was_.erase(mi):
+			_pvs_hidden.append(mi)
 			continue
 		if (mi as MeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			RenderingServer.instance_geometry_set_cast_shadows_setting((mi as MeshInstance3D).get_instance(), RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
@@ -11070,9 +11408,12 @@ func _pvs_tick() -> void:
 	for mi in (_merge_pvs.get(cell, []) if _merge_pvs_on else []):
 		if not is_instance_valid(mi):
 			continue
-		RenderingServer.instance_set_visible((mi as MeshInstance3D).get_instance(), false)  # (merged: cast no shadow)
+		if not was_.erase(mi):
+			RenderingServer.instance_set_visible((mi as MeshInstance3D).get_instance(), false)  # (merged: cast no shadow)
 		_pvs_hidden.append(mi)
-	_static_hidden()
+	for mi in was_:
+		_pvs_show(mi)
+	_static_hidden(false)
 	if _ev("FM3_PVS_LOG") == "1":
 		print("world_view: pvs: layout %s cell %d (line point %d): %d nodes hidden" % [lay, cell, _pvs_pt, _pvs_hidden.size()])
 
