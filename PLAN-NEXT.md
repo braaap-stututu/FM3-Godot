@@ -35,6 +35,11 @@ compositor"): the triple is bound by the GPU's span plus a wait between frames**
 1. The goal, 7680 x 1440 at 360 Hz = 2.78 ms a frame: hidden in-car 360-386 fps median with the monitor off, ~292 with it on (STATIC-WORLD.md,
    2026-12-13): not proven reached; real fullscreen decides.
 2. Real screens: exclusive fullscreen again when the user offers them, briefly (2026-12-10: 107-130 fps where hidden gave ~270).
+   **Single screen, real (2026-12-20, the user asked; 2560 x 1440 at 360 Hz, 7900 XTX, in-process, `out/live/fg_single_1220`):**
+   Montserrat, 8 cars, cockpit view, AI driving, `FM3_VSYNC_TOGGLE=1`, the steady 5 s samples: **vsync 354-360 fps** (the screen's
+   limit), **vsync off 490 / 495 / 518 / 541**; the main view 0.75-0.94 ms of GPU; the game steady at 60. Mailbox is not available on
+   this display (Godot falls back to vsync). Open: the longest main-thread step in a second is still 6-9.5 ms (Godot's "process",
+   a maximum), over the 2.78 ms of a 360 Hz refresh. The triple was not measured.
 3. (Done 2026-12-15: pushed, test scenes deleted.) The GPU's split per pass: `FM3_GPU_PROFILE=1` (STATIC-WORLD.md's last section);
    the opaque pass (1.06 of 1.77 ms) is what is left to cut: the track 0.83-0.99 of it, bound by triangles and commands, not pixels;
    class-by-class drawing took 0.05 off; one counted draw a class instead of eight bins was built and measured too (0.791 ->
