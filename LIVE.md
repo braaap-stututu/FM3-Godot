@@ -1,4 +1,4 @@
-﻿# LIVE: running the game into Godot (ARCHITECTURE.md M5, the live loop)
+# LIVE: running the game into Godot (ARCHITECTURE.md M5, the live loop)
 
 Three stages, each usable on its own:
 
