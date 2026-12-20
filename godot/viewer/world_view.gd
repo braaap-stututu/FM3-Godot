@@ -10875,9 +10875,11 @@ func _process_frame(_delta: float) -> bool:
 			print("world_view: free-fly mode (WASD, Q/E, right mouse to look, Shift/Ctrl speed, Esc quits)")
 		_fly_step(_delta)
 		return false
-	if _frames == 3 and not _screens.is_empty() and _ev("FM3_GD_PRESENT_THREAD") == "":
+	if _frames == 3 and _ev("FM3_GD_PRESENT_THREAD") == "":
 		# (2026-12-12: the triple's present on a thread of its own, our Godot build: +3.6 % now that the CPU's wait in the present
-		# counts; FM3_GD_PRESENT_THREAD=0: on the rendering thread)
+		# counts; 2026-12-20, one screen too: the main thread limits there (the card 47 % busy) and waited 0.35-0.45 ms a frame in
+		# vkQueuePresentKHR, 0.17-0.20 on its own thread; a race, every view, 7 alternating pairs: 505 -> 626 fps, frame median
+		# 1.63 -> 1.37 ms, every pair faster. FM3_GD_PRESENT_THREAD=0: on the rendering thread)
 		OS.set_environment("FM3_GD_PRESENT_THREAD", "1")
 	if _frames == 3:
 		_static_build()  # (the scene in the tree; before the merge, which leaves these meshes out)

@@ -138,6 +138,11 @@ rendering work on the processor (setup 0.11, the main view 0.19, the 7 other vie
 0.87 ms a frame (main view 0.74, mirrors / cube 0.21): busy 47 % of the time. 620 draw calls, 680 objects, 1.3 M primitives (median).
 So the processor's single main thread limits, not the card; cutting draw calls or shader cost would not raise the rate much, the
 script's 0.7 ms and the wait inside the draw would.
+**The wait** ("Find the wait"; `out/live/wait_1`, `FM3_RD_TIMES=1` + `FM3_PTHREAD_TOGGLE=1`, one boot): it is `vkQueuePresentKHR`,
+0.35-0.45 ms a frame (fence 0.05, acquire 0.05, submit 0.04); the card busy 0.8-1.1 ms, then idle ~1 ms until the next frame. The
+present on a thread of its own (our build's `FM3_GD_PRESENT_THREAD`, on for the triple only until now): 0.17-0.20 ms, 7 alternating
+pairs over every view 505 -> 626 fps (frame median 1.63 -> 1.37 ms), every pair faster. On by default for one screen too now
+(`FM3_GD_PRESENT_THREAD=0` off). Measured hidden (its present copies to the hidden desktop); the real screen not yet.
 
 ## Smoothness (2026-11-23: "the cars/camera is stuttering a lot")
 
